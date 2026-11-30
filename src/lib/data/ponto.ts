@@ -143,6 +143,10 @@ export function gerePonto(s: Pick<Sessao, "papel">) {
 export function administraPonto(s: Pick<Sessao, "papel">) {
   return s.papel === "admin" || s.papel === "rh";
 }
+/** RH/DP corrige o ponto de outro colaborador direto (sem pedido nem segunda aprovação); o admin, qualquer um. */
+export function ajusteDireto(papel: string, funcionarioId: string, meuId?: string | null) {
+  return papel === "admin" || (papel === "rh" && funcionarioId !== meuId);
+}
 
 export type FiltroEquipe = { filial?: string; departamento?: string; q?: string; desligados?: boolean; ids?: string[] };
 

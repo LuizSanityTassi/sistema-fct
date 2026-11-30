@@ -8,7 +8,7 @@ import { Status } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { exigirAcesso } from "@/lib/auth/session";
-import { apurar, gerePonto, lerData, lerUuid, listarAjustes, listarEquipe, listarFechamentos, meuFuncionario, type AjusteLinha } from "@/lib/data/ponto";
+import { ajusteDireto, apurar, gerePonto, lerData, lerUuid, listarAjustes, listarEquipe, listarFechamentos, meuFuncionario, type AjusteLinha } from "@/lib/data/ponto";
 import { formatarData, formatarDataHora } from "@/lib/formatos";
 import { hojeLocal, MOTIVO_AJUSTE_LABEL, proximoTipo, TIPO_MARCACAO_LABEL, type MotivoAjuste } from "@/lib/ponto/calculo";
 import type { Tom } from "@/lib/tons";
@@ -52,8 +52,21 @@ export default async function AjustesPage({ searchParams }: PageProps<"/ponto/aj
     const func = funcId ? (funcId === eu?.id ? eu : (equipe.find((f) => f.id === funcId) ?? (await listarEquipe({ ids: [funcId] }))[0])) : null;
     let dia = null;
     if (func && data && data <= hoje) dia = (await apurar([func], data, data))[0].dias[0];
+    const direto = !!func && ajusteDireto(sessao.papel, func.id, eu?.id);
+    // mês fechado: só o admin corrige, com o motivo da exceção (o formulário pede o motivo)
+    const mesFechado =
+      !!func && !!dia && sessao.papel === "admin" && (await listarFechamentos([`${dia.data.slice(0, 7)}-01`])).some((f) => f.branch_id === func.branch_id && f.status === "fechado");
     formNovo = (
-      <Painel className="mb-4" titulo="Novo pedido de ajuste" icone={TimerReset} descricao="Escolha o dia; depois diga o que mudar e por quê. O gestor da filial aprova ou recusa; a marcação original nunca é apagada.">
+      <Painel
+        className="mb-4"
+        titulo={direto ? "Ajustar o ponto" : "Novo pedido de ajuste"}
+        icone={TimerReset}
+        descricao={
+          direto
+            ? "Escolha o colaborador e o dia; depois diga o que mudar e por quê. Como RH/DP, o ajuste vale na hora, sem pedido do colaborador e sem aprovação. Fica registrado com o seu nome e o motivo; a marcação original nunca é apagada."
+            : "Escolha o dia; depois diga o que mudar e por quê. O gestor da filial aprova ou recusa; a marcação original nunca é apagada."
+        }
+      >
         <form method="get" className="flex flex-wrap items-end gap-2 border-t px-5 py-3">
           <input type="hidden" name="novo" value="1" />
           {gestor ? (
@@ -90,6 +103,8 @@ export default async function AjustesPage({ searchParams }: PageProps<"/ponto/aj
               marcacoes={dia.marcacoes.map((m) => ({ id: m.id, hora: horaLocal(m.momento), tipo: m.tipo, metodo: m.metodo }))}
               sugestaoTipo={proximoTipo(dia.marcacoes.length)}
               podeExtra={sessao.papel === "admin" || sessao.papel === "rh"}
+              direto={direto}
+              mesFechado={mesFechado}
             />
           </>
         ) : (
@@ -109,7 +124,12 @@ export default async function AjustesPage({ searchParams }: PageProps<"/ponto/aj
   const meses = [...new Set(paraAprovar.map((a) => `${a.data.slice(0, 7)}-01`))];
   const fechados = new Set((meses.length ? await listarFechamentos(meses) : []).filter((f) => f.status === "fechado").map((f) => `${f.branch_id}|${f.competencia}`));
   const lista = aba === "aprovar" ? paraAprovar : aba === "meus" ? meus : historico.filter((a) => a.status !== "pendente");
-  const ok = sp.ok === "enviado" ? "Pedido enviado. O gestor da filial vai aprovar ou recusar; você acompanha aqui." : null;
+  const ok =
+    sp.ok === "enviado"
+      ? "Pedido enviado. O gestor da filial vai aprovar ou recusar; você acompanha aqui."
+      : sp.ok === "direto"
+        ? "Ajuste salvo: já vale no espelho do colaborador. Ficou registrado aqui com o seu nome e o motivo."
+        : null;
 
   const abas = [
     ...(decide ? [{ v: "aprovar", r: `Para aprovar (${paraAprovar.length})` }] : []),
@@ -126,7 +146,7 @@ export default async function AjustesPage({ searchParams }: PageProps<"/ponto/aj
         acoes={
           !novo && (
             <Button nativeButton={false} render={<Link href="/ponto/ajustes?novo=1" />}>
-              <Plus aria-hidden /> Novo pedido
+              <Plus aria-hidden /> {sessao.papel === "admin" || sessao.papel === "rh" ? "Novo ajuste" : "Novo pedido"}
             </Button>
           )
         }

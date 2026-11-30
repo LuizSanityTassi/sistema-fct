@@ -7791,6 +7791,20 @@ export type Database = {
         }[]
       }
       ponto_cancelar_ajuste: { Args: { p_id: string }; Returns: undefined }
+      ponto_ajuste_direto: {
+        Args: {
+          p_acao: string
+          p_data: string
+          p_employee: string
+          p_horario: string | null
+          p_marcacao: string | null
+          p_motivo: string
+          p_motivo_fechado?: string | null
+          p_motivo_tipo: string
+          p_tipo: string | null
+        }
+        Returns: string
+      }
       ponto_decidir_ajuste: {
         Args: {
           p_aprovar: boolean

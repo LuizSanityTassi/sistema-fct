@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getSessao } from "@/lib/auth/session";
-import { lerUuid, meuFuncionario, obterFuncPonto } from "@/lib/data/ponto";
+import { ajusteDireto, lerUuid, meuFuncionario, obterFuncPonto } from "@/lib/data/ponto";
 import { MOTIVOS_AJUSTE, momentoDe, somarDias, TIPOS_MARCACAO, TIPOS_NORMAIS } from "@/lib/ponto/calculo";
 import { lerHorario, mensagemBanco, texto, type EstadoPonto } from "@/lib/ponto/form";
 import { createClient } from "@/lib/supabase/server";
@@ -52,6 +52,27 @@ export async function solicitarAjuste(_prev: EstadoPonto, fd: FormData): Promise
 
   const emp = await obterFuncPonto(employeeId);
   if (!emp) return { erro: "Funcionário não encontrado." };
+  const eu = await meuFuncionario();
+
+  // RH/DP (e admin) corrigem o ponto de outro colaborador direto: vale na hora, sem pedido e sem segunda aprovação.
+  // O próprio ponto do RH continua indo para aprovação de outra pessoa (o banco também trava).
+  if (ajusteDireto(sessao.papel, employeeId, eu?.id)) {
+    const { error } = await supabase.rpc("ponto_ajuste_direto", {
+      p_employee: employeeId,
+      p_data: data!,
+      p_acao: acao!,
+      p_tipo: acao === "incluir" ? tipo! : null,
+      p_marcacao: marcacao?.id ?? null,
+      p_horario: horario,
+      p_motivo_tipo: motivoTipo!,
+      p_motivo: motivo,
+      p_motivo_fechado: texto(fd, "motivo_fechado") ?? null,
+    });
+    if (error) return { erro: mensagemBanco(error, "Não foi possível salvar o ajuste.") };
+    revalidatePath("/ponto", "layout");
+    redirect("/ponto/ajustes?aba=historico&ok=direto");
+  }
+
   const { error } = await supabase.from("ponto_ajustes").insert({
     employee_id: employeeId,
     branch_id: emp.branch_id,
@@ -67,7 +88,6 @@ export async function solicitarAjuste(_prev: EstadoPonto, fd: FormData): Promise
   });
   if (error) return { erro: mensagemBanco(error, "Não foi possível enviar o pedido.") };
   revalidatePath("/ponto", "layout");
-  const eu = await meuFuncionario();
   redirect(`/ponto/ajustes?aba=${eu?.id === employeeId ? "meus" : "aprovar"}&ok=enviado`);
 }
 

@@ -16,6 +16,10 @@ type Props = {
   sugestaoTipo: TipoMarcacao;
   /** Incluir entrada ou saída extra por ajuste é só do RH/DP. */
   podeExtra: boolean;
+  /** RH/DP no ponto de outro colaborador: o ajuste vale na hora, sem aprovação. */
+  direto?: boolean;
+  /** mês fechado (só o admin chega aqui): pede o motivo da exceção */
+  mesFechado?: boolean;
 };
 
 const ACOES = [
@@ -24,7 +28,7 @@ const ACOES = [
   { v: "anular", r: "Anular uma marcação", d: "Marcação feita por engano (duplicada, outro dia…)" },
 ] as const;
 
-export function NovoAjusteForm({ action, employeeId, data, marcacoes, sugestaoTipo, podeExtra }: Props) {
+export function NovoAjusteForm({ action, employeeId, data, marcacoes, sugestaoTipo, podeExtra, direto = false, mesFechado = false }: Props) {
   const [estado, formAction] = useActionState(action, {});
   const [acao, setAcao] = useState<"incluir" | "alterar" | "anular">("incluir");
   const erro = (c: string) => estado.erros?.[c];
@@ -95,10 +99,21 @@ export function NovoAjusteForm({ action, employeeId, data, marcacoes, sugestaoTi
           </SelectNativo>
         </Campo>
       </div>
-      <Campo id="aj-just" label="Explique" obrigatorio erro={erro("motivo")} dica="O gestor lê isto para aprovar. Fica no histórico.">
-        <Input id="aj-just" name="motivo" maxLength={500} placeholder="Ex.: o relógio estava sem internet às 08:00; cheguei no horário" aria-invalid={!!erro("motivo")} />
+      <Campo id="aj-just" label="Explique" obrigatorio erro={erro("motivo")} dica={direto ? "Fica no histórico do ajuste, com o seu nome." : "O gestor lê isto para aprovar. Fica no histórico."}>
+        <Input
+          id="aj-just"
+          name="motivo"
+          maxLength={500}
+          placeholder={direto ? "Ex.: colaborador esqueceu de marcar a saída; gerente confirmou que saiu às 18:00" : "Ex.: o relógio estava sem internet às 08:00; cheguei no horário"}
+          aria-invalid={!!erro("motivo")}
+        />
       </Campo>
-      <BotaoSalvar rotuloPendente="Enviando…">Enviar pedido</BotaoSalvar>
+      {mesFechado && (
+        <Campo id="aj-fech" label="Motivo da exceção (mês fechado)" obrigatorio dica="O ponto deste mês já foi fechado; o motivo vai para a auditoria.">
+          <Input id="aj-fech" name="motivo_fechado" maxLength={300} />
+        </Campo>
+      )}
+      <BotaoSalvar rotuloPendente={direto ? "Salvando…" : "Enviando…"}>{direto ? "Salvar ajuste" : "Enviar pedido"}</BotaoSalvar>
     </form>
   );
 }
