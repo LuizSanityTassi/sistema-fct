@@ -8006,6 +8006,10 @@ export type Database = {
           vendedor_nome: string | null
         }[]
       }
+      crm_vendedores_bunker: {
+        Args: never
+        Returns: { vendedor_bunker: number; vendedor_codigo: string; vendedor_nome: string }[]
+      }
       crm_importar: {
         Args: { p_arquivo: string; p_dias: string[]; p_linhas: Json; p_nome: string; p_resumo: Json }
         Returns: string

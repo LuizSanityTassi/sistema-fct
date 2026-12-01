@@ -114,6 +114,20 @@ export function SmtpForm({ action, status }: { action: Acao; status: { host: boo
   );
 }
 
+export function BunkerForm({ action, salvo }: { action: Acao; salvo: boolean }) {
+  const [estado, formAction, pendente] = useActionState(action, {});
+  return (
+    <form action={formAction} className="space-y-3">
+      <div className="max-w-xl">
+        <Segredo id="bunker-chave" name="chave" label="authorizationCode (API do Bunker)" salvo={salvo} />
+      </div>
+      <ErroFormulario mensagem={estado.erro} />
+      <Sucesso msg={estado.ok} />
+      <Botoes pendente={pendente} podeLimpar={salvo} rotulo="o Bunker" />
+    </form>
+  );
+}
+
 type AcaoDiagnostico =(prev: EstadoDiagnostico, fd: FormData) => Promise<EstadoDiagnostico>;
 
 const TEXTOS_DIAGNOSTICO = {

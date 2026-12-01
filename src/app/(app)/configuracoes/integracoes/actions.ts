@@ -7,7 +7,8 @@ import { ehEmpresaOmie, EMPRESAS_OMIE, OmieErro } from "@/lib/conciliacao/omie-a
 import { atualizarCadastrosOmie } from "@/lib/conciliacao/omie-envio";
 import { diagnosticarTrier, diagnosticarVendasTrier, testarLoginTrier } from "@/lib/conciliacao/trier-robo";
 import { SMTP_PADRAO, testarSmtp } from "@/lib/email";
-import { chavesOmieDe, credenciaisTrier, lerSegredos, salvarSegredo, SEGREDOS } from "@/lib/integracoes/segredos";
+import { testarBunker } from "@/lib/crm/bunker-api";
+import { chaveBunker, chavesOmieDe, credenciaisTrier, lerSegredos, salvarSegredo, SEGREDOS } from "@/lib/integracoes/segredos";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
 
@@ -222,4 +223,34 @@ export async function diagnosticarRelatoriosVendasTrier(_prev: EstadoDiagnostico
     ok: `Pronto: achei ${relatorios.length} relatório(s) de vendas no Trier, ${gerados} geraram arquivo${semAcesso ? ` e ${semAcesso} o usuário do robô não abre (precisa liberar no Trier)` : ""}. O resultado ficou guardado para eu montar o robô de vendas.`,
     relatorios,
   };
+}
+
+/** Bunker (CRM): o authorizationCode da API ConsultaVendasLote. "Salvar e testar" consulta as vendas de ontem. */
+export async function salvarBunker(_prev: EstadoIntegracao, fd: FormData): Promise<EstadoIntegracao> {
+  const sessao = await exigirAdmin();
+  if (!sessao) return { erro: "Só o administrador altera integrações." };
+  const supabase = await createClient();
+  const chave = texto(fd, "chave");
+  const limpar = fd.get("limpar") === "1";
+  const testar = fd.get("testar") === "1";
+  try {
+    if (limpar) await salvarSegredo(supabase, SEGREDOS.bunker_auth, "");
+    else if (chave) await salvarSegredo(supabase, SEGREDOS.bunker_auth, chave);
+  } catch (e) {
+    return { erro: `Não consegui gravar: ${mensagem(e)}` };
+  }
+  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { bunker: limpar ? "limpou" : { chave: !!chave } } });
+  revalidar();
+  revalidatePath("/vendas/crm");
+  if (limpar) return { ok: "Chave do Bunker apagada: o CRM volta a ser só pelo arquivo." };
+  if (!testar) return { ok: "Chave do Bunker salva." };
+  const ch = await chaveBunker(supabase);
+  if (!ch) return { erro: "Ainda não há chave para testar." };
+  const ontem = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(Date.now() - 86_400_000));
+  try {
+    const r = await testarBunker(ch, ontem);
+    return { ok: `Salvo e testado: o Bunker respondeu (${r.total.toLocaleString("pt-BR")} vendas ontem).` };
+  } catch (e) {
+    return { erro: `Salvo, mas o Bunker recusou: ${mensagem(e)}` };
+  }
 }

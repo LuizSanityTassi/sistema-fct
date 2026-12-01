@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronLeft, FileUp, HeartHandshake } from "lucide-react";
+import { ChevronLeft, CloudDownload, FileUp, HeartHandshake } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio, Painel } from "@/components/layout/painel";
@@ -12,6 +12,7 @@ import { formatarDataHora } from "@/lib/formatos";
 import { cn } from "cn";
 import { AbasVendas, inteiro, moeda, pct } from "../comum";
 import { CamposPeriodo, lerPeriodoVendas } from "../periodo";
+import { BuscarBunker } from "./buscar-bunker";
 import { ImportarCrm } from "./importar-form";
 
 export const metadata = { title: "CRM (fidelização)" };
@@ -31,6 +32,9 @@ function corIndice(v: number | null, rede: number | null) {
   if (v < rede - 5) return "font-semibold text-red-700";
   return "";
 }
+
+// a busca na API do Bunker roda dentro da página (até 5 dias, ~40 s cada)
+export const maxDuration = 300;
 
 export default async function CrmPage({ searchParams }: PageProps<"/vendas/crm">) {
   const [sessao, sp] = await Promise.all([exigirAcesso("/vendas/crm"), searchParams]);
@@ -54,6 +58,9 @@ export default async function CrmPage({ searchParams }: PageProps<"/vendas/crm">
   const indiceRede = indiceCrm(rede);
   const faltam: string[] = [];
   for (let d = de; d <= ate; d = somarDias(d, 1)) if (!dias.has(d)) faltam.push(d);
+  // a busca no Bunker começa no 1º dia que falta (no máximo 5 dias antes de ontem)
+  const faltaAntes = faltam.find((d) => d < hoje);
+  const inicioBusca = faltaAntes ? (faltaAntes < somarDias(ontem, -4) ? somarDias(ontem, -4) : faltaAntes) : ontem;
 
   const chave = (l: { vendas: number; fidelizadas: number; valorFidelizado: number }) =>
     ordem === "vendas" ? l.vendas : ordem === "fidelizadas" ? l.fidelizadas : ordem === "valor" ? l.valorFidelizado : (indiceCrm(l) ?? -1);
@@ -224,7 +231,20 @@ export default async function CrmPage({ searchParams }: PageProps<"/vendas/crm">
       {envia && (
         <Painel
           className="mt-6"
-          titulo="Enviar o CRM do Bunker"
+          titulo="Buscar o CRM no Bunker"
+          icone={CloudDownload}
+          descricao="Todo dia, por volta das 7h, o portal busca sozinho na API do Bunker o CRM de ontem e de anteontem. Use aqui para buscar um dia que faltou ou buscar de novo (até 5 dias por vez; cada dia substitui o que estava gravado)."
+        >
+          <div className="px-5 pb-5">
+            <BuscarBunker inicio={inicioBusca} ontem={ontem} />
+          </div>
+        </Painel>
+      )}
+
+      {envia && (
+        <Painel
+          className="mt-6"
+          titulo="Enviar o CRM do Bunker (arquivo)"
           icone={FileUp}
           descricao="No Bunker: Resultados e Relatórios → Índice de Fidelização por Vendedor (Adm) → Todas Unidades, Data Inicial e Data Final no mesmo dia → Filtrar → Exportar → Exportar Vendedores. Envie o CSV aqui com o dia. O portal confere com os atendimentos do Trier do dia; enviar o mesmo dia de novo substitui o dia."
         >

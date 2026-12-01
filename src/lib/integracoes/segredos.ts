@@ -22,6 +22,7 @@ export const SEGREDOS = {
   smtp_porta: "integ_smtp_porta",
   smtp_usuario: "integ_smtp_usuario",
   smtp_senha: "integ_smtp_senha",
+  bunker_auth: "integ_bunker_auth",
 } as const;
 export type NomeSegredo = (typeof SEGREDOS)[keyof typeof SEGREDOS];
 
@@ -127,4 +128,22 @@ export async function chavesOmieDe(supabase: Cliente, empresa: "nazario" | "vare
   const app_key = process.env[`${prefixo}_APP_KEY`]?.trim();
   const app_secret = process.env[`${prefixo}_APP_SECRET`]?.trim();
   return app_key && app_secret ? { app_key, app_secret, origem: "ambiente" } : null;
+}
+
+/** Bunker (CRM, API ConsultaVendasLote): o authorizationCode gravado na tela de Integrações; senão BUNKER_AUTH_CODE. */
+export async function chaveBunkerServico(admin: Cliente): Promise<string | null> {
+  const { data } = await admin.rpc("integracao_ler_segredos_servico", { p_nomes: [SEGREDOS.bunker_auth] });
+  const v = (data ?? []).find((r) => r.nome === SEGREDOS.bunker_auth)?.valor;
+  return v || process.env.BUNKER_AUTH_CODE?.trim() || null;
+}
+
+/** O mesmo, para quem está logado (admin/financeiro): o banco confere a permissão antes de ler. */
+export async function chaveBunker(supabase: Cliente): Promise<string | null> {
+  try {
+    const s = await lerSegredos(supabase, [SEGREDOS.bunker_auth]);
+    if (s.integ_bunker_auth) return s.integ_bunker_auth;
+  } catch {
+    /* sem permissão de leitura: cai no ambiente */
+  }
+  return process.env.BUNKER_AUTH_CODE?.trim() || null;
 }

@@ -7,8 +7,8 @@ import { EMPRESAS_OMIE, statusChaves, type EmpresaOmie } from "@/lib/conciliacao
 import { credenciaisTrier, SEGREDOS, statusSegredos } from "@/lib/integracoes/segredos";
 import { formatarDataHora } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
-import { diagnosticarRelatoriosTrier, diagnosticarRelatoriosVendasTrier, salvarOmie, salvarSmtp, salvarTrier } from "./actions";
-import { DiagnosticoTrierForm, OmieForm, SmtpForm, TrierForm } from "./formularios";
+import { diagnosticarRelatoriosTrier, diagnosticarRelatoriosVendasTrier, salvarBunker, salvarOmie, salvarSmtp, salvarTrier } from "./actions";
+import { BunkerForm, DiagnosticoTrierForm, OmieForm, SmtpForm, TrierForm } from "./formularios";
 
 export const metadata = { title: "Integrações" };
 // o diagnóstico do Trier entra no sistema e gera relatórios: precisa do tempo máximo da função
@@ -127,6 +127,22 @@ export default async function IntegracoesPage() {
             padrao: SMTP_PADRAO,
           }}
         />
+      </section>
+
+      <section id="bunker" className="mb-4 scroll-mt-20 rounded-xl border bg-card p-5">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold">Bunker — CRM (índice de fidelização)</h2>
+          <Estado ok={segredos[SEGREDOS.bunker_auth].configurado} texto={segredos[SEGREDOS.bunker_auth].configurado ? "configurado" : "falta a chave"} />
+          {quando("bunker_auth") && <span className="text-xs text-muted-foreground">chave alterada em {formatarDataHora(quando("bunker_auth")!)}</span>}
+        </div>
+        <p className="mb-3 text-xs text-muted-foreground">
+          Chave da API do Bunker (ConsultaVendasLote). Com ela, todo dia de manhã o portal busca sozinho o CRM de ontem e grava em{" "}
+          <Link href="/vendas/crm" className="text-fct-tinta underline">
+            Vendas → CRM
+          </Link>
+          . Os dados dos clientes (CPF, nome, telefone) não são gravados: só os totais por loja e vendedor.
+        </p>
+        <BunkerForm action={salvarBunker} salvo={segredos[SEGREDOS.bunker_auth].configurado} />
       </section>
 
       <section className="rounded-xl border bg-card p-5 text-sm">
