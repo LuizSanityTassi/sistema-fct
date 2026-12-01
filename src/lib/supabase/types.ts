@@ -244,6 +244,80 @@ export type Database = {
           },
         ]
       }
+      aud_estoques: {
+        Row: {
+          arquivo: string | null
+          arquivo_hash: string | null
+          branch_id: string
+          cancelada_em: string | null
+          cancelada_motivo: string | null
+          cancelada_por: string | null
+          codigo: string
+          criado_em: string
+          criado_por: string
+          criado_por_nome: string | null
+          finalizada_em: string | null
+          id: string
+          modo: string
+          setor: string | null
+          situacao: string
+          tem_estoque: boolean
+          tem_setor: boolean
+          total_produtos: number
+          validacao: Json | null
+        }
+        Insert: {
+          arquivo?: string | null
+          arquivo_hash?: string | null
+          branch_id: string
+          cancelada_em?: string | null
+          cancelada_motivo?: string | null
+          cancelada_por?: string | null
+          codigo: string
+          criado_em?: string
+          criado_por?: string
+          criado_por_nome?: string | null
+          finalizada_em?: string | null
+          id?: string
+          modo?: string
+          setor?: string | null
+          situacao?: string
+          tem_estoque?: boolean
+          tem_setor?: boolean
+          total_produtos?: number
+          validacao?: Json | null
+        }
+        Update: {
+          arquivo?: string | null
+          arquivo_hash?: string | null
+          branch_id?: string
+          cancelada_em?: string | null
+          cancelada_motivo?: string | null
+          cancelada_por?: string | null
+          codigo?: string
+          criado_em?: string
+          criado_por?: string
+          criado_por_nome?: string | null
+          finalizada_em?: string | null
+          id?: string
+          modo?: string
+          setor?: string | null
+          situacao?: string
+          tem_estoque?: boolean
+          tem_setor?: boolean
+          total_produtos?: number
+          validacao?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aud_estoques_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       aud_precificacoes: {
         Row: {
           aberto_em: string
@@ -7513,6 +7587,38 @@ export type Database = {
       }
     }
     Functions: {
+      aud_estoque_abrir: {
+        Args: { p_com_produtos?: boolean; p_id: string }
+        Returns: Json
+      }
+      aud_estoque_cancelar: {
+        Args: { p_id: string; p_motivo: string }
+        Returns: undefined
+      }
+      aud_estoque_criar: {
+        Args: {
+          p_arquivo: string
+          p_branch: string
+          p_estoque: Json
+          p_hash: string
+          p_modo: string
+          p_produtos: Json
+          p_setor: string
+          p_tem_estoque: boolean
+          p_tem_setor: boolean
+          p_validacao: Json
+        }
+        Returns: Json
+      }
+      aud_estoque_entrar: { Args: { p_codigo: string }; Returns: string }
+      aud_estoque_enviar: {
+        Args: { p_dev: string; p_eventos: Json; p_id: string; p_nome: string }
+        Returns: Json
+      }
+      aud_estoque_receber: {
+        Args: { p_desde: number; p_dev?: string; p_id: string }
+        Returns: Json
+      }
       aud_lojas: {
         Args: never
         Returns: {

@@ -41,6 +41,7 @@ import {
   MessageCircleQuestion,
   PenLine,
   Scale,
+  ScanBarcode,
   LayoutDashboard,
   LifeBuoy,
   LockOpen,
@@ -396,7 +397,7 @@ export const NAV: NavGrupo[] = [
   },
   {
     titulo: "Auditoria de lojas",
-    descricao: "Checklist das normas das farmácias e auditoria de precificação (etiqueta × sistema), com relatório por regional ou filial.",
+    descricao: "Checklist das normas das farmácias, auditoria de precificação (etiqueta × sistema) e contagem do estoque pela câmera do celular, com relatório por regional ou filial.",
     icone: ListChecks,
     itens: [
       {
@@ -412,6 +413,21 @@ export const NAV: NavGrupo[] = [
         icon: Tags,
         papeis: ["admin", "financeiro", "coordenador", "gerente"],
         descricao: "Preço da etiqueta × valor no sistema pelo código reduzido; lança as divergências e gera o relatório semanal por regional ou filial.",
+      },
+      {
+        label: "Auditoria de estoque",
+        href: "/auditoria/estoque",
+        icon: ScanBarcode,
+        papeis: ["admin", "financeiro", "coordenador", "gerente"],
+        descricao: "Contagem do estoque da loja com o código de barras pela câmera do celular, contra o estoque da Trier: faltas, sobras, recontagem e relatório.",
+      },
+      {
+        // a contagem abre para quem entrou com o código da auditoria (qualquer perfil); quem vê o quê é o banco que decide
+        label: "Contagem de estoque",
+        href: "/auditoria/estoque/contagem",
+        icon: ScanBarcode,
+        descricao: "Tela de contagem de quem entrou numa auditoria de estoque pelo código ou pelo QR Code.",
+        oculto: true,
       },
       {
         label: "Base de preços",

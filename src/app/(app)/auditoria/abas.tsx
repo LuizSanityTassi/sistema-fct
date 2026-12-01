@@ -5,6 +5,7 @@ import { podeAcessar } from "@/lib/nav";
 const ABAS = [
   { href: "/auditoria", rotulo: "Checklist" },
   { href: "/auditoria/precificacao", rotulo: "Precificação" },
+  { href: "/auditoria/estoque", rotulo: "Estoque" },
   { href: "/auditoria/precos", rotulo: "Base de preços" },
 ] as const;
 
