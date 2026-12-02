@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { after, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
-import { amostraMovimentosCaixaTrier } from "@/lib/conciliacao/trier-robo";
+import { amostraMovimentosCaixaTrier, type VariacaoMovimentos } from "@/lib/conciliacao/trier-robo";
 import { credenciaisTrierServico } from "@/lib/integracoes/segredos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/types";
@@ -37,7 +37,7 @@ export async function GET(req: Request) {
     const t0 = Date.now();
     try {
       const caixa = u.searchParams.get("caixa") ?? "";
-      const variacoes = [
+      const variacoes: VariacaoMovimentos[] = [
         { rotulo: "período (selecao2=0)", ajustes: { selecao2: "0" } },
         { rotulo: "período com habilitaComponentes", ajustes: { selecao2: "0" }, antes: "habilitaComponentes" },
         { rotulo: "período, selecao1=1", ajustes: { selecao2: "0", selecao1: "1" } },
