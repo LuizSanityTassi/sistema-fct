@@ -76,6 +76,8 @@ export type NavItem = {
   descricao: string;
   /** Não aparece no menu; serve só para a regra de acesso da rota. */
   oculto?: boolean;
+  /** Aba de outra tela (o href dela): fica fora do menu, a tela de fora fica marcada e entra na busca rápida. */
+  dentroDe?: string;
 };
 
 export type NavGrupo = {
@@ -226,11 +228,11 @@ export const NAV: NavGrupo[] = [
         descricao: "Saldo, horas positivas e negativas, compensações e histórico mês a mês.",
       },
       {
-        label: "Painel do ponto",
+        label: "Painel e equipe",
         href: "/ponto",
         icon: Gauge,
         papeis: ["admin", "rh", "gerente", "coordenador"],
-        descricao: "Quem está trabalhando, faltas, atrasos, extras, banco e alertas por filial.",
+        descricao: "Quem está trabalhando, faltas, atrasos, extras, banco e alertas por filial; na aba Equipe e jornadas, a jornada, o PIN e a digital de cada um.",
       },
       {
         label: "Ponto por filial",
@@ -252,13 +254,15 @@ export const NAV: NavGrupo[] = [
         icon: CalendarClock,
         papeis: ["admin", "rh", "gerente", "coordenador"],
         descricao: "Jornada de cada funcionário, PIN do relógio e situação do dia.",
+        oculto: true,
+        dentroDe: "/ponto",
       },
       {
         label: "Escalas",
         href: "/ponto/escalas",
         icon: CalendarDays,
         papeis: ["admin", "rh", "gerente", "coordenador"],
-        descricao: "Calendário do mês por funcionário: trocas de horário, folgas e plantões.",
+        descricao: "Calendário do mês por funcionário: trocas de horário, folgas e plantões; na aba Modelos de jornada, as jornadas e os feriados.",
       },
       {
         label: "Simulador de escala 5x2",
@@ -273,6 +277,8 @@ export const NAV: NavGrupo[] = [
         icon: Clock,
         papeis: ["admin", "rh", "gerente", "coordenador"],
         descricao: "Jornadas fixas, escalas 12x36 e 6x1, tolerância, jornada padrão da filial e feriados.",
+        oculto: true,
+        dentroDe: "/ponto/escalas",
       },
       {
         label: "Ausências",
@@ -287,6 +293,8 @@ export const NAV: NavGrupo[] = [
         icon: ChartColumn,
         papeis: ["admin", "rh", "gerente", "coordenador"],
         descricao: "Horas trabalhadas, extras, faltas, atrasos, banco e marcações em Excel, CSV ou PDF.",
+        oculto: true,
+        dentroDe: "/ponto/fechamento",
       },
       {
         label: "Folha para assinatura",
@@ -300,7 +308,7 @@ export const NAV: NavGrupo[] = [
         href: "/ponto/fechamento",
         icon: Lock,
         papeis: ["admin", "rh", "gerente", "coordenador"],
-        descricao: "Inconsistências do mês por filial; fechar trava o ponto e lança o saldo no banco.",
+        descricao: "Inconsistências do mês por filial; fechar trava o ponto e lança o saldo no banco. Nas abas, os relatórios do ponto e a auditoria (quem mexeu em quê).",
       },
       {
         label: "Auditoria do ponto",
@@ -308,6 +316,8 @@ export const NAV: NavGrupo[] = [
         icon: History,
         papeis: ["admin", "rh", "gerente", "coordenador"],
         descricao: "Quem registrou, ajustou, aprovou, fechou ou reabriu, com antes e depois.",
+        oculto: true,
+        dentroDe: "/ponto/fechamento",
       },
     ],
   },
@@ -848,6 +858,18 @@ export function navParaPapel(papel: AppRole, extras: readonly string[] = [], blo
     .filter((g) => g.itens.length > 0);
 }
 
+/** Telas para a busca rápida: as do menu e as abas de outras telas (dentroDe) que a pessoa abre. */
+export function telasDaBusca(papel: AppRole, extras: readonly string[] = [], bloqueios: readonly string[] = []): NavGrupo[] {
+  return NAV.filter((g) => !g.titulo || !bloqueios.includes(g.titulo))
+    .map((g) => ({ ...g, itens: g.itens.filter((i) => (!i.oculto || i.dentroDe) && podeAcessar(papel, i.href, extras, bloqueios)) }))
+    .filter((g) => g.itens.length > 0);
+}
+
+/** Tela do menu que fica marcada na rota: a de fora, quando a rota é aba de outra tela. */
+export function telaDoMenu(pathname: string): string | undefined {
+  return itemDaRota(pathname)?.dentroDe;
+}
+
 /** Item do menu que corresponde à rota (prefixo mais específico). */
 export function itemDaRota(pathname: string): NavItem | undefined {
   return TODOS_ITENS.filter((i) => casaRota(i, pathname)).sort(
@@ -876,5 +898,6 @@ export function podeAcessar(papel: AppRole, pathname: string, extras: readonly s
   if (!item) return true;
   // o grupo do item mais específico (/vendas/robo é Automações, não Comercial)
   if (bloqueios.length && bloqueios.includes(NAV.find((g) => g.itens.includes(item))?.titulo ?? "")) return false;
-  return podeVerItem(item, papel) || extras.includes(item.href);
+  // aba de outra tela: quem teve a tela de fora liberada abre as abas dela também
+  return podeVerItem(item, papel) || extras.includes(item.href) || (!!item.dentroDe && extras.includes(item.dentroDe));
 }

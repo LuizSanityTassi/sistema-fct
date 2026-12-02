@@ -11,6 +11,7 @@ import { apurar, chamadosDeExtraAbertos, extrasLiberadas, listarEquipe, listarJo
 import { hojeLocal } from "@/lib/ponto/calculo";
 import { situacaoAgora } from "@/lib/ponto/situacao";
 import { createClient } from "@/lib/supabase/server";
+import { AbasPonto } from "../_ui/abas";
 import { BarraFiltrosPonto, lerFiltrosPonto } from "../_ui/filtros";
 import { DigitalForm } from "../_ui/digital-form";
 import { LiberarExtra } from "../_ui/liberar-extra";
@@ -57,6 +58,7 @@ export default async function EquipePage({ searchParams }: PageProps<"/ponto/equ
         titulo="Equipe e jornadas"
         descricao="Jornada de cada funcionário (o cadastro vem do RH), PIN e digital do relógio e como está o dia agora. Marque vários para trocar a jornada de uma vez."
       />
+      <AbasPonto grupo="equipe" ativa="/ponto/equipe" papel={sessao.papel} extras={sessao.telasExtras} sp={sp} />
       <section className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {[
           ["Trabalhando", contar("trabalhando"), "trabalhando", "text-emerald-700"],

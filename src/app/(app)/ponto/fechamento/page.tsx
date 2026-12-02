@@ -10,6 +10,7 @@ import { formatarData, formatarDataHora } from "@/lib/formatos";
 import { duracao, hojeLocal, limitesMes, saldoTexto } from "@/lib/ponto/calculo";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
+import { AbasPonto } from "../_ui/abas";
 import { BarraFiltrosPonto, lerFiltrosPonto } from "../_ui/filtros";
 import { FecharMes, ReabrirMes } from "./acoes-fechamento";
 import { fecharMes, reabrirMes } from "./actions";
@@ -61,6 +62,7 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/ponto
         titulo={`Fechamento · ${rotuloMes(mes)}`}
         descricao="Confira as inconsistências e os ajustes pendentes de cada filial. Fechar trava o mês e lança o saldo de cada funcionário no banco de horas; só o administrador reabre."
       />
+      <AbasPonto grupo="fechamento" ativa="/ponto/fechamento" papel={sessao.papel} extras={sessao.telasExtras} sp={sp} />
       <BarraFiltrosPonto rota="/ponto/fechamento" filtros={filtros} mes={mes} busca={false} />
 
       <section className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">

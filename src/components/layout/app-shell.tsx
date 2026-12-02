@@ -25,7 +25,7 @@ import { Emblema } from "@/components/layout/marca";
 import { SinoPendencias } from "@/components/layout/sino-pendencias";
 import { useTema } from "@/components/layout/tema";
 import { AvisoInstalarApp, useInstalarPeloMenu } from "@/components/layout/aviso-instalar";
-import { grupoDaRota, inicioDoGrupo, itemDaRota, navParaPapel } from "@/lib/nav";
+import { grupoDaRota, inicioDoGrupo, itemDaRota, navParaPapel, telaDoMenu } from "@/lib/nav";
 import { PAPEL_LABEL, type AppRole } from "@/lib/roles";
 import { COOKIE_MENU, type Tema } from "@/lib/tema";
 import { cn } from "@/lib/utils";
@@ -111,11 +111,14 @@ function NavLinks({ papel, extras, bloqueios, pathname, recolhido, onNavigate }:
   const grupos = navParaPapel(papel, extras, bloqueios);
   const { salvos, alternar } = useGruposAbertos();
   const idBase = React.useId();
-  // a tela ativa é a de endereço mais longo que casa (Financeiro × Financeiro › Diferença de caixa)
-  const ativoHref = grupos
-    .flatMap((g) => g.itens.map((i) => i.href))
-    .filter((h) => pathname === h || pathname.startsWith(h + "/"))
-    .sort((a, b) => b.length - a.length)[0];
+  // a tela ativa é a de endereço mais longo que casa (Financeiro × Financeiro › Diferença de caixa); numa aba de outra
+  // tela (Fechamento › Relatórios), a tela de fora
+  const ativoHref =
+    telaDoMenu(pathname) ??
+    grupos
+      .flatMap((g) => g.itens.map((i) => i.href))
+      .filter((h) => pathname === h || pathname.startsWith(h + "/"))
+      .sort((a, b) => b.length - a.length)[0];
 
   return (
     <nav aria-label="Menu principal" className={cn("flex-1 overflow-y-auto pb-4", recolhido ? "px-2 [scrollbar-width:none]" : "px-3")}>

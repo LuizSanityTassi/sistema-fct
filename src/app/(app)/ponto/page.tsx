@@ -12,6 +12,7 @@ import { duracao, hojeLocal, limitesMes, saldoTexto, type ApuracaoDia } from "@/
 import { situacaoAgora } from "@/lib/ponto/situacao";
 import { createClient } from "@/lib/supabase/server";
 import type { Tom } from "@/lib/tons";
+import { AbasPonto } from "./_ui/abas";
 import { BarraFiltrosPonto, lerFiltrosPonto } from "./_ui/filtros";
 
 export const metadata = { title: "Painel do ponto" };
@@ -34,6 +35,7 @@ export default async function PainelPontoPage({ searchParams }: PageProps<"/pont
     return (
       <>
         <PageHeader eyebrow="Ponto" titulo="Painel do ponto" />
+        <AbasPonto grupo="equipe" ativa="/ponto" papel={sessao.papel} extras={sessao.telasExtras} sp={sp} />
         <BarraFiltrosPonto rota="/ponto" filtros={filtros} mes={mes} />
         <Painel>
           <EstadoVazio icone={Users} titulo="Nenhum funcionário neste filtro" descricao="Troque a filial ou limpe os filtros." />
@@ -131,6 +133,7 @@ export default async function PainelPontoPage({ searchParams }: PageProps<"/pont
           </>
         }
       />
+      <AbasPonto grupo="equipe" ativa="/ponto" papel={sessao.papel} extras={sessao.telasExtras} sp={sp} />
       <BarraFiltrosPonto rota="/ponto" filtros={filtros} mes={mes} />
 
       {mesCorrente && (

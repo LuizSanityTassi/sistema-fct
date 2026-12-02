@@ -12,6 +12,7 @@ import { local } from "@/lib/ponto/calculo";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
 import type { Tom } from "@/lib/tons";
+import { AbasPonto } from "../_ui/abas";
 import { BarraFiltrosPonto, lerFiltrosPonto } from "../_ui/filtros";
 
 export const metadata = { title: "Auditoria do ponto" };
@@ -88,6 +89,7 @@ export default async function AuditoriaPontoPage({ searchParams }: PageProps<"/p
         titulo="Auditoria do ponto"
         descricao="Tudo o que mudou no ponto: registros, ajustes (antes e depois), aprovações, escalas, ausências, fechamentos, reaberturas e exportações, com quem fez e quando."
       />
+      <AbasPonto grupo="fechamento" ativa="/ponto/auditoria" papel={sessao.papel} extras={sessao.telasExtras} sp={sp} />
       <BarraFiltrosPonto
         rota="/ponto/auditoria"
         filtros={filtros}

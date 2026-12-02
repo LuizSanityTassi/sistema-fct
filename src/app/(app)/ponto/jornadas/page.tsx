@@ -6,6 +6,7 @@ import { EstadoVazio, LinkPainel, Painel } from "@/components/layout/painel";
 import { Status } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { exigirAcesso } from "@/lib/auth/session";
+import { AbasPonto } from "../_ui/abas";
 import { listarUnidadesParaSelecao } from "@/lib/data/funcionarios";
 import { administraPonto, configFiliais, listarJornadas } from "@/lib/data/ponto";
 import { cargaSemanal, duracao, hojeLocal } from "@/lib/ponto/calculo";
@@ -56,6 +57,7 @@ export default async function JornadasPage({ searchParams }: PageProps<"/ponto/j
           </>
         }
       />
+      <AbasPonto grupo="escalas" ativa="/ponto/jornadas" papel={sessao.papel} extras={sessao.telasExtras} sp={sp} />
       {ok && (
         <div className="mb-4">
           <AvisoSucesso mensagem={ok} />

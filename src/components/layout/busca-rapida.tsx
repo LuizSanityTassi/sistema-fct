@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Banknote, Building2, ClipboardList, CornerDownLeft, LifeBuoy, Loader2, MessageCircleQuestion, MonitorCog, Search, Store, UserCog, Users, type LucideIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { buscaValida, type GrupoBusca, type TipoBusca } from "@/lib/busca";
-import { navParaPapel } from "@/lib/nav";
+import { telasDaBusca } from "@/lib/nav";
 import { perguntasDoPapel } from "@/lib/perguntas/catalogo";
 import type { AppRole } from "@/lib/roles";
 import { cn } from "@/lib/utils";
@@ -43,7 +43,7 @@ export function BuscaRapida({ papel, extras, bloqueios }: { papel: AppRole; extr
   const espera = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const pedido = React.useRef<AbortController | null>(null);
 
-  const itens = React.useMemo(() => navParaPapel(papel, extras, bloqueios).flatMap((g) => g.itens.map((i) => ({ ...i, grupo: g.titulo ?? "Início" }))), [papel, extras, bloqueios]);
+  const itens = React.useMemo(() => telasDaBusca(papel, extras, bloqueios).flatMap((g) => g.itens.map((i) => ({ ...i, grupo: g.titulo ?? "Início" }))), [papel, extras, bloqueios]);
   const telas = React.useMemo(() => {
     const t = normalizar(termo.trim());
     if (!t) return itens;

@@ -7,6 +7,7 @@ import { apurar, lerMes, listarEquipe, mesAnterior, proximoMes, rotuloMes } from
 import { DIAS_SEMANA_CURTO, diaSemana, duracao, hojeLocal, limitesMes, type ApuracaoDia, type TipoAusencia } from "@/lib/ponto/calculo";
 import { cn } from "@/lib/utils";
 import { MarcarTodos } from "../equipe/lote-form";
+import { AbasPonto } from "../_ui/abas";
 import { BarraFiltrosPonto, lerFiltrosPonto } from "../_ui/filtros";
 import { textoHorario } from "../_ui/resumo-jornada";
 import { programarPeriodo } from "./actions";
@@ -73,6 +74,7 @@ export default async function EscalasPage({ searchParams }: PageProps<"/ponto/es
           </div>
         }
       />
+      <AbasPonto grupo="escalas" ativa="/ponto/escalas" papel={sessao.papel} extras={sessao.telasExtras} sp={sp} />
       <BarraFiltrosPonto rota="/ponto/escalas" filtros={filtros} mes={mes} />
 
       {grande ? (
