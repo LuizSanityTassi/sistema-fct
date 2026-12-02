@@ -706,6 +706,62 @@ export async function buscarDiferencasCaixaTrier(
   return { restantes, ms: Date.now() - comeco };
 }
 
+// ---------- retiradas de caixa: "Movimentos Caixa Balcão" (Rel_0047) ----------
+
+export type TentativaMovimentos = { saida: string; campos: Record<string, string>; resposta?: string; mensagem?: string; arquivo?: string; tamanho?: number; base64?: string };
+export type AmostraMovimentos = { campos: CampoTrier[]; padroes: Record<string, string>; inicio: string; script: string; tentativas: TentativaMovimentos[] };
+
+/**
+ * Amostra da tela "Movimentos Caixa Balcão" (Rel_0047) de uma filial num dia: os campos da tela, o script dela e o
+ * relatório em Excel e em HTML, para montar a leitura das retiradas ("RETIRADA DE CAIXA P/ DEPOSITO"). Só leitura.
+ */
+export async function amostraMovimentosCaixaTrier(cred: CredenciaisTrier, diaIso: string, filial: number, prazoMs = 250_000): Promise<AmostraMovimentos> {
+  const comeco = Date.now();
+  const resta = () => prazoMs - (Date.now() - comeco);
+  const ck: Cookies = {};
+  const base = await trierEntrar(cred, ck);
+  try {
+    const pagina = "Rel_0047.pod";
+    const p = await trierPagina(base, pagina, ck);
+    if (!p.serial) throw new TrierErro('o usuário do robô no Trier não abre "Movimentos Caixa Balcão" (Rel_0047).');
+    const inicio = await trierAcao(base, p.serial, "httpStart", { attributes: trierAtributos(p.html) }, ck, 30_000, pagina);
+    let script = "";
+    try {
+      const js = await httpPedido("GET", `${base}js/Rel_0047.js`, null, ck, 20_000);
+      script = js.cod === 200 ? corta(js.corpo.toString("latin1"), 200_000) : `[HTTP ${js.cod}]`;
+    } catch (e) {
+      script = `[erro: ${e instanceof Error ? e.message : String(e)}]`;
+    }
+    const campos = camposDaTela(p.html);
+    const padroes = padroesDoInicio(inicio);
+    const formulario = camposTentativa(campos, padroes);
+    const dia = isoParaBr(diaIso);
+    const tentativas: TentativaMovimentos[] = [];
+    for (const saida of ["4", "3"]) {
+      if (resta() < 30_000) break;
+      const pedido = { ...formulario, id_cod_filialEntrada: String(filial), id_cod_filial: String(filial), dat_abeini: dia, dat_abefim: dia, considerarHistorico: "C", saidaRelatorio: saida, saida };
+      const t: TentativaMovimentos = { saida, campos: pedido };
+      try {
+        const r = await trierAcao(base, p.serial, "runReport", pedido, ck, Math.min(150_000, resta() - 20_000), pagina);
+        t.resposta = corta(r, 20_000);
+        const m = /openReport\('([^']+)'/i.exec(r);
+        if (m) {
+          const arq = await httpPedido("GET", base + m[1].replace(/^\/+/, ""), null, ck, Math.max(10_000, Math.min(60_000, resta() - 10_000)));
+          t.arquivo = m[1];
+          t.tamanho = arq.corpo.length;
+          if (arq.cod === 200 && arq.corpo.length <= 6_000_000) t.base64 = arq.corpo.toString("base64");
+        } else t.mensagem = trierMsg(r) || "o Trier não devolveu arquivo";
+      } catch (e) {
+        t.mensagem = e instanceof Error ? e.message : String(e);
+      }
+      tentativas.push(t);
+    }
+    return { campos, padroes, inicio: corta(inicio, 60_000), script, tentativas };
+  } finally {
+    await trierSair(base, ck);
+  }
+}
+
 // ---------- vendas: os relatórios do Trier de onde sai o painel de vendas (todas as filiais, um período, Excel) ----------
 
 /**
