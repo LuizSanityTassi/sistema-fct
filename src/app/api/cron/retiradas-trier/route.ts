@@ -36,7 +36,15 @@ export async function GET(req: Request) {
   after(async () => {
     const t0 = Date.now();
     try {
-      const a = await amostraMovimentosCaixaTrier(cred, dia, filial, 270_000);
+      const caixa = u.searchParams.get("caixa") ?? "";
+      const variacoes = [
+        { rotulo: "período (selecao2=0)", ajustes: { selecao2: "0" } },
+        { rotulo: "período com habilitaComponentes", ajustes: { selecao2: "0" }, antes: "habilitaComponentes" },
+        { rotulo: "período, selecao1=1", ajustes: { selecao2: "0", selecao1: "1" } },
+        ...(caixa ? [{ rotulo: `caixa ${caixa}`, ajustes: { selecao2: "1", num_caixaEntrada: caixa, num_caixa: caixa } }] : []),
+        ...(caixa ? [{ rotulo: `caixa ${caixa} em HTML`, ajustes: { selecao2: "1", num_caixaEntrada: caixa, num_caixa: caixa, saidaRelatorio: "3" } }] : []),
+      ];
+      const a = await amostraMovimentosCaixaTrier(cred, dia, filial, variacoes, 270_000);
       // o Excel lido em linhas, para eu ver o formato sem baixar o arquivo
       const matrizes = a.tentativas.map((t) => {
         if (!t.base64 || t.saida !== "4") return null;
@@ -47,7 +55,7 @@ export async function GET(req: Request) {
           return [[`erro ao ler o Excel: ${e instanceof Error ? e.message : String(e)}`]];
         }
       });
-      const resumo = { tema: "retiradas_amostra", dia, filial, ms: Date.now() - t0, tentativas: a.tentativas.map((t) => ({ saida: t.saida, arquivo: t.arquivo ?? null, tamanho: t.tamanho ?? null, mensagem: t.mensagem ?? null })) };
+      const resumo = { tema: "retiradas_amostra", dia, filial, ms: Date.now() - t0, tentativas: a.tentativas.map((t) => ({ rotulo: t.rotulo, saida: t.saida, arquivo: t.arquivo ?? null, tamanho: t.tamanho ?? null, mensagem: t.mensagem ?? null })) };
       await admin.from("integracao_diagnosticos").insert({ sistema: "trier", resumo: resumo as unknown as Json, dados: { ...a, matrizes } as unknown as Json });
       console.log("[cron retiradas-trier] amostra", JSON.stringify(resumo));
     } catch (e) {

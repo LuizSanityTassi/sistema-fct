@@ -708,14 +708,16 @@ export async function buscarDiferencasCaixaTrier(
 
 // ---------- retiradas de caixa: "Movimentos Caixa Balcão" (Rel_0047) ----------
 
-export type TentativaMovimentos = { saida: string; campos: Record<string, string>; resposta?: string; mensagem?: string; arquivo?: string; tamanho?: number; base64?: string };
-export type AmostraMovimentos = { campos: CampoTrier[]; padroes: Record<string, string>; inicio: string; script: string; tentativas: TentativaMovimentos[] };
+export type TentativaMovimentos = { rotulo: string; saida: string; campos: Record<string, string>; antes?: string; resposta?: string; mensagem?: string; arquivo?: string; tamanho?: number; base64?: string };
+export type AmostraMovimentos = { campos: CampoTrier[]; padroes: Record<string, string>; inicio: string; script: string; html: string; tentativas: TentativaMovimentos[] };
+/** Variações tentadas na amostra (a tela pede "Número Caixa" no modo padrão; selecao2 parece ser período × caixa). */
+export type VariacaoMovimentos = { rotulo: string; ajustes: Record<string, string>; antes?: string };
 
 /**
  * Amostra da tela "Movimentos Caixa Balcão" (Rel_0047) de uma filial num dia: os campos da tela, o script dela e o
  * relatório em Excel e em HTML, para montar a leitura das retiradas ("RETIRADA DE CAIXA P/ DEPOSITO"). Só leitura.
  */
-export async function amostraMovimentosCaixaTrier(cred: CredenciaisTrier, diaIso: string, filial: number, prazoMs = 250_000): Promise<AmostraMovimentos> {
+export async function amostraMovimentosCaixaTrier(cred: CredenciaisTrier, diaIso: string, filial: number, variacoes: VariacaoMovimentos[], prazoMs = 250_000): Promise<AmostraMovimentos> {
   const comeco = Date.now();
   const resta = () => prazoMs - (Date.now() - comeco);
   const ck: Cookies = {};
@@ -737,12 +739,14 @@ export async function amostraMovimentosCaixaTrier(cred: CredenciaisTrier, diaIso
     const formulario = camposTentativa(campos, padroes);
     const dia = isoParaBr(diaIso);
     const tentativas: TentativaMovimentos[] = [];
-    for (const saida of ["4", "3"]) {
+    for (const v of variacoes) {
       if (resta() < 30_000) break;
-      const pedido = { ...formulario, id_cod_filialEntrada: String(filial), id_cod_filial: String(filial), dat_abeini: dia, dat_abefim: dia, considerarHistorico: "C", saidaRelatorio: saida, saida };
-      const t: TentativaMovimentos = { saida, campos: pedido };
+      const saida = v.ajustes.saidaRelatorio ?? "4";
+      const pedido = { ...formulario, id_cod_filialEntrada: String(filial), id_cod_filial: String(filial), dat_abeini: dia, dat_abefim: dia, considerarHistorico: "C", saidaRelatorio: saida, saida, ...v.ajustes };
+      const t: TentativaMovimentos = { rotulo: v.rotulo, saida, campos: pedido, antes: v.antes };
       try {
-        const r = await trierAcao(base, p.serial, "runReport", pedido, ck, Math.min(150_000, resta() - 20_000), pagina);
+        if (v.antes) await trierAcao(base, p.serial, v.antes, pedido, ck, 30_000, pagina);
+        const r = await trierAcao(base, p.serial, "runReport", pedido, ck, Math.min(120_000, resta() - 20_000), pagina);
         t.resposta = corta(r, 20_000);
         const m = /openReport\('([^']+)'/i.exec(r);
         if (m) {
@@ -756,7 +760,7 @@ export async function amostraMovimentosCaixaTrier(cred: CredenciaisTrier, diaIso
       }
       tentativas.push(t);
     }
-    return { campos, padroes, inicio: corta(inicio, 60_000), script, tentativas };
+    return { campos, padroes, inicio: corta(inicio, 60_000), script, html: corta(p.html, 200_000), tentativas };
   } finally {
     await trierSair(base, ck);
   }
