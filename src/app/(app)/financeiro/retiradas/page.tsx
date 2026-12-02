@@ -52,6 +52,11 @@ export default async function RetiradasPage({ searchParams }: PageProps<"/financ
         }
       />
 
+      {/* provisório (02/12/2026): até o robô ler a "Movimentos Caixa Balcão" (Rel_0047) do Trier */}
+      <p className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+        <strong className="font-semibold">Atenção:</strong> por enquanto a retirada vem do dinheiro informado no fechamento de cada caixa. Retirada feita durante o dia (o caixa fecha com R$ 0,00) ainda não aparece aqui: confira no Trier até a correção.
+      </p>
+
       <form method="get" className="mb-4 grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_auto_auto_auto_auto_auto]">
         <label className="grid gap-1 text-sm">
           <span className="font-medium">Filial</span>

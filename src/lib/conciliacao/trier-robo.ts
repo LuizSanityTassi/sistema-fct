@@ -419,11 +419,22 @@ export function telasCaixaTrier(dia: string, filial: string): TelaTrier[] {
         { acao: "runReport", ajustes: diferencas, arquivo: true },
       ],
     },
+    {
+      // as retiradas de verdade ("RETIRADA DE CAIXA P/ DEPOSITO", saída em dinheiro), movimento por movimento, com caixa,
+      // data, hora e histórico: o "informado" do Relatório de Diferenças não pega a retirada feita durante o dia
+      // (F422 27–28/11/2026: Trier 8.027,00 × portal 1.235,00). Amostra em Excel e em HTML para montar a leitura.
+      pagina: "Rel_0047.pod",
+      rotulo: "Movimentos Caixa Balcão",
+      passos: [
+        { acao: "runReport", ajustes: { ...filialCampos(filial), dat_abeini: dia, dat_abefim: dia, considerarHistorico: "C", saidaRelatorio: "4" }, arquivo: true },
+        { acao: "runReport", ajustes: { ...filialCampos(filial), dat_abeini: dia, dat_abefim: dia, considerarHistorico: "C", saidaRelatorio: "3" }, arquivo: true },
+      ],
+    },
   ];
 }
 
 /** Scripts das telas de caixa (só código da página, sem dados): mostram como pedir a lista de caixas (lupa) e cada botão. */
-const SCRIPTS_TRIER = ["js/Rel_0122.js", "js/Rel_0031.js", "js/Rel_0275.js", "js/sgfpod1.js", "pfw/js/ajax.js", "pfw/js/pfw.js", "pfw/js/pfwListSearch.js"];
+const SCRIPTS_TRIER = ["js/Rel_0122.js", "js/Rel_0047.js", "js/Rel_0031.js", "js/Rel_0275.js", "js/sgfpod1.js", "pfw/js/ajax.js", "pfw/js/pfw.js", "pfw/js/pfwListSearch.js"];
 
 /**
  * Entra no Trier, lê o menu (lista de telas) e, em cada tela de caixa, anota os campos e executa os passos
