@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
-import { caixasColetadosAte, detalheRetiradas, lerFiltrosRetiradas, paramsRetiradas, resumoRetiradas } from "@/lib/data/retiradas";
+import { caixasColetados, detalheRetiradas, lerFiltrosRetiradas, paramsRetiradas, resumoRetiradas } from "@/lib/data/retiradas";
 import { formatarData, formatarDataHora, formatarMoeda } from "@/lib/formatos";
 import { SITUACOES_SANGRIA, TOM_SANGRIA, type SituacaoSangria } from "@/lib/sangrias/rotulos";
 import { createClient } from "@/lib/supabase/server";
@@ -26,15 +26,15 @@ export default async function RetiradasPage({ searchParams }: PageProps<"/financ
   const f = lerFiltrosRetiradas(sp);
   const params = paramsRetiradas(f);
   const supabase = await createClient();
-  const [{ data: lojas }, { data: contas }, coletadoAte] = await Promise.all([
+  const [{ data: lojas }, { data: contas }, coletados] = await Promise.all([
     supabase.from("branches").select("id, codigo, nome, ativo").order("codigo"),
     supabase.from("fin_contas_bancarias").select("id, apelido").eq("ativa", true).eq("aceita_sangria", true).order("apelido"),
-    caixasColetadosAte(),
+    caixasColetados(),
   ]);
   const porId = new Map((lojas ?? []).map((l) => [l.id, l]));
   const filial = f.filial ? porId.get(f.filial) : undefined;
   const podeConferir = sessao.papel === "admin" || sessao.papel === "financeiro";
-  const faltaColetar = !coletadoAte || coletadoAte < f.retAte;
+  const faltaColetar = !coletados.ate || coletados.ate < f.retAte || !coletados.de || coletados.de > f.retDe;
 
   return (
     <>
@@ -51,11 +51,6 @@ export default async function RetiradasPage({ searchParams }: PageProps<"/financ
           ) : undefined
         }
       />
-
-      {/* provisório (02/12/2026): até o robô ler a "Movimentos Caixa Balcão" (Rel_0047) do Trier */}
-      <p className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-        <strong className="font-semibold">Atenção:</strong> por enquanto a retirada vem do dinheiro informado no fechamento de cada caixa. Retirada feita durante o dia (o caixa fecha com R$ 0,00) ainda não aparece aqui: confira no Trier até a correção.
-      </p>
 
       <form method="get" className="mb-4 grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_auto_auto_auto_auto_auto]">
         <label className="grid gap-1 text-sm">
@@ -109,11 +104,7 @@ export default async function RetiradasPage({ searchParams }: PageProps<"/financ
         <p className="mb-4 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
-            Os caixas do Trier foram buscados até {coletadoAte ? formatarData(coletadoAte) : "—"}: as retiradas depois disso ainda não aparecem e a diferença sai errada.{" "}
-            <Link href="/financeiro/diferenca-caixa" className="font-medium underline">
-              Buscar do Trier em Diferença de caixa
-            </Link>
-            .
+            As retiradas do Trier foram buscadas de {coletados.de ? formatarData(coletados.de) : "—"} a {coletados.ate ? formatarData(coletados.ate) : "—"}: fora disso ainda não aparecem e a diferença sai errada. O robô busca sozinho toda manhã.
           </span>
         </p>
       )}
@@ -199,15 +190,16 @@ async function DetalheFilial({ filtros, params, podeConferir }: { filtros: Retur
   return (
     <div className="grid gap-4">
       <div className="grid gap-4 lg:grid-cols-2">
-        <Painel id="retiradas" titulo="Retiradas dos caixas" descricao={`Trier · fechamento de ${formatarData(filtros.retDe)} a ${formatarData(filtros.retAte)}`}>
+        <Painel id="retiradas" titulo="Retiradas dos caixas" descricao={`Trier · retiradas de caixa para depósito de ${formatarData(filtros.retDe)} a ${formatarData(filtros.retAte)}`}>
           {d.retiradas.length === 0 ? (
-            <EstadoVazio compacto icone={ArrowLeftRight} titulo="Nenhum caixa com retirada no período" />
+            <EstadoVazio compacto icone={ArrowLeftRight} titulo="Nenhuma retirada no período" />
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Caixa</TableHead>
                   <TableHead>Data</TableHead>
+                  <TableHead className="hidden sm:table-cell">Hora</TableHead>
                   <TableHead className="hidden sm:table-cell">Operador</TableHead>
                   <TableHead className="text-right">Valor</TableHead>
                 </TableRow>
@@ -217,6 +209,7 @@ async function DetalheFilial({ filtros, params, podeConferir }: { filtros: Retur
                   <TableRow key={r.id}>
                     <TableCell className="font-mono text-xs">{r.caixa ?? "—"}</TableCell>
                     <TableCell className="tabular-nums">{formatarData(r.data)}</TableCell>
+                    <TableCell className="hidden tabular-nums sm:table-cell">{r.hora ?? "—"}</TableCell>
                     <TableCell className="hidden text-xs sm:table-cell">{r.operador}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatarMoeda(r.valor)}</TableCell>
                   </TableRow>
@@ -224,7 +217,7 @@ async function DetalheFilial({ filtros, params, podeConferir }: { filtros: Retur
               </TableBody>
               <TableFooter>
                 <TableRow>
-                  <TableCell colSpan={3}>Total de retirada</TableCell>
+                  <TableCell colSpan={4}>Total de retirada</TableCell>
                   <TableCell className="text-right tabular-nums">{formatarMoeda(d.totalRetirada)}</TableCell>
                 </TableRow>
               </TableFooter>

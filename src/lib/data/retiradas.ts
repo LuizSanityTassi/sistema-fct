@@ -1,6 +1,7 @@
 // Retiradas de caixa × depósitos declarados (servidor) — a tela "Pesquisar Retirada de Caixa" da Zanini.
-// Retirada = o "informado" do dinheiro de cada caixa no Relatório de Diferenças do Trier (caixa_diferencas), na data
-// de fechamento do caixa (é quando a loja retira para depositar; conferido com a Zanini: F015 caixas 2390–2392).
+// Retirada = cada "RETIRADA DE CAIXA P/ DEPOSITO" (saída) da "Movimentos Caixa Balcão" do Trier (caixa_movimentos), pela
+// data do movimento. Até 02/12/2026 era o "informado" do dinheiro no fechamento (Relatório de Diferenças), que não pega
+// a retirada feita durante o dia (F422 27–28/11/2026: Trier 8.027,00 × portal 1.235,00).
 // Declarado = as sangrias da loja (não canceladas) pela data do depósito. Diferença = retirada − declarado.
 import { createClient } from "@/lib/supabase/server";
 
@@ -24,24 +25,25 @@ export function lerFiltrosRetiradas(sp: Record<string, string | string[] | undef
 
 export const paramsRetiradas = (f: FiltrosRetiradas) => ({ filial: f.filial, conta: f.conta, ret_de: f.retDe, ret_ate: f.retAte, dep_de: f.depDe, dep_ate: f.depAte });
 
-export type Retirada = { id: string; branchId: string; caixa: number | null; data: string; operador: string; valor: number };
+export type Retirada = { id: string; branchId: string; caixa: number | null; data: string; hora: string | null; operador: string; valor: number };
 export type Declarado = { id: string; branchId: string; deposito: string; retirada: string; banco: string; numero: string | null; valor: number; situacao: string; observacao: string | null };
 
 async function buscarRetiradas(f: FiltrosRetiradas, filial?: string): Promise<Retirada[]> {
   const supabase = await createClient();
   let q = supabase
-    .from("caixa_diferencas")
-    .select("id, branch_id, numero_caixa, dia, fechamento, nome_operador, informado")
-    .eq("origem", "trier")
-    .gt("informado", 0)
-    .or(`and(fechamento.gte.${f.retDe},fechamento.lte.${f.retAte}),and(fechamento.is.null,dia.gte.${f.retDe},dia.lte.${f.retAte})`)
-    .order("fechamento")
-    .order("numero_caixa")
+    .from("caixa_movimentos")
+    .select("id, branch_id, numero_caixa, data, hora, operador, valor, historico, historico_cod")
+    .eq("tipo", "S")
+    .or("historico_cod.eq.2,historico.ilike.%RETIRADA%")
+    .gte("data", f.retDe)
+    .lte("data", f.retAte)
+    .order("data")
+    .order("hora")
     .limit(10000);
   if (filial) q = q.eq("branch_id", filial);
   const { data, error } = await q;
   if (error) throw new Error(error.message);
-  return (data ?? []).map((c) => ({ id: c.id, branchId: c.branch_id, caixa: c.numero_caixa, data: c.fechamento ?? c.dia, operador: c.nome_operador ?? "—", valor: Number(c.informado) }));
+  return (data ?? []).map((c) => ({ id: c.id, branchId: c.branch_id, caixa: c.numero_caixa, data: c.data, hora: c.hora ? c.hora.slice(0, 8) : null, operador: c.operador ?? "—", valor: Number(c.valor) }));
 }
 
 async function buscarDeclarado(f: FiltrosRetiradas, filial?: string): Promise<Declarado[]> {
@@ -72,11 +74,14 @@ async function buscarDeclarado(f: FiltrosRetiradas, filial?: string): Promise<De
   }));
 }
 
-/** Até que dia os caixas já foram buscados no Trier (sem isso a retirada sai menor que a real). */
-export async function caixasColetadosAte() {
+/** De que dia a que dia as retiradas (movimentos de caixa) já foram buscadas no Trier (fora disso a retirada sai menor). */
+export async function caixasColetados() {
   const supabase = await createClient();
-  const { data } = await supabase.from("caixa_diferencas").select("dia").eq("origem", "trier").order("dia", { ascending: false }).limit(1).maybeSingle();
-  return data?.dia ?? null;
+  const [{ data: ult }, { data: pri }] = await Promise.all([
+    supabase.from("caixa_movimentos_coletas").select("dia").is("erro", null).order("dia", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("caixa_movimentos_coletas").select("dia").is("erro", null).order("dia", { ascending: true }).limit(1).maybeSingle(),
+  ]);
+  return { de: pri?.dia ?? null, ate: ult?.dia ?? null };
 }
 
 const COLUNAS_CONF = "id, branch_id, retirada_de, retirada_ate, deposito_de, deposito_ate, conta_id, total_retirada, total_declarado, diferenca, conferido, comentario, criado_por_nome, criado_em";

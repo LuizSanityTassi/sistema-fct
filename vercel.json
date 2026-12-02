@@ -20,6 +20,8 @@
     { "path": "/api/cron/vendas-trier", "schedule": "30 9 * * *" },
     { "path": "/api/cron/compras-trier", "schedule": "0 10 * * *" },
     { "path": "/api/cron/compras-trier", "schedule": "0 18 * * 1-6" },
-    { "path": "/api/cron/crm-bunker", "schedule": "0 10 * * *" }
+    { "path": "/api/cron/crm-bunker", "schedule": "0 10 * * *" },
+    { "path": "/api/cron/retiradas-trier", "schedule": "40 9 * * *" },
+    { "path": "/api/cron/retiradas-trier", "schedule": "40 11 * * *" }
   ]
 }

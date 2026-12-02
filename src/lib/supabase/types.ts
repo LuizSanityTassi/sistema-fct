@@ -6433,6 +6433,97 @@ export type Database = {
         }
         Relationships: []
       }
+      caixa_movimentos: {
+        Row: {
+          branch_id: string
+          coletado_em: string
+          data: string
+          dia_abertura: string
+          historico: string | null
+          historico_cod: number | null
+          hora: string | null
+          id: string
+          moeda: string | null
+          numero_caixa: number | null
+          observacao: string | null
+          operador: string | null
+          tipo: string
+          valor: number
+        }
+        Insert: {
+          branch_id: string
+          coletado_em?: string
+          data: string
+          dia_abertura: string
+          historico?: string | null
+          historico_cod?: number | null
+          hora?: string | null
+          id?: string
+          moeda?: string | null
+          numero_caixa?: number | null
+          observacao?: string | null
+          operador?: string | null
+          tipo: string
+          valor: number
+        }
+        Update: {
+          branch_id?: string
+          coletado_em?: string
+          data?: string
+          dia_abertura?: string
+          historico?: string | null
+          historico_cod?: number | null
+          hora?: string | null
+          id?: string
+          moeda?: string | null
+          numero_caixa?: number | null
+          observacao?: string | null
+          operador?: string | null
+          tipo?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "caixa_movimentos_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      caixa_movimentos_coletas: {
+        Row: {
+          branch_id: string
+          coletado_em: string
+          dia: string
+          erro: string | null
+          movimentos: number
+        }
+        Insert: {
+          branch_id: string
+          coletado_em?: string
+          dia: string
+          erro?: string | null
+          movimentos?: number
+        }
+        Update: {
+          branch_id?: string
+          coletado_em?: string
+          dia?: string
+          erro?: string | null
+          movimentos?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "caixa_movimentos_coletas_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       caixa_operadores: {
         Row: {
           cod_operador: number
@@ -8005,6 +8096,10 @@ export type Database = {
           vendedor_codigo: string | null
           vendedor_nome: string | null
         }[]
+      }
+      caixa_movimentos_gravar: {
+        Args: { p_branch: string; p_dia: string; p_erro?: string | null; p_movimentos: Json }
+        Returns: number
       }
       crm_vendedores_bunker: {
         Args: never
