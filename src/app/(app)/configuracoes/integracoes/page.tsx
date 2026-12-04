@@ -7,8 +7,8 @@ import { EMPRESAS_OMIE, statusChaves, type EmpresaOmie } from "@/lib/conciliacao
 import { credenciaisTrier, SEGREDOS, statusSegredos } from "@/lib/integracoes/segredos";
 import { formatarDataHora } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
-import { diagnosticarRelatoriosTrier, diagnosticarRelatoriosVendasTrier, salvarBunker, salvarOmie, salvarSmtp, salvarTrier } from "./actions";
-import { BunkerForm, DiagnosticoTrierForm, OmieForm, SmtpForm, TrierForm } from "./formularios";
+import { diagnosticarRelatoriosTrier, diagnosticarRelatoriosVendasTrier, salvarBunker, salvarClick, salvarOmie, salvarSmtp, salvarTrier } from "./actions";
+import { BunkerForm, ClickForm, DiagnosticoTrierForm, OmieForm, SmtpForm, TrierForm } from "./formularios";
 
 export const metadata = { title: "Integrações" };
 // o diagnóstico do Trier entra no sistema e gera relatórios: precisa do tempo máximo da função
@@ -143,6 +143,22 @@ export default async function IntegracoesPage() {
           . Os dados dos clientes (CPF, nome, telefone) não são gravados: só os totais por loja e vendedor.
         </p>
         <BunkerForm action={salvarBunker} salvo={segredos[SEGREDOS.bunker_auth].configurado} />
+      </section>
+
+      <section id="click" className="mb-4 scroll-mt-20 rounded-xl border bg-card p-5">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold">Click — Indicadores (venda, margem, mix e estoque)</h2>
+          <Estado ok={segredos[SEGREDOS.click_senha].configurado && segredos[SEGREDOS.click_email].configurado} texto={segredos[SEGREDOS.click_senha].configurado && segredos[SEGREDOS.click_email].configurado ? "configurado" : "falta o usuário"} />
+          {quando("click_senha") && <span className="text-xs text-muted-foreground">senha alterada em {formatarDataHora(quando("click_senha")!)}</span>}
+        </div>
+        <p className="mb-3 text-xs text-muted-foreground">
+          Login do Click Solutions BI. Com ele, todo dia de manhã (depois da carga da madrugada do Click) o portal busca a venda, a margem, os clientes, o mix por linha e a foto do estoque de cada loja e mostra em{" "}
+          <Link href="/vendas/indicadores" className="text-fct-tinta underline">
+            Comercial → Indicadores
+          </Link>
+          . Só os totais são gravados.
+        </p>
+        <ClickForm action={salvarClick} status={{ email: segredos[SEGREDOS.click_email].configurado, senha: segredos[SEGREDOS.click_senha].configurado }} />
       </section>
 
       <section className="rounded-xl border bg-card p-5 text-sm">

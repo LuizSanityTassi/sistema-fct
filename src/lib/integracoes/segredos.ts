@@ -23,6 +23,8 @@ export const SEGREDOS = {
   smtp_usuario: "integ_smtp_usuario",
   smtp_senha: "integ_smtp_senha",
   bunker_auth: "integ_bunker_auth",
+  click_email: "integ_click_email",
+  click_senha: "integ_click_senha",
 } as const;
 export type NomeSegredo = (typeof SEGREDOS)[keyof typeof SEGREDOS];
 
@@ -146,4 +148,22 @@ export async function chaveBunker(supabase: Cliente): Promise<string | null> {
     /* sem permissão de leitura: cai no ambiente */
   }
   return process.env.BUNKER_AUTH_CODE?.trim() || null;
+}
+
+/** Click (Click Solutions BI): e-mail e senha do usuário do robô, gravados na tela de Integrações (sem alternativa no ambiente). */
+export async function credenciaisClickServico(admin: Cliente): Promise<{ email: string; senha: string } | null> {
+  const { data } = await admin.rpc("integracao_ler_segredos_servico", { p_nomes: [SEGREDOS.click_email, SEGREDOS.click_senha] });
+  const s: Partial<Record<NomeSegredo, string>> = {};
+  for (const r of data ?? []) if (r.valor) s[r.nome as NomeSegredo] = r.valor;
+  return s.integ_click_email && s.integ_click_senha ? { email: s.integ_click_email, senha: s.integ_click_senha } : null;
+}
+
+/** O mesmo, para quem está logado (admin/financeiro): o banco confere a permissão antes de ler. */
+export async function credenciaisClick(supabase: Cliente): Promise<{ email: string; senha: string } | null> {
+  try {
+    const s = await lerSegredos(supabase, [SEGREDOS.click_email, SEGREDOS.click_senha]);
+    return s.integ_click_email && s.integ_click_senha ? { email: s.integ_click_email, senha: s.integ_click_senha } : null;
+  } catch {
+    return null;
+  }
 }

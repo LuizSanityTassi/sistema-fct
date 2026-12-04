@@ -475,6 +475,13 @@ export const NAV: NavGrupo[] = [
         descricao: "Venda da equipe de tele-vendas como uma loja à parte: ranking dos vendedores, equipes (Criciúma, Concórdia, Lages) e onde a venda foi lançada.",
       },
       {
+        label: "Indicadores (Click)",
+        href: "/vendas/indicadores",
+        icon: Gauge,
+        papeis: ["admin", "financeiro", "coordenador", "gerente"],
+        descricao: "Como o painel da NGV, com os números do Click: venda, clientes, ticket, margem, aproveitamento e desconto (contra o mês anterior e o ano passado), evolução de 24 meses, lojas, mix por linha e estoque (cobertura, excesso, falta).",
+      },
+      {
         label: "CRM (fidelização)",
         href: "/vendas/crm",
         icon: HeartHandshake,

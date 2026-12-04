@@ -8,7 +8,8 @@ import { atualizarCadastrosOmie } from "@/lib/conciliacao/omie-envio";
 import { diagnosticarTrier, diagnosticarVendasTrier, testarLoginTrier } from "@/lib/conciliacao/trier-robo";
 import { SMTP_PADRAO, testarSmtp } from "@/lib/email";
 import { testarBunker } from "@/lib/crm/bunker-api";
-import { chaveBunker, chavesOmieDe, credenciaisTrier, lerSegredos, salvarSegredo, SEGREDOS } from "@/lib/integracoes/segredos";
+import { testarClick } from "@/lib/click/api";
+import { chaveBunker, chavesOmieDe, credenciaisClick, credenciaisTrier, lerSegredos, salvarSegredo, SEGREDOS } from "@/lib/integracoes/segredos";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
 
@@ -252,5 +253,42 @@ export async function salvarBunker(_prev: EstadoIntegracao, fd: FormData): Promi
     return { ok: `Salvo e testado: o Bunker respondeu (${r.total.toLocaleString("pt-BR")} vendas ontem).` };
   } catch (e) {
     return { erro: `Salvo, mas o Bunker recusou: ${mensagem(e)}` };
+  }
+}
+
+/** Click (Click Solutions BI): e-mail e senha do usuário do robô dos Indicadores. "Salvar e testar" entra no Click. */
+export async function salvarClick(_prev: EstadoIntegracao, fd: FormData): Promise<EstadoIntegracao> {
+  const sessao = await exigirAdmin();
+  if (!sessao) return { erro: "Só o administrador altera integrações." };
+  const supabase = await createClient();
+  const email = texto(fd, "email");
+  const senha = typeof fd.get("senha") === "string" ? String(fd.get("senha")) : "";
+  const limpar = fd.get("limpar") === "1";
+  const testar = fd.get("testar") === "1";
+  if (email && !/^\S+@\S+\.\S+$/.test(email)) return { erro: "E-mail do Click inválido." };
+  try {
+    if (limpar) {
+      await salvarSegredo(supabase, SEGREDOS.click_email, "");
+      await salvarSegredo(supabase, SEGREDOS.click_senha, "");
+    } else {
+      if (email) await salvarSegredo(supabase, SEGREDOS.click_email, email);
+      if (senha) await salvarSegredo(supabase, SEGREDOS.click_senha, senha);
+    }
+  } catch (e) {
+    return { erro: `Não consegui gravar: ${mensagem(e)}` };
+  }
+  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { click: limpar ? "limpou" : { email: !!email, senha: !!senha } } });
+  revalidar();
+  revalidatePath("/vendas/indicadores");
+  if (limpar) return { ok: "Usuário do Click apagado: o robô dos Indicadores para." };
+  if (!testar) return { ok: "Usuário do Click salvo." };
+  const cred = await credenciaisClick(supabase);
+  if (!cred) return { erro: "Falta o e-mail ou a senha do Click." };
+  try {
+    const r = await testarClick(cred);
+    const carga = r.ultimaCarga ? new Date(r.ultimaCarga).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "sem data";
+    return { ok: `Salvo e testado: entrei no Click (última carga ${carga}; venda do mês até agora R$ ${r.vendaMes.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, ${r.clientesMes.toLocaleString("pt-BR")} clientes).` };
+  } catch (e) {
+    return { erro: `Salvo, mas o Click recusou: ${mensagem(e)}` };
   }
 }

@@ -6524,6 +6524,221 @@ export type Database = {
           },
         ]
       }
+      click_coletas: {
+        Row: {
+          carga_click: string | null
+          id: string
+          iniciado_em: string
+          mensagem: string | null
+          ok: boolean | null
+          resumo: Json
+          terminado_em: string | null
+        }
+        Insert: {
+          carga_click?: string | null
+          id?: string
+          iniciado_em?: string
+          mensagem?: string | null
+          ok?: boolean | null
+          resumo?: Json
+          terminado_em?: string | null
+        }
+        Update: {
+          carga_click?: string | null
+          id?: string
+          iniciado_em?: string
+          mensagem?: string | null
+          ok?: boolean | null
+          resumo?: Json
+          terminado_em?: string | null
+        }
+        Relationships: []
+      }
+      click_estoque: {
+        Row: {
+          branch_id: string | null
+          coletado_em: string
+          curva: string
+          data_foto: string
+          demanda: number
+          estoque: number
+          excesso: number
+          faixa_parado: string
+          filial: number
+          linha: string
+          perda: number
+          qtd: number
+        }
+        Insert: {
+          branch_id?: string | null
+          coletado_em?: string
+          curva?: string
+          data_foto: string
+          demanda?: number
+          estoque?: number
+          excesso?: number
+          faixa_parado?: string
+          filial: number
+          linha?: string
+          perda?: number
+          qtd?: number
+        }
+        Update: {
+          branch_id?: string | null
+          coletado_em?: string
+          curva?: string
+          data_foto?: string
+          demanda?: number
+          estoque?: number
+          excesso?: number
+          faixa_parado?: string
+          filial?: number
+          linha?: string
+          perda?: number
+          qtd?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "click_estoque_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      click_estoque_mes: {
+        Row: {
+          branch_id: string | null
+          data_foto: string
+          demanda: number
+          estoque: number
+          excesso: number
+          filial: number
+          mes: string
+          perda: number
+        }
+        Insert: {
+          branch_id?: string | null
+          data_foto: string
+          demanda?: number
+          estoque?: number
+          excesso?: number
+          filial: number
+          mes: string
+          perda?: number
+        }
+        Update: {
+          branch_id?: string | null
+          data_foto?: string
+          demanda?: number
+          estoque?: number
+          excesso?: number
+          filial?: number
+          mes?: string
+          perda?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "click_estoque_mes_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      click_linhas_mes: {
+        Row: {
+          branch_id: string | null
+          coletado_em: string
+          desconto: number
+          filial: number
+          itens: number
+          linha: string
+          margem: number
+          mes: string
+          venda: number
+        }
+        Insert: {
+          branch_id?: string | null
+          coletado_em?: string
+          desconto?: number
+          filial: number
+          itens?: number
+          linha: string
+          margem?: number
+          mes: string
+          venda?: number
+        }
+        Update: {
+          branch_id?: string | null
+          coletado_em?: string
+          desconto?: number
+          filial?: number
+          itens?: number
+          linha?: string
+          margem?: number
+          mes?: string
+          venda?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "click_linhas_mes_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      click_vendas_dia: {
+        Row: {
+          aprov_num: number | null
+          branch_id: string | null
+          clientes: number
+          coletado_em: string
+          data: string
+          desconto: number
+          filial: number
+          itens: number
+          margem: number
+          venda: number
+        }
+        Insert: {
+          aprov_num?: number | null
+          branch_id?: string | null
+          clientes?: number
+          coletado_em?: string
+          data: string
+          desconto?: number
+          filial: number
+          itens?: number
+          margem?: number
+          venda?: number
+        }
+        Update: {
+          aprov_num?: number | null
+          branch_id?: string | null
+          clientes?: number
+          coletado_em?: string
+          data?: string
+          desconto?: number
+          filial?: number
+          itens?: number
+          margem?: number
+          venda?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "click_vendas_dia_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       caixa_operadores: {
         Row: {
           cod_operador: number
@@ -8100,6 +8315,21 @@ export type Database = {
       caixa_movimentos_gravar: {
         Args: { p_branch: string; p_dia: string; p_erro?: string | null; p_movimentos: Json }
         Returns: number
+      }
+      click_gravar_mes: { Args: { p_mes: string; p_dias: Json; p_linhas: Json }; Returns: number }
+      click_gravar_estoque: { Args: { p_data: string; p_linhas: Json }; Returns: number }
+      click_vendas_periodo: {
+        Args: { p_de: string; p_ate: string }
+        Returns: { filial: number; branch_id: string | null; venda: number; margem: number; desconto: number; clientes: number; itens: number; aprov_num: number | null; aprov_clientes: number; dias: number; ultimo_dia: string }[]
+      }
+      click_vendas_serie: {
+        Args: { p_de: string; p_ate: string; p_filial?: number | null }
+        Returns: { mes: string; venda: number; margem: number; desconto: number; clientes: number; itens: number; aprov_num: number | null; aprov_clientes: number; ultimo_dia: string }[]
+      }
+      click_linhas: { Args: { p_mes: string; p_filial?: number | null }; Returns: { linha: string; venda: number; margem: number; desconto: number; itens: number }[] }
+      click_estoque_por: {
+        Args: { p_por: string; p_filial?: number | null }
+        Returns: { chave: string; filial: number | null; estoque: number; demanda: number; perda: number; excesso: number; qtd: number; data_foto: string }[]
       }
       crm_vendedores_bunker: {
         Args: never

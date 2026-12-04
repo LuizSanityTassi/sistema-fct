@@ -1,0 +1,28 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { registrarAuditoria } from "@/lib/auditoria";
+import { getSessao } from "@/lib/auth/session";
+import { coletarClick, MESES_CLICK } from "@/lib/click/coleta";
+import { credenciaisClickServico } from "@/lib/integracoes/segredos";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+
+export type EstadoBuscaClick = { erro?: string; ok?: string; avisos?: string[] };
+
+/** "Buscar do Click agora" (só administrador): o que falta, ou os N últimos meses de novo. Roda dentro da página (até 5 min). */
+export async function buscarClickAgora(_prev: EstadoBuscaClick, fd: FormData): Promise<EstadoBuscaClick> {
+  const sessao = await getSessao();
+  if (sessao.papel !== "admin") return { erro: "Só o administrador busca do Click." };
+  const admin = createAdminClient();
+  if (!admin) return { erro: "Falta a chave do servidor (SUPABASE_SERVICE_ROLE_KEY)." };
+  const cred = await credenciaisClickServico(admin);
+  if (!cred) return { erro: "Cadastre o usuário do Click em Configurações → Integrações → Click." };
+  const refazer = Number(fd.get("refazer") ?? 0);
+  const r = await coletarClick(admin, cred, { refazerMeses: Number.isInteger(refazer) && refazer > 0 ? Math.min(refazer, MESES_CLICK) : undefined, prazoMs: 240_000 });
+  const supabase = await createClient();
+  await registrarAuditoria(supabase, { userId: sessao.id, acao: "importar", entidade: "click_indicadores", novo: { meses: r.meses, dias: r.dias, linhas: r.linhas, estoque: r.estoque, erros: r.erros.length } });
+  revalidatePath("/vendas/indicadores");
+  if (!r.ok) return { erro: r.mensagem, avisos: r.erros.slice(0, 5) };
+  return { ok: r.mensagem, avisos: r.erros.slice(0, 5) };
+}

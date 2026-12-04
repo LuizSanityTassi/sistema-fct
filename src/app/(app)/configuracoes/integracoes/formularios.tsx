@@ -188,3 +188,20 @@ export function DiagnosticoTrierForm({ action, ontem, ultimo, tema = "caixa" }: 
     </form>
   );
 }
+
+export function ClickForm({ action, status }: { action: Acao; status: { email: boolean; senha: boolean } }) {
+  const [estado, formAction, pendente] = useActionState(action, {});
+  return (
+    <form action={formAction} className="space-y-3">
+      <div className="grid gap-3 md:grid-cols-2">
+        <Campo id="click-email" label="E-mail do usuário no Click" dica={status.email ? "já salvo — deixe em branco para manter" : "o mesmo login do clicksolutionsbi.com.br"}>
+          <Input id="click-email" name="email" type="email" autoComplete="off" />
+        </Campo>
+        <Segredo id="click-senha" name="senha" label="Senha do Click" salvo={status.senha} />
+      </div>
+      <ErroFormulario mensagem={estado.erro} />
+      <Sucesso msg={estado.ok} />
+      <Botoes pendente={pendente} podeLimpar={status.email || status.senha} rotulo="o Click" />
+    </form>
+  );
+}
