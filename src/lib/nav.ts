@@ -60,6 +60,7 @@ import {
   FileSpreadsheet,
   Target,
   TrendingUp,
+  Tv,
   UserCheck,
   UserCog,
   Users,
@@ -459,6 +460,13 @@ export const NAV: NavGrupo[] = [
         icon: ChartColumn,
         papeis: ["admin", "financeiro", "coordenador", "gerente"],
         descricao: "Venda do ano, do mês e de ontem, por regional, genéricos + similares, alta rentabilidade (G113), CMV e projeção do mês.",
+      },
+      {
+        label: "Painel da TV",
+        href: "/tv",
+        icon: Tv,
+        papeis: ["admin", "financeiro", "coordenador", "gerente"],
+        descricao: "Tela cheia para a TV da loja ou do escritório: venda de hoje, meta do dia e do mês e o ranking de vendedores ou de lojas. Atualiza sozinha.",
       },
       {
         label: "Venda por filial",
