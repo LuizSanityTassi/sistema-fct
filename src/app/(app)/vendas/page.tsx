@@ -6,12 +6,15 @@ import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio, LinkPainel } from "@/components/layout/painel";
 import { exigirAcesso } from "@/lib/auth/session";
 import { chaveMetaFilial, DIAS_SEMANA, diaDaSemana, diasSemVendas, ehRegionalVendas, ehTele, faixasDeDias, hojeNoBrasil, horaNoBrasil, MESES, mesmoDia, metasDoMes, porPeriodo, REGIONAIS_VENDAS, resumirTelevendas, serieVendas, serieVendasFilial, somar, somarDias, serieVendasRede, TELEVENDAS, televendasNoPeriodo, ultimoDia, ultimoDiaVendas, vendasPorFilial, vendasRede, type LinhaFilialVendas, type RegionalVendas } from "@/lib/data/vendas";
+import { indiceCrm, somarCrm } from "@/lib/data/crm";
 import { feriadosDoPeriodo } from "@/lib/data/fluxo-caixa";
+import { chaveMetaInd, crmDasFiliais, INDICADORES_META, metaQueVale, metasIndicadoresDoMes } from "@/lib/data/metas-indicadores";
 import { formatarData } from "@/lib/formatos";
 import { diasEspeciais, projetarMes } from "@/lib/vendas/projecao";
 import { AtualizaSozinho } from "./atualiza-sozinho";
 import { EscolhaFilial } from "./escolha-filial";
 import { AbasVendas, AvisoDiasFaltando, decimal, inteiro, moeda, moedaCurta, pct } from "./comum";
+import { MetasIndicadoresCartoes } from "./metas-indicadores-cartoes";
 import { BarraProgresso, ColunasSemana, Comparacao, delta, EvolucaoMes, MiniKpi, Rosca, Secao, type FatiaComposicao } from "./painel-visual";
 
 export const metadata = { title: "Painel de vendas" };
@@ -57,6 +60,8 @@ export default async function PainelVendasPage({ searchParams }: PageProps<"/ven
   // cada mês fechado fica guardado em cache)
   const inicioHist = mesmoDia(inicioMes, 12);
   const mesesHist = Array.from({ length: 12 }, (_, i) => mesmoDia(inicioMes, 12 - i));
+  // metas dos indicadores (CRM, sacola, ticket, alta rentabilidade) e o CRM do mês, em paralelo com o resto
+  const indPromessa = Promise.all([metasIndicadoresDoMes(inicioMes), crmDasFiliais(inicioMes, ate)]);
   const [listaMes, listaMesAnt, listaAnoAnt, porMes, porDia, porDiaAnt, porDia14, faltamMes, faltamMesAnt, teleLinhas, teleLinhasAnt, metas, feriados, porDiaHist, lojasCoord, redeCoord] = await Promise.all([
     lerLojas(inicioMes, ate),
     lerLojas(inicioMesAnt, mesmoDia(ate, 1)),
@@ -85,6 +90,21 @@ export default async function PainelVendasPage({ searchParams }: PageProps<"/ven
   const lojasMesAnt = filtra(listaMesAnt);
   const tMes = somar(lojasMes);
   const tMesAnt = somar(lojasMesAnt);
+  // ---------- metas dos indicadores ----------
+  const [metasInd, crmMes] = await indPromessa;
+  const lojasSemTele = lojasMes.filter((l) => !ehTele(l));
+  // meta da loja quando o painel é de uma loja só; senão, a da rede
+  const umaLoja = filial || (soLoja && lojasSemTele.length === 1 ? lojasSemTele[0].branchId : "");
+  const idsEscopo = new Set(lojasSemTele.map((l) => l.branchId));
+  // coordenador vendo a rede: o CRM que ele lê é só o da regional dele, então fica sem o realizado da rede
+  const crmReal = redeAgregada ? null : !filial && !soLoja && !r ? crmMes.total : indiceCrm(somarCrm(crmMes.lojas.filter((l) => l.branchId && idsEscopo.has(l.branchId))));
+  const itensInd = INDICADORES_META.map((i) => {
+    const daRede = metasInd.get(chaveMetaInd("rede", i.chave));
+    const vale = umaLoja ? metaQueVale(metasInd, umaLoja, i.chave) : daRede === undefined ? null : { valor: daRede, daRede: !!(r || soLoja) };
+    const real = i.chave === "crm" ? crmReal : i.chave === "sacola" ? tMes.sacola : i.chave === "ticket" ? tMes.ticket : tMes.pctPremium;
+    return { indicador: i.chave, real, meta: vale?.valor ?? null, daRede: vale?.daRede ?? false };
+  });
+  const temMetaInd = itensInd.some((x) => x.meta !== null);
   const vendaAno = [...porMes].filter(([p]) => p >= `${ano}-01-01`).reduce((s, [, v]) => s + v.venda, 0);
   const vendaAnoAnt = somar(filtra(listaAnoAnt)).venda;
   const nomeMes = MESES[mes - 1];
@@ -413,6 +433,14 @@ export default async function PainelVendasPage({ searchParams }: PageProps<"/ven
         />
         )}
       </div>
+
+      {temMetaInd && (
+        <MetasIndicadoresCartoes
+          itens={itensInd}
+          mes={inicioMes}
+          subtitulo={`${nomeMes} até o dia ${dia} · ${escopo}. CRM do Bunker (até o último dia enviado); sacola, ticket e alta rentabilidade do Trier. Verde = meta batida, âmbar = a menos de 5%, vermelho = abaixo.`}
+        />
+      )}
 
       {/* destaques */}
       {(bons.length > 0 || ruins.length > 0) && (

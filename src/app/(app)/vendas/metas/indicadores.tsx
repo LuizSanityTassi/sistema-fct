@@ -2,7 +2,7 @@
 // unidades por sacola, ticket médio e alta rentabilidade. Filial sem meta própria usa a da rede (aparece no campo vazio).
 import { cn } from "cn";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { chaveMetaInd, INDICADORES_META, metaQueVale, type IndicadorMeta, type LojaIndicadores, type RealizadoIndicadores } from "@/lib/data/metas-indicadores";
+import { chaveMetaInd, COR_SITUACAO, INDICADORES_META, metaQueVale, situacaoMeta, type IndicadorMeta, type LojaIndicadores, type RealizadoIndicadores } from "@/lib/data/metas-indicadores";
 import { decimal, moeda, pct } from "../comum";
 
 const fmt = (i: IndicadorMeta, v: number | null) => {
@@ -14,9 +14,8 @@ const campo = (i: IndicadorMeta, v: number | undefined) => (v === undefined ? ""
 
 /** Verde: bateu; âmbar: a menos de 5% da meta; vermelho: abaixo disso. */
 function tom(real: number | null, meta: number | null) {
-  if (real === null || meta === null || meta <= 0) return "";
-  if (real >= meta) return "text-emerald-700 font-semibold";
-  return real >= meta * 0.95 ? "text-amber-700" : "text-red-700";
+  const sit = situacaoMeta(real, meta);
+  return sit ? COR_SITUACAO[sit] : "";
 }
 
 function Celulas({ escopo, real, metas, rotulo }: { escopo: string; real: RealizadoIndicadores | null; metas: Map<string, number>; rotulo: string }) {

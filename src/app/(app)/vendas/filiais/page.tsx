@@ -6,10 +6,13 @@ import { EstadoVazio } from "@/components/layout/painel";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
+import { indiceCrm, somarCrm } from "@/lib/data/crm";
+import { chaveMetaInd, COR_SITUACAO, crmDasFiliais, INDICADORES_META, metaQueVale, metasIndicadoresDoMes, situacaoMeta, type IndicadorMeta } from "@/lib/data/metas-indicadores";
 import { cn } from "cn";
 import { chaveMetaFilial, diasSemVendas, ehRegionalVendas, ehTele, faixasDeDias, metasDoMes, REGIONAIS_VENDAS, somar, teleDasFiliais, TELEVENDAS, ultimoDiaVendas, vendasPorFilial, vendasRede, type LinhaFilialVendas, type RegionalVendas } from "@/lib/data/vendas";
 import { AtualizaSozinho } from "../atualiza-sozinho";
 import { AbasVendas, AvisoDiasFaltando, decimal, inteiro, moeda, pct } from "../comum";
+import { formatarIndicador } from "../metas-indicadores-cartoes";
 import { CamposPeriodo, lerPeriodoVendas } from "../periodo";
 
 export const metadata = { title: "Venda por filial" };
@@ -24,8 +27,9 @@ const ORDENS = {
   gensim: { rotulo: "% genérico + similar", valor: (l: LinhaFilialVendas) => l.pctGenSim ?? 0 },
   cmv: { rotulo: "Menor CMV", valor: (l: LinhaFilialVendas) => -(l.cmv ?? 999) },
 } as const;
-type Ordem = keyof typeof ORDENS | "tele";
+type Ordem = keyof typeof ORDENS | "tele" | "crm";
 const ROTULO_TELE = "Venda no tele";
+const ROTULO_CRM = "% CRM (fidelização)";
 
 export default async function VendaFiliaisPage({ searchParams }: PageProps<"/vendas/filiais">) {
   const [sessao, sp, ultimo] = await Promise.all([exigirAcesso("/vendas/filiais"), searchParams, ultimoDiaVendas()]);
@@ -36,18 +40,23 @@ export default async function VendaFiliaisPage({ searchParams }: PageProps<"/ven
   const coord = sessao.papel === "coordenador";
   const minhaRegional: RegionalVendas | null = coord && ehRegionalVendas(sessao.regional) ? sessao.regional : null;
   const regional = coord ? (minhaRegional ?? "") : ehRegionalVendas(s("regional")) ? s("regional") : "";
-  const ordem: Ordem = s("ordem") in ORDENS || s("ordem") === "tele" ? (s("ordem") as Ordem) : "venda";
+  const ordem: Ordem = s("ordem") in ORDENS || s("ordem") === "tele" || s("ordem") === "crm" ? (s("ordem") as Ordem) : "venda";
 
-  const [todas, faltam, metas, teles, rede] = await Promise.all([
+  const [todas, faltam, metas, teles, rede, metasInd, crm] = await Promise.all([
     vendasPorFilial(de, ate),
     diasSemVendas(de, ate),
     periodo.ver === "mes" ? metasDoMes(`${periodo.mes}-01`) : Promise.resolve(new Map<string, number>()),
     teleDasFiliais(de, ate),
     coord ? vendasRede(de, ate) : Promise.resolve(null),
+    // metas dos indicadores (CRM, sacola, ticket, alta rentabilidade): são mensais, só na visão do mês
+    periodo.ver === "mes" ? metasIndicadoresDoMes(`${periodo.mes}-01`) : Promise.resolve(new Map<string, number>()),
+    crmDasFiliais(de, ate),
   ]);
   // quanto a filial vendeu no tele (sem a central de televendas, que tem linha própria)
   const teleDe = (l: LinhaFilialVendas) => (ehTele(l) ? null : (teles.get(l.branchId)?.venda ?? 0));
-  const valorOrdem = (l: LinhaFilialVendas) => (ordem === "tele" ? (teleDe(l) ?? -1) : ORDENS[ordem].valor(l));
+  // CRM (índice de fidelização do Bunker) da filial; a central do tele não tem
+  const crmDe = (l: LinhaFilialVendas) => (ehTele(l) ? null : (crm.por.get(l.branchId) ?? null));
+  const valorOrdem = (l: LinhaFilialVendas) => (ordem === "tele" ? (teleDe(l) ?? -1) : ordem === "crm" ? (crmDe(l) ?? -1) : ORDENS[ordem].valor(l));
   // as centrais do tele (venda da equipe de tele-vendas, que sai das filiais) entram no ranking como lojas da regional delas
   const linhas = todas.filter((l) => !regional || l.regional === regional).sort((a, b) => valorOrdem(b) - valorOrdem(a) || b.venda - a.venda);
   const total = somar(linhas);
@@ -59,6 +68,25 @@ export default async function VendaFiliaisPage({ searchParams }: PageProps<"/ven
   const temMeta = linhas.some((l) => metaDe(l) !== null);
   const metaTotal = linhas.reduce((s, l) => s + (metaDe(l) ?? 0), 0);
   const pctMeta = (venda: number, meta: number | null) => (meta ? (venda / meta) * 100 : null);
+  // metas dos indicadores: a da filial ou, sem meta própria, a da rede; no total, a da rede
+  const metaIndRede = (i: IndicadorMeta) => {
+    const v = metasInd.get(chaveMetaInd("rede", i));
+    return v === undefined ? null : { valor: v, daRede: !!regional };
+  };
+  const temMetaInd = INDICADORES_META.some((i) => metaIndRede(i.chave) !== null) || [...metasInd.keys()].some((k) => !k.startsWith("rede|"));
+  const corInd = (i: IndicadorMeta, real: number | null, vale: { valor: number; daRede: boolean } | null) => {
+    const sit = vale ? situacaoMeta(real, vale.valor) : null;
+    return { className: sit ? COR_SITUACAO[sit] : undefined, title: vale ? `Meta ${formatarIndicador(i, vale.valor)}${vale.daRede ? " (da rede)" : ""}` : undefined };
+  };
+  const ind = (l: LinhaFilialVendas, i: IndicadorMeta, real: number | null) => corInd(i, real, ehTele(l) ? null : metaQueVale(metasInd, l.branchId, i));
+  const idsLinhas = new Set(linhas.filter((l) => !ehTele(l)).map((l) => l.branchId));
+  const crmTotal = regional ? indiceCrm(somarCrm(crm.lojas.filter((c) => c.branchId && idsLinhas.has(c.branchId)))) : crm.total;
+  const tInd = {
+    ticket: corInd("ticket", total.ticket, metaIndRede("ticket")),
+    sacola: corInd("sacola", total.sacola, metaIndRede("sacola")),
+    alta_rent: corInd("alta_rent", total.pctPremium, metaIndRede("alta_rent")),
+    crm: corInd("crm", crmTotal, metaIndRede("crm")),
+  };
 
   return (
     <>
@@ -89,6 +117,7 @@ export default async function VendaFiliaisPage({ searchParams }: PageProps<"/ven
               </option>
             ))}
             <option value="tele">{ROTULO_TELE}</option>
+            <option value="crm">{ROTULO_CRM}</option>
           </SelectNativo>
         </label>
         <Button type="submit">Pesquisar</Button>
@@ -135,6 +164,7 @@ export default async function VendaFiliaisPage({ searchParams }: PageProps<"/ven
                 <TableHead className="hidden text-right lg:table-cell">Unid. Fortvigor</TableHead>
                 <TableHead className="hidden text-right lg:table-cell">Alta rentab. R$</TableHead>
                 <TableHead className="text-right" title="Grupo 113 do Trier (Alta Rentabilidade). Antes de 04/11/2026: Premium G47 + Marca Própria, que o Trier juntou no 113.">% alta rentab.</TableHead>
+                <TableHead className="text-right" title="Índice de fidelização do Bunker: vendas fidelizadas ÷ vendas">% CRM</TableHead>
                 <TableHead className="hidden text-right lg:table-cell">Valor gen+sim</TableHead>
                 <TableHead className="text-right">% gen+sim</TableHead>
                 <TableHead className="text-right">CMV</TableHead>
@@ -144,6 +174,7 @@ export default async function VendaFiliaisPage({ searchParams }: PageProps<"/ven
             <TableBody>
               {linhas.map((l, i) => {
                 const tele = ehTele(l);
+                const [mTicket, mSacola, mAlta, mCrm] = [ind(l, "ticket", l.ticket), ind(l, "sacola", l.sacola), ind(l, "alta_rent", l.pctPremium), ind(l, "crm", crmDe(l))];
                 return (
                 <TableRow key={l.branchId} className={cn(tele && "bg-sky-50/70 dark:bg-sky-950/30")}>
                   <TableCell className="text-xs font-semibold text-muted-foreground tabular-nums">{i + 1}º</TableCell>
@@ -166,12 +197,13 @@ export default async function VendaFiliaisPage({ searchParams }: PageProps<"/ven
                   <TableCell className="text-right tabular-nums">{teleDe(l) === null ? "—" : moeda(teleDe(l))}</TableCell>
                   <TableCell className="hidden text-right tabular-nums text-muted-foreground md:table-cell">{teleDe(l) === null || !l.venda ? "—" : pct(((teleDe(l) ?? 0) / l.venda) * 100, 1)}</TableCell>
                   <TableCell className="text-right tabular-nums">{inteiro(l.atendimentos)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{moeda(l.ticket)}</TableCell>
+                  <TableCell title={mTicket.title} className={cn("text-right tabular-nums", mTicket.className)}>{moeda(l.ticket)}</TableCell>
                   <TableCell className="hidden text-right tabular-nums md:table-cell">{inteiro(l.unidades)}</TableCell>
-                  <TableCell className="hidden text-right tabular-nums md:table-cell">{decimal(l.sacola)}</TableCell>
+                  <TableCell title={mSacola.title} className={cn("hidden text-right tabular-nums md:table-cell", mSacola.className)}>{decimal(l.sacola)}</TableCell>
                   <TableCell className="hidden text-right tabular-nums lg:table-cell">{tele ? "—" : inteiro(l.fortvigor)}</TableCell>
                   <TableCell className="hidden text-right tabular-nums lg:table-cell">{moeda(l.premium)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{pct(l.pctPremium)}</TableCell>
+                  <TableCell title={mAlta.title} className={cn("text-right tabular-nums", mAlta.className)}>{pct(l.pctPremium)}</TableCell>
+                  <TableCell title={mCrm.title} className={cn("text-right tabular-nums", mCrm.className)}>{tele ? "—" : pct(crmDe(l), 1)}</TableCell>
                   <TableCell className="hidden text-right tabular-nums lg:table-cell">{moeda(l.genSim)}</TableCell>
                   <TableCell className="text-right tabular-nums">{pct(l.pctGenSim)}</TableCell>
                   <TableCell className="text-right tabular-nums">{pct(l.cmv)}</TableCell>
@@ -182,6 +214,7 @@ export default async function VendaFiliaisPage({ searchParams }: PageProps<"/ven
             </TableBody>
             <TableFooter>
               <TableRow className="font-semibold">
+                {/* cores do total: contra a meta da rede */}
                 <TableCell />
                 <TableCell>Total{regional ? ` ${regional}` : " da rede"}</TableCell>
                 <TableCell className="text-right tabular-nums">{moeda(total.venda)}</TableCell>
@@ -190,12 +223,13 @@ export default async function VendaFiliaisPage({ searchParams }: PageProps<"/ven
                 <TableCell className="text-right tabular-nums">{moeda(teleTotal)}</TableCell>
                 <TableCell className="hidden text-right tabular-nums md:table-cell">{vendaLojas ? pct((teleTotal / vendaLojas) * 100, 1) : "—"}</TableCell>
                 <TableCell className="text-right tabular-nums">{inteiro(total.atendimentos)}</TableCell>
-                <TableCell className="text-right tabular-nums">{moeda(total.ticket)}</TableCell>
+                <TableCell title={tInd.ticket.title} className={cn("text-right tabular-nums", tInd.ticket.className)}>{moeda(total.ticket)}</TableCell>
                 <TableCell className="hidden text-right tabular-nums md:table-cell">{inteiro(total.unidades)}</TableCell>
-                <TableCell className="hidden text-right tabular-nums md:table-cell">{decimal(total.sacola)}</TableCell>
+                <TableCell title={tInd.sacola.title} className={cn("hidden text-right tabular-nums md:table-cell", tInd.sacola.className)}>{decimal(total.sacola)}</TableCell>
                 <TableCell className="hidden text-right tabular-nums lg:table-cell">{inteiro(total.fortvigor)}</TableCell>
                 <TableCell className="hidden text-right tabular-nums lg:table-cell">{moeda(total.premium)}</TableCell>
-                <TableCell className="text-right tabular-nums">{pct(total.pctPremium)}</TableCell>
+                <TableCell title={tInd.alta_rent.title} className={cn("text-right tabular-nums", tInd.alta_rent.className)}>{pct(total.pctPremium)}</TableCell>
+                <TableCell title={tInd.crm.title} className={cn("text-right tabular-nums", tInd.crm.className)}>{pct(crmTotal, 1)}</TableCell>
                 <TableCell className="hidden text-right tabular-nums lg:table-cell">{moeda(total.genSim)}</TableCell>
                 <TableCell className="text-right tabular-nums">{pct(total.pctGenSim)}</TableCell>
                 <TableCell className="text-right tabular-nums">{pct(total.cmv)}</TableCell>
@@ -211,8 +245,22 @@ export default async function VendaFiliaisPage({ searchParams }: PageProps<"/ven
           {linhas.length > 0 && somar(rede).venda > 0 && <span className="text-muted-foreground"> · {regional || "sua regional"} = {pct((total.venda / somar(rede).venda) * 100, 1)} da rede</span>}
         </p>
       )}
+      {temMetaInd && (
+        <p className="mt-2 rounded-lg border bg-muted/30 px-4 py-2 text-sm">
+          <strong className="font-semibold">Metas dos indicadores no mês</strong>
+          {INDICADORES_META.some((i) => metaIndRede(i.chave) !== null) && (
+            <> · rede: {INDICADORES_META.filter((i) => metaIndRede(i.chave) !== null).map((i) => `${i.rotulo} ${formatarIndicador(i.chave, metaIndRede(i.chave)!.valor)}`).join(" · ")}</>
+          )}
+          <span className="block text-xs text-muted-foreground">
+            Ticket médio, unid. sacola, % alta rentab. e % CRM ficam verdes quando batem a meta (a da filial ou, sem meta própria, a da rede), âmbar a menos de 5% e vermelhos abaixo; passe o mouse para ver a meta.{" "}
+            <Link href={`/vendas/metas?mes=${periodo.mes}&secao=indicadores`} className="underline">
+              ver metas por filial
+            </Link>
+          </span>
+        </p>
+      )}
       <p className="mt-2 text-xs text-muted-foreground">
-        Tele R$ = quanto a filial vendeu no tele-entrega (Trier: Relação de Vendas, sem o tipo de cartão 30 e sem os vendedores da central de televendas); % tele = parte da venda da filial. Unid. sacola = unidades por atendimento. CMV = custo do cadastro do produto ÷ venda. % rentab. = 100% − CMV. Fortvigor = laboratórios Fortvigor/FCT e Agape/Fortvigor. Alta rentab. = grupo 113 do Trier (Alta Rentabilidade); antes de 04/11/2026, Premium G47 + Marca Própria, que o Trier juntou no 113.
+        Tele R$ = quanto a filial vendeu no tele-entrega (Trier: Relação de Vendas, sem o tipo de cartão 30 e sem os vendedores da central de televendas); % tele = parte da venda da filial. Unid. sacola = unidades por atendimento. % CRM = índice de fidelização do Bunker (vendas fidelizadas ÷ vendas, até o último dia enviado). CMV = custo do cadastro do produto ÷ venda. % rentab. = 100% − CMV. Fortvigor = laboratórios Fortvigor/FCT e Agape/Fortvigor. Alta rentab. = grupo 113 do Trier (Alta Rentabilidade); antes de 04/11/2026, Premium G47 + Marca Própria, que o Trier juntou no 113.
         {temTele && (
           <>
             {" "}

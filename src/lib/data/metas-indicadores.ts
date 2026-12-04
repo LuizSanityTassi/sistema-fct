@@ -37,8 +37,8 @@ export type RealizadoIndicadores = Record<IndicadorMeta, number | null>;
 export type LojaIndicadores = { branchId: string; codigo: string; nome: string; regional: string; real: RealizadoIndicadores };
 
 /**
- * O realizado dos 4 indicadores no período, por filial (sem o televendas) e da rede (as filiais que a pessoa vê,
- * somadas). Venda, sacola, ticket e alta rentabilidade do Trier; CRM do Bunker.
+ * O realizado dos 4 indicadores no período, por filial (sem as centrais do televendas) e da rede (o que a pessoa vê,
+ * somado, com o televendas, igual ao painel). Venda, sacola, ticket e alta rentabilidade do Trier; CRM do Bunker.
  */
 export async function realizadoIndicadores(de: string, ate: string): Promise<{ lojas: LojaIndicadores[]; rede: RealizadoIndicadores }> {
   const [vendas, vendedores] = await Promise.all([vendasPorFilial(de, ate), crmPorVendedor(de, ate)]);
@@ -49,7 +49,23 @@ export async function realizadoIndicadores(de: string, ate: string): Promise<{ l
     const c = crmPor.get(l.branchId);
     return { branchId: l.branchId, codigo: l.codigo, nome: l.nome, regional: l.regional, real: { crm: c ? indiceCrm(c) : null, sacola: l.sacola, ticket: l.ticket, alta_rent: l.pctPremium } };
   });
-  const t = somar(lojasVenda);
+  // a rede como no painel e no total da venda por filial: as lojas + as centrais do tele
+  const t = somar(vendas);
   const crmRede = indiceCrm(somarCrm(crmLojas));
   return { lojas, rede: { crm: crmRede, sacola: t.sacola, ticket: t.ticket, alta_rent: t.pctPremium } };
+}
+
+/** Situação do realizado contra a meta: bateu, perto (a menos de 5%) ou abaixo. */
+export function situacaoMeta(real: number | null, meta: number | null): "bateu" | "perto" | "abaixo" | null {
+  if (real === null || meta === null || meta <= 0) return null;
+  return real >= meta ? "bateu" : real >= meta * 0.95 ? "perto" : "abaixo";
+}
+export const COR_SITUACAO = { bateu: "text-emerald-700 font-semibold", perto: "text-amber-700", abaixo: "text-red-700" } as const;
+
+/** CRM (%) das filiais do período: branch_id → índice; e o da soma de todas. */
+export async function crmDasFiliais(de: string, ate: string) {
+  const lojas = await crmPorLoja(await crmPorVendedor(de, ate));
+  const por = new Map<string, number | null>();
+  for (const l of lojas) if (l.branchId) por.set(l.branchId, indiceCrm(l));
+  return { por, lojas, total: indiceCrm(somarCrm(lojas)) };
 }
