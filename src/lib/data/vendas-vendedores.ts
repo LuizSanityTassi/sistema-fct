@@ -137,3 +137,67 @@ export async function minhasVendas(de: string, ate: string, alvo: { employee?: s
     meta: r.meta === null || r.meta === undefined ? null : n(r.meta),
   };
 }
+
+export type VendedorDaFilial = {
+  codigo: number;
+  nome: string;
+  /** da equipe de tele-vendas (vendas_televendas_vendedores) */
+  tele: boolean;
+  venda: number;
+  atendimentos: number;
+  custo: number;
+  /** vendas tele-entrega do próprio vendedor nesta filial */
+  teleVenda: number;
+  dias: number;
+  /** dos grupos do Trier do mês (só na visão do mês): unidades, venda dos grupos e alta rentabilidade (G113; antes, G47) */
+  unidades: number | null;
+  vendaGrupos: number | null;
+  altaRent: number | null;
+};
+
+/** Venda de cada vendedor numa filial no período (vendas_vendedor_dia, regra da tabela: admin, financeiro, coordenador
+ * das filiais dele, gerente das dele). Com `mesDosGrupos` (aaaa-mm-01, visão do mês), soma as unidades e a alta
+ * rentabilidade de vendas_vendedor_grupo_mes. */
+export async function vendedoresDaFilial(branchId: string, de: string, ate: string, mesDosGrupos: string | null) {
+  const supabase = await createClient();
+  const [dias, equipeTele, grupos] = await Promise.all([
+    todas((a, b) =>
+      supabase.from("vendas_vendedor_dia").select("vendedor_codigo, vendedor_nome, data, venda, atendimentos, custo, tele_venda").eq("branch_id", branchId).gte("data", de).lte("data", ate).order("data").order("vendedor_codigo").range(a, b),
+    ),
+    todas((a, b) => supabase.from("vendas_televendas_vendedores").select("vendedor_codigo").order("vendedor_codigo").range(a, b)),
+    mesDosGrupos
+      ? todas((a, b) => supabase.from("vendas_vendedor_grupo_mes").select("vendedor_codigo, grupo_codigo, quantidade, venda, lido_ate").eq("branch_id", branchId).eq("mes", mesDosGrupos).order("vendedor_codigo").order("grupo_codigo").range(a, b))
+      : Promise.resolve([]),
+  ]);
+  const tele = new Set(equipeTele.map((t) => t.vendedor_codigo));
+  const por = new Map<number, VendedorDaFilial & { _dias: Set<string> }>();
+  for (const d of dias) {
+    let v = por.get(d.vendedor_codigo);
+    if (!v) {
+      v = { codigo: d.vendedor_codigo, nome: d.vendedor_nome, tele: tele.has(d.vendedor_codigo), venda: 0, atendimentos: 0, custo: 0, teleVenda: 0, dias: 0, unidades: null, vendaGrupos: null, altaRent: null, _dias: new Set() };
+      por.set(d.vendedor_codigo, v);
+    }
+    v.venda += n(d.venda);
+    v.atendimentos += n(d.atendimentos);
+    v.custo += n(d.custo);
+    v.teleVenda += n(d.tele_venda);
+    if (n(d.venda) || n(d.atendimentos)) v._dias.add(d.data);
+  }
+  let gruposLidoAte: string | null = null;
+  for (const g of grupos) {
+    const v = por.get(g.vendedor_codigo);
+    if (g.lido_ate && (!gruposLidoAte || g.lido_ate > gruposLidoAte)) gruposLidoAte = g.lido_ate;
+    if (!v) continue;
+    v.unidades = (v.unidades ?? 0) + n(g.quantidade);
+    v.vendaGrupos = (v.vendaGrupos ?? 0) + n(g.venda);
+    v.altaRent = (v.altaRent ?? 0) + (g.grupo_codigo === 113 || g.grupo_codigo === 47 ? n(g.venda) : 0);
+  }
+  const vendedores: VendedorDaFilial[] = [...por.values()].map(({ _dias, ...v }) => ({
+    ...v,
+    venda: Math.round(v.venda * 100) / 100,
+    custo: Math.round(v.custo * 100) / 100,
+    teleVenda: Math.round(v.teleVenda * 100) / 100,
+    dias: _dias.size,
+  }));
+  return { vendedores: vendedores.filter((v) => v.venda || v.atendimentos), gruposLidoAte };
+}

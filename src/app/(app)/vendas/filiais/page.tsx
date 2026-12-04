@@ -90,7 +90,7 @@ export default async function VendaFiliaisPage({ searchParams }: PageProps<"/ven
 
   return (
     <>
-      <PageHeader eyebrow="Vendas" titulo="Venda por filial" descricao="Ranking das lojas no período: venda, atendimentos, ticket médio, unidades, Fortvigor, alta rentabilidade (grupo 113), genérico + similar e CMV. Números do Trier (vendas menos devoluções), lidos a cada 10 minutos das 7h às 23h50 (o dia de hoje é parcial) e o dia inteiro de novo de madrugada." />
+      <PageHeader eyebrow="Vendas" titulo="Venda por filial" descricao="Ranking das lojas no período: venda, atendimentos, ticket médio, unidades, Fortvigor, alta rentabilidade (grupo 113), genérico + similar e CMV. Números do Trier (vendas menos devoluções), lidos a cada 10 minutos das 7h às 23h50 (o dia de hoje é parcial) e o dia inteiro de novo de madrugada. Clique na filial para ver a venda por vendedor." />
       <AbasVendas ativa="/vendas/filiais" papel={sessao.papel} />
       <AtualizaSozinho />
       <AvisoDiasFaltando faltam={faltam.length} texto={`(${faixasDeDias(faltam)})`} admin={sessao.papel === "admin"} />
@@ -185,9 +185,9 @@ export default async function VendaFiliaisPage({ searchParams }: PageProps<"/ven
                         {l.regional === TELEVENDAS ? "Televendas" : l.nome}
                       </Link>
                     ) : (
-                      <>
+                      <Link href={`/vendas/filiais/vendedores?filial=${l.branchId}&ver=${periodo.ver}&mes=${periodo.mes}&de=${de}&ate=${ate}`} className="hover:underline" title="Ver a venda por vendedor da filial">
                         <span className="font-mono text-xs">{l.codigo}</span> <span className="text-sm">{l.nome}</span>
-                      </>
+                      </Link>
                     )}
                     {!regional && <span className="block text-[11px] text-muted-foreground">{tele ? (l.regional === TELEVENDAS ? "equipe de tele-vendas" : `${l.regional} · central de tele-vendas`) : l.regional}</span>}
                   </TableCell>
