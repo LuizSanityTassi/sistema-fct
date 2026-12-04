@@ -46,6 +46,7 @@ import {
   LifeBuoy,
   LockOpen,
   MapPinned,
+  Megaphone,
   MonitorCog,
   ScrollText,
   ShieldAlert,
@@ -503,6 +504,13 @@ export const NAV: NavGrupo[] = [
         icon: MapPinned,
         papeis: ["admin", "marketing", "coordenador", "gerente"],
         descricao: "Empresas em volta de cada loja (Google, no raio de 1 km), visitas com foto, contato e GPS, funil até o convênio e a meta do mês de visitas e convênios.",
+      },
+      {
+        label: "Cartazes e etiquetas",
+        href: "/cartazes",
+        icon: Megaphone,
+        papeis: ["admin", "marketing", "coordenador", "gerente"],
+        descricao: "Cartaz A4, A5 ou A6 e etiqueta de gôndola no visual dos encartes: bipe o produto, busque na base de preços (ou no Trier) ou digite. Medicamento segue a RDC 96/2008 da ANVISA (com receita só etiqueta; sem receita com registro e advertência).",
       },
       {
         label: "Metas",

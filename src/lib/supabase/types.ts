@@ -8752,6 +8752,25 @@ export type Database = {
           total: number
         }[]
       }
+      cartaz_base_precos: {
+        Args: never
+        Returns: {
+          atualizado_em: string | null
+          produtos: number
+        }[]
+      }
+      cartaz_buscar_precos: {
+        Args: { p_termo: string }
+        Returns: {
+          atualizado_em: string
+          codigo: string
+          descricao: string
+          ean: string | null
+          fabricante: string | null
+          linha: string | null
+          preco: number
+        }[]
+      }
       caixa_folha_travada: {
         Args: { p_competencia: string; p_employees: string[] }
         Returns: {
