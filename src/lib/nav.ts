@@ -67,6 +67,7 @@ import {
   UserCog,
   Users,
   Wallet,
+  Network,
 } from "lucide-react";
 import { papelEfetivo, type AppRole } from "@/lib/roles";
 
@@ -157,6 +158,13 @@ export const NAV: NavGrupo[] = [
         icon: Users,
         papeis: ["admin", "rh", "gerente"],
         descricao: "Cadastro e situação dos funcionários por filial.",
+      },
+      {
+        label: "Organograma",
+        href: "/rh/organograma",
+        icon: Network,
+        papeis: ["admin", "rh", "gerente", "coordenador"],
+        descricao: "Quem responde a quem, ligado aos funcionários do RH; montado pelo teclado e salvo em versões.",
       },
       {
         label: "Documentos",

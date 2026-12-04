@@ -2645,6 +2645,139 @@ export type Database = {
           },
         ]
       }
+      ponto_banco_acordos: {
+        Row: {
+          assinado_em: string
+          employee_id: string
+          observacao: string | null
+          registrado_em: string
+          registrado_por: string | null
+          tipo: string
+        }
+        Insert: {
+          assinado_em: string
+          employee_id: string
+          observacao?: string | null
+          registrado_em?: string
+          registrado_por?: string | null
+          tipo?: string
+        }
+        Update: {
+          assinado_em?: string
+          employee_id?: string
+          observacao?: string | null
+          registrado_em?: string
+          registrado_por?: string | null
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ponto_banco_acordos_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: true
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ponto_banco_acordos_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ponto_banco_regras: {
+        Row: {
+          adicional_pct: number
+          atualizado_em: string
+          atualizado_por: string | null
+          id: boolean
+          limite_negativo_min: number
+          limite_positivo_min: number
+          observacao: string | null
+          prazo_meses: number
+          tipo_acordo: string
+          vigente_desde: string | null
+        }
+        Insert: {
+          adicional_pct?: number
+          atualizado_em?: string
+          atualizado_por?: string | null
+          id?: boolean
+          limite_negativo_min?: number
+          limite_positivo_min?: number
+          observacao?: string | null
+          prazo_meses?: number
+          tipo_acordo?: string
+          vigente_desde?: string | null
+        }
+        Update: {
+          adicional_pct?: number
+          atualizado_em?: string
+          atualizado_por?: string | null
+          id?: boolean
+          limite_negativo_min?: number
+          limite_positivo_min?: number
+          observacao?: string | null
+          prazo_meses?: number
+          tipo_acordo?: string
+          vigente_desde?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ponto_banco_regras_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rh_organograma_versoes: {
+        Row: {
+          criado_em: string
+          criado_por: string | null
+          id: string
+          nos: Json
+          observacao: string | null
+          restaurada_de: number | null
+          total_nos: number
+          total_pessoas: number
+          versao: number
+        }
+        Insert: {
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          nos: Json
+          observacao?: string | null
+          restaurada_de?: number | null
+          total_nos: number
+          total_pessoas: number
+          versao: number
+        }
+        Update: {
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          nos?: Json
+          observacao?: string | null
+          restaurada_de?: number | null
+          total_nos?: number
+          total_pessoas?: number
+          versao?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rh_organograma_versoes_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ponto_config_filial: {
         Row: {
           atualizado_em: string
@@ -8751,6 +8884,10 @@ export type Database = {
           tipo: Database["public"]["Enums"]["fin_tipo"]
           total: number
         }[]
+      }
+      rh_organograma_salvar: {
+        Args: { p_nos: Json; p_observacao: string | null; p_restaurada_de: number | null }
+        Returns: number
       }
       cartaz_base_precos: {
         Args: never
