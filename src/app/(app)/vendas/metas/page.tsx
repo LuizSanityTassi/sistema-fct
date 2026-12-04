@@ -10,8 +10,10 @@ import { exigirAcesso } from "@/lib/auth/session";
 import { chaveMetaFilial, chaveMetaVendedor, ehTele, equipeTelevendas, MESES, mesmoDia, metasDoMes, ultimoDia, ultimoDiaVendas, vendasPorFilial, vendedoresNoPeriodo } from "@/lib/data/vendas";
 import { INICIO_HISTORICO } from "@/lib/vendas/coleta";
 import { AbasVendas, decimal, moeda, pct } from "../comum";
-import { preencherMetas, salvarMetas } from "./actions";
-import { FormMetas, FormPreencher } from "./formularios";
+import { metasIndicadoresDoMes, realizadoIndicadores } from "@/lib/data/metas-indicadores";
+import { preencherMetas, preencherMetasIndicadores, salvarMetas, salvarMetasIndicadores } from "./actions";
+import { FormMetas, FormPreencher, FormPreencherIndicadores } from "./formularios";
+import { TabelaMetasIndicadores } from "./indicadores";
 
 export const metadata = { title: "Metas de venda" };
 
@@ -19,6 +21,7 @@ const SECOES = [
   { chave: "filiais", rotulo: "Filiais" },
   { chave: "televendas", rotulo: "Televendas" },
   { chave: "vendedores", rotulo: "Vendedores das filiais" },
+  { chave: "indicadores", rotulo: "Indicadores (CRM, sacola, ticket, alta rentab.)" },
 ] as const;
 type Secao = (typeof SECOES)[number]["chave"];
 
@@ -197,7 +200,7 @@ export default async function MetasPage({ searchParams }: PageProps<"/vendas/met
         return [central, ...time];
       }),
     ];
-  } else {
+  } else if (secao === "vendedores") {
     rotulo = "Vendedor";
     const [realV, refV] = await Promise.all([temRealizado ? vendedoresNoPeriodo(mes, ateReal) : Promise.resolve([]), vendedoresNoPeriodo(ant, antFim)]);
     // filial do vendedor = onde mais vendeu (no mês ou, sem venda ainda, no mês anterior); o tele fica na aba dele
@@ -218,9 +221,19 @@ export default async function MetasPage({ searchParams }: PageProps<"/vendas/met
       }));
   }
 
+  // indicadores: o realizado do mês (ou, antes de o mês começar, o do mês anterior só para listar as lojas)
+  const ind =
+    secao === "indicadores"
+      ? await Promise.all([metasIndicadoresDoMes(mes), temRealizado ? realizadoIndicadores(mes, ateReal) : realizadoIndicadores(ant, antFim)]).then(([m, r]) => ({
+          metas: m,
+          rede: r.rede,
+          lojas: [...r.lojas].sort((a, b) => a.regional.localeCompare(b.regional) || a.codigo.localeCompare(b.codigo)),
+        }))
+      : null;
+
   return (
     <>
-      <PageHeader eyebrow="Vendas" titulo="Metas de venda" descricao="Meta do mês por filial, para o televendas e por vendedor (das filiais e do tele). O realizado vem do Trier (até hoje, lido a cada 10 minutos) e aparece também no painel, na venda por filial e no televendas." />
+      <PageHeader eyebrow="Vendas" titulo="Metas de venda" descricao="Meta do mês por filial, para o televendas e por vendedor (das filiais e do tele), e dos indicadores (CRM, unidades por sacola, ticket médio e alta rentabilidade) para a rede e por filial. O realizado vem do Trier (até hoje, lido a cada 10 minutos) e aparece também no painel, na venda por filial e no televendas." />
       <AbasVendas ativa="/vendas/metas" papel={sessao.papel} />
 
       <form method="get" className="mb-4 flex flex-wrap items-end gap-2 rounded-xl border bg-card p-3">
@@ -264,13 +277,23 @@ export default async function MetasPage({ searchParams }: PageProps<"/vendas/met
               <Target className="size-4 text-muted-foreground" aria-hidden /> Metas de {nomeMes(mes).toLowerCase()}
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              {temRealizado ? `Realizado até ${ateReal.slice(8, 10)}/${ateReal.slice(5, 7)} (${decimal(decorrido ?? 0, 0)}% do mês). Barra azul = no ritmo, amarela = abaixo do ritmo, verde = meta batida.` : "Mês ainda não começou: cadastre as metas com antecedência."}
+              {temRealizado ? `Realizado até ${ateReal.slice(8, 10)}/${ateReal.slice(5, 7)} (${decimal(decorrido ?? 0, 0)}% do mês).${secao === "indicadores" ? "" : " Barra azul = no ritmo, amarela = abaixo do ritmo, verde = meta batida."}` : "Mês ainda não começou: cadastre as metas com antecedência."}
               {!podeEditar && " Só o administrador e o financeiro alteram as metas."}
             </p>
           </div>
-          {podeEditar && linhas.length > 0 && <FormPreencher action={preencherMetas} mes={mes} secao={secao} filial={filialEscolhida || undefined} mesAnterior={mesAnteriorTxt} />}
+          {podeEditar && !ind && linhas.length > 0 && <FormPreencher action={preencherMetas} mes={mes} secao={secao} filial={filialEscolhida || undefined} mesAnterior={mesAnteriorTxt} />}
+          {podeEditar && ind && ind.lojas.length > 0 && <FormPreencherIndicadores action={preencherMetasIndicadores} mes={mes} mesAnterior={mesAnteriorTxt} />}
         </div>
-        {!linhas.length ? (
+        {ind ? (
+          !ind.lojas.length ? (
+            <EstadoVazio icone={Target} titulo="Nada para cadastrar aqui" descricao="Sem vendas guardadas no mês nem no anterior." />
+          ) : (
+            <FormMetas key={`${mes}|indicadores`} action={salvarMetasIndicadores} mes={mes} podeEditar={podeEditar} dica="Campo vazio apaga a meta (a filial passa a usar a da rede). Percentuais sem o %: 55 ou 55,5. Ticket: 65,00.">
+              <TabelaMetasIndicadores lojas={ind.lojas} rede={ind.rede} metas={ind.metas} temRealizado={temRealizado} rotuloRede={sessao.papel === "coordenador" ? "Rede (realizado da sua regional)" : "Rede"} />
+              {temRealizado && <p className="mt-2 text-xs text-muted-foreground">Realizado: verde = meta batida; âmbar = a menos de 5% da meta; vermelho = abaixo. CRM do Bunker (até o último dia enviado); os outros do Trier.</p>}
+            </FormMetas>
+          )
+        ) : !linhas.length ? (
           <EstadoVazio icone={Target} titulo="Nada para cadastrar aqui" descricao={secao === "televendas" ? "Cadastre a equipe de televendas na aba Televendas." : "Sem vendas guardadas no mês nem no anterior."} />
         ) : (
           <FormMetas key={`${mes}|${secao}|${filialEscolhida}`} action={salvarMetas} mes={mes} podeEditar={podeEditar}>

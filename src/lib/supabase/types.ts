@@ -3340,6 +3340,47 @@ export type Database = {
           },
         ]
       }
+      vendas_metas_indicadores: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          branch_id: string | null
+          escopo: string
+          id: string
+          indicador: string
+          mes: string
+          valor: number
+        }
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          branch_id?: string | null
+          escopo: string
+          id?: string
+          indicador: string
+          mes: string
+          valor: number
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          branch_id?: string | null
+          escopo?: string
+          id?: string
+          indicador?: string
+          mes?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vendas_metas_indicadores_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vendas_tele_filial_dia: {
         Row: {
           atendimentos: number
