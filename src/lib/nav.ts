@@ -524,6 +524,13 @@ export const NAV: NavGrupo[] = [
         descricao: "Cada pré-pedido do Trier cruzado com as notas de entrada da filial, produto a produto.",
       },
       {
+        label: "Agenda de compras",
+        href: "/compras/agenda",
+        icon: CalendarClock,
+        papeis: ["admin", "compras"],
+        descricao: "Quando comprar de cada fabricante e quanto: atrasadas, hoje e próximos dias, com o pedido sugerido por loja (foto do Click).",
+      },
+      {
         label: "Notas de entrada",
         href: "/compras/notas",
         icon: ReceiptText,

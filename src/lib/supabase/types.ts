@@ -3944,6 +3944,122 @@ export type Database = {
           },
         ]
       }
+      cmp_agenda: {
+        Row: {
+          a_cada_semanas: number
+          ativo: boolean
+          atualizado_em: string
+          comprador: string
+          criado_em: string
+          criado_por: string | null
+          dias_semana: number[]
+          entrega_dias: number
+          fabricantes: string[]
+          id: string
+          inicio: string
+          nome: string
+          observacao: string
+          pedido_minimo: number
+          seguranca_dias: number
+        }
+        Insert: {
+          a_cada_semanas?: number
+          ativo?: boolean
+          atualizado_em?: string
+          comprador?: string
+          criado_em?: string
+          criado_por?: string | null
+          dias_semana: number[]
+          entrega_dias?: number
+          fabricantes: string[]
+          id?: string
+          inicio?: string
+          nome: string
+          observacao?: string
+          pedido_minimo?: number
+          seguranca_dias?: number
+        }
+        Update: {
+          a_cada_semanas?: number
+          ativo?: boolean
+          atualizado_em?: string
+          comprador?: string
+          criado_em?: string
+          criado_por?: string | null
+          dias_semana?: number[]
+          entrega_dias?: number
+          fabricantes?: string[]
+          id?: string
+          inicio?: string
+          nome?: string
+          observacao?: string
+          pedido_minimo?: number
+          seguranca_dias?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cmp_agenda_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cmp_agenda_registros: {
+        Row: {
+          acao: string
+          agenda_id: string
+          criado_em: string
+          data: string
+          id: string
+          nova_data: string | null
+          observacao: string
+          user_id: string | null
+          user_nome: string
+          valor: number | null
+        }
+        Insert: {
+          acao: string
+          agenda_id: string
+          criado_em?: string
+          data: string
+          id?: string
+          nova_data?: string | null
+          observacao?: string
+          user_id?: string | null
+          user_nome?: string
+          valor?: number | null
+        }
+        Update: {
+          acao?: string
+          agenda_id?: string
+          criado_em?: string
+          data?: string
+          id?: string
+          nova_data?: string | null
+          observacao?: string
+          user_id?: string | null
+          user_nome?: string
+          valor?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cmp_agenda_registros_agenda_id_fkey"
+            columns: ["agenda_id"]
+            isOneToOne: false
+            referencedRelation: "cmp_agenda"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cmp_agenda_registros_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cmp_importacoes: {
         Row: {
           arquivo: string
@@ -8955,6 +9071,51 @@ export type Database = {
           raiz: string | null
           valor: number | null
           vencimento: string | null
+        }[]
+      }
+      cmp_agenda_resumo: {
+        Args: { p_pedidos: Json }
+        Returns: {
+          agenda_id: string
+          data_foto: string
+          itens: number
+          lojas: number
+          perda: number
+          unidades: number
+          valor: number
+        }[]
+      }
+      cmp_fabricantes_click: {
+        Args: never
+        Returns: {
+          comprador: string | null
+          demanda: number
+          fabricante: string
+          lojas: number
+          perda: number
+          produtos: number
+        }[]
+      }
+      cmp_pedido_sugerido: {
+        Args: { p_dias: number; p_fabricantes: string[]; p_filial?: number }
+        Returns: {
+          cdprod: string
+          curva: string
+          custo_un: number | null
+          data_foto: string
+          demanda_un: number
+          descricao: string
+          ean: string | null
+          fabricante: string
+          filial: number
+          necessidade: number
+          pendente: number
+          perda: number
+          qtd: number
+          qtd_maxima: number | null
+          sugerido: number
+          ult_entrada: string | null
+          valor: number
         }[]
       }
       cmp_cruzamento: {
