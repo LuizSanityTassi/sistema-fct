@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { coletarClick, MESES_CLICK } from "@/lib/click/coleta";
+import { coletarProdutosClick } from "@/lib/click/produtos";
 import { credenciaisClickServico } from "@/lib/integracoes/segredos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -22,6 +23,22 @@ export async function buscarClickAgora(_prev: EstadoBuscaClick, fd: FormData): P
   const r = await coletarClick(admin, cred, { refazerMeses: Number.isInteger(refazer) && refazer > 0 ? Math.min(refazer, MESES_CLICK) : undefined, prazoMs: 240_000 });
   const supabase = await createClient();
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "importar", entidade: "click_indicadores", novo: { meses: r.meses, dias: r.dias, linhas: r.linhas, estoque: r.estoque, erros: r.erros.length } });
+  revalidatePath("/vendas/indicadores");
+  if (!r.ok) return { erro: r.mensagem, avisos: r.erros.slice(0, 5) };
+  return { ok: r.mensagem, avisos: r.erros.slice(0, 5) };
+}
+
+/** "Buscar produtos agora" (só administrador): a foto por produto das lojas que faltam (ou de todas, com refazer). */
+export async function buscarProdutosClickAgora(_prev: EstadoBuscaClick, fd: FormData): Promise<EstadoBuscaClick> {
+  const sessao = await getSessao();
+  if (sessao.papel !== "admin") return { erro: "Só o administrador busca do Click." };
+  const admin = createAdminClient();
+  if (!admin) return { erro: "Falta a chave do servidor (SUPABASE_SERVICE_ROLE_KEY)." };
+  const cred = await credenciaisClickServico(admin);
+  if (!cred) return { erro: "Cadastre o usuário do Click em Configurações → Integrações → Click." };
+  const r = await coletarProdutosClick(admin, cred, { prazoMs: 240_000, forcar: fd.get("forcar") === "1" });
+  const supabase = await createClient();
+  await registrarAuditoria(supabase, { userId: sessao.id, acao: "importar", entidade: "click_produtos", novo: { lojas: r.lojas, faltam: r.faltam, produtos: r.produtos, erros: r.erros.length } });
   revalidatePath("/vendas/indicadores");
   if (!r.ok) return { erro: r.mensagem, avisos: r.erros.slice(0, 5) };
   return { ok: r.mensagem, avisos: r.erros.slice(0, 5) };

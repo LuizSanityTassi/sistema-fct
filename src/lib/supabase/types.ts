@@ -6733,6 +6733,187 @@ export type Database = {
           },
         ]
       }
+      click_produtos: {
+        Row: {
+          atualizado_em: string
+          branch_id: string | null
+          cdprod: string
+          comprador: string
+          curva: string
+          data_foto: string
+          demanda: number
+          demanda_un: number
+          descricao: string
+          dias_parado: number | null
+          ean: string | null
+          estoque: number
+          excesso: number
+          fabricante: string
+          filial: number
+          linha: string
+          pendente: number
+          perda: number
+          qtd: number
+          qtd_excesso: number
+          qtd_maxima: number | null
+          qtd_seguranca: number | null
+          ult_entrada: string | null
+          ult_venda: string | null
+          zerado_visto_em: string | null
+        }
+        Insert: {
+          atualizado_em?: string
+          branch_id?: string | null
+          cdprod: string
+          comprador?: string
+          curva?: string
+          data_foto: string
+          demanda?: number
+          demanda_un?: number
+          descricao?: string
+          dias_parado?: number | null
+          ean?: string | null
+          estoque?: number
+          excesso?: number
+          fabricante?: string
+          filial: number
+          linha?: string
+          pendente?: number
+          perda?: number
+          qtd?: number
+          qtd_excesso?: number
+          qtd_maxima?: number | null
+          qtd_seguranca?: number | null
+          ult_entrada?: string | null
+          ult_venda?: string | null
+          zerado_visto_em?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          branch_id?: string | null
+          cdprod?: string
+          comprador?: string
+          curva?: string
+          data_foto?: string
+          demanda?: number
+          demanda_un?: number
+          descricao?: string
+          dias_parado?: number | null
+          ean?: string | null
+          estoque?: number
+          excesso?: number
+          fabricante?: string
+          filial?: number
+          linha?: string
+          pendente?: number
+          perda?: number
+          qtd?: number
+          qtd_excesso?: number
+          qtd_maxima?: number | null
+          qtd_seguranca?: number | null
+          ult_entrada?: string | null
+          ult_venda?: string | null
+          zerado_visto_em?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "click_produtos_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      click_produtos_mes: {
+        Row: {
+          branch_id: string | null
+          cdprod: string
+          custo_un: number | null
+          descricao: string
+          fabricante: string
+          filial: number
+          itens: number
+          linha: string
+          margem: number
+          mes: string
+          problema_margem: boolean | null
+          venda: number
+        }
+        Insert: {
+          branch_id?: string | null
+          cdprod: string
+          custo_un?: number | null
+          descricao?: string
+          fabricante?: string
+          filial: number
+          itens?: number
+          linha?: string
+          margem?: number
+          mes: string
+          venda?: number
+        }
+        Update: {
+          branch_id?: string | null
+          cdprod?: string
+          custo_un?: number | null
+          descricao?: string
+          fabricante?: string
+          filial?: number
+          itens?: number
+          linha?: string
+          margem?: number
+          mes?: string
+          venda?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "click_produtos_mes_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      click_produtos_status: {
+        Row: {
+          atualizado_em: string
+          branch_id: string | null
+          data_foto: string | null
+          filial: number
+          linhas: number
+          linhas_mes: number
+          mes: string | null
+        }
+        Insert: {
+          atualizado_em?: string
+          branch_id?: string | null
+          data_foto?: string | null
+          filial: number
+          linhas?: number
+          linhas_mes?: number
+          mes?: string | null
+        }
+        Update: {
+          atualizado_em?: string
+          branch_id?: string | null
+          data_foto?: string | null
+          filial?: number
+          linhas?: number
+          linhas_mes?: number
+          mes?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "click_produtos_status_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       click_vendas_dia: {
         Row: {
           aprov_num: number | null
@@ -8359,6 +8540,13 @@ export type Database = {
       }
       click_gravar_mes: { Args: { p_mes: string; p_dias: Json; p_linhas: Json }; Returns: number }
       click_gravar_estoque: { Args: { p_data: string; p_linhas: Json }; Returns: number }
+      click_gravar_produtos: { Args: { p_filial: number; p_data: string; p_linhas: Json }; Returns: number }
+      click_fechar_produtos: { Args: { p_filial: number; p_data: string }; Returns: number }
+      click_gravar_produtos_mes: { Args: { p_mes: string; p_filial: number; p_linhas: Json }; Returns: number }
+      click_produtos_contagem: {
+        Args: { p_filial?: number | null; p_mes?: string | null; p_dias_parado?: number }
+        Returns: { falta: number; parados: number; excesso: number; margem: number; vendidos: number; perda: number; estoque_parado: number; valor_excesso: number; data_foto: string | null }[]
+      }
       click_vendas_periodo: {
         Args: { p_de: string; p_ate: string }
         Returns: { filial: number; branch_id: string | null; venda: number; margem: number; desconto: number; clientes: number; itens: number; aprov_num: number | null; aprov_clientes: number; dias: number; ultimo_dia: string }[]

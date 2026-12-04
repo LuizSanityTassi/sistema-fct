@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Boxes, ChartColumnBig, CloudDownload, Gauge, Layers, Store } from "lucide-react";
+import { Boxes, ChartColumnBig, CloudDownload, Gauge, Layers, PackageSearch, Store } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
 import { Sparkline } from "@/components/graficos";
 import { PageHeader } from "@/components/layout/page-header";
@@ -23,11 +23,12 @@ import {
   type LinhaMixClick,
   type LojaClick,
 } from "@/lib/data/click";
+import { ABAS_PRODUTOS, contagemProdutosClick } from "@/lib/data/click-produtos";
 import { hojeNoBrasil, mesmoDia, ultimoDia } from "@/lib/data/vendas";
 import { formatarData, formatarDataHora } from "@/lib/formatos";
 import { cn } from "cn";
 import { AbasVendas, decimal, inteiro, moeda, moedaCurta, pct, variacao, variacaoPp } from "../comum";
-import { BuscarClick } from "./buscar-click";
+import { BuscarClick, BuscarProdutosClick } from "./buscar-click";
 import { EvolucaoClick, type PontoEvolucao } from "./evolucao";
 
 export const metadata = { title: "Indicadores (Click)" };
@@ -106,7 +107,7 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
   const ateM = parcial ? mesmoDia(ate, 1) : fimDoMes(mesM);
   const ateA = parcial ? mesmoDia(ate, 12) : fimDoMes(mesA);
 
-  const [lojasAtual, lojasM, lojasA, linhas, linhasM, linhasA, estFilial, estLinha, estCurva, estFaixa] = await Promise.all([
+  const [lojasAtual, lojasM, lojasA, linhas, linhasM, linhasA, estFilial, estLinha, estCurva, estFaixa, contProdutos] = await Promise.all([
     clickPorLoja(mes, ate),
     clickPorLoja(mesM, ateM),
     clickPorLoja(mesA, ateA),
@@ -117,6 +118,7 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
     clickEstoque("linha", loja),
     clickEstoque("curva", loja),
     clickEstoque("faixa", loja),
+    contagemProdutosClick(loja, mesAtual).catch(() => null),
   ]);
   const filtrar = (ls: LojaClick[]) => (loja === null ? ls : ls.filter((l) => l.filial === loja));
   const tot = razoesClick(somarClick(filtrar(lojasAtual)));
@@ -520,14 +522,45 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
         )}
       </section>
 
+      <Painel
+        className="mb-6"
+        titulo={`Produtos${loja !== null ? ` — ${codLoja(loja)} ${nomeLoja(loja)}` : ""}`}
+        icone={PackageSearch}
+        descricao="As listas produto a produto, como as da NGV: clique para abrir, buscar, ordenar e baixar a planilha."
+      >
+        {contProdutos?.dataFoto || contProdutos?.vendidos ? (
+          <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-5">
+            {ABAS_PRODUTOS.map((a) => {
+              const qtd = (contProdutos as unknown as Record<string, number>)[a.chave];
+              const valor = a.chave === "falta" ? `perda ${moedaCurta(contProdutos.perda)}` : a.chave === "parados" ? `${moedaCurta(contProdutos.estoqueParado)} parados há +180 dias` : a.chave === "excesso" ? `${moedaCurta(contProdutos.valorExcesso)} em excesso` : a.chave === "margem" ? "no mês atual" : "no mês atual";
+              return (
+                <Link
+                  key={a.chave}
+                  href={`/vendas/indicadores/produtos?aba=${a.chave}${loja !== null ? `&loja=${loja}` : ""}`}
+                  title={a.dica}
+                  className="rounded-xl border bg-card p-4 transition-colors hover:border-primary/40"
+                >
+                  <p className="rotulo">{a.rotulo}</p>
+                  <p className="mt-1.5 numero-sm">{inteiro(qtd)}</p>
+                  <p className="mt-1.5 text-xs text-muted-foreground">{valor}</p>
+                </Link>
+              );
+            })}
+          </div>
+        ) : (
+          <EstadoVazio compacto icone={PackageSearch} titulo="O robô ainda não trouxe os produtos" descricao="Ele busca todo dia de manhã, loja por loja." />
+        )}
+      </Painel>
+
       {admin && (
         <Painel
           titulo="Buscar do Click"
           icone={CloudDownload}
           descricao="Todo dia de manhã (depois da carga da madrugada do Click) o robô busca sozinho o mês atual, o anterior, o que faltar dos últimos 25 meses e a foto do estoque. Use aqui para buscar agora ou refazer meses."
         >
-          <div className="px-5 pb-5">
+          <div className="space-y-5 px-5 pb-5">
             <BuscarClick />
+            <BuscarProdutosClick />
           </div>
         </Painel>
       )}

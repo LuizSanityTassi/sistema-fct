@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { CloudDownload } from "lucide-react";
 import { AvisoAtencao, AvisoSucesso, ErroFormulario, SelectNativo } from "@/components/form/campo";
 import { Button } from "@/components/ui/button";
-import { buscarClickAgora } from "./actions";
+import { buscarClickAgora, buscarProdutosClickAgora } from "./actions";
 
 /** Busca no Click agora (o robô faz sozinho todo dia de manhã). */
 export function BuscarClick() {
@@ -24,6 +24,33 @@ export function BuscarClick() {
         <Button type="submit" disabled={pendente}>
           <CloudDownload data-icon="inline-start" />
           {pendente ? "Buscando no Click… (até 4 min)" : "Buscar do Click agora"}
+        </Button>
+      </div>
+      <ErroFormulario mensagem={estado.erro} />
+      <AvisoSucesso mensagem={estado.ok} />
+      {estado.avisos?.map((a, i) => (
+        <AvisoAtencao key={i} mensagem={a} />
+      ))}
+    </form>
+  );
+}
+
+/** Busca os produtos no Click agora (o robô faz sozinho todo dia de manhã, em 3 rodadas). */
+export function BuscarProdutosClick() {
+  const [estado, enviar, pendente] = useActionState(buscarProdutosClickAgora, {});
+  return (
+    <form action={enviar} className="space-y-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm">
+          <span className="font-medium">Lojas</span>
+          <SelectNativo name="forcar" defaultValue="0" disabled={pendente} className="w-72">
+            <option value="0">Só as que ainda não têm a foto de hoje</option>
+            <option value="1">Todas de novo</option>
+          </SelectNativo>
+        </label>
+        <Button type="submit" variant="outline" disabled={pendente}>
+          <CloudDownload data-icon="inline-start" />
+          {pendente ? "Buscando produtos… (até 4 min)" : "Buscar produtos agora"}
         </Button>
       </div>
       <ErroFormulario mensagem={estado.erro} />
