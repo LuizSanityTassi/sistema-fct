@@ -25,6 +25,7 @@ export const SEGREDOS = {
   bunker_auth: "integ_bunker_auth",
   click_email: "integ_click_email",
   click_senha: "integ_click_senha",
+  google_maps: "integ_google_maps",
 } as const;
 export type NomeSegredo = (typeof SEGREDOS)[keyof typeof SEGREDOS];
 
@@ -166,4 +167,15 @@ export async function credenciaisClick(supabase: Cliente): Promise<{ email: stri
   } catch {
     return null;
   }
+}
+
+/**
+ * Google Maps (Places API): a chave da conta do Google da FCT, para achar as empresas perto de cada loja
+ * (Micromarketing). Lida só no servidor, com a service_role, depois que a tela conferiu quem pede; nunca vai para o
+ * navegador. GOOGLE_MAPS_API_KEY no ambiente vale como alternativa.
+ */
+export async function chaveGoogleMapsServico(admin: Cliente): Promise<string | null> {
+  const { data } = await admin.rpc("integracao_ler_segredos_servico", { p_nomes: [SEGREDOS.google_maps] });
+  const v = (data ?? []).find((r) => r.nome === SEGREDOS.google_maps)?.valor;
+  return v || process.env.GOOGLE_MAPS_API_KEY?.trim() || null;
 }

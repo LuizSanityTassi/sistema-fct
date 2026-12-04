@@ -45,6 +45,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   LockOpen,
+  MapPinned,
   MonitorCog,
   ScrollText,
   ShieldAlert,
@@ -495,6 +496,13 @@ export const NAV: NavGrupo[] = [
         icon: HeartHandshake,
         papeis: ["admin", "financeiro", "coordenador", "gerente"],
         descricao: "Índice de fidelização do Bunker por loja e, dentro da loja, por vendedor: vendas com cliente identificado ÷ vendas.",
+      },
+      {
+        label: "Micromarketing",
+        href: "/micromarketing",
+        icon: MapPinned,
+        papeis: ["admin", "marketing", "coordenador", "gerente"],
+        descricao: "Empresas em volta de cada loja (Google, no raio de 1 km), visitas com foto, contato e GPS, funil até o convênio e a meta do mês de visitas e convênios.",
       },
       {
         label: "Metas",

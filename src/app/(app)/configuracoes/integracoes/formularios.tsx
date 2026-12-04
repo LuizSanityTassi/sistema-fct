@@ -128,6 +128,20 @@ export function BunkerForm({ action, salvo }: { action: Acao; salvo: boolean }) 
   );
 }
 
+export function GoogleMapsForm({ action, salvo, final }: { action: Acao; salvo: boolean; final: string }) {
+  const [estado, formAction, pendente] = useActionState(action, {});
+  return (
+    <form action={formAction} className="space-y-3">
+      <div className="max-w-xl">
+        <Segredo id="google-chave" name="chave" label="Chave da API do Google Maps (Places API New)" salvo={salvo} final={final} />
+      </div>
+      <ErroFormulario mensagem={estado.erro} />
+      <Sucesso msg={estado.ok} />
+      <Botoes pendente={pendente} podeLimpar={salvo} rotulo="o Google" />
+    </form>
+  );
+}
+
 type AcaoDiagnostico =(prev: EstadoDiagnostico, fd: FormData) => Promise<EstadoDiagnostico>;
 
 const TEXTOS_DIAGNOSTICO = {

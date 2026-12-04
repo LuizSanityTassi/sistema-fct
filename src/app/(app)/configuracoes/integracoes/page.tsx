@@ -7,8 +7,8 @@ import { EMPRESAS_OMIE, statusChaves, type EmpresaOmie } from "@/lib/conciliacao
 import { credenciaisTrier, SEGREDOS, statusSegredos } from "@/lib/integracoes/segredos";
 import { formatarDataHora } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
-import { diagnosticarRelatoriosTrier, diagnosticarRelatoriosVendasTrier, salvarBunker, salvarClick, salvarOmie, salvarSmtp, salvarTrier } from "./actions";
-import { BunkerForm, ClickForm, DiagnosticoTrierForm, OmieForm, SmtpForm, TrierForm } from "./formularios";
+import { diagnosticarRelatoriosTrier, diagnosticarRelatoriosVendasTrier, salvarBunker, salvarClick, salvarGoogleMaps, salvarOmie, salvarSmtp, salvarTrier } from "./actions";
+import { BunkerForm, ClickForm, DiagnosticoTrierForm, GoogleMapsForm, OmieForm, SmtpForm, TrierForm } from "./formularios";
 
 export const metadata = { title: "Integrações" };
 // o diagnóstico do Trier entra no sistema e gera relatórios: precisa do tempo máximo da função
@@ -159,6 +159,22 @@ export default async function IntegracoesPage() {
           . Só os totais são gravados.
         </p>
         <ClickForm action={salvarClick} status={{ email: segredos[SEGREDOS.click_email].configurado, senha: segredos[SEGREDOS.click_senha].configurado }} />
+      </section>
+
+      <section id="google" className="mb-4 scroll-mt-20 rounded-xl border bg-card p-5">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold">Google Maps — empresas perto das lojas (Micromarketing)</h2>
+          <Estado ok={segredos[SEGREDOS.google_maps].configurado} texto={segredos[SEGREDOS.google_maps].configurado ? "configurado" : "falta a chave"} />
+          {quando("google_maps") && <span className="text-xs text-muted-foreground">chave alterada em {formatarDataHora(quando("google_maps")!)}</span>}
+        </div>
+        <p className="mb-3 text-xs text-muted-foreground">
+          No Google Cloud da FCT: crie um projeto, ligue a <strong>Places API (New)</strong> e a cobrança, e gere uma chave em APIs e serviços → Credenciais (de preferência restrita só à Places API). Com ela, em{" "}
+          <Link href="/micromarketing" className="text-fct-tinta underline">
+            Comercial → Micromarketing
+          </Link>{" "}
+          o gerente acha a loja no mapa e busca as empresas do raio dela. O Google cobra por consulta: cada busca de uma loja faz até 24 consultas.
+        </p>
+        <GoogleMapsForm action={salvarGoogleMaps} salvo={segredos[SEGREDOS.google_maps].configurado} final={segredos[SEGREDOS.google_maps].final} />
       </section>
 
       <section className="rounded-xl border bg-card p-5 text-sm">

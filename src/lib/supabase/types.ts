@@ -2169,6 +2169,274 @@ export type Database = {
           },
         ]
       }
+      mkt_empresas: {
+        Row: {
+          atualizado_em: string
+          branch_id: string
+          cnpj: string | null
+          contato_cargo: string
+          contato_email: string
+          contato_nome: string
+          contato_telefone: string
+          convenio_em: string | null
+          criado_em: string
+          criado_por: string | null
+          distancia_m: number | null
+          endereco: string
+          etapa: string
+          etapa_em: string
+          funcionarios: number | null
+          google_place_id: string | null
+          id: string
+          lat: number | null
+          lng: number | null
+          nome: string
+          observacao: string
+          origem: string
+          segmento: string
+          site: string
+          telefone: string
+        }
+        Insert: {
+          atualizado_em?: string
+          branch_id: string
+          cnpj?: string | null
+          contato_cargo?: string
+          contato_email?: string
+          contato_nome?: string
+          contato_telefone?: string
+          convenio_em?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          distancia_m?: number | null
+          endereco?: string
+          etapa?: string
+          etapa_em?: string
+          funcionarios?: number | null
+          google_place_id?: string | null
+          id?: string
+          lat?: number | null
+          lng?: number | null
+          nome: string
+          observacao?: string
+          origem?: string
+          segmento?: string
+          site?: string
+          telefone?: string
+        }
+        Update: {
+          atualizado_em?: string
+          branch_id?: string
+          cnpj?: string | null
+          contato_cargo?: string
+          contato_email?: string
+          contato_nome?: string
+          contato_telefone?: string
+          convenio_em?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          distancia_m?: number | null
+          endereco?: string
+          etapa?: string
+          etapa_em?: string
+          funcionarios?: number | null
+          google_place_id?: string | null
+          id?: string
+          lat?: number | null
+          lng?: number | null
+          nome?: string
+          observacao?: string
+          origem?: string
+          segmento?: string
+          site?: string
+          telefone?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mkt_empresas_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mkt_empresas_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mkt_lojas: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          branch_id: string
+          lat: number
+          lng: number
+          origem: string
+          raio_m: number
+        }
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          branch_id: string
+          lat: number
+          lng: number
+          origem?: string
+          raio_m?: number
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          branch_id?: string
+          lat?: number
+          lng?: number
+          origem?: string
+          raio_m?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mkt_lojas_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: true
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mkt_lojas_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mkt_metas: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          branch_id: string
+          convenios: number
+          mes: string
+          visitas: number
+        }
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          branch_id: string
+          convenios?: number
+          mes: string
+          visitas?: number
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          branch_id?: string
+          convenios?: number
+          mes?: string
+          visitas?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mkt_metas_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mkt_metas_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mkt_visitas: {
+        Row: {
+          branch_id: string
+          criado_em: string
+          data: string
+          distancia_m: number | null
+          empresa_id: string
+          falou_com: string
+          foto_path: string | null
+          id: string
+          lat: number | null
+          lng: number | null
+          observacao: string
+          precisao_m: number | null
+          proximo_contato: string | null
+          resultado: string
+          telefone: string
+          user_id: string | null
+          user_nome: string
+        }
+        Insert: {
+          branch_id: string
+          criado_em?: string
+          data: string
+          distancia_m?: number | null
+          empresa_id: string
+          falou_com?: string
+          foto_path?: string | null
+          id?: string
+          lat?: number | null
+          lng?: number | null
+          observacao?: string
+          precisao_m?: number | null
+          proximo_contato?: string | null
+          resultado: string
+          telefone?: string
+          user_id?: string | null
+          user_nome?: string
+        }
+        Update: {
+          branch_id?: string
+          criado_em?: string
+          data?: string
+          distancia_m?: number | null
+          empresa_id?: string
+          falou_com?: string
+          foto_path?: string | null
+          id?: string
+          lat?: number | null
+          lng?: number | null
+          observacao?: string
+          precisao_m?: number | null
+          proximo_contato?: string | null
+          resultado?: string
+          telefone?: string
+          user_id?: string | null
+          user_nome?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mkt_visitas_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "mkt_empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mkt_visitas_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mkt_visitas_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ponto_ajustes: {
         Row: {
           acao: string
@@ -8515,6 +8783,36 @@ export type Database = {
           id: string
           nome: string
           papel: string
+        }[]
+      }
+      mkt_lojas_permitidas: {
+        Args: never
+        Returns: {
+          cidade: string | null
+          codigo: string
+          endereco: string | null
+          estado: string | null
+          id: string
+          nome: string
+          regional: string | null
+        }[]
+      }
+      mkt_resumo_lojas: {
+        Args: { p_mes: string }
+        Returns: {
+          branch_id: string
+          convenio: number
+          convenios_mes: number
+          empresas: number
+          meta_convenios: number | null
+          meta_visitas: number | null
+          negociando: number
+          prospectar: number
+          sem_interesse: number
+          tem_local: boolean
+          ultima_visita: string | null
+          visitada: number
+          visitas_mes: number
         }[]
       }
       ponto_auditoria: {

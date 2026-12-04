@@ -1,0 +1,76 @@
+// Micromarketing: lojas, empresas, visitas e metas. Lê com a sessão de quem abre a tela (o banco filtra as lojas).
+import type { Etapa } from "@/lib/micromarketing/regras";
+import type { Database } from "@/lib/supabase/types";
+import { createClient } from "@/lib/supabase/server";
+
+export type EmpresaMkt = Database["public"]["Tables"]["mkt_empresas"]["Row"];
+export type VisitaMkt = Database["public"]["Tables"]["mkt_visitas"]["Row"] & { fotoUrl: string | null };
+export type LojaPermitida = Database["public"]["Functions"]["mkt_lojas_permitidas"]["Returns"][number];
+export type ResumoLoja = Database["public"]["Functions"]["mkt_resumo_lojas"]["Returns"][number];
+
+const BUCKET = "micromarketing";
+
+export async function lojasPermitidas(): Promise<LojaPermitida[]> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("mkt_lojas_permitidas");
+  return data ?? [];
+}
+
+export async function resumoLojas(mes: string): Promise<Map<string, ResumoLoja>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("mkt_resumo_lojas", { p_mes: mes });
+  if (error) throw new Error(`Não consegui ler o micromarketing: ${error.message}`);
+  return new Map((data ?? []).map((r) => [r.branch_id, r]));
+}
+
+export async function localDaLoja(branchId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase.from("mkt_lojas").select("*").eq("branch_id", branchId).maybeSingle();
+  return data;
+}
+
+export async function metaDaLoja(branchId: string, mes: string) {
+  const supabase = await createClient();
+  const { data } = await supabase.from("mkt_metas").select("visitas, convenios").eq("branch_id", branchId).eq("mes", mes).maybeSingle();
+  return data;
+}
+
+export type FiltroEmpresas = { etapa: Etapa | null; busca: string };
+
+/** As empresas da loja (todas: o funil de uma loja cabe na tela), da mais perto para a mais longe. */
+export async function empresasDaLoja(branchId: string, f: FiltroEmpresas) {
+  const supabase = await createClient();
+  let q = supabase.from("mkt_empresas").select("*").eq("branch_id", branchId);
+  if (f.etapa) q = q.eq("etapa", f.etapa);
+  const termo = f.busca.replace(/[%,()*\\]/g, " ").trim();
+  if (termo) q = q.or(`nome.ilike.%${termo}%,segmento.ilike.%${termo}%,endereco.ilike.%${termo}%,contato_nome.ilike.%${termo}%`);
+  const { data, error } = await q.order("distancia_m", { ascending: true, nullsFirst: false }).order("nome").limit(2000);
+  if (error) throw new Error(`Não consegui ler as empresas: ${error.message}`);
+  return data ?? [];
+}
+
+/** A última visita de cada empresa da loja (para a lista). */
+export async function ultimasVisitas(branchId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase.from("mkt_visitas").select("empresa_id, data, resultado, proximo_contato").eq("branch_id", branchId).order("data", { ascending: false }).limit(5000);
+  const m = new Map<string, { data: string; resultado: string; proximo: string | null }>();
+  for (const v of data ?? []) if (!m.has(v.empresa_id)) m.set(v.empresa_id, { data: v.data, resultado: v.resultado, proximo: v.proximo_contato });
+  return m;
+}
+
+/** Uma empresa com as visitas (as fotos com link de 1 hora). */
+export async function empresaComVisitas(id: string) {
+  const supabase = await createClient();
+  const [{ data: empresa }, { data: visitas }] = await Promise.all([
+    supabase.from("mkt_empresas").select("*").eq("id", id).maybeSingle(),
+    supabase.from("mkt_visitas").select("*").eq("empresa_id", id).order("data", { ascending: false }).order("criado_em", { ascending: false }).limit(200),
+  ]);
+  if (!empresa) return null;
+  const caminhos = (visitas ?? []).map((v) => v.foto_path).filter((c): c is string => !!c);
+  const urls = new Map<string, string>();
+  if (caminhos.length) {
+    const { data } = await supabase.storage.from(BUCKET).createSignedUrls(caminhos, 3600);
+    for (const u of data ?? []) if (u.path && u.signedUrl) urls.set(u.path, u.signedUrl);
+  }
+  return { empresa, visitas: (visitas ?? []).map((v) => ({ ...v, fotoUrl: v.foto_path ? (urls.get(v.foto_path) ?? null) : null })) as VisitaMkt[] };
+}

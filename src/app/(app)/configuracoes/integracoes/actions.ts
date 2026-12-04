@@ -9,7 +9,9 @@ import { diagnosticarTrier, diagnosticarVendasTrier, testarLoginTrier } from "@/
 import { SMTP_PADRAO, testarSmtp } from "@/lib/email";
 import { testarBunker } from "@/lib/crm/bunker-api";
 import { testarClick } from "@/lib/click/api";
-import { chaveBunker, chavesOmieDe, credenciaisClick, credenciaisTrier, lerSegredos, salvarSegredo, SEGREDOS } from "@/lib/integracoes/segredos";
+import { acharEndereco } from "@/lib/micromarketing/google";
+import { chaveBunker, chaveGoogleMapsServico, chavesOmieDe, credenciaisClick, credenciaisTrier, lerSegredos, salvarSegredo, SEGREDOS } from "@/lib/integracoes/segredos";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
 
@@ -290,5 +292,36 @@ export async function salvarClick(_prev: EstadoIntegracao, fd: FormData): Promis
     return { ok: `Salvo e testado: entrei no Click (última carga ${carga}; venda do mês até agora R$ ${r.vendaMes.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, ${r.clientesMes.toLocaleString("pt-BR")} clientes).` };
   } catch (e) {
     return { erro: `Salvo, mas o Click recusou: ${mensagem(e)}` };
+  }
+}
+
+/** Google Maps (Places API): a chave da conta do Google, para o Micromarketing achar as empresas perto das lojas.
+ *  "Salvar e testar" procura um endereço conhecido. */
+export async function salvarGoogleMaps(_prev: EstadoIntegracao, fd: FormData): Promise<EstadoIntegracao> {
+  const sessao = await exigirAdmin();
+  if (!sessao) return { erro: "Só o administrador altera integrações." };
+  const supabase = await createClient();
+  const chave = texto(fd, "chave");
+  const limpar = fd.get("limpar") === "1";
+  const testar = fd.get("testar") === "1";
+  try {
+    if (limpar) await salvarSegredo(supabase, SEGREDOS.google_maps, "");
+    else if (chave) await salvarSegredo(supabase, SEGREDOS.google_maps, chave);
+  } catch (e) {
+    return { erro: `Não consegui gravar: ${mensagem(e)}` };
+  }
+  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { google_maps: limpar ? "limpou" : { chave: !!chave } } });
+  revalidar();
+  revalidatePath("/micromarketing");
+  if (limpar) return { ok: "Chave do Google apagada: o Micromarketing volta a ser só à mão." };
+  if (!testar) return { ok: "Chave do Google salva." };
+  const admin = createAdminClient();
+  const ch = admin ? await chaveGoogleMapsServico(admin) : null;
+  if (!ch) return { erro: "Falta a chave do Google." };
+  try {
+    const r = await acharEndereco(ch, "Praça XV de Novembro, Florianópolis, SC");
+    return r ? { ok: `Salvo e testado: o Google achou "${r.endereco}".` } : { erro: "Salvo, mas o Google não achou o endereço de teste." };
+  } catch (e) {
+    return { erro: `Salvo, mas o Google recusou: ${mensagem(e)}` };
   }
 }
