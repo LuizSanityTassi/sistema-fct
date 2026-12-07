@@ -14,20 +14,34 @@ export const metadata = { title: "DDA x Trier" };
 
 const pct = (v: number | string | null | undefined) => (v == null ? "—" : `${(Number(v) * 100).toFixed(1).replace(".", ",")}%`);
 
-function Kpi({ rotulo, valor, nota, href, tom }: { rotulo: string; valor: string; nota?: string | null; href?: string; tom?: string }) {
-  const corpo = (
-    <>
-      <p className="rotulo">{rotulo}</p>
-      <p className={`mt-1 numero ${tom ?? ""}`}>{valor}</p>
-      {nota && <p className="text-xs text-muted-foreground">{nota}</p>}
-    </>
-  );
-  return href ? (
-    <Link href={href} className="block rounded-xl border bg-card p-4 transition-colors hover:border-primary/40">
-      {corpo}
-    </Link>
-  ) : (
-    <div className="rounded-xl border bg-card p-4">{corpo}</div>
+type Destino = { nome: string; href: string | null; valor: string };
+
+/** Cartão do resumo: ao clicar, abre a escolha da empresa, cada uma levando para a aba da sua conciliação. */
+function Kpi({ rotulo, valor, nota, tom, destinos }: { rotulo: string; valor: string; nota?: string | null; tom?: string; destinos: Destino[] }) {
+  return (
+    <details className="group relative">
+      <summary className="block h-full cursor-pointer list-none rounded-xl border bg-card p-4 transition-colors hover:border-primary/40 group-open:border-primary/60 [&::-webkit-details-marker]:hidden">
+        <p className="rotulo">{rotulo}</p>
+        <p className={`mt-1 numero ${tom ?? ""}`}>{valor}</p>
+        {nota && <p className="text-xs text-muted-foreground">{nota}</p>}
+      </summary>
+      <div className="absolute left-0 right-0 z-20 mt-1 min-w-48 overflow-hidden rounded-xl border bg-popover text-sm shadow-lg">
+        <p className="border-b px-3 py-2 text-xs text-muted-foreground">Abrir em qual empresa?</p>
+        {destinos.map((d) =>
+          d.href ? (
+            <Link key={d.nome} href={d.href} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-muted">
+              <span className="font-medium">{d.nome}</span>
+              <span className="tabular-nums text-muted-foreground">{d.valor}</span>
+            </Link>
+          ) : (
+            <p key={d.nome} className="flex items-center justify-between gap-3 px-3 py-2 text-muted-foreground">
+              <span>{d.nome}</span>
+              <span>sem conciliação</span>
+            </p>
+          ),
+        )}
+      </div>
+    </details>
   );
 }
 
@@ -35,6 +49,14 @@ export default async function ConciliacaoPage() {
   const sessao = await exigirAcesso("/conciliacao");
   const painel = await painelConciliacao();
   const r = painel.empresas.total;
+  type Periodo = NonNullable<(typeof painel.empresas.porEmpresa)[number]["periodo"]>;
+  const destinos = (aba: string, valor: (p: Periodo) => string): Destino[] =>
+    painel.empresas.porEmpresa.map((e) => ({
+      nome: e.nome,
+      href: e.conciliacao && e.periodo ? `/conciliacao/${e.conciliacao.id}${aba}` : null,
+      valor: e.periodo ? valor(e.periodo) : "",
+    }));
+  const n = (v: number) => v.toLocaleString("pt-BR");
   const escreve = podeConciliar(sessao.papel);
   const pend = painel.pendencias;
 
@@ -66,12 +88,12 @@ export default async function ConciliacaoPage() {
             Resumo de Itajaí, Varela e Nazário: soma da última conciliação de cada empresa. Os números contam só o que vence de hoje em diante.
           </p>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-            <Kpi rotulo="Bateram" valor={pct(r.pctBateu)} nota={`${r.bateu.toLocaleString("pt-BR")} de ${r.qtdTrier.toLocaleString("pt-BR")} títulos · ${pct(r.pctValorBateu)} do valor`} tom="text-emerald-700" />
-            <Kpi rotulo="Para conferir" valor={r.aberto.conferir.toLocaleString("pt-BR")} nota={`valor, data ou filial diferente${r.conferir > r.aberto.conferir ? ` · ${r.conferir - r.aberto.conferir} já enviada(s)` : ""}`} tom={r.aberto.conferir > 0 ? "text-amber-700" : undefined} />
-            <Kpi rotulo="Só no Trier" valor={r.aberto.soTrier.toLocaleString("pt-BR")} nota={`${formatarMoeda(r.aberto.valorSoTrier)} sem boleto no banco${r.soTrier > r.aberto.soTrier ? ` · ${r.soTrier - r.aberto.soTrier} já enviada(s)` : ""}`} tom={r.aberto.soTrier > 0 ? "text-red-700" : undefined} />
-            <Kpi rotulo="Só no DDA" valor={r.aberto.soDDA.toLocaleString("pt-BR")} nota={`${formatarMoeda(r.aberto.valorSoDDA)} sem título no Trier${r.soDDA > r.aberto.soDDA ? ` · ${r.soDDA - r.aberto.soDDA} já enviada(s)` : ""}`} tom={r.aberto.soDDA > 0 ? "text-sky-700" : undefined} />
-            <Kpi rotulo="Desconto no vencimento" valor={formatarMoeda(r.descontoNoVencimento)} nota="pagando no dia" />
-            <Kpi rotulo="Fora do padrão" valor={r.anomalias.toLocaleString("pt-BR")} nota="comparado ao histórico do fornecedor" tom={r.anomalias > 0 ? "text-orange-700" : undefined} />
+            <Kpi rotulo="Bateram" valor={pct(r.pctBateu)} nota={`${r.bateu.toLocaleString("pt-BR")} de ${r.qtdTrier.toLocaleString("pt-BR")} títulos · ${pct(r.pctValorBateu)} do valor`} tom="text-emerald-700" destinos={destinos("?aba=exato", (p) => pct(p.pctBateu))} />
+            <Kpi rotulo="Para conferir" valor={r.aberto.conferir.toLocaleString("pt-BR")} nota={`valor, data ou filial diferente${r.conferir > r.aberto.conferir ? ` · ${r.conferir - r.aberto.conferir} já enviada(s)` : ""}`} tom={r.aberto.conferir > 0 ? "text-amber-700" : undefined} destinos={destinos("?aba=aproximado", (p) => n(p.aberto.conferir))} />
+            <Kpi rotulo="Só no Trier" valor={r.aberto.soTrier.toLocaleString("pt-BR")} nota={`${formatarMoeda(r.aberto.valorSoTrier)} sem boleto no banco${r.soTrier > r.aberto.soTrier ? ` · ${r.soTrier - r.aberto.soTrier} já enviada(s)` : ""}`} tom={r.aberto.soTrier > 0 ? "text-red-700" : undefined} destinos={destinos("?aba=so_trier", (p) => `${n(p.aberto.soTrier)} · ${formatarMoeda(p.aberto.valorSoTrier)}`)} />
+            <Kpi rotulo="Só no DDA" valor={r.aberto.soDDA.toLocaleString("pt-BR")} nota={`${formatarMoeda(r.aberto.valorSoDDA)} sem título no Trier${r.soDDA > r.aberto.soDDA ? ` · ${r.soDDA - r.aberto.soDDA} já enviada(s)` : ""}`} tom={r.aberto.soDDA > 0 ? "text-sky-700" : undefined} destinos={destinos("?aba=so_dda", (p) => `${n(p.aberto.soDDA)} · ${formatarMoeda(p.aberto.valorSoDDA)}`)} />
+            <Kpi rotulo="Desconto no vencimento" valor={formatarMoeda(r.descontoNoVencimento)} nota="pagando no dia" destinos={destinos("?aba=descontos", (p) => formatarMoeda(p.desconto.noVencimento.valor))} />
+            <Kpi rotulo="Fora do padrão" valor={r.anomalias.toLocaleString("pt-BR")} nota="comparado ao histórico do fornecedor" tom={r.anomalias > 0 ? "text-orange-700" : undefined} destinos={destinos("#anomalias", (p) => n(p.anomalias))} />
           </div>
 
           <div className="mt-3 overflow-x-auto rounded-xl border bg-card">
