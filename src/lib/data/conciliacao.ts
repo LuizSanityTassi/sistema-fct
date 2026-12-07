@@ -558,6 +558,61 @@ export async function painelConciliacao() {
   if (error) throw error;
   const porTipo: Record<string, number> = {};
   for (const a of arquivos) porTipo[a.tipo] = (porTipo[a.tipo] ?? 0) + 1;
-  const periodo = ultimas[0] ? await resumoDoPeriodo(ultimas[0].id) : null;
-  return { ultimas, periodo, pendencias, arquivos: { total: arquivos.length, porTipo, ultimo: arquivos[0]?.enviado_em ?? null } };
+  const empresas = await resumoPorEmpresa();
+  return { ultimas, empresas, pendencias, arquivos: { total: arquivos.length, porTipo, ultimo: arquivos[0]?.enviado_em ?? null } };
+}
+
+/** As empresas do resumo do painel, cada uma com a faixa de filiais da conciliação automática. */
+export const EMPRESAS_PAINEL = [
+  { nome: "Itajaí", min: 201, max: 205 },
+  { nome: "Varela", min: 1, max: 112 },
+  { nome: "Nazário", min: 301, max: 504 },
+] as const;
+
+type ResumoPeriodo = Awaited<ReturnType<typeof resumoDoPeriodo>>;
+
+/** Última conciliação de cada empresa (a que cobre a faixa inteira; se não houver, a mais nova dentro da faixa) e a soma das três. */
+export async function resumoPorEmpresa() {
+  const supabase = await createClient();
+  const campos = "id, titulo, criado_em, fil_min, fil_max, quem:profiles!conc_conciliacoes_criado_por_fkey(nome)";
+  const porEmpresa = await Promise.all(
+    EMPRESAS_PAINEL.map(async (e) => {
+      const cheia = await supabase.from("conc_conciliacoes").select(campos).gte("criado_em", CONCILIACOES_DESDE).lte("fil_min", e.min).gte("fil_max", e.max).order("criado_em", { ascending: false }).limit(1).maybeSingle();
+      if (cheia.error) throw cheia.error;
+      let conc = cheia.data;
+      if (!conc) {
+        const parte = await supabase.from("conc_conciliacoes").select(campos).gte("criado_em", CONCILIACOES_DESDE).gte("fil_min", e.min).lte("fil_max", e.max).order("criado_em", { ascending: false }).limit(1).maybeSingle();
+        if (parte.error) throw parte.error;
+        conc = parte.data;
+      }
+      const periodo = conc ? await resumoDoPeriodo(conc.id) : null;
+      return { ...e, conciliacao: conc, periodo };
+    }),
+  );
+  const comDados = porEmpresa.filter((e): e is typeof e & { periodo: ResumoPeriodo } => e.periodo != null);
+  if (comDados.length === 0) return { porEmpresa, total: null };
+  const soma = (f: (p: ResumoPeriodo) => number) => comDados.reduce((s, e) => s + f(e.periodo), 0);
+  const bateu = soma((p) => p.bateu);
+  const qtdTrier = soma((p) => p.qtdTrier);
+  const totalTrier = soma((p) => p.totalTrier);
+  const valorBateu = soma((p) => p.pctValorBateu * p.totalTrier);
+  const total = {
+    bateu,
+    qtdTrier,
+    pctBateu: qtdTrier ? bateu / qtdTrier : 0,
+    pctValorBateu: totalTrier ? valorBateu / totalTrier : 0,
+    conferir: soma((p) => p.conferir),
+    soTrier: soma((p) => p.soTrier),
+    soDDA: soma((p) => p.soDDA),
+    aberto: {
+      conferir: soma((p) => p.aberto.conferir),
+      soTrier: soma((p) => p.aberto.soTrier),
+      soDDA: soma((p) => p.aberto.soDDA),
+      valorSoTrier: soma((p) => p.aberto.valorSoTrier),
+      valorSoDDA: soma((p) => p.aberto.valorSoDDA),
+    },
+    descontoNoVencimento: soma((p) => p.desconto.noVencimento.valor),
+    anomalias: soma((p) => p.anomalias),
+  };
+  return { porEmpresa, total };
 }

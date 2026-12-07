@@ -34,8 +34,7 @@ function Kpi({ rotulo, valor, nota, href, tom }: { rotulo: string; valor: string
 export default async function ConciliacaoPage() {
   const sessao = await exigirAcesso("/conciliacao");
   const painel = await painelConciliacao();
-  const ultima = painel.ultimas[0];
-  const r = painel.periodo;
+  const r = painel.empresas.total;
   const escreve = podeConciliar(sessao.papel);
   const pend = painel.pendencias;
 
@@ -61,22 +60,99 @@ export default async function ConciliacaoPage() {
         }
       />
 
-      {ultima && r ? (
+      {r ? (
         <section className="mb-6">
           <p className="mb-2 text-xs text-muted-foreground">
-            Última conciliação: {formatarDataHora(ultima.criado_em)} · filiais {ultima.fil_min}–{ultima.fil_max} · por {ultima.quem?.nome ?? "robô"} ·{" "}
-            <Link href={`/conciliacao/${ultima.id}`} className="text-fct-tinta underline">
-              abrir
-            </Link>
+            Resumo de Itajaí, Varela e Nazário: soma da última conciliação de cada empresa. Os números contam só o que vence de hoje em diante.
           </p>
-          <p className="mb-2 text-xs text-muted-foreground">Os números contam só o que vence de hoje em diante.</p>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-            <Kpi rotulo="Bateram" valor={pct(r.pctBateu)} nota={`${r.bateu} de ${r.qtdTrier} títulos · ${pct(r.pctValorBateu)} do valor`} href={`/conciliacao/${ultima.id}?aba=exato`} tom="text-emerald-700" />
-            <Kpi rotulo="Para conferir" valor={String(r.aberto.conferir)} nota={`valor, data ou filial diferente${r.conferir > r.aberto.conferir ? ` · ${r.conferir - r.aberto.conferir} já enviada(s)` : ""}`} href={`/conciliacao/${ultima.id}?aba=aproximado`} tom={r.aberto.conferir > 0 ? "text-amber-700" : undefined} />
-            <Kpi rotulo="Só no Trier" valor={String(r.aberto.soTrier)} nota={`${formatarMoeda(r.aberto.valorSoTrier)} sem boleto no banco${r.soTrier > r.aberto.soTrier ? ` · ${r.soTrier - r.aberto.soTrier} já enviada(s)` : ""}`} href={`/conciliacao/${ultima.id}?aba=so_trier`} tom={r.aberto.soTrier > 0 ? "text-red-700" : undefined} />
-            <Kpi rotulo="Só no DDA" valor={String(r.aberto.soDDA)} nota={`${formatarMoeda(r.aberto.valorSoDDA)} sem título no Trier${r.soDDA > r.aberto.soDDA ? ` · ${r.soDDA - r.aberto.soDDA} já enviada(s)` : ""}`} href={`/conciliacao/${ultima.id}?aba=so_dda`} tom={r.aberto.soDDA > 0 ? "text-sky-700" : undefined} />
-            <Kpi rotulo="Desconto no vencimento" valor={formatarMoeda(r.desconto.noVencimento.valor)} nota="pagando no dia" href={`/conciliacao/${ultima.id}?aba=descontos`} />
-            <Kpi rotulo="Fora do padrão" valor={String(r.anomalias)} nota="comparado ao histórico do fornecedor" href={`/conciliacao/${ultima.id}#anomalias`} tom={r.anomalias > 0 ? "text-orange-700" : undefined} />
+            <Kpi rotulo="Bateram" valor={pct(r.pctBateu)} nota={`${r.bateu.toLocaleString("pt-BR")} de ${r.qtdTrier.toLocaleString("pt-BR")} títulos · ${pct(r.pctValorBateu)} do valor`} tom="text-emerald-700" />
+            <Kpi rotulo="Para conferir" valor={r.aberto.conferir.toLocaleString("pt-BR")} nota={`valor, data ou filial diferente${r.conferir > r.aberto.conferir ? ` · ${r.conferir - r.aberto.conferir} já enviada(s)` : ""}`} tom={r.aberto.conferir > 0 ? "text-amber-700" : undefined} />
+            <Kpi rotulo="Só no Trier" valor={r.aberto.soTrier.toLocaleString("pt-BR")} nota={`${formatarMoeda(r.aberto.valorSoTrier)} sem boleto no banco${r.soTrier > r.aberto.soTrier ? ` · ${r.soTrier - r.aberto.soTrier} já enviada(s)` : ""}`} tom={r.aberto.soTrier > 0 ? "text-red-700" : undefined} />
+            <Kpi rotulo="Só no DDA" valor={r.aberto.soDDA.toLocaleString("pt-BR")} nota={`${formatarMoeda(r.aberto.valorSoDDA)} sem título no Trier${r.soDDA > r.aberto.soDDA ? ` · ${r.soDDA - r.aberto.soDDA} já enviada(s)` : ""}`} tom={r.aberto.soDDA > 0 ? "text-sky-700" : undefined} />
+            <Kpi rotulo="Desconto no vencimento" valor={formatarMoeda(r.descontoNoVencimento)} nota="pagando no dia" />
+            <Kpi rotulo="Fora do padrão" valor={r.anomalias.toLocaleString("pt-BR")} nota="comparado ao histórico do fornecedor" tom={r.anomalias > 0 ? "text-orange-700" : undefined} />
+          </div>
+
+          <div className="mt-3 overflow-x-auto rounded-xl border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Empresa</TableHead>
+                  <TableHead>Última conciliação</TableHead>
+                  <TableHead className="text-right">Bateram</TableHead>
+                  <TableHead className="text-right">Para conferir</TableHead>
+                  <TableHead className="text-right">Só no Trier</TableHead>
+                  <TableHead className="text-right">Só no DDA</TableHead>
+                  <TableHead className="hidden text-right lg:table-cell">Desconto no venc.</TableHead>
+                  <TableHead className="hidden text-right lg:table-cell">Fora do padrão</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {painel.empresas.porEmpresa.map((e) => {
+                  const c = e.conciliacao;
+                  const p = e.periodo;
+                  if (!c || !p)
+                    return (
+                      <TableRow key={e.nome}>
+                        <TableCell className="font-medium">{e.nome}</TableCell>
+                        <TableCell colSpan={7} className="text-sm text-muted-foreground">
+                          Nenhuma conciliação das filiais {e.min}–{e.max} ainda.
+                        </TableCell>
+                      </TableRow>
+                    );
+                  const link = (aba: string) => `/conciliacao/${c.id}${aba}`;
+                  return (
+                    <TableRow key={e.nome}>
+                      <TableCell className="font-medium">{e.nome}</TableCell>
+                      <TableCell>
+                        <Link href={link("")} className="hover:underline">
+                          {formatarDataHora(c.criado_em)}
+                        </Link>
+                        <p className="text-xs text-muted-foreground">
+                          filiais {c.fil_min}–{c.fil_max} · por {c.quem?.nome ?? "robô"}
+                        </p>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        <Link href={link("?aba=exato")} className="font-semibold text-emerald-700 hover:underline">
+                          {pct(p.pctBateu)}
+                        </Link>
+                        <p className="text-xs text-muted-foreground">
+                          {p.bateu.toLocaleString("pt-BR")} de {p.qtdTrier.toLocaleString("pt-BR")}
+                        </p>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        <Link href={link("?aba=aproximado")} className={`hover:underline ${p.aberto.conferir > 0 ? "text-amber-700" : ""}`}>
+                          {p.aberto.conferir.toLocaleString("pt-BR")}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        <Link href={link("?aba=so_trier")} className={`hover:underline ${p.aberto.soTrier > 0 ? "text-red-700" : ""}`}>
+                          {p.aberto.soTrier.toLocaleString("pt-BR")}
+                        </Link>
+                        <p className="text-xs text-muted-foreground">{formatarMoeda(p.aberto.valorSoTrier)}</p>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        <Link href={link("?aba=so_dda")} className={`hover:underline ${p.aberto.soDDA > 0 ? "text-sky-700" : ""}`}>
+                          {p.aberto.soDDA.toLocaleString("pt-BR")}
+                        </Link>
+                        <p className="text-xs text-muted-foreground">{formatarMoeda(p.aberto.valorSoDDA)}</p>
+                      </TableCell>
+                      <TableCell className="hidden text-right tabular-nums lg:table-cell">
+                        <Link href={link("?aba=descontos")} className="hover:underline">
+                          {formatarMoeda(p.desconto.noVencimento.valor)}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="hidden text-right tabular-nums lg:table-cell">
+                        <Link href={link("#anomalias")} className={`hover:underline ${p.anomalias > 0 ? "text-orange-700" : ""}`}>
+                          {p.anomalias.toLocaleString("pt-BR")}
+                        </Link>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
           </div>
         </section>
       ) : (
