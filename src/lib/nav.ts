@@ -8,6 +8,7 @@ import {
   CalendarRange,
   CalendarX2,
   Clock,
+  FileCheck2,
   FileClock,
   Fingerprint,
   Gauge,
@@ -231,6 +232,12 @@ export const NAV: NavGrupo[] = [
         href: "/ponto/ajustes",
         icon: TimerReset,
         descricao: "Pedir correção de marcação (com motivo) e, para o gestor, aprovar ou recusar.",
+      },
+      {
+        label: "Justificativas",
+        href: "/ponto/justificativas",
+        icon: FileCheck2,
+        descricao: "Justificar falta, atraso ou saída antecipada (com atestado) e, para o gestor, abonar ou recusar.",
       },
       {
         label: "Banco de horas",

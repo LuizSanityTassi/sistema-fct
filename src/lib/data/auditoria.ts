@@ -24,6 +24,7 @@ export const ENTIDADES_AUDITADAS: Record<string, string> = {
   caixa_gestores: "Gestores das quebras",
   ponto_marcacoes: "Ponto · marcações",
   ponto_ajustes: "Ponto · ajustes",
+  ponto_justificativas: "Ponto · justificativas",
   ponto_fechamentos: "Ponto · fechamentos",
   ponto_banco_movimentos: "Ponto · banco de horas",
   ponto_vinculos: "Ponto · jornada do funcionário",

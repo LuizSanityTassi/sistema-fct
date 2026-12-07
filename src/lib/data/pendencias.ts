@@ -513,10 +513,34 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
   tarefas.push(
     (async () => {
       const decide = ["admin", "rh", "gerente"].includes(sessao.papel);
-      const [paraDecidir, recusados] = await Promise.all([
+      const [paraDecidir, recusados, justParaDecidir, justRecusadas] = await Promise.all([
         decide ? contar(supabase.from("ponto_ajustes").select("id", { count: "exact", head: true }).eq("status", "pendente").neq("solicitado_por", sessao.id)) : Promise.resolve(0),
         contar(supabase.from("ponto_ajustes").select("id", { count: "exact", head: true }).eq("status", "recusado").eq("solicitado_por", sessao.id).gte("decidido_em", new Date(agora - 7 * DIA).toISOString())),
+        decide ? contar(supabase.from("ponto_justificativas").select("id", { count: "exact", head: true }).eq("status", "pendente").neq("solicitado_por", sessao.id)) : Promise.resolve(0),
+        contar(supabase.from("ponto_justificativas").select("id", { count: "exact", head: true }).eq("status", "recusado").eq("solicitado_por", sessao.id).gte("decidido_em", new Date(agora - 7 * DIA).toISOString())),
       ]);
+      if (justParaDecidir)
+        out.push({
+          id: "ponto-justificativas",
+          severidade: "alto",
+          area: "Ponto",
+          quantidade: justParaDecidir,
+          minha: true,
+          href: "/ponto/justificativas?aba=decidir",
+          titulo: `${justParaDecidir} ${plural(justParaDecidir, "justificativa de ponto esperando", "justificativas de ponto esperando")} a sua decisão`,
+          detalhe: "Abonar, aceitar sem abonar ou recusar (falta, atraso, saída antecipada).",
+        });
+      if (justRecusadas)
+        out.push({
+          id: "ponto-justificativas-recusadas",
+          severidade: "info",
+          area: "Ponto",
+          quantidade: justRecusadas,
+          minha: true,
+          href: "/ponto/justificativas?aba=minhas",
+          titulo: `${justRecusadas} ${plural(justRecusadas, "justificativa sua foi recusada", "justificativas suas foram recusadas")}`,
+          detalhe: "Veja a resposta do gestor.",
+        });
       if (paraDecidir)
         out.push({
           id: "ponto-ajustes",

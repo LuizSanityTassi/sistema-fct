@@ -2581,6 +2581,102 @@ export type Database = {
           },
         ]
       }
+      ponto_justificativas: {
+        Row: {
+          anexo_nome: string | null
+          anexo_path: string | null
+          ausencia_id: string | null
+          branch_id: string
+          decidido_em: string | null
+          decidido_por: string | null
+          efeito: string | null
+          employee_id: string
+          fim: string
+          id: string
+          inicio: string
+          motivo: string
+          motivo_tipo: string
+          resposta: string | null
+          solicitado_em: string
+          solicitado_por: string | null
+          status: string
+        }
+        Insert: {
+          anexo_nome?: string | null
+          anexo_path?: string | null
+          ausencia_id?: string | null
+          branch_id: string
+          decidido_em?: string | null
+          decidido_por?: string | null
+          efeito?: string | null
+          employee_id: string
+          fim: string
+          id?: string
+          inicio: string
+          motivo: string
+          motivo_tipo: string
+          resposta?: string | null
+          solicitado_em?: string
+          solicitado_por?: string | null
+          status?: string
+        }
+        Update: {
+          anexo_nome?: string | null
+          anexo_path?: string | null
+          ausencia_id?: string | null
+          branch_id?: string
+          decidido_em?: string | null
+          decidido_por?: string | null
+          efeito?: string | null
+          employee_id?: string
+          fim?: string
+          id?: string
+          inicio?: string
+          motivo?: string
+          motivo_tipo?: string
+          resposta?: string | null
+          solicitado_em?: string
+          solicitado_por?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ponto_justificativas_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ponto_justificativas_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ponto_justificativas_ausencia_id_fkey"
+            columns: ["ausencia_id"]
+            isOneToOne: false
+            referencedRelation: "ponto_ausencias"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ponto_justificativas_solicitado_por_fkey"
+            columns: ["solicitado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ponto_justificativas_decidido_por_fkey"
+            columns: ["decidido_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ponto_extras_liberadas: {
         Row: { id: string; employee_id: string; dia: string; ticket_id: string; liberado_por: string | null; liberado_em: string; cancelado_em: string | null; cancelado_por: string | null }
         Insert: { id?: string; employee_id: string; dia: string; ticket_id: string; liberado_por?: string | null; liberado_em?: string; cancelado_em?: string | null; cancelado_por?: string | null }
@@ -8995,6 +9091,16 @@ export type Database = {
         }[]
       }
       ponto_cancelar_ajuste: { Args: { p_id: string }; Returns: undefined }
+      ponto_cancelar_justificativa: { Args: { p_id: string }; Returns: undefined }
+      ponto_decidir_justificativa: {
+        Args: {
+          p_decisao: string
+          p_id: string
+          p_motivo_fechado: string | null
+          p_resposta: string | null
+        }
+        Returns: undefined
+      }
       ponto_ajuste_direto: {
         Args: {
           p_acao: string

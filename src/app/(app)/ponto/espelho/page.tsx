@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FileClock, Lock, TimerReset, UserX } from "lucide-react";
+import { FileCheck2, FileClock, Lock, TimerReset, UserX } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio, Indicador, Painel } from "@/components/layout/painel";
@@ -7,9 +7,10 @@ import { Status } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { exigirAcesso } from "@/lib/auth/session";
-import { apurar, gerePonto, lerMes, lerUuid, listarEquipe, listarFechamentos, meuFuncionario, mesAnterior, obterFuncPonto, proximoMes, rotuloMes } from "@/lib/data/ponto";
+import { apurar, gerePonto, lerMes, lerUuid, listarEquipe, listarFechamentos, listarJustificativas, meuFuncionario, mesAnterior, obterFuncPonto, proximoMes, rotuloMes } from "@/lib/data/ponto";
 import { formatarData } from "@/lib/formatos";
 import { AUSENCIA_LABEL, DIAS_SEMANA_CURTO, diaSemana, duracao, limitesMes, saldoTexto } from "@/lib/ponto/calculo";
+import { EFEITO_LABEL } from "@/lib/ponto/justificativas";
 import { rotuloSituacao, TOM_SITUACAO } from "@/lib/ponto/situacao";
 import { cn } from "@/lib/utils";
 import { BotoesExportar } from "../_ui/exportar";
@@ -82,12 +83,16 @@ export default async function EspelhoPage({ searchParams }: PageProps<"/ponto/es
   }
 
   const { de, ate } = limitesMes(mes);
-  const [[ap], fechs] = await Promise.all([apurar([func], de, ate), listarFechamentos([`${mes}-01`])]);
+  const [[ap], fechs, justs] = await Promise.all([apurar([func], de, ate), listarFechamentos([`${mes}-01`]), listarJustificativas({ funcionario: func.id, de, ate, limite: 200 })]);
   const fechado = fechs.find((f) => f.branch_id === func.branch_id && f.status === "fechado");
   const t = ap.totais;
   const params = { relatorio: "espelho", mes, funcionario: func.id };
   const linkAjuste = (data: string) => `/ponto/ajustes?novo=1&funcionario=${func.id}&data=${data}`;
   const proprio = func.id === eu?.id;
+  // justificativa que vale para o dia (a mais recente, sem as canceladas)
+  const justDoDia = (data: string) => justs.find((j) => j.status !== "cancelado" && j.inicio <= data && j.fim >= data);
+  const justificavel = (d: (typeof ap.dias)[number]) =>
+    d.situacao !== "futuro" && d.situacao !== "fora_contrato" && (d.falta || d.debito > 0 || d.ocorrencias.some((o) => o.codigo === "atraso" || o.codigo === "saida_antecipada" || o.codigo === "falta"));
 
   return (
     <>
@@ -120,9 +125,16 @@ export default async function EspelhoPage({ searchParams }: PageProps<"/ponto/es
         descricao={`Jornada: ${ap.jornadaAtual ?? "sem jornada definida"}. Marcação riscada = anulada; roxa = incluída por ajuste aprovado; +1 = depois da meia-noite.`}
         acao={
           !fechado && (
-            <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/ponto/ajustes?novo=1&funcionario=${func.id}`} />}>
-              <TimerReset aria-hidden /> Pedir ajuste
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {proprio && (
+                <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/ponto/justificativas?nova=1" />}>
+                  <FileCheck2 aria-hidden /> Justificar
+                </Button>
+              )}
+              <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/ponto/ajustes?novo=1&funcionario=${func.id}`} />}>
+                <TimerReset aria-hidden /> Pedir ajuste
+              </Button>
+            </div>
           )
         }
       >
@@ -145,6 +157,7 @@ export default async function EspelhoPage({ searchParams }: PageProps<"/ponto/es
               {ap.dias.map((d) => {
                 const p = d.previsto;
                 const fimDeSemana = [0, 6].includes(diaSemana(d.data));
+                const just = justDoDia(d.data);
                 return (
                   <tr key={d.data} className={cn("border-b align-top last:border-0", (p.folga || fimDeSemana) && "bg-muted/30", d.situacao === "falta" && "bg-red-50/60")}>
                     <td className="px-4 py-2 whitespace-nowrap tabular-nums">
@@ -171,13 +184,35 @@ export default async function EspelhoPage({ searchParams }: PageProps<"/ponto/es
                             {o.texto}
                           </p>
                         ))}
-                    </td>
-                    <td className="px-4 py-2 text-right">
-                      {!fechado && d.situacao !== "futuro" && d.situacao !== "fora_contrato" && (d.ocorrencias.length > 0 || d.marcacoes.length > 0) && (
-                        <Link href={linkAjuste(d.data)} className="text-xs whitespace-nowrap text-fct-tinta underline">
-                          Ajustar
+                      {just && (
+                        <Link
+                          href={`/ponto/justificativas?aba=${proprio ? "minhas" : just.status === "pendente" ? "decidir" : "equipe"}`}
+                          className={cn(
+                            "mt-0.5 block text-xs hover:underline",
+                            just.status === "pendente" ? "text-amber-800" : just.status === "recusado" ? "text-red-700" : just.efeito === "abonar" ? "text-emerald-700" : "text-sky-800",
+                          )}
+                        >
+                          {just.status === "pendente"
+                            ? "Justificativa aguardando o gestor"
+                            : just.status === "recusado"
+                              ? "Justificativa recusada"
+                              : `Justificativa: ${EFEITO_LABEL[just.efeito ?? "registrar"].toLowerCase()}`}
                         </Link>
                       )}
+                    </td>
+                    <td className="px-4 py-2 text-right">
+                      <div className="flex flex-col items-end gap-1">
+                        {!fechado && d.situacao !== "futuro" && d.situacao !== "fora_contrato" && (d.ocorrencias.length > 0 || d.marcacoes.length > 0) && (
+                          <Link href={linkAjuste(d.data)} className="text-xs whitespace-nowrap text-fct-tinta underline">
+                            Ajustar
+                          </Link>
+                        )}
+                        {proprio && !fechado && justificavel(d) && (!just || just.status === "recusado") && (
+                          <Link href={`/ponto/justificativas?nova=1&data=${d.data}`} className="text-xs whitespace-nowrap text-fct-tinta underline">
+                            Justificar
+                          </Link>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );

@@ -517,6 +517,75 @@ export async function contarAjustesPendentes(sessao: Sessao) {
   return count ?? 0;
 }
 
+// ------------------------------------------------------------------------------------------------ justificativas
+export type JustificativaLinha = {
+  id: string;
+  employee_id: string;
+  branch_id: string;
+  inicio: string;
+  fim: string;
+  motivo_tipo: string;
+  motivo: string;
+  anexo_path: string | null;
+  anexo_nome: string | null;
+  status: "pendente" | "aprovado" | "recusado" | "cancelado";
+  efeito: "abonar" | "registrar" | null;
+  ausencia_id: string | null;
+  solicitado_por: string | null;
+  solicitado_em: string;
+  decidido_por: string | null;
+  decidido_em: string | null;
+  resposta: string | null;
+  funcionario: string;
+  filial: string;
+  solicitante: string | null;
+  decisor: string | null;
+};
+
+export type FiltroJustificativas = { status?: string; funcionario?: string; de?: string; ate?: string; meus?: boolean; limite?: number };
+
+export async function listarJustificativas(f: FiltroJustificativas = {}): Promise<JustificativaLinha[]> {
+  const supabase = await createClient();
+  const sessao = await getSessao();
+  let q = supabase
+    .from("ponto_justificativas")
+    .select("id, employee_id, branch_id, inicio, fim, motivo_tipo, motivo, anexo_path, anexo_nome, status, efeito, ausencia_id, solicitado_por, solicitado_em, decidido_por, decidido_em, resposta, employees(nome), branches(codigo, nome)")
+    .order("solicitado_em", { ascending: false })
+    .limit(f.limite ?? 300);
+  if (f.status) q = q.eq("status", f.status);
+  if (f.funcionario) q = q.eq("employee_id", f.funcionario);
+  // período que encosta no intervalo pedido
+  if (f.de) q = q.gte("fim", f.de);
+  if (f.ate) q = q.lte("inicio", f.ate);
+  if (f.meus) {
+    const meu = await meuFuncionario();
+    q = meu ? q.or(`solicitado_por.eq.${sessao.id},employee_id.eq.${meu.id}`) : q.eq("solicitado_por", sessao.id);
+  }
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  const linhas = (data ?? []) as unknown as (Omit<JustificativaLinha, "funcionario" | "filial" | "solicitante" | "decisor"> & { employees: { nome: string } | null; branches: { codigo: string; nome: string } | null })[];
+  const pessoas = [...new Set(linhas.flatMap((l) => [l.solicitado_por, l.decidido_por]).filter(Boolean) as string[])];
+  const nomes = await nomesDePerfis(supabase, pessoas);
+  return linhas.map(({ employees, branches, ...l }) => ({
+    ...l,
+    funcionario: employees?.nome ?? "—",
+    filial: branches ? `${branches.codigo} ${branches.nome}` : "—",
+    solicitante: l.solicitado_por ? (nomes.get(l.solicitado_por) ?? null) : null,
+    decisor: l.decidido_por ? (nomes.get(l.decidido_por) ?? null) : null,
+  }));
+}
+
+/** Justificativas pendentes que o usuário pode decidir (para o sino). */
+export async function contarJustificativasPendentes(sessao: Sessao) {
+  if (!gerePonto(sessao) || sessao.papel === "coordenador") return 0;
+  const supabase = await createClient();
+  const eu = await meuFuncionario();
+  let q = supabase.from("ponto_justificativas").select("id", { count: "exact", head: true }).eq("status", "pendente").neq("solicitado_por", sessao.id);
+  if (eu) q = q.neq("employee_id", eu.id);
+  const { count } = await q;
+  return count ?? 0;
+}
+
 // ------------------------------------------------------------------------------------------------ filtros comuns
 const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MES_RE = /^\d{4}-\d{2}$/;
