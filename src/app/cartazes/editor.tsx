@@ -12,8 +12,13 @@ import {
   conferirCartaz,
   dataBr,
   ehFormato,
+  ehModelo,
+  ehTema,
   ehTipo,
   FORMATOS,
+  MODELOS,
+  ROTULO_CLIENTE,
+  TEMAS,
   hojeIsoLocal,
   itemVazio,
   lerPreco,
@@ -22,6 +27,7 @@ import {
   TIPOS,
   type Ajustes,
   type ItemCartaz,
+  type Modelo,
   advertenciaMip,
 } from "@/lib/cartazes/regras";
 import { cn } from "cn";
@@ -30,7 +36,13 @@ import { Cartaz, CSS_CARTAZES, Etiqueta } from "./pecas";
 
 const CHAVE = "fct-cartazes-v1";
 type Estado = { itens: ItemCartaz[]; ajustes: Ajustes };
-const AJUSTES_PADRAO: Ajustes = { formato: "a4", chamada: "OFERTA", condicao: "", validade: "", mostrarCodigo: true };
+const AJUSTES_PADRAO: Ajustes = { formato: "a4", chamada: "OFERTA", condicao: "", validade: "", mostrarCodigo: true, modelo: "padrao", tema: "vermelho", rotuloCliente: ROTULO_CLIENTE, atacadoQtd: 3, segundaPct: 50, parcelas: 3 };
+/** Número inteiro de um campo (vazio = null), dentro dos limites. */
+const lerInteiro = (v: string, min: number, max: number) => {
+  const n = Math.round(Number(v.replace(",", ".")));
+  return v.trim() && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : null;
+};
+const textoPreco = (v: number | null) => (v === null ? "" : v.toFixed(2).replace(".", ","));
 const novoId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
 
 /** O que ficou salvo neste navegador (a lista some só quando a pessoa limpa). */
@@ -40,9 +52,12 @@ function lerSalvo(): Estado {
     if (!j || typeof j !== "object") return { itens: [], ajustes: AJUSTES_PADRAO };
     const a = { ...AJUSTES_PADRAO, ...(j.ajustes ?? {}) };
     if (!ehFormato(a.formato)) a.formato = "a4";
+    if (!ehModelo(a.modelo)) a.modelo = "padrao";
+    if (!ehTema(a.tema)) a.tema = "vermelho";
     const itens = (Array.isArray(j.itens) ? j.itens : []).slice(0, 500).map((i) => {
       const it = itemVazio(typeof i?.id === "string" ? i.id : novoId(), i ?? {});
       if (!ehTipo(it.tipo)) it.tipo = "receita";
+      if (it.modelo !== null && !ehModelo(it.modelo)) it.modelo = null;
       it.copias = Math.min(50, Math.max(1, Math.round(Number(it.copias) || 1)));
       return it;
     });
@@ -189,6 +204,62 @@ function Editor({ base, podeTrier }: { base: { produtos: number; atualizadoEm: s
                 </button>
               ))}
             </div>
+            <h2 className="pt-1 text-sm font-semibold">Modelo da oferta</h2>
+            <div role="radiogroup" aria-label="Modelo da oferta" className="grid grid-cols-2 gap-2">
+              {(Object.keys(MODELOS) as Modelo[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={ajustes.modelo === m}
+                  onClick={() => mudarAjustes({ modelo: m })}
+                  className={cn("rounded-lg border px-3 py-2 text-left text-sm", ajustes.modelo === m ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "bg-card hover:border-primary/40")}
+                >
+                  <span className="block font-medium">{MODELOS[m].rotulo}</span>
+                  <span className="text-xs text-muted-foreground">{MODELOS[m].dica}</span>
+                </button>
+              ))}
+            </div>
+            {(ajustes.modelo === "atacado" || itens.some((i) => i.modelo === "atacado")) && (
+              <label className="grid gap-1 text-sm">
+                <span className="font-medium">Leve mais: a partir de quantas unidades (padrão)</span>
+                <Input inputMode="numeric" defaultValue={ajustes.atacadoQtd ?? ""} onChange={(e) => mudarAjustes({ atacadoQtd: lerInteiro(e.target.value, 2, 99) })} placeholder="ex.: 3" />
+              </label>
+            )}
+            {(ajustes.modelo === "segunda" || itens.some((i) => i.modelo === "segunda")) && (
+              <label className="grid gap-1 text-sm">
+                <span className="font-medium">2ª unidade: % de desconto (padrão)</span>
+                <Input inputMode="numeric" defaultValue={ajustes.segundaPct ?? ""} onChange={(e) => mudarAjustes({ segundaPct: lerInteiro(e.target.value, 1, 100) })} placeholder="ex.: 50" />
+              </label>
+            )}
+            {(ajustes.modelo === "parcelado" || itens.some((i) => i.modelo === "parcelado")) && (
+              <label className="grid gap-1 text-sm">
+                <span className="font-medium">Parcelado: em quantas vezes sem juros (padrão)</span>
+                <Input inputMode="numeric" defaultValue={ajustes.parcelas ?? ""} onChange={(e) => mudarAjustes({ parcelas: lerInteiro(e.target.value, 2, 24) })} placeholder="ex.: 3" />
+              </label>
+            )}
+            {(ajustes.modelo === "cliente" || itens.some((i) => i.modelo === "cliente")) && (
+              <label className="grid gap-1 text-sm">
+                <span className="font-medium">Nome do preço de cliente</span>
+                <Input value={ajustes.rotuloCliente} onChange={(e) => mudarAjustes({ rotuloCliente: e.target.value.toUpperCase().slice(0, 30) })} placeholder={ROTULO_CLIENTE} />
+              </label>
+            )}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-sm font-semibold">Cor</span>
+              {(Object.keys(TEMAS) as (keyof typeof TEMAS)[]).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={ajustes.tema === t}
+                  title={TEMAS[t].dica}
+                  onClick={() => mudarAjustes({ tema: t })}
+                  className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs", ajustes.tema === t ? "border-primary ring-2 ring-primary/20" : "bg-card")}
+                >
+                  <span className={cn("size-3.5 rounded-full border", t === "vermelho" ? "bg-[#E30613]" : t === "amarelo" ? "bg-[#F5C518]" : "bg-[#161213]")} aria-hidden />
+                  {TEMAS[t].rotulo}
+                </button>
+              ))}
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">Chamada</span>
@@ -205,7 +276,7 @@ function Editor({ base, podeTrier }: { base: { produtos: number; atualizadoEm: s
               {ajustes.formato === "etiqueta" && (
                 <label className="col-span-2 flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={ajustes.mostrarCodigo} onChange={(e) => mudarAjustes({ mostrarCodigo: e.target.checked })} className="accent-primary" />
-                  Mostrar código reduzido e EAN na etiqueta
+                  Mostrar código reduzido e EAN (com código de barras) na etiqueta
                 </label>
               )}
             </div>
@@ -333,6 +404,8 @@ function Editor({ base, podeTrier }: { base: { produtos: number; atualizadoEm: s
 function ItemEditor({ item, ajustes, conf, mudar, tirar }: { item: ItemCartaz; ajustes: Ajustes; conf: { bloqueios: string[]; avisos: string[] }; mudar: (p: Partial<ItemCartaz>) => void; tirar: () => void }) {
   const remedio = item.tipo !== "comum";
   const chamadaValor = item.chamada === null ? "__padrao" : item.chamada;
+  const modelo: Modelo = item.modelo ?? ajustes.modelo;
+  const usaDe = modelo === "padrao" || modelo === "desconto";
   return (
     <div className={cn("space-y-2 rounded-lg border bg-card p-2.5", conf.bloqueios.length && "border-red-300")}>
       <div className="flex gap-2">
@@ -342,12 +415,27 @@ function ItemEditor({ item, ajustes, conf, mudar, tirar }: { item: ItemCartaz; a
           <Trash2 />
         </Button>
       </div>
-      <div className="grid grid-cols-[1fr_6rem_6rem] gap-2">
+      <div className={cn("grid gap-2", usaDe ? "grid-cols-[1fr_6rem_6rem]" : "grid-cols-[1fr_6rem]")}>
         <Input defaultValue={item.complemento} onChange={(e) => mudar({ complemento: e.target.value.slice(0, 80) })} placeholder={remedio ? "apresentação: 500 mg, 20 comprimidos" : "complemento (ex.: 400 ml)"} aria-label="Apresentação ou complemento" />
-        <Input inputMode="decimal" defaultValue={item.preco === null ? "" : item.preco.toFixed(2).replace(".", ",")} onChange={(e) => mudar({ preco: lerPreco(e.target.value) })} placeholder="POR R$" aria-label="Preço (por)" />
-        <Input inputMode="decimal" defaultValue={item.precoDe === null ? "" : item.precoDe.toFixed(2).replace(".", ",")} onChange={(e) => mudar({ precoDe: lerPreco(e.target.value) })} placeholder="DE R$" aria-label="Preço de (riscado)" disabled={item.tipo === "receita"} />
+        <Input inputMode="decimal" defaultValue={textoPreco(item.preco)} onChange={(e) => mudar({ preco: lerPreco(e.target.value) })} placeholder={modelo === "cliente" ? "REGULAR R$" : modelo === "atacado" || modelo === "segunda" ? "UNIDADE R$" : modelo === "parcelado" ? "À VISTA R$" : "POR R$"} aria-label="Preço (por)" />
+        {usaDe && <Input inputMode="decimal" defaultValue={textoPreco(item.precoDe)} onChange={(e) => mudar({ precoDe: lerPreco(e.target.value) })} placeholder="DE R$" aria-label="Preço de (riscado)" disabled={item.tipo === "receita"} />}
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      {item.tipo !== "receita" && modelo === "atacado" && (
+        <div className="grid grid-cols-2 gap-2">
+          <Input inputMode="numeric" defaultValue={item.atacadoQtd ?? ""} onChange={(e) => mudar({ atacadoQtd: lerInteiro(e.target.value, 2, 99) })} placeholder={`a partir de ${ajustes.atacadoQtd ?? "N"} un.`} aria-label="A partir de quantas unidades" />
+          <Input inputMode="decimal" defaultValue={textoPreco(item.atacadoPreco)} onChange={(e) => mudar({ atacadoPreco: lerPreco(e.target.value) })} placeholder="R$ cada (leve mais)" aria-label="Preço de cada a partir da quantidade" />
+        </div>
+      )}
+      {item.tipo !== "receita" && modelo === "cliente" && (
+        <Input inputMode="decimal" defaultValue={textoPreco(item.clientePreco)} onChange={(e) => mudar({ clientePreco: lerPreco(e.target.value) })} placeholder={`R$ ${(ajustes.rotuloCliente || ROTULO_CLIENTE).toLowerCase()}`} aria-label="Preço do cliente" />
+      )}
+      {item.tipo !== "receita" && modelo === "segunda" && (
+        <Input inputMode="numeric" defaultValue={item.segundaPct ?? ""} onChange={(e) => mudar({ segundaPct: lerInteiro(e.target.value, 1, 100) })} placeholder={`% na 2ª unidade (padrão ${ajustes.segundaPct ?? "—"}%)`} aria-label="% de desconto na 2ª unidade" />
+      )}
+      {item.tipo !== "receita" && modelo === "parcelado" && (
+        <Input inputMode="numeric" defaultValue={item.parcelas ?? ""} onChange={(e) => mudar({ parcelas: lerInteiro(e.target.value, 2, 24) })} placeholder={`vezes sem juros (padrão ${ajustes.parcelas ?? "—"}x)`} aria-label="Parcelas sem juros" />
+      )}
+      <div className="grid grid-cols-3 gap-2">
         <SelectNativo value={item.tipo} onChange={(e) => ehTipo(e.target.value) && mudar({ tipo: e.target.value })} aria-label="Tipo de produto" title={TIPOS[item.tipo].dica}>
           {(Object.keys(TIPOS) as (keyof typeof TIPOS)[]).map((t) => (
             <option key={t} value={t}>
@@ -361,6 +449,14 @@ function ItemEditor({ item, ajustes, conf, mudar, tirar }: { item: ItemCartaz; a
           {[...new Set([...CHAMADAS.filter(Boolean), ...(item.chamada ? [item.chamada] : [])])].map((c) => (
             <option key={c} value={c}>
               {c}
+            </option>
+          ))}
+        </SelectNativo>
+        <SelectNativo value={item.modelo ?? "__padrao"} onChange={(e) => mudar({ modelo: e.target.value === "__padrao" ? null : ehModelo(e.target.value) ? e.target.value : null })} aria-label="Modelo deste cartaz" disabled={item.tipo === "receita"}>
+          <option value="__padrao">Modelo: {MODELOS[ajustes.modelo].rotulo}</option>
+          {(Object.keys(MODELOS) as Modelo[]).map((m) => (
+            <option key={m} value={m}>
+              {MODELOS[m].rotulo}
             </option>
           ))}
         </SelectNativo>

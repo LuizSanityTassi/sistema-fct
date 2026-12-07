@@ -29,6 +29,31 @@ export const TIPOS = {
   receita: { rotulo: "Medicamento com receita", dica: "Tarja vermelha ou preta: sem cartaz; só a etiqueta de preço (lista)." },
 } as const;
 export type TipoProduto = keyof typeof TIPOS;
+
+/**
+ * Modelos de oferta (as dinâmicas comerciais de cartaz e etiqueta de gôndola, no visual da FCT). Cada modelo usa o
+ * preço da unidade (POR) e, conforme o caso, o preço especial e/ou a quantidade do item.
+ */
+export const MODELOS = {
+  padrao: { rotulo: "Preço", dica: "O preço (e o “DE” riscado, se preencher)." },
+  desconto: { rotulo: "De / Por com selo de %", dica: "Preço DE riscado, o POR e o selo com o % de desconto." },
+  atacado: { rotulo: "Leve mais, pague menos", dica: "Preço da unidade e o preço de cada a partir de N unidades." },
+  cliente: { rotulo: "Preço de cliente", dica: "Preço regular e o preço para o cliente cadastrado." },
+  segunda: { rotulo: "2ª unidade com desconto", dica: "Preço da unidade e o % de desconto na 2ª unidade." },
+  parcelado: { rotulo: "Parcelado sem juros", dica: "Preço à vista e em N vezes sem juros." },
+} as const;
+export type Modelo = keyof typeof MODELOS;
+export const ehModelo = (v: string): v is Modelo => v in MODELOS;
+
+/** Cores do cartaz (sempre a paleta dos encartes da FCT). */
+export const TEMAS = {
+  vermelho: { rotulo: "Vermelho", dica: "Faixa e preço vermelhos no fundo branco (encarte)." },
+  amarelo: { rotulo: "Amarelo", dica: "Fundo amarelo com faixa e preço vermelhos." },
+  preto: { rotulo: "Preto", dica: "Fundo preto com preço amarelo (outlet, black)." },
+} as const;
+export type Tema = keyof typeof TEMAS;
+export const ehTema = (v: string): v is Tema => v in TEMAS;
+export const ROTULO_CLIENTE = "CLIENTE CADASTRADO";
 export const ehTipo = (v: string): v is TipoProduto => v in TIPOS;
 
 export type ItemCartaz = {
@@ -52,12 +77,37 @@ export type ItemCartaz = {
   condicao: string | null;
   tipo: TipoProduto;
   copias: number;
+  /** null = o modelo padrão da impressão. */
+  modelo: Modelo | null;
+  /** Leve mais: a partir de quantas unidades (null = o da impressão) e o preço de cada a partir dela. */
+  atacadoQtd: number | null;
+  atacadoPreco: number | null;
+  /** Preço do cliente cadastrado. */
+  clientePreco: number | null;
+  /** % de desconto na 2ª unidade (null = o da impressão). */
+  segundaPct: number | null;
+  /** Parcelas sem juros (null = o da impressão). */
+  parcelas: number | null;
 };
 
-export type Ajustes = { formato: Formato; chamada: string; condicao: string; validade: string; mostrarCodigo: boolean };
+export type Ajustes = {
+  formato: Formato;
+  chamada: string;
+  condicao: string;
+  validade: string;
+  mostrarCodigo: boolean;
+  modelo: Modelo;
+  tema: Tema;
+  /** Como chamar o preço do cliente no modelo "Preço de cliente". */
+  rotuloCliente: string;
+  /** Padrões da impressão para os modelos (cada item pode trocar). */
+  atacadoQtd: number | null;
+  segundaPct: number | null;
+  parcelas: number | null;
+};
 
 export function itemVazio(id: string, parcial: Partial<ItemCartaz> = {}): ItemCartaz {
-  return { id, codigo: "", ean: "", nome: "", complemento: "", substancia: "", registro: "", detentor: "", advertencia: null, preco: null, precoDe: null, chamada: null, condicao: null, tipo: "comum", copias: 1, ...parcial };
+  return { id, codigo: "", ean: "", nome: "", complemento: "", substancia: "", registro: "", detentor: "", advertencia: null, preco: null, precoDe: null, chamada: null, condicao: null, tipo: "comum", copias: 1, modelo: null, atacadoQtd: null, atacadoPreco: null, clientePreco: null, segundaPct: null, parcelas: null, ...parcial };
 }
 
 /** Parece medicamento pelo nome ou pela linha do Click: começa como "com receita" (o mais restrito) até alguém marcar. */
@@ -110,6 +160,47 @@ const CHAMADA_PROMO = /oferta|promo|outlet|rel[aâ]mpago|desconto|off\b|black|qu
 
 export type Conferencia = { bloqueios: string[]; avisos: string[] };
 
+/** O que o modelo de oferta mostra, já calculado (null = faltou dado: a conferência barra a impressão). */
+export type Oferta =
+  | { modelo: "padrao" }
+  | { modelo: "desconto"; pct: number }
+  | { modelo: "atacado"; qtd: number; preco: number }
+  | { modelo: "cliente"; preco: number; rotulo: string }
+  | { modelo: "segunda"; pct: number; preco: number }
+  | { modelo: "parcelado"; vezes: number; parcela: number };
+
+/** % de desconto inteiro (para baixo: nunca anuncia mais desconto do que dá). */
+export const pctDesconto = (de: number, por: number) => Math.floor(((de - por) / de) * 100 + 1e-9);
+
+function calcularOferta(modelo: Modelo, item: ItemCartaz, a: Ajustes): Oferta | null {
+  const p = item.preco;
+  if (p === null || p <= 0) return modelo === "padrao" ? { modelo } : null;
+  switch (modelo) {
+    case "padrao":
+      return { modelo };
+    case "desconto":
+      return item.precoDe !== null && item.precoDe > p && pctDesconto(item.precoDe, p) >= 1 ? { modelo, pct: pctDesconto(item.precoDe, p) } : null;
+    case "atacado": {
+      const q = item.atacadoQtd ?? a.atacadoQtd;
+      const e = item.atacadoPreco;
+      return q !== null && q >= 2 && q <= 99 && e !== null && e > 0 && e < p ? { modelo, qtd: Math.round(q), preco: e } : null;
+    }
+    case "cliente": {
+      const e = item.clientePreco;
+      return e !== null && e > 0 && e < p ? { modelo, preco: e, rotulo: a.rotuloCliente.trim() || ROTULO_CLIENTE } : null;
+    }
+    case "segunda": {
+      const q = item.segundaPct ?? a.segundaPct;
+      return q !== null && q >= 1 && q <= 100 ? { modelo, pct: Math.round(q), preco: Math.ceil(p * (1 - Math.round(q) / 100) * 100 - 1e-9) / 100 } : null;
+    }
+    case "parcelado": {
+      // parcela para baixo (a última cobre a diferença), como no cartão
+      const q = item.parcelas ?? a.parcelas;
+      return q !== null && q >= 2 && q <= 24 ? { modelo, vezes: Math.round(q), parcela: Math.floor((p / Math.round(q)) * 100 + 1e-9) / 100 } : null;
+    }
+  }
+}
+
 /** Como o cartaz sai de fato (o que a regra tira fica de fora). */
 export function cartazFinal(item: ItemCartaz, a: Ajustes) {
   const remedio = item.tipo !== "comum";
@@ -117,9 +208,14 @@ export function cartazFinal(item: ItemCartaz, a: Ajustes) {
   const semOferta = item.tipo === "receita" || lista;
   const chamada = semOferta ? "" : (item.chamada ?? a.chamada).trim();
   const condicao = semOferta ? "" : (item.condicao ?? a.condicao).trim();
-  const de = !semOferta && item.precoDe !== null && item.preco !== null && item.precoDe > item.preco ? item.precoDe : null;
+  const modelo: Modelo = semOferta ? "padrao" : (item.modelo ?? a.modelo);
+  const oferta = calcularOferta(modelo, item, a) ?? { modelo: "padrao" as const };
+  const usaDe = oferta.modelo === "padrao" || oferta.modelo === "desconto";
+  const de = !semOferta && usaDe && item.precoDe !== null && item.preco !== null && item.precoDe > item.preco ? item.precoDe : null;
   const advertencias = item.tipo === "mip" && a.formato !== "etiqueta" ? [(item.advertencia ?? "").trim() || advertenciaMip(item.nome), PERSISTIREM] : [];
-  return { chamada, condicao, de, advertencias, remedio, lista };
+  /** O preço em destaque (o maior da peça). */
+  const precoGrande = oferta.modelo === "atacado" || oferta.modelo === "cliente" ? oferta.preco : item.preco;
+  return { chamada, condicao, de, advertencias, remedio, lista, modelo, oferta, precoGrande };
 }
 
 /** O que impede imprimir (bloqueio) e o que vale olhar antes (aviso), para um cartaz no formato escolhido. */
@@ -151,12 +247,23 @@ export function conferirCartaz(item: ItemCartaz, a: Ajustes): Conferencia {
     for (const [re, oque] of PROIBIDO_TODOS) if (re.test(texto)) avisos.push(`Evite: ${oque} (propaganda enganosa).`);
   }
 
+  const modeloPedido = item.modelo ?? a.modelo;
+  if (fin.modelo !== "padrao" && item.preco !== null && item.preco > 0 && calcularOferta(fin.modelo, item, a) === null) {
+    const falta: Record<Exclude<Modelo, "padrao">, string> = {
+      desconto: "De / Por com %: informe o preço DE maior que o POR.",
+      atacado: "Leve mais, pague menos: informe a partir de quantas unidades (2 a 99) e o preço de cada, menor que o da unidade.",
+      cliente: "Preço de cliente: informe o preço do cliente, menor que o regular (POR).",
+      segunda: "2ª unidade: informe o % de desconto na 2ª unidade (1 a 100).",
+      parcelado: "Parcelado: informe em quantas vezes sem juros (2 a 24).",
+    };
+    bloqueios.push(falta[fin.modelo]);
+  }
   if (item.tipo === "receita" && a.formato !== "etiqueta") bloqueios.push("Medicamento com receita não tem cartaz: o preço vai só na etiqueta, como lista (RDC 96/2008, art. 18).");
-  if (remedio && a.formato === "etiqueta" && ((item.chamada ?? a.chamada).trim() || (item.precoDe ?? 0) > (item.preco ?? 0)))
-    avisos.push("Etiqueta de medicamento sai como lista de preço: sem chamada e sem “DE”. Oferta de medicamento sem receita vai no cartaz.");
+  if (remedio && a.formato === "etiqueta" && ((item.chamada ?? a.chamada).trim() || (item.precoDe ?? 0) > (item.preco ?? 0) || modeloPedido !== "padrao"))
+    avisos.push("Etiqueta de medicamento sai como lista de preço: sem chamada, sem “DE” e sem modelo de oferta. Oferta de medicamento sem receita vai no cartaz.");
   if (item.tipo === "mip" && a.formato !== "etiqueta") {
-    if (ESTIMULA_CONSUMO.test(texto)) avisos.push("“Leve mais / pague menos” em medicamento pode estimular o uso indiscriminado (art. 8º, I): confirme com a RT.");
-    if (CHAMADA_PROMO.test(fin.chamada) && fin.de === null) avisos.push("Oferta de medicamento: informe também o preço integral no “DE” (art. 11, §4º).");
+    if (ESTIMULA_CONSUMO.test(texto) || fin.modelo === "atacado" || fin.modelo === "segunda") avisos.push("“Leve mais / pague menos” em medicamento pode estimular o uso indiscriminado (art. 8º, I): confirme com a RT.");
+    if (CHAMADA_PROMO.test(fin.chamada) && fin.de === null && (fin.modelo === "padrao" || fin.modelo === "parcelado")) avisos.push("Oferta de medicamento: informe também o preço integral no “DE” (art. 11, §4º).");
     if (item.advertencia === null) avisos.push("Algumas substâncias têm advertência própria no anexo III da RDC 96/2008: confira com a RT e troque no campo “Advertência”, se for o caso.");
   }
   if (a.formato !== "etiqueta" && !a.validade && (fin.chamada || fin.de !== null)) avisos.push("Oferta sem validade: o preço vale enquanto o cartaz estiver exposto.");
@@ -168,11 +275,12 @@ export function conferirCartaz(item: ItemCartaz, a: Ajustes): Conferencia {
  * Tamanhos das letras do cartaz, em % do lado menor (cqmin). No medicamento sem receita, a maior letra fica menor para
  * a advertência caber com 35% dela (art. 24) e a substância tem pelo menos 50% do nome (art. 22).
  */
-export function tamanhos(item: ItemCartaz, chamada: string, comAdvertencia: boolean) {
+export function tamanhos(item: ItemCartaz, chamada: string, comAdvertencia: boolean, precoGrande: number | null = item.preco, comLinhas = false) {
   const n = item.nome.trim().length;
   const escNome = n <= 14 ? 1 : n <= 22 ? 0.82 : n <= 32 ? 0.68 : n <= 45 ? 0.57 : 0.48;
-  const digitos = item.preco === null ? 2 : partesPreco(item.preco).inteiro.length;
-  const escPreco = digitos <= 2 ? 1 : digitos === 3 ? 0.8 : 0.64;
+  const digitos = precoGrande === null ? 2 : partesPreco(precoGrande).inteiro.length;
+  // modelos com linha ou selo a mais (unidade, atacado, cliente, parcelas, % OFF) tiram um pouco do preço para caber
+  const escPreco = (digitos <= 2 ? 1 : digitos === 3 ? 0.8 : 0.64) * (comLinhas ? 0.88 : 1);
   const teto = comAdvertencia ? 11 : 99; // maior letra da peça (com a advertência a 35% dela, o cartaz ainda cabe no A6)
   const chamadaT = chamada ? Math.min(13, 100 / Math.max(chamada.length, 1), teto) : 0;
   const nomeT = Math.min(12 * escNome, teto);
