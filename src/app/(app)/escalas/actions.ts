@@ -50,6 +50,7 @@ function funcaoDoCargo(cargo: string | null | undefined): Funcao {
   if (c.includes("gerente") && c.includes("farmaceut")) return "gerente_farmaceutico";
   if (c.includes("farmaceut")) return "farmaceutico";
   if (c.includes("gerente")) return "gerente";
+  if (c.includes("lider")) return "lider_loja";
   if (c.includes("estoqu")) return "estoquista";
   if (c.includes("caixa") || c.includes("operador")) return "caixa";
   if (c.includes("motorista") || c.includes("entregador") || c.includes("motoboy")) return "motorista";

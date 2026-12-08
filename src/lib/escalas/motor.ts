@@ -7,7 +7,7 @@ export type Dia = (typeof DIAS)[number];
 export const ROTULO_DIA: Record<Dia, string> = { dom: "dom", seg: "seg", ter: "ter", qua: "qua", qui: "qui", sex: "sex", sab: "sáb" };
 export const NOME_DIA: Record<Dia, string> = { dom: "domingo", seg: "segunda-feira", ter: "terça-feira", qua: "quarta-feira", qui: "quinta-feira", sex: "sexta-feira", sab: "sábado" };
 
-export const FUNCOES = ["farmaceutico", "atendente", "caixa", "gerente", "gerente_farmaceutico", "estoquista", "motorista", "auditor", "servicos_gerais", "outros"] as const;
+export const FUNCOES = ["farmaceutico", "atendente", "caixa", "gerente", "gerente_farmaceutico", "lider_loja", "estoquista", "motorista", "auditor", "servicos_gerais", "outros"] as const;
 export type Funcao = (typeof FUNCOES)[number];
 export const ROTULO_FUNCAO: Record<Funcao, string> = {
   farmaceutico: "Farmacêutico",
@@ -15,6 +15,7 @@ export const ROTULO_FUNCAO: Record<Funcao, string> = {
   caixa: "Caixa",
   gerente: "Gerente",
   gerente_farmaceutico: "Gerente farmacêutico",
+  lider_loja: "Líder de loja",
   estoquista: "Estoquista",
   motorista: "Motorista",
   auditor: "Auditor",
@@ -27,6 +28,7 @@ const PLURAL_FUNCAO: Record<Funcao, string> = {
   caixa: "caixas",
   gerente: "gerentes",
   gerente_farmaceutico: "gerentes farmacêuticos",
+  lider_loja: "líderes de loja",
   estoquista: "estoquistas",
   motorista: "motoristas",
   auditor: "auditores",
