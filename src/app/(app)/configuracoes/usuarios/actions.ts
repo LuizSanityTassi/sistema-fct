@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
+import { enviarLinksAcesso, perfilPorEmail, smtpPronto } from "@/lib/auth/acesso-link";
 import { getSessao } from "@/lib/auth/session";
 import { ehUuid } from "@/lib/data/filiais";
 import { convitesPendentes } from "@/lib/data/usuarios";
@@ -111,7 +112,14 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
   const admin = createAdminClient();
   let userId: string;
   let modo: "convite" | "confirmacao";
-  if (admin) {
+  const linkProprio = admin ? await smtpPronto(admin) : false;
+  if (admin && linkProprio) {
+    // Com a caixa de e-mail do sistema: cria o login sem e-mail do Supabase; o convite (link que não expira) sai no fim
+    const { data, error } = await admin.auth.admin.createUser({ email: r.data.email, email_confirm: false, user_metadata: { nome: r.data.nome } });
+    if (error || !data.user) return { erro: `Não foi possível convidar: ${error?.message ?? "erro desconhecido"}` };
+    userId = data.user.id;
+    modo = "convite";
+  } else if (admin) {
     // Com a service_role no servidor: convite oficial do Supabase (e-mail "você foi convidado").
     const { data, error } = await admin.auth.admin.inviteUserByEmail(r.data.email, { data: { nome: r.data.nome }, redirectTo: destino });
     if (error || !data.user) return { erro: `Não foi possível convidar: ${error?.message ?? "erro desconhecido"}` };
@@ -163,6 +171,11 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
     novo: { email: r.data.email, nome: r.data.nome, papel: r.data.papel, branch_id: r.data.branch_id ?? null, regional: reg.regional, filiais_adicionais: filiaisConvite, telas: telasConvite, modo },
   });
   revalidatePath("/configuracoes/usuarios");
+  if (admin && linkProprio) {
+    const env = await enviarLinksAcesso(admin, [{ id: userId, nome: r.data.nome, email: r.data.email }], "convite", await origem(), sessao.id);
+    if (!env.enviados.length) return { erro: `Conta criada, mas o e-mail do convite não saiu (${env.falhas[0] ?? "caixa de e-mail sem configuração"}). Use “Enviar convite” na lista.` };
+    await supabase.from("profiles").update({ convite_enviado_em: new Date().toISOString() }).eq("id", userId);
+  }
   redirect(`/configuracoes/usuarios?convidado=1&modo=${modo}`);
 }
 
@@ -291,7 +304,14 @@ export async function enviarConvites(_prev: EstadoConvites, fd: FormData): Promi
   const enviados: string[] = [];
   const falhas: string[] = [];
   let parou: "limite" | "tempo" | null = null;
-  for (const p of alvo) {
+  const linkProprio = await smtpPronto(admin);
+  if (linkProprio) {
+    const env = await enviarLinksAcesso(admin, alvo, "convite", await origem(), sessao.id, PRAZO_CONVITES_MS);
+    enviados.push(...env.enviados);
+    falhas.push(...env.falhas);
+    parou = env.parou;
+  }
+  for (const p of linkProprio ? [] : alvo) {
     if (Date.now() - inicio > PRAZO_CONVITES_MS) {
       parou = "tempo";
       break;
@@ -343,10 +363,17 @@ export async function enviarRedefinicaoSenha(fd: FormData) {
   if (!sessao) return;
   const email = texto(fd, "email");
   if (!email) return;
-  const supabase = await createClient();
-  await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${await origem()}/auth/confirm?next=/auth/atualizar-senha`,
-  });
+  const admin = createAdminClient();
+  if (admin && (await smtpPronto(admin))) {
+    // link do portal que não expira (vale até a senha ser criada), pela caixa de e-mail do sistema
+    const p = await perfilPorEmail(admin, email);
+    if (p) await enviarLinksAcesso(admin, [p], "recuperacao", await origem(), sessao.id);
+  } else {
+    const supabase = await createClient();
+    await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${await origem()}/auth/confirm?next=/auth/atualizar-senha`,
+    });
+  }
   redirect("/configuracoes/usuarios?reset=1");
 }
 

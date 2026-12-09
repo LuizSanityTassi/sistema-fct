@@ -78,7 +78,7 @@ export default async function UsuariosPage({ searchParams }: PageProps<"/configu
 
       {sp.convidado === "1" && (
         <div className="mb-4">
-          <AvisoSucesso mensagem={sp.modo === "confirmacao" ? "Conta criada. A pessoa recebe o e-mail de confirmação do Supabase e define a senha no primeiro acesso." : "Convite enviado. A pessoa recebe um e-mail para criar a senha."} />
+          <AvisoSucesso mensagem={sp.modo === "confirmacao" ? "Conta criada. A pessoa recebe o e-mail de confirmação do Supabase e define a senha no primeiro acesso." : "Convite enviado. A pessoa recebe um e-mail para criar a senha (o link não expira: vale até ela criar a senha)."} />
         </div>
       )}
       {sp.salvo === "1" && (

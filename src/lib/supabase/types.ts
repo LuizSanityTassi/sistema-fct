@@ -16,6 +16,54 @@ export type Database = {
   }
   public: {
     Tables: {
+      acesso_links: {
+        Row: {
+          aberto_em: string | null
+          criado_em: string
+          criado_por: string | null
+          id: string
+          motivo: string
+          profile_id: string
+          token_hash: string
+          usado_em: string | null
+        }
+        Insert: {
+          aberto_em?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          motivo: string
+          profile_id: string
+          token_hash: string
+          usado_em?: string | null
+        }
+        Update: {
+          aberto_em?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          motivo?: string
+          profile_id?: string
+          token_hash?: string
+          usado_em?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "acesso_links_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "acesso_links_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       acesso_solicitacoes: {
         Row: {
           criada_em: string

@@ -2,7 +2,9 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { encerrarLinksAcesso, enviarLinksAcesso, perfilPorEmail, recuperacaoRecente, smtpPronto } from "@/lib/auth/acesso-link";
 import { COOKIE_TROCA_SENHA, cookieTrocaSenhaValido } from "@/lib/auth/troca-senha";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export type AuthState = { erro?: string; ok?: string };
@@ -40,10 +42,17 @@ export async function signOut() {
 export async function requestReset(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const email = String(formData.get("email") ?? "").trim();
   if (!email) return { erro: "Informe o e-mail." };
-  const supabase = await createClient();
-  await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${await origem()}/auth/confirm?next=/auth/atualizar-senha`,
-  });
+  const admin = createAdminClient();
+  if (admin && (await smtpPronto(admin))) {
+    // link do portal que não expira (vale até a senha ser criada), pela caixa de e-mail do sistema
+    const p = await perfilPorEmail(admin, email);
+    if (p && !(await recuperacaoRecente(admin, p.id))) await enviarLinksAcesso(admin, [p], "recuperacao", await origem(), null);
+  } else {
+    const supabase = await createClient();
+    await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${await origem()}/auth/confirm?next=/auth/atualizar-senha`,
+    });
+  }
   // Mensagem genérica (não revela se o e-mail existe)
   return { ok: "Se o e-mail estiver cadastrado, enviamos um link para redefinir a senha." };
 }
@@ -59,10 +68,13 @@ export async function updatePassword(_prev: AuthState, formData: FormData): Prom
   const { data: login } = await supabase.auth.getClaims();
   const jar = await cookies();
   if (!login?.claims?.sub || !cookieTrocaSenhaValido(jar.get(COOKIE_TROCA_SENHA)?.value, login.claims.sub)) {
-    return { erro: "Para definir a senha, use o link enviado por e-mail (em “Esqueci minha senha”). O link vale por 15 minutos." };
+    return { erro: "Para definir a senha, abra de novo o link enviado por e-mail (ou peça outro em “Esqueci minha senha”)." };
   }
   const { error } = await supabase.auth.updateUser({ password: senha });
-  if (error) return { erro: "Não foi possível alterar a senha. O link pode ter expirado." };
+  if (error) return { erro: "Não foi possível alterar a senha. Abra de novo o link do e-mail e tente outra vez." };
   jar.delete(COOKIE_TROCA_SENHA);
+  // senha criada: os links de acesso da pessoa (e-mails de convite/redefinição) param de funcionar
+  const admin = createAdminClient();
+  if (admin) await encerrarLinksAcesso(admin, login.claims.sub);
   redirect("/portal");
 }
