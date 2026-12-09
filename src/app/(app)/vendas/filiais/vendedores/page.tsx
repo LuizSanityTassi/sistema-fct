@@ -185,17 +185,17 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
                   <TableHead>Vendedor</TableHead>
                   <TableHead className="text-right">Venda R$</TableHead>
                   <TableHead className="text-right">% da loja</TableHead>
-                  {temMeta && <TableHead className="hidden text-right lg:table-cell">Meta</TableHead>}
+                  {temMeta && <TableHead className="text-right">Meta</TableHead>}
                   {temMeta && <TableHead className="text-right">% meta</TableHead>}
                   <TableHead className="text-right">Nº atend.</TableHead>
                   <TableHead className="text-right">Ticket médio</TableHead>
-                  {doMes && <TableHead className="hidden text-right md:table-cell">Unid. vendidas</TableHead>}
+                  {doMes && <TableHead className="text-right">Unid. vendidas</TableHead>}
                   {doMes && <TableHead className="text-right">Unid. sacola</TableHead>}
                   {doMes && <TableHead className="text-right">% alta rentab.</TableHead>}
                   <TableHead className="text-right" title="Índice de fidelização do Bunker: vendas fidelizadas ÷ vendas">% CRM</TableHead>
-                  <TableHead className="hidden text-right md:table-cell" title="Vendas tele-entrega do vendedor nesta filial">Tele R$</TableHead>
+                  <TableHead className="text-right" title="Vendas tele-entrega do vendedor nesta filial">Tele R$</TableHead>
                   <TableHead className="text-right">CMV</TableHead>
-                  <TableHead className="hidden text-right lg:table-cell">Dias</TableHead>
+                  <TableHead className="text-right">Dias</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -216,7 +216,7 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
                       </TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">{moeda(l.venda)}</TableCell>
                       <TableCell className="text-right tabular-nums text-muted-foreground">{pct(div(l.venda, t.venda, 100), 1)}</TableCell>
-                      {temMeta && <TableCell className="hidden text-right tabular-nums text-muted-foreground lg:table-cell">{moeda(l.meta)}</TableCell>}
+                      {temMeta && <TableCell className="text-right tabular-nums text-muted-foreground">{moeda(l.meta)}</TableCell>}
                       {temMeta && (
                         <TableCell className={cn("text-right tabular-nums", (l.pctMeta ?? 0) >= 100 && "font-semibold text-emerald-700")} title="venda nesta filial ÷ meta do vendedor">
                           {pct(l.pctMeta, 1)}
@@ -226,7 +226,7 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
                       <TableCell title={mTicket.title} className={cn("text-right tabular-nums", mTicket.className)}>
                         {moeda(l.ticket)}
                       </TableCell>
-                      {doMes && <TableCell className="hidden text-right tabular-nums md:table-cell">{inteiro(l.unidades)}</TableCell>}
+                      {doMes && <TableCell className="text-right tabular-nums">{inteiro(l.unidades)}</TableCell>}
                       {doMes && (
                         <TableCell title={mSacola.title} className={cn("text-right tabular-nums", mSacola.className)}>
                           {decimal(l.sacola)}
@@ -240,9 +240,9 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
                       <TableCell title={mCrm.title} className={cn("text-right tabular-nums", mCrm.className)}>
                         {pct(l.crm, 1)}
                       </TableCell>
-                      <TableCell className="hidden text-right tabular-nums md:table-cell">{l.teleVenda ? moeda(l.teleVenda) : "—"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{l.teleVenda ? moeda(l.teleVenda) : "—"}</TableCell>
                       <TableCell className="text-right tabular-nums">{pct(l.cmv)}</TableCell>
-                      <TableCell className="hidden text-right tabular-nums text-muted-foreground lg:table-cell">{l.dias}</TableCell>
+                      <TableCell className="text-right tabular-nums text-muted-foreground">{l.dias}</TableCell>
                     </TableRow>
                   );
                 })}
@@ -253,13 +253,13 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
                   <TableCell>Total da filial</TableCell>
                   <TableCell className="text-right tabular-nums">{moeda(t.venda)}</TableCell>
                   <TableCell className="text-right tabular-nums">100%</TableCell>
-                  {temMeta && <TableCell className="hidden text-right tabular-nums lg:table-cell">{moeda(t.meta)}</TableCell>}
+                  {temMeta && <TableCell className="text-right tabular-nums">{moeda(t.meta)}</TableCell>}
                   {temMeta && <TableCell />}
                   <TableCell className="text-right tabular-nums">{inteiro(t.atendimentos)}</TableCell>
                   <TableCell title={tInd.ticket.title} className={cn("text-right tabular-nums", tInd.ticket.className)}>
                     {moeda(tot.ticket)}
                   </TableCell>
-                  {doMes && <TableCell className="hidden text-right tabular-nums md:table-cell">{inteiro(t.unidades)}</TableCell>}
+                  {doMes && <TableCell className="text-right tabular-nums">{inteiro(t.unidades)}</TableCell>}
                   {doMes && (
                     <TableCell title={tInd.sacola.title} className={cn("text-right tabular-nums", tInd.sacola.className)}>
                       {decimal(tot.sacola)}
@@ -273,9 +273,9 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
                   <TableCell title={tInd.crm.title} className={cn("text-right tabular-nums", tInd.crm.className)}>
                     {pct(tot.crm, 1)}
                   </TableCell>
-                  <TableCell className="hidden text-right tabular-nums md:table-cell">{moeda(t.teleVenda)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{moeda(t.teleVenda)}</TableCell>
                   <TableCell className="text-right tabular-nums">{pct(tot.cmv)}</TableCell>
-                  <TableCell className="hidden lg:table-cell" />
+                  <TableCell />
                 </TableRow>
               </TableFooter>
             </Table>

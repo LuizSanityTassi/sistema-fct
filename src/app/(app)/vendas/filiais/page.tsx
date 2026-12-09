@@ -153,22 +153,22 @@ export default async function VendaFiliaisPage({ searchParams }: PageProps<"/ven
                 <TableHead className="w-10">#</TableHead>
                 <TableHead>Filial</TableHead>
                 <TableHead className="text-right">Venda R$</TableHead>
-                {temMeta && <TableHead className="hidden text-right lg:table-cell">Meta</TableHead>}
+                {temMeta && <TableHead className="text-right">Meta</TableHead>}
                 {temMeta && <TableHead className="text-right">% meta</TableHead>}
                 <TableHead className="text-right">Tele R$</TableHead>
-                <TableHead className="hidden text-right md:table-cell">% tele</TableHead>
+                <TableHead className="text-right">% tele</TableHead>
                 <TableHead className="text-right">Nº atend.</TableHead>
                 <TableHead className="text-right">Ticket médio</TableHead>
-                <TableHead className="hidden text-right md:table-cell">Unid. vendidas</TableHead>
-                <TableHead className="hidden text-right md:table-cell">Unid. sacola</TableHead>
-                <TableHead className="hidden text-right lg:table-cell">Unid. Fortvigor</TableHead>
-                <TableHead className="hidden text-right lg:table-cell">Alta rentab. R$</TableHead>
+                <TableHead className="text-right">Unid. vendidas</TableHead>
+                <TableHead className="text-right">Unid. sacola</TableHead>
+                <TableHead className="text-right">Unid. Fortvigor</TableHead>
+                <TableHead className="text-right">Alta rentab. R$</TableHead>
                 <TableHead className="text-right" title="Grupo 113 do Trier (Alta Rentabilidade). Antes de 04/11/2026: Premium G47 + Marca Própria, que o Trier juntou no 113.">% alta rentab.</TableHead>
                 <TableHead className="text-right" title="Índice de fidelização do Bunker: vendas fidelizadas ÷ vendas">% CRM</TableHead>
-                <TableHead className="hidden text-right lg:table-cell">Valor gen+sim</TableHead>
+                <TableHead className="text-right">Valor gen+sim</TableHead>
                 <TableHead className="text-right">% gen+sim</TableHead>
                 <TableHead className="text-right">CMV</TableHead>
-                <TableHead className="hidden text-right xl:table-cell">% rentab.</TableHead>
+                <TableHead className="text-right">% rentab.</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -192,22 +192,22 @@ export default async function VendaFiliaisPage({ searchParams }: PageProps<"/ven
                     {!regional && <span className="block text-[11px] text-muted-foreground">{tele ? (l.regional === TELEVENDAS ? "equipe de tele-vendas" : `${l.regional} · central de tele-vendas`) : l.regional}</span>}
                   </TableCell>
                   <TableCell className="text-right font-semibold tabular-nums">{moeda(l.venda)}</TableCell>
-                  {temMeta && <TableCell className="hidden text-right tabular-nums text-muted-foreground lg:table-cell">{moeda(metaDe(l))}</TableCell>}
+                  {temMeta && <TableCell className="text-right tabular-nums text-muted-foreground">{moeda(metaDe(l))}</TableCell>}
                   {temMeta && <TableCell className={cn("text-right tabular-nums", (pctMeta(l.venda, metaDe(l)) ?? 0) >= 100 && "font-semibold text-emerald-700")}>{pct(pctMeta(l.venda, metaDe(l)), 1)}</TableCell>}
                   <TableCell className="text-right tabular-nums">{teleDe(l) === null ? "—" : moeda(teleDe(l))}</TableCell>
-                  <TableCell className="hidden text-right tabular-nums text-muted-foreground md:table-cell">{teleDe(l) === null || !l.venda ? "—" : pct(((teleDe(l) ?? 0) / l.venda) * 100, 1)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{teleDe(l) === null || !l.venda ? "—" : pct(((teleDe(l) ?? 0) / l.venda) * 100, 1)}</TableCell>
                   <TableCell className="text-right tabular-nums">{inteiro(l.atendimentos)}</TableCell>
                   <TableCell title={mTicket.title} className={cn("text-right tabular-nums", mTicket.className)}>{moeda(l.ticket)}</TableCell>
-                  <TableCell className="hidden text-right tabular-nums md:table-cell">{inteiro(l.unidades)}</TableCell>
-                  <TableCell title={mSacola.title} className={cn("hidden text-right tabular-nums md:table-cell", mSacola.className)}>{decimal(l.sacola)}</TableCell>
-                  <TableCell className="hidden text-right tabular-nums lg:table-cell">{tele ? "—" : inteiro(l.fortvigor)}</TableCell>
-                  <TableCell className="hidden text-right tabular-nums lg:table-cell">{moeda(l.premium)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{inteiro(l.unidades)}</TableCell>
+                  <TableCell title={mSacola.title} className={cn("text-right tabular-nums", mSacola.className)}>{decimal(l.sacola)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{tele ? "—" : inteiro(l.fortvigor)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{moeda(l.premium)}</TableCell>
                   <TableCell title={mAlta.title} className={cn("text-right tabular-nums", mAlta.className)}>{pct(l.pctPremium)}</TableCell>
                   <TableCell title={mCrm.title} className={cn("text-right tabular-nums", mCrm.className)}>{tele ? "—" : pct(crmDe(l), 1)}</TableCell>
-                  <TableCell className="hidden text-right tabular-nums lg:table-cell">{moeda(l.genSim)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{moeda(l.genSim)}</TableCell>
                   <TableCell className="text-right tabular-nums">{pct(l.pctGenSim)}</TableCell>
                   <TableCell className="text-right tabular-nums">{pct(l.cmv)}</TableCell>
-                  <TableCell className="hidden text-right tabular-nums xl:table-cell">{pct(l.rentab)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{pct(l.rentab)}</TableCell>
                 </TableRow>
                 );
               })}
@@ -218,22 +218,22 @@ export default async function VendaFiliaisPage({ searchParams }: PageProps<"/ven
                 <TableCell />
                 <TableCell>Total{regional ? ` ${regional}` : " da rede"}</TableCell>
                 <TableCell className="text-right tabular-nums">{moeda(total.venda)}</TableCell>
-                {temMeta && <TableCell className="hidden text-right tabular-nums lg:table-cell">{moeda(metaTotal)}</TableCell>}
+                {temMeta && <TableCell className="text-right tabular-nums">{moeda(metaTotal)}</TableCell>}
                 {temMeta && <TableCell className="text-right tabular-nums">{pct(pctMeta(total.venda, metaTotal), 1)}</TableCell>}
                 <TableCell className="text-right tabular-nums">{moeda(teleTotal)}</TableCell>
-                <TableCell className="hidden text-right tabular-nums md:table-cell">{vendaLojas ? pct((teleTotal / vendaLojas) * 100, 1) : "—"}</TableCell>
+                <TableCell className="text-right tabular-nums">{vendaLojas ? pct((teleTotal / vendaLojas) * 100, 1) : "—"}</TableCell>
                 <TableCell className="text-right tabular-nums">{inteiro(total.atendimentos)}</TableCell>
                 <TableCell title={tInd.ticket.title} className={cn("text-right tabular-nums", tInd.ticket.className)}>{moeda(total.ticket)}</TableCell>
-                <TableCell className="hidden text-right tabular-nums md:table-cell">{inteiro(total.unidades)}</TableCell>
-                <TableCell title={tInd.sacola.title} className={cn("hidden text-right tabular-nums md:table-cell", tInd.sacola.className)}>{decimal(total.sacola)}</TableCell>
-                <TableCell className="hidden text-right tabular-nums lg:table-cell">{inteiro(total.fortvigor)}</TableCell>
-                <TableCell className="hidden text-right tabular-nums lg:table-cell">{moeda(total.premium)}</TableCell>
+                <TableCell className="text-right tabular-nums">{inteiro(total.unidades)}</TableCell>
+                <TableCell title={tInd.sacola.title} className={cn("text-right tabular-nums", tInd.sacola.className)}>{decimal(total.sacola)}</TableCell>
+                <TableCell className="text-right tabular-nums">{inteiro(total.fortvigor)}</TableCell>
+                <TableCell className="text-right tabular-nums">{moeda(total.premium)}</TableCell>
                 <TableCell title={tInd.alta_rent.title} className={cn("text-right tabular-nums", tInd.alta_rent.className)}>{pct(total.pctPremium)}</TableCell>
                 <TableCell title={tInd.crm.title} className={cn("text-right tabular-nums", tInd.crm.className)}>{pct(crmTotal, 1)}</TableCell>
-                <TableCell className="hidden text-right tabular-nums lg:table-cell">{moeda(total.genSim)}</TableCell>
+                <TableCell className="text-right tabular-nums">{moeda(total.genSim)}</TableCell>
                 <TableCell className="text-right tabular-nums">{pct(total.pctGenSim)}</TableCell>
                 <TableCell className="text-right tabular-nums">{pct(total.cmv)}</TableCell>
-                <TableCell className="hidden text-right tabular-nums xl:table-cell">{pct(total.rentab)}</TableCell>
+                <TableCell className="text-right tabular-nums">{pct(total.rentab)}</TableCell>
               </TableRow>
             </TableFooter>
           </Table>

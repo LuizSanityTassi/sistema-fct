@@ -31,13 +31,14 @@ export default async function PainelVendasPage({ searchParams }: PageProps<"/ven
   const soLoja = sessao.papel === "gerente";
   // uma filial só (?filial=<id>): o painel inteiro passa a ser dela; a lista de escolha é a das lojas que a pessoa vê
   const filial = typeof sp.filial === "string" && UUID.test(sp.filial) ? sp.filial : "";
-  // coordenador: a REDE (só o total, sem filiais) e a regional dele, filial por filial (a regra das tabelas já só devolve
-  // as filiais da regional dele; migração 0180)
+  // coordenador: a regional dele, filial por filial (a regra das tabelas já só devolve as filiais da regional dele;
+  // migração 0180), o mesmo painel que o admin vê ao escolher a regional; abre direto nela. "Rede" (?ver=rede) mostra
+  // só o total da rede, sem filiais.
   const coord = sessao.papel === "coordenador";
   const minhaRegional: RegionalVendas | null = coord && ehRegionalVendas(sessao.regional) ? sessao.regional : null;
   const regionaisVisiveis: readonly RegionalVendas[] = coord ? (minhaRegional ? [minhaRegional] : []) : REGIONAIS_VENDAS;
   const pedida: RegionalVendas | "" = !soLoja && !filial && typeof sp.regional === "string" && ehRegionalVendas(sp.regional) ? sp.regional : "";
-  const regional: RegionalVendas | "" = coord && pedida && pedida !== minhaRegional ? (minhaRegional ?? "") : pedida;
+  const regional: RegionalVendas | "" = coord ? (filial || sp.ver === "rede" ? "" : (minhaRegional ?? "")) : pedida;
   const r = regional || undefined;
   const redeAgregada = coord && !filial && !regional;
   const lerLojas = redeAgregada ? vendasRede : vendasPorFilial;
@@ -282,7 +283,7 @@ export default async function PainelVendasPage({ searchParams }: PageProps<"/ven
                   {(["", ...regionaisVisiveis] as const).map((x) => {
                     const ativo = !filial && regional === x;
                     return (
-                      <Link key={x || "rede"} href={x ? `/vendas?regional=${encodeURIComponent(x)}` : "/vendas"} aria-current={ativo ? "page" : undefined} className={cn("rounded-md px-3 py-1", ativo ? "bg-primary text-primary-foreground" : "hover:bg-muted")}>
+                      <Link key={x || "rede"} href={x ? `/vendas?regional=${encodeURIComponent(x)}` : coord ? "/vendas?ver=rede" : "/vendas"} aria-current={ativo ? "page" : undefined} className={cn("rounded-md px-3 py-1", ativo ? "bg-primary text-primary-foreground" : "hover:bg-muted")}>
                         {x || "Rede"}
                       </Link>
                     );
