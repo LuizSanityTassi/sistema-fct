@@ -326,7 +326,7 @@ export const NAV: NavGrupo[] = [
         href: "/ponto/fechamento",
         icon: Lock,
         papeis: ["admin", "rh", "gerente", "coordenador"],
-        descricao: "Inconsistências do mês por filial; fechar trava o ponto e lança o saldo no banco. Nas abas, os relatórios do ponto e a auditoria (quem mexeu em quê).",
+        descricao: "Inconsistências do mês por filial; fechar (RH ou administrador) trava o ponto e lança o saldo no banco. Gerente e coordenador acompanham. Nas abas, os relatórios do ponto e a auditoria (quem mexeu em quê).",
       },
       {
         label: "Auditoria do ponto",

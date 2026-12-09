@@ -44,3 +44,44 @@ select jsonb_pretty(private.teste_permissoes(array[
   '2ecb6070-899b-47f9-bdbb-5176baa8fec9'::uuid  -- TESTE Usuário F301
 ]));
 ```
+
+## Leitura por papel, com os papéis novos (09/12/2026)
+
+Executado direto no banco com `private.teste_leitura(uuid[])` (migração 0204), que só lê: conta as linhas e as filiais
+que o RLS deixa cada usuário ver. Um usuário real e ativo de cada papel, já com a regra nova do Click (0203). Base:
+53 filiais no cadastro, 401 funcionários.
+
+| Papel (usuário testado)  | Funcionários (filiais) | Salários | Quebras de caixa (filiais) | Lançamentos financeiros | Vendas Trier (filiais) | Click (filiais) | CRM (filiais) | Notas de compras | Auditoria |
+|--------------------------|------------------------|----------|----------------------------|-------------------------|------------------------|-----------------|---------------|------------------|-----------|
+| admin                    | 401 (53)               | 389      | 9.803 (45)                 | 26.506                  | 34.412 (58)            | 28.835 (45)     | 14.100 (45)   | 16.091           | 7.794     |
+| rh                       | 401 (53)               | 389      | 2.641 (45, só quebras)     | 0                       | 0                      | 0               | 0             | 0                | 0         |
+| financeiro               | 0                      | 0        | 9.803 (45)                 | 26.506                  | 34.412 (58)            | 28.835 (45)     | 14.100 (45)   | 0                | 0         |
+| contador                 | 0                      | 0        | 0                          | 26.506                  | 0                      | 28.835 (45)     | 0             | 0                | 0         |
+| coordenador (regional Sul) | 129 (19)             | 0        | 1.163 (16)                 | 0                       | 11.459 (19)            | 10.519 (16)     | 4.904 (16)    | 0                | 0         |
+| gerente (F421 + 1 extra) | 15 (2)                 | 0        | 65 (2)                     | 0                       | 1.188 (2)              | 1.234 (2)       | 490 (2)       | 0                | 0         |
+| líder de loja            | 14 (3)                 | 0        | 133 (2)                    | 0                       | 1.180 (2)              | 1.223 (2)       | 421 (2)       | 0                | 0         |
+| usuário (F019)           | 0                      | 0        | 1 (a do próprio caixa)     | 0                       | 0                      | 0               | 0             | 0                | 0         |
+| compras                  | 0                      | 0        | 0                          | 0                       | 0                      | produtos (45)   | 0             | 16.091           | 0         |
+| diretor de compras       | 401 (53)               | 0        | 0                          | 0                       | 0                      | 0               | 0             | 16.091           | 0         |
+| relógio (F011)           | 0                      | 0        | 0                          | 0                       | 0                      | 0               | 0             | 0                | 0         |
+
+Conclusões:
+
+- Salário e folha seguem só com admin e RH. Nenhum papel novo alcança salário.
+- O coordenador fica na regional dele em funcionários, quebras, vendas, CRM e agora também no Click (16 filiais da
+  regional Sul; antes da 0203 eram as 45).
+- Gerente e líder de loja ficam nas filiais deles. O usuário comum vê só a própria quebra. O relógio não lê nada.
+- O financeiro não vê funcionários; o contador vê só o financeiro/contábil e o Click.
+- O diretor de compras foi medido numa transação de escrita. No uso real (telas em GET, transação só de leitura), ele
+  lê também os dados dos papéis marcados em `papeis_leitura`, então os números dele na tela podem ser maiores.
+- Um dos usuários de TI tem `admin_sistema`, por isso o TI não entrou nesta tabela (ele veria igual ao admin).
+
+Para repetir (um usuário ativo por papel, escolhido na hora):
+
+```sql
+select jsonb_pretty(private.teste_leitura((
+  select array_agg(id) from (
+    select distinct on (papel) id from public.profiles
+     where ativo and not coalesce(admin_sistema, false) and email not like '%@fct.local'
+     order by papel, ultimo_acesso desc nulls last) x)));
+```

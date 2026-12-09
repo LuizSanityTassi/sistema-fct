@@ -89,6 +89,8 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
   const [sessao, sp] = await Promise.all([exigirAcesso("/vendas/indicadores"), searchParams]);
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k] : "");
   const admin = sessao.papel === "admin";
+  // o coordenador só lê a regional dele (0203); o gerente, a(s) loja(s) dele
+  const escopo = sessao.papel === "coordenador" ? `regional ${sessao.regional ?? ""}`.trim() : sessao.papel === "gerente" || sessao.papel === "lider_loja" ? "suas lojas" : "rede";
   const hoje = hojeNoBrasil();
   const mesAtual = `${hoje.slice(0, 7)}-01`;
   const loja = /^\d{1,3}$/.test(s("loja")) ? Number(s("loja")) : null;
@@ -294,7 +296,7 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
         <Cartao rotulo="Desconto" valor={pct(tot.descontoPct, 2)} dica="Desconto sobre o preço cheio (PMC): desconto ÷ (venda + desconto)" m={variacaoPp(tot.descontoPct, totM.descontoPct, rM, true)} a={variacaoPp(tot.descontoPct, totA.descontoPct, rA, true)} serie={tendencia((r) => r.descontoPct)} />
       </div>
 
-      <Painel className="mb-6" titulo={`Evolução — ${loja === null ? "rede" : `${codLoja(loja)} ${nomeLoja(loja)}`}, últimos 24 meses`} icone={ChartColumnBig} descricao="Colunas: venda do mês. Linha: margem %. O mês em andamento aparece mais claro.">
+      <Painel className="mb-6" titulo={`Evolução — ${loja === null ? escopo :`${codLoja(loja)} ${nomeLoja(loja)}`}, últimos 24 meses`} icone={ChartColumnBig} descricao="Colunas: venda do mês. Linha: margem %. O mês em andamento aparece mais claro.">
         <div className="px-5 pb-5">{pontos.length ? <EvolucaoClick pontos={pontos} selecionado={mes} /> : <p className="text-sm text-muted-foreground">Sem meses ainda.</p>}</div>
       </Painel>
 

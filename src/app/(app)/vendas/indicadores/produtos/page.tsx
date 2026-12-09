@@ -189,7 +189,7 @@ export default async function ProdutosClickPage({ searchParams }: PageProps<"/ve
         <header className="flex flex-wrap items-baseline justify-between gap-2 px-5 pt-4 pb-3">
           <div>
             <h2 className="text-sm font-semibold">
-              {abaInfo.rotulo} — {f.filial === null ? "todas as lojas" : `${codLoja(f.filial)} ${nomeLoja(f.filial)}`}
+              {abaInfo.rotulo} — {f.filial === null ? (sessao.papel === "coordenador" ? "todas as lojas da regional" : "todas as lojas") :`${codLoja(f.filial)} ${nomeLoja(f.filial)}`}
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {abaInfo.dica}{" "}
@@ -197,7 +197,7 @@ export default async function ProdutosClickPage({ searchParams }: PageProps<"/ve
                 ? contagem?.dataFoto
                   ? `Foto do estoque de ${formatarData(contagem.dataFoto)}.`
                   : ""
-                : `Venda de ${rotuloMes(f.mes)}${f.mes === meses[0] ? " até ontem" : ""}${f.filial === null ? ", a rede inteira" : ""}.`}
+                : `Venda de ${rotuloMes(f.mes)}${f.mes === meses[0] ? " até ontem" : ""}${f.filial === null ? (sessao.papel === "coordenador" ? `, a regional ${sessao.regional ?? ""}`.trimEnd() : ", a rede inteira") : ""}.`}
             </p>
           </div>
           {contagem && (

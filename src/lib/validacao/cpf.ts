@@ -20,9 +20,9 @@ export function cpfValido(valor: string) {
   return digito(9) === Number(d[9]) && digito(10) === Number(d[10]);
 }
 
-/** Mostra só os 3 últimos dígitos (ex.: ***.***.***-12) para quem não precisa ver o CPF inteiro. */
+/** Mostra só os 3 últimos dígitos (ex.: ***.***.**9-12) para quem não precisa ver o CPF inteiro. */
 export function mascararCpf(valor: string | null | undefined) {
   if (!valor) return "—";
   const d = limparCpf(valor);
-  return d.length === 11 ? `***.***.${d.slice(6, 9)}-${d.slice(9)}` : "***";
+  return d.length === 11 ? `***.***.**${d.slice(8, 9)}-${d.slice(9)}` : "***";
 }

@@ -1,6 +1,6 @@
 // Indicadores do Click (Comercial → Indicadores): somas por loja, mês, linha e a foto do estoque, gravadas pelo robô do
 // Click. As razões (ticket, margem %, desconto %, cobertura…) são sempre soma ÷ soma. A regra das tabelas click_* vale
-// (administrador, financeiro, coordenador e contador tudo; gerente só a loja dele).
+// (administrador, financeiro e contador tudo; coordenador só a regional dele, desde a 0203; gerente só a loja dele).
 import { createClient } from "@/lib/supabase/server";
 
 export type SomaClick = { venda: number; margem: number; desconto: number; clientes: number; itens: number; aprovNum: number; aprovClientes: number };
