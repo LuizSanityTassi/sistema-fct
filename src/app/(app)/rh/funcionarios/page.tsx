@@ -45,7 +45,11 @@ export default async function FuncionariosPage({ searchParams }: PageProps<"/rh/
         descricao={
           sessao.papel === "gerente"
             ? "Funcionários das unidades sob sua responsabilidade."
-            : "Cadastro, situação e histórico dos funcionários — sempre vinculados a uma unidade."
+            : sessao.papel === "coordenador"
+              ? "Funcionários das filiais da sua regional. Abra a ficha e use a aba Liberar extra."
+              : sessao.papel === "diretor_compras"
+                ? "Abra a ficha do funcionário e use a aba Liberar extra."
+                : "Cadastro, situação e histórico dos funcionários — sempre vinculados a uma unidade."
         }
         acoes={
           podeEditar ? (

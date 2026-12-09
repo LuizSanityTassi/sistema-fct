@@ -129,10 +129,10 @@ export async function extrasLiberadas(employeeIds: string[]) {
     .gte("dia", hojeLocal())
     .order("dia");
   if (error) throw error;
-  const ids = [...new Set((data ?? []).map((l) => l.ticket_id))];
+  const ids = [...new Set((data ?? []).map((l) => l.ticket_id).filter((t): t is string => !!t))];
   const { data: tickets } = ids.length ? await supabase.from("tickets").select("id, numero").in("id", ids) : { data: [] };
   const numero = new Map((tickets ?? []).map((t) => [t.id, t.numero]));
-  for (const l of data ?? []) mapa.set(l.employee_id, [...(mapa.get(l.employee_id) ?? []), { id: l.id, dia: l.dia, numero: numero.get(l.ticket_id) ?? null }]);
+  for (const l of data ?? []) mapa.set(l.employee_id, [...(mapa.get(l.employee_id) ?? []), { id: l.id, dia: l.dia, numero: l.ticket_id ? (numero.get(l.ticket_id) ?? null) : null }]);
   return mapa;
 }
 

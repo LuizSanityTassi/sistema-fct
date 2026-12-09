@@ -22,10 +22,12 @@ import { anosDesde, descreverPeriodo, formatarData, formatarDataHora, formatarMo
 import { mascararCpf } from "@/lib/validacao/cpf";
 import { diasEntre, hojeLocal, somarDias } from "@/lib/ponto/calculo";
 import { createClient } from "@/lib/supabase/server";
+import { cancelarExtra, liberarExtraDias } from "@/app/(app)/ponto/equipe/actions";
 import { alterarStatusFuncionario, cancelarFeriasAgendadas, marcarItemDesligamento } from "../actions";
 import { AlterarStatusFuncionario } from "../alterar-status";
 import { ChecklistDesligamento, type ItemAutomatico, type ItemManual } from "./checklist-desligamento";
 import { DocumentosEAso } from "./documentos-aso";
+import { LiberarExtraAba } from "./liberar-extra-aba";
 import { PontoDaFicha } from "./ponto-ficha";
 
 export async function generateMetadata({ params }: PageProps<"/rh/funcionarios/[id]">): Promise<Metadata> {
@@ -47,6 +49,7 @@ const ABAS = [
   { chave: "geral", rotulo: "Visão geral", soRh: false },
   { chave: "documentos", rotulo: "Documentos e ASO", soRh: false },
   { chave: "ponto", rotulo: "Ponto", soRh: false },
+  { chave: "extra", rotulo: "Liberar extra", soRh: false },
   { chave: "folha", rotulo: "Folha", soRh: true },
   { chave: "caixa", rotulo: "Quebras de caixa", soRh: false },
   { chave: "ti", rotulo: "TI e acessos", soRh: false },
@@ -63,14 +66,19 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
   const f = await obterFuncionario(id);
   if (!f) notFound();
   const podeEditar = sessao.papel === "admin" || sessao.papel === "rh";
-  const abas = ABAS.filter((a) => !a.soRh || podeEditar);
-  const aba: Aba = abas.some((a) => a.chave === sp.aba) ? (sp.aba as Aba) : "geral";
+  // liberar extra: coordenador (a RLS só deixa abrir os da regional dele), admin, diretor de compras e RH/DP
+  const podeLiberarExtra = ["admin", "rh", "coordenador", "diretor_compras"].includes(sessao.papel);
+  // coordenador e diretor de compras abrem a ficha para liberar a extra: só a visão geral e essa aba
+  const soExtra = sessao.papel === "coordenador" || sessao.papel === "diretor_compras";
+  const abas = ABAS.filter((a) => (a.chave === "extra" ? podeLiberarExtra : soExtra ? a.chave === "geral" : !a.soRh || podeEditar));
+  const aba: Aba = abas.some((a) => a.chave === sp.aba) ? (sp.aba as Aba) : soExtra ? "extra" : "geral";
   const [ficha, salarios, folhas, vinculo] = await Promise.all([carregarFicha360(id, sessao.papel), podeEditar ? listarSalarios(id) : Promise.resolve([]), podeEditar ? listarFolhaDoFuncionario(id) : Promise.resolve([]), pontoEGerente(f)]);
   const vigente = salarios.find((s) => !s.vigencia_fim) ?? salarios[0];
   // férias em andamento e agendadas (ficam nas ausências do ponto; a situação muda sozinha nas datas)
   const hoje = hojeLocal();
   const { data: ferias } = await (await createClient()).from("ponto_ausencias").select("id, inicio, fim").eq("employee_id", id).eq("tipo", "ferias").gte("fim", hoje).order("inicio");
   const feriasAtual = (ferias ?? []).find((x) => x.inicio <= hoje) ?? null;
+  const liberacoesExtra = aba === "extra" ? ((await (await createClient()).rpc("ponto_extras_da_pessoa", { p_employee: id })).data ?? []) : [];
 
   const unidade = f.unidade;
   const grupo = unidade?.organizations?.nome_fantasia ?? "";
@@ -232,18 +240,20 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
         <>
           {f.status === "desligado" && podeEditar && <ChecklistDesligamento automaticos={automaticos} manuais={manuais} marcar={marcarItemDesligamento.bind(null, f.id)} podeMarcar={podeEditar} />}
 
-          <section aria-label="Resumo" className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            {resumo.map((r) => (
-              <Link key={r.rotulo} href={r.href} className="rounded-xl border bg-card p-4 transition-colors hover:border-primary/40">
-                <span className="flex items-center gap-1.5 rotulo">
-                  <r.icone className="size-3.5" aria-hidden />
-                  {r.rotulo}
-                </span>
-                <span className={`mt-1 block text-sm font-semibold ${r.tom}`}>{r.valor}</span>
-                {r.nota && <span className="block text-xs text-muted-foreground">{r.nota}</span>}
-              </Link>
-            ))}
-          </section>
+          {!soExtra && (
+            <section aria-label="Resumo" className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+              {resumo.map((r) => (
+                <Link key={r.rotulo} href={r.href} className="rounded-xl border bg-card p-4 transition-colors hover:border-primary/40">
+                  <span className="flex items-center gap-1.5 rotulo">
+                    <r.icone className="size-3.5" aria-hidden />
+                    {r.rotulo}
+                  </span>
+                  <span className={`mt-1 block text-sm font-semibold ${r.tom}`}>{r.valor}</span>
+                  {r.nota && <span className="block text-xs text-muted-foreground">{r.nota}</span>}
+                </Link>
+              ))}
+            </section>
+          )}
 
           <div className="grid gap-4 lg:grid-cols-3">
             <section className="rounded-xl border bg-card p-5">
@@ -304,6 +314,17 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
       )}
 
       {aba === "documentos" && <DocumentosEAso employeeId={f.id} podeEditar={podeEditar} />}
+
+      {aba === "extra" && podeLiberarExtra && (
+        <LiberarExtraAba
+          nome={f.nome}
+          hoje={hoje}
+          podeLiberar={f.status !== "desligado"}
+          liberacoes={liberacoesExtra}
+          action={liberarExtraDias.bind(null, f.id)}
+          cancelar={cancelarExtra.bind(null, f.id)}
+        />
+      )}
 
       {aba === "ponto" && <PontoDaFicha employeeId={f.id} podeEditar={sessao.papel === "admin" || sessao.papel === "rh" || sessao.papel === "gerente"} />}
 

@@ -2741,9 +2741,9 @@ export type Database = {
         ]
       }
       ponto_extras_liberadas: {
-        Row: { id: string; employee_id: string; dia: string; ticket_id: string; liberado_por: string | null; liberado_em: string; cancelado_em: string | null; cancelado_por: string | null }
-        Insert: { id?: string; employee_id: string; dia: string; ticket_id: string; liberado_por?: string | null; liberado_em?: string; cancelado_em?: string | null; cancelado_por?: string | null }
-        Update: { id?: string; employee_id?: string; dia?: string; ticket_id?: string; liberado_por?: string | null; liberado_em?: string; cancelado_em?: string | null; cancelado_por?: string | null }
+        Row: { id: string; employee_id: string; dia: string; ticket_id: string | null; observacao: string | null; liberado_por: string | null; liberado_em: string; cancelado_em: string | null; cancelado_por: string | null }
+        Insert: { id?: string; employee_id: string; dia: string; ticket_id?: string | null; observacao?: string | null; liberado_por?: string | null; liberado_em?: string; cancelado_em?: string | null; cancelado_por?: string | null }
+        Update: { id?: string; employee_id?: string; dia?: string; ticket_id?: string | null; observacao?: string | null; liberado_por?: string | null; liberado_em?: string; cancelado_em?: string | null; cancelado_por?: string | null }
         Relationships: []
       }
       ponto_banco_movimentos: {
@@ -9314,6 +9314,8 @@ export type Database = {
       ponto_digital_iniciar_filial: { Args: { p_branch: string; p_leitor: string }; Returns: Json }
       ponto_extra_cancelar: { Args: { p_id: string }; Returns: undefined }
       ponto_extra_liberar: { Args: { p_employee: string; p_dia: string; p_ticket: string }; Returns: string }
+      ponto_extra_liberar_dias: { Args: { p_employee: string; p_de: string; p_ate: string | null; p_observacao: string | null }; Returns: number }
+      ponto_extras_da_pessoa: { Args: { p_employee: string }; Returns: { id: string; dia: string; observacao: string | null; chamado: number | null; liberado_por: string | null; liberado_em: string; entrada_extra: string | null; saida_extra: string | null }[] }
       ponto_leitor_garantir: { Args: { p_branch: string; p_leitor: string | null; p_nome: string }; Returns: Json }
       ponto_leitor_revogar: { Args: { p_leitor: string }; Returns: undefined }
       ponto_leitores_lista: { Args: never; Returns: { id: string; branch_id: string; nome: string | null; ativo: boolean; ativado_em: string | null; codigo_expira: string | null; ultimo_uso: string | null }[] }

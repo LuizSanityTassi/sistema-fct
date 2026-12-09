@@ -63,6 +63,26 @@ export async function liberarExtra(employeeId: string, _prev: EstadoPonto, fd: F
   return { ok: "Extra liberada. Vale só no dia escolhido." };
 }
 
+/**
+ * Aba "Liberar extra" da ficha: o coordenador da regional, o admin, o diretor de compras e o RH/DP liberam a entrada e a
+ * saída extra para um dia (ou um período de até 31 dias), sem chamado. Quem pode é conferido no banco.
+ */
+export async function liberarExtraDias(employeeId: string, _prev: EstadoPonto, fd: FormData): Promise<EstadoPonto> {
+  const de = texto(fd, "de") ?? "";
+  const ate = texto(fd, "ate") ?? "";
+  if (!DATA_RE.test(de)) return { erros: { de: "Escolha o dia." } };
+  if (ate && !DATA_RE.test(ate)) return { erros: { ate: "Data inválida." } };
+  if (ate && ate < de) return { erros: { ate: "O fim não pode ser antes do início." } };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("ponto_extra_liberar_dias", { p_employee: employeeId, p_de: de, p_ate: ate || null, p_observacao: texto(fd, "observacao") ?? null });
+  if (error) return { erro: mensagemBanco(error) };
+  revalidatePath(`/rh/funcionarios/${employeeId}`);
+  revalidatePath("/ponto/equipe");
+  const qtd = data ?? 0;
+  if (qtd === 0) return { ok: "Esses dias já estavam liberados." };
+  return { ok: qtd === 1 ? "Extra liberada para o dia escolhido." : `Extra liberada em ${qtd} dias.` };
+}
+
 export async function cancelarExtra(employeeId: string, id: string): Promise<EstadoPonto> {
   const liberacao = lerUuid(id);
   if (!liberacao) return { erro: "Liberação inválida." };

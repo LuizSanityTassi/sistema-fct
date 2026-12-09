@@ -157,8 +157,8 @@ export const NAV: NavGrupo[] = [
         label: "Funcionários",
         href: "/rh/funcionarios",
         icon: Users,
-        papeis: ["admin", "rh", "gerente"],
-        descricao: "Cadastro e situação dos funcionários por filial.",
+        papeis: ["admin", "rh", "gerente", "coordenador", "diretor_compras"],
+        descricao: "Cadastro e situação dos funcionários por filial. Coordenador e diretor de compras: liberar a extra no ponto.",
       },
       {
         label: "Organograma",
