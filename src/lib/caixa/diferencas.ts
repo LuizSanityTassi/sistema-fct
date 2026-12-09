@@ -58,6 +58,19 @@ export function operadorDoTexto(t: string) {
   return m ? { cod: Number(m[1]), nome: m[2].replace(/\s+/g, " ") } : { cod: null, nome: t.trim() };
 }
 
+const novoCaixa = (codOperador: number | null, nomeOperador: string): CaixaTrier => ({
+  numero: 0,
+  codOperador,
+  nomeOperador,
+  abertura: null,
+  fechamento: null,
+  formas: [],
+  informadoDinheiro: 0,
+  calculadoDinheiro: 0,
+  valorAbertura: null,
+  fundoTroco: null,
+});
+
 /**
  * Lê a planilha (linhas × colunas, como o SheetJS devolve com header:1) do Relatório de Diferenças de Caixa.
  * Não depende da coluna exata de cada valor: em cada linha usa os textos e os números na ordem em que aparecem.
@@ -82,9 +95,15 @@ export function lerRelatorioDiferencas(matriz: unknown[][]): RelatorioDiferencas
     else if (/^Filial:?$/i.test(rotulo)) filialTexto = textos[1] ?? "";
     else if (/^Operador$/i.test(rotulo) && textos[1] && /^\s*\d+\s*-/.test(textos[1])) {
       const op = operadorDoTexto(textos[1]);
-      atual = { numero: 0, codOperador: op.cod, nomeOperador: op.nome, abertura: null, fechamento: null, formas: [], informadoDinheiro: 0, calculadoDinheiro: 0, valorAbertura: null, fundoTroco: null };
+      atual = novoCaixa(op.cod, op.nome);
       caixas.push(atual);
     } else if (/^Caixa:?$/i.test(rotulo) && atual) {
+      // o mesmo operador com mais de um caixa no período: o Trier não repete a linha "Operador", só abre outro
+      // "Caixa:" (F307 08/12/2026: NICOLE ALVES, caixas 6528 e 6532). Sem isto o segundo sobrescrevia o primeiro.
+      if (atual.numero) {
+        atual = novoCaixa(atual.codOperador, atual.nomeOperador);
+        caixas.push(atual);
+      }
       const brutos = valores.slice(1);
       atual.numero = numero(brutos[0]) ?? 0;
       atual.abertura = dataDoExcel(brutos[1]);
