@@ -2581,6 +2581,69 @@ export type Database = {
           },
         ]
       }
+      filial_documentos: {
+        Row: {
+          andamento: string
+          anexo_nome: string | null
+          anexo_path: string | null
+          atualizado_em: string
+          atualizado_por: string | null
+          branch_id: string
+          criado_em: string
+          emissao: string | null
+          id: string
+          numero: string | null
+          observacao: string | null
+          tipo: string
+          vencimento: string | null
+        }
+        Insert: {
+          andamento?: string
+          anexo_nome?: string | null
+          anexo_path?: string | null
+          atualizado_em?: string
+          atualizado_por?: string | null
+          branch_id: string
+          criado_em?: string
+          emissao?: string | null
+          id?: string
+          numero?: string | null
+          observacao?: string | null
+          tipo: string
+          vencimento?: string | null
+        }
+        Update: {
+          andamento?: string
+          anexo_nome?: string | null
+          anexo_path?: string | null
+          atualizado_em?: string
+          atualizado_por?: string | null
+          branch_id?: string
+          criado_em?: string
+          emissao?: string | null
+          id?: string
+          numero?: string | null
+          observacao?: string | null
+          tipo?: string
+          vencimento?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "filial_documentos_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "filial_documentos_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ponto_justificativas: {
         Row: {
           anexo_nome: string | null

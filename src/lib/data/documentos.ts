@@ -31,7 +31,7 @@ export async function listarAsoDoFuncionario(employeeId: string) {
   return data;
 }
 
-export type TipoArquivo = "documento" | "aso" | "holerite" | "anexo" | "caixa" | "sangria" | "comprovante" | "justificativa";
+export type TipoArquivo = "documento" | "aso" | "holerite" | "anexo" | "caixa" | "sangria" | "comprovante" | "justificativa" | "alvara";
 
 /** Para download: devolve o caminho no Storage (o RLS decide se o usuário pode ver). */
 export async function obterArquivo(tipo: TipoArquivo, id: string, opcoes: { original?: boolean } = {}) {
@@ -70,6 +70,10 @@ export async function obterArquivo(tipo: TipoArquivo, id: string, opcoes: { orig
   if (tipo === "comprovante") {
     const { data } = await supabase.from("venda_comprovante_anexos").select("id, nome, storage_path").eq("id", id).maybeSingle();
     return data ? { nome: data.nome, storage_path: data.storage_path } : null;
+  }
+  if (tipo === "alvara") {
+    const { data } = await supabase.from("filial_documentos").select("id, anexo_path, anexo_nome").eq("id", id).maybeSingle();
+    return data?.anexo_path ? { nome: data.anexo_nome ?? "documento", storage_path: data.anexo_path } : null;
   }
   if (tipo === "justificativa") {
     const { data } = await supabase.from("ponto_justificativas").select("id, anexo_path, anexo_nome").eq("id", id).maybeSingle();

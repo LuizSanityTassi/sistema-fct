@@ -10,7 +10,7 @@ import { competenciaAtual, rotuloCompetencia } from "@/lib/rh/competencia";
 import { createClient } from "@/lib/supabase/server";
 
 export type Severidade = "critico" | "alto" | "atencao" | "info";
-export type AreaPendencia = "Caixa" | "DDA x Trier" | "DRE" | "Folha" | "RH" | "Ponto" | "Chamados" | "Denúncias" | "Acessos" | "Coordenação";
+export type AreaPendencia = "Caixa" | "DDA x Trier" | "DRE" | "Folha" | "RH" | "Ponto" | "Chamados" | "Denúncias" | "Acessos" | "Coordenação" | "Alvarás";
 
 export type Pendencia = {
   id: string;
@@ -48,6 +48,7 @@ export function modulosMonitorados(sessao: Sessao): { area: AreaPendencia; href:
     { area: "Chamados", href: "/chamados", ve: pode("/chamados") },
     { area: "Coordenação", href: "/coordenacao", ve: pode("/coordenacao") },
     { area: "Acessos", href: "/configuracoes/acessos", ve: sessao.papel === "admin" },
+    { area: "Alvarás", href: "/filiais/alvaras", ve: sessao.papel === "admin" },
   ];
   return modulos.filter((m) => m.ve).map(({ area, href }) => ({ area, href }));
 }
@@ -290,6 +291,50 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
             quantidade: obsAtual,
             href: `/rh/lancamentos?competencia=${comp}&so=pendentes`,
             titulo: `${obsAtual} ${plural(obsAtual, "observação pendente", "observações pendentes")} na folha deste mês`,
+          });
+      })(),
+    );
+  }
+
+  // ---------- Alvarás e licenças das filiais (só o administrador cuida) ----------
+  if (sessao.papel === "admin") {
+    tarefas.push(
+      (async () => {
+        const em60dias = isoBrasil(agora + 60 * DIA);
+        const docs = () => supabase.from("filial_documentos").select("id, branches!inner(ativo)", { count: "exact", head: true }).eq("branches.ativo", true);
+        const [vencidos, semDocumento, vencendo] = await Promise.all([
+          contar(docs().lt("vencimento", hoje).neq("andamento", "sem_documento")),
+          contar(docs().in("andamento", ["sem_documento", "desatualizado"]).or(`vencimento.is.null,vencimento.gte.${hoje}`)),
+          contar(docs().gte("vencimento", hoje).lte("vencimento", em60dias).not("andamento", "in", "(sem_documento,desatualizado)")),
+        ]);
+        if (vencidos)
+          out.push({
+            id: "alvaras-vencidos",
+            severidade: "critico",
+            area: "Alvarás",
+            quantidade: vencidos,
+            prazo: "vencido",
+            href: "/filiais/alvaras?situacao=vencido",
+            titulo: `${vencidos} ${plural(vencidos, "alvará/licença vencido", "alvarás/licenças vencidos")} nas filiais`,
+          });
+        if (semDocumento)
+          out.push({
+            id: "alvaras-sem-documento",
+            severidade: "alto",
+            area: "Alvarás",
+            quantidade: semDocumento,
+            href: "/filiais/alvaras?situacao=sem_documento",
+            titulo: `${semDocumento} ${plural(semDocumento, "documento de filial falta ou está desatualizado", "documentos de filial faltam ou estão desatualizados")}`,
+          });
+        if (vencendo)
+          out.push({
+            id: "alvaras-vencendo",
+            severidade: "atencao",
+            area: "Alvarás",
+            quantidade: vencendo,
+            prazo: "vencendo",
+            href: "/filiais/alvaras?situacao=vencendo",
+            titulo: `${vencendo} ${plural(vencendo, "alvará/licença vence", "alvarás/licenças vencem")} nos próximos 60 dias`,
           });
       })(),
     );

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Coins, Laptop, LifeBuoy, Pencil, Scale, Users, Wallet } from "lucide-react";
+import { Coins, FileCheck2, Laptop, LifeBuoy, Pencil, Scale, Users, Wallet } from "lucide-react";
 import { AvisoSucesso } from "@/components/form/campo";
 import { BadgeAtivo, BadgeStatusFuncionario } from "@/components/layout/badge-status";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
+import { Status } from "@/components/layout/status";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -12,7 +13,9 @@ import { exigirAcesso } from "@/lib/auth/session";
 import { COR_SITUACAO, ROTULO_CURTO, situacaoDoCaixa, textoDiferenca } from "@/lib/caixa/rotulos";
 import { CATEGORIA_CHAMADO_LABEL, PRIORIDADE_LABEL, STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
 import { carregarFicha360Filial } from "@/lib/data/ficha-filial";
+import { listarDocumentosDaFilial } from "@/lib/data/filial-documentos";
 import { obterFilial } from "@/lib/data/filiais";
+import { diasAte, ROTULO_DOCUMENTO, ROTULO_SITUACAO, SITUACOES_PENDENTES, situacaoDocumento, TIPOS_DOCUMENTO, TOM_SITUACAO } from "@/lib/filiais/documentos";
 import { podeAcessar } from "@/lib/nav";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { STATUS_ATIVO_LABEL, TIPO_ATIVO_LABEL } from "@/lib/ti/rotulos";
@@ -34,7 +37,7 @@ function Dado({ rotulo, valor, mono }: { rotulo: string; valor?: string | null; 
   );
 }
 
-type Aba = "geral" | "pessoas" | "financeiro" | "caixa" | "folha" | "ti";
+type Aba = "geral" | "documentos" | "pessoas" | "financeiro" | "caixa" | "folha" | "ti";
 
 /** Variação contra o mês anterior. Quando o resultado troca de sinal, a porcentagem não diz nada: avisa a virada. */
 const variacao = (atual: number, anterior: number | undefined) => {
@@ -50,11 +53,12 @@ export default async function FilialPage({ params, searchParams }: PageProps<"/f
   const [sessao, { id }, sp] = await Promise.all([exigirAcesso("/filiais"), params, searchParams]);
   const filial = await obterFilial(id);
   if (!filial) notFound();
-  const d = await carregarFicha360Filial(id, sessao.papel);
+  const [d, documentos] = await Promise.all([carregarFicha360Filial(id, sessao.papel), listarDocumentosDaFilial(id)]);
   const admin = sessao.papel === "admin";
 
   const abas: { chave: Aba; rotulo: string }[] = [
     { chave: "geral", rotulo: "Visão geral" },
+    { chave: "documentos", rotulo: "Alvarás e licenças" },
     ...(d.ve.pessoas ? [{ chave: "pessoas" as const, rotulo: "Pessoas" }] : []),
     ...(d.ve.financeiro ? [{ chave: "financeiro" as const, rotulo: "Financeiro" }] : []),
     ...(d.ve.caixa ? [{ chave: "caixa" as const, rotulo: "Caixa" }] : []),
@@ -70,8 +74,22 @@ export default async function FilialPage({ params, searchParams }: PageProps<"/f
   const anterior = d.financeiro[1];
   const raiz = (filial.cnpj ?? "").replace(/\D/g, "").slice(0, 8);
   const filialTrier = /^F(\d+)$/i.test(filial.codigo) ? Number(filial.codigo.slice(1)) : null;
+  const docs = TIPOS_DOCUMENTO.map((tipo) => {
+    const doc = documentos.find((x) => x.tipo === tipo) ?? null;
+    return { tipo, doc, situacao: situacaoDocumento(doc, d.hoje) };
+  });
+  const docsPendentes = docs.filter((x) => SITUACOES_PENDENTES.includes(x.situacao));
+  const docsVencidos = docs.filter((x) => x.situacao === "vencido" || x.situacao === "sem_documento").length;
 
   const resumo: { rotulo: string; valor: string; nota?: string; href: string; icone: typeof Users; tom?: string }[] = [
+    {
+      rotulo: "Alvarás e licenças",
+      valor: docsPendentes.length ? `${docsPendentes.length} pendência(s)` : "em dia",
+      nota: docsVencidos ? `${docsVencidos} vencido(s) ou sem documento` : docsPendentes.length ? "vencendo em até 60 dias" : undefined,
+      href: linkAba("documentos"),
+      icone: FileCheck2,
+      tom: docsVencidos ? "text-red-700" : docsPendentes.length ? "text-amber-800" : "text-emerald-700",
+    },
     ...(d.ve.pessoas
       ? [{ rotulo: "Funcionários", valor: String(d.pessoas.porStatus.ativo + d.pessoas.porStatus.afastado + d.pessoas.porStatus.ferias), nota: d.pessoas.aso.vencidos ? `${d.pessoas.aso.vencidos} ASO vencido(s)` : undefined, href: linkAba("pessoas"), icone: Users, tom: d.pessoas.aso.vencidos ? "text-red-700" : "" }]
       : []),
@@ -114,9 +132,9 @@ export default async function FilialPage({ params, searchParams }: PageProps<"/f
         }
       />
 
-      {sp.salvo === "1" && (
+      {(sp.salvo === "1" || sp.salvo === "documento") && (
         <div className="mb-6">
-          <AvisoSucesso mensagem="Unidade salva com sucesso." />
+          <AvisoSucesso mensagem={sp.salvo === "documento" ? "Documento salvo." : "Unidade salva com sucesso."} />
         </div>
       )}
 
@@ -194,6 +212,73 @@ export default async function FilialPage({ params, searchParams }: PageProps<"/f
             </section>
           </div>
         </>
+      )}
+
+      {aba === "documentos" && (
+        <section className="rounded-xl border bg-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
+            <h2 className="text-sm font-semibold">Alvarás e licenças</h2>
+            <Link href="/filiais/alvaras" className="text-xs text-fct-tinta underline">
+              Ver todas as filiais
+            </Link>
+          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Documento</TableHead>
+                <TableHead>Situação</TableHead>
+                <TableHead className="hidden sm:table-cell">Número</TableHead>
+                <TableHead>Emissão</TableHead>
+                <TableHead>Vencimento</TableHead>
+                <TableHead className="hidden md:table-cell">Observação</TableHead>
+                {admin && <TableHead className="w-16" />}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {docs.map(({ tipo, doc, situacao }) => {
+                const dias = doc?.vencimento ? diasAte(doc.vencimento, d.hoje) : null;
+                return (
+                  <TableRow key={tipo}>
+                    <TableCell className="font-medium">
+                      {ROTULO_DOCUMENTO[tipo]}
+                      {doc?.anexo_path && (
+                        <a href={`/api/arquivos/alvara/${doc.id}`} className="block text-xs font-normal text-fct-tinta underline">
+                          ver arquivo
+                        </a>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Status tom={TOM_SITUACAO[situacao]}>{ROTULO_SITUACAO[situacao]}</Status>
+                    </TableCell>
+                    <TableCell className="hidden font-mono text-xs sm:table-cell">{doc?.numero ?? "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap">{formatarData(doc?.emissao)}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {formatarData(doc?.vencimento)}
+                      {dias !== null && (
+                        <span className={`block text-xs ${dias < 0 ? "text-red-700" : dias <= 60 ? "text-amber-800" : "text-muted-foreground"}`}>
+                          {dias < 0 ? `venceu há ${-dias} dia(s)` : dias === 0 ? "vence hoje" : `faltam ${dias} dia(s)`}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="hidden max-w-64 text-xs text-muted-foreground md:table-cell">{doc?.observacao ?? "—"}</TableCell>
+                    {admin && (
+                      <TableCell>
+                        <Link href={`/filiais/${filial.id}/documentos/${tipo}`} className="text-xs font-medium text-fct-tinta underline">
+                          {doc ? "Editar" : "Cadastrar"}
+                        </Link>
+                      </TableCell>
+                    )}
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+          {documentos.length > 0 && (
+            <p className="border-t px-5 py-3 text-xs text-muted-foreground">
+              Vencido e vencendo (60 dias) saem da data de vencimento. Sem data, o documento fica com a situação informada no controle.
+            </p>
+          )}
+        </section>
       )}
 
       {aba === "pessoas" && d.ve.pessoas && (

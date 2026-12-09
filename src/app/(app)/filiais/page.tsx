@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Building2, Plus, Search, TriangleAlert } from "lucide-react";
+import { Building2, FileCheck2, Plus, Search, TriangleAlert } from "lucide-react";
 import { AvisoSucesso, SelectNativo } from "@/components/form/campo";
 import { BadgeAtivo } from "@/components/layout/badge-status";
 import { PageHeader } from "@/components/layout/page-header";
@@ -40,12 +40,18 @@ export default async function FiliaisPage({ searchParams }: PageProps<"/filiais"
         titulo="Filiais"
         descricao="Grupos, unidades (lojas e empresas de apoio) e seus responsáveis. A unidade é a base de todo o sistema."
         acoes={
-          admin ? (
-            <Button nativeButton={false} render={<Link href="/filiais/nova" />}>
-              <Plus data-icon="inline-start" />
-              Nova unidade
+          <>
+            <Button variant="outline" nativeButton={false} render={<Link href="/filiais/alvaras" />}>
+              <FileCheck2 data-icon="inline-start" />
+              Alvarás e licenças
             </Button>
-          ) : undefined
+            {admin && (
+              <Button nativeButton={false} render={<Link href="/filiais/nova" />}>
+                <Plus data-icon="inline-start" />
+                Nova unidade
+              </Button>
+            )}
+          </>
         }
       />
 
