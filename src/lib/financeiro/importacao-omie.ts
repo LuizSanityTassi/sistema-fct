@@ -75,22 +75,30 @@ export function lerPlanilhaOmie(nome: string, buf: Buffer, opcoes: { ano: number
     let tipo: FinTipo = /receb/i.test(titulo) ? "receber" : "pagar";
     let grupo = "";
     let departamento = "";
+    let categoriaBloco = "";
     let branchId: string | null = null;
+    // O Omie deixa a ordem das colunas a critério de quem monta a tabela (ex.: Departamento·Tipo·Grupo·Categoria nos
+    // pagamentos, Tipo·Grupo·Categoria·Departamento nos recebimentos). Só a coluna mais à direita vem em toda linha;
+    // as outras aparecem na 1ª linha do bloco e valem para as de baixo.
+    const ultima = Math.max(cD, cC);
     const data = opcoes.mes ? `${opcoes.mes}-01` : opcoes.dataReferencia;
     for (let i = tabela.hi + 1; i < tabela.rows.length; i++) {
       const r = tabela.rows[i] ?? [];
+      if (r.some((c) => /^total geral$/i.test(limpar(c)))) break;
       const dv = cD >= 0 ? limpar(r[cD]) : "";
-      if (/^total geral$/i.test(dv)) break;
       if (dv) {
         departamento = dv;
         branchId = opcoes.resolverUnidade(dv);
-      }
+      } else if (cD === ultima) departamento = "";
       const tv = cT >= 0 ? limpar(r[cT]) : "";
       if (/receber/i.test(tv)) tipo = "receber";
       else if (/pagar/i.test(tv)) tipo = "pagar";
       const gv = cG >= 0 ? limpar(r[cG]) : "";
       if (gv) grupo = gv;
-      const categoria = cC >= 0 ? limpar(r[cC]) : "";
+      const cv = cC >= 0 ? limpar(r[cC]) : "";
+      if (cv) categoriaBloco = cv;
+      else if (cC === ultima) categoriaBloco = "";
+      const categoria = categoriaBloco;
       const vv = cV >= 0 ? r[cV] : null;
       if (!categoria || vv === "" || vv == null || Number.isNaN(Number(vv)) || !departamento) continue;
       if (!branchId) {
