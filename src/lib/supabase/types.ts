@@ -4552,6 +4552,64 @@ export type Database = {
           },
         ]
       }
+      crm_produtos: {
+        Row: {
+          atualizado_em: string
+          categoria: string | null
+          cod_externo: string | null
+          cod_produto: number
+          curva: string | null
+          descricao: string | null
+          ean: string | null
+          grupo: string | null
+          laboratorio: string | null
+          subcategoria: string | null
+        }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: []
+      }
+      crm_vendas: {
+        Row: {
+          branch_id: string | null
+          cliente: string | null
+          cod_cupom: number | null
+          cod_univend: number
+          cod_venda: number
+          data: string
+          data_hora: string | null
+          fidelizada: boolean
+          filial_codigo: string
+          val_credito: number
+          val_desconto: number
+          val_produtos: number
+          val_resgate: number
+          val_venda: number
+          venda_pdv: string | null
+          vendedor_bunker: number
+        }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: []
+      }
+      crm_venda_itens: {
+        Row: {
+          branch_id: string | null
+          cliente: string | null
+          cod_produto: number
+          cod_venda: number
+          data: string
+          quantidade: number
+          seq: number
+          val_desconto: number
+          val_liquido: number
+          val_total: number
+          val_unitario: number
+        }
+        Insert: { [_ in never]: never }
+        Update: { [_ in never]: never }
+        Relationships: []
+      }
       cmp_agenda: {
         Row: {
           a_cada_semanas: number
@@ -9447,6 +9505,8 @@ export type Database = {
         Args: { p_arquivo: string; p_dias: string[]; p_linhas: Json; p_nome: string; p_resumo: Json }
         Returns: string
       }
+      crm_cesta_ligada: { Args: never; Returns: boolean }
+      crm_cesta_gravar: { Args: { p_dia: string; p_inicio: boolean; p_vendas: Json; p_produtos: Json }; Returns: Json }
       conc_pendencias_novas: { Args: { p_de: string }; Returns: { dia: string; qtd: number }[] }
       folha_equipe: { Args: { p_competencia: string }; Returns: Json }
       conc_resumo_periodo: { Args: { p_conciliacao: string }; Returns: { filial: number | null; grupo: string; qtd: number; valor: number; qtd_aberto: number; valor_aberto: number }[] }
