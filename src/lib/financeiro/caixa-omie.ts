@@ -16,14 +16,14 @@ export const INICIO_CAIXA_OMIE = "2026-01-01";
 export const DIAS_RELIDOS = 10;
 const EMPRESAS: EmpresaOmie[] = ["varela", "nazario"];
 
-const diaBrasil = (agora: Date, diasAtras = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(agora.getTime() - diasAtras * 86_400_000));
-const somarDias = (dia: string, n: number) => new Date(Date.parse(`${dia}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-const br = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+export const diaBrasil = (agora: Date, diasAtras = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(agora.getTime() - diasAtras * 86_400_000));
+export const somarDias = (dia: string, n: number) => new Date(Date.parse(`${dia}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+export const br = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 export class TempoEsgotado extends Error {}
 
 /** Departamento do Omie → filial do portal: CNPJ no nome, "Fxxx", os especiais e o código igual (mesma regra da importação). */
-async function resolvedorFilial(admin: Cliente) {
+export async function resolvedorFilial(admin: Cliente) {
   const { data, error } = await admin.from("branches").select("id, codigo, cnpj");
   if (error) throw new Error(error.message);
   const porCodigo = new Map((data ?? []).map((b) => [b.codigo.toUpperCase(), b.id]));

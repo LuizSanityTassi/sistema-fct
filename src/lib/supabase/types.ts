@@ -6104,6 +6104,98 @@ export type Database = {
           },
         ]
       }
+      fin_encargos_omie: {
+        Row: {
+          branch_id: string | null
+          categoria_titulo: string
+          cod_baixa: string
+          cod_movcc: string
+          cod_titulo: string
+          coletado_em: string
+          data: string
+          departamento_codigo: string
+          departamento_nome: string | null
+          descricao: string
+          divisao: string
+          empresa: string
+          id: number
+          tipo: string
+          titulo: string
+          valor: number
+          valor_pago: number
+        }
+        Insert: {
+          branch_id?: string | null
+          categoria_titulo?: string
+          cod_baixa?: string
+          cod_movcc?: string
+          cod_titulo?: string
+          coletado_em?: string
+          data: string
+          departamento_codigo?: string
+          departamento_nome?: string | null
+          descricao: string
+          divisao?: string
+          empresa: string
+          id?: number
+          tipo: string
+          titulo?: string
+          valor: number
+          valor_pago?: number
+        }
+        Update: {
+          branch_id?: string | null
+          categoria_titulo?: string
+          cod_baixa?: string
+          cod_movcc?: string
+          cod_titulo?: string
+          coletado_em?: string
+          data?: string
+          departamento_codigo?: string
+          departamento_nome?: string | null
+          descricao?: string
+          divisao?: string
+          empresa?: string
+          id?: number
+          tipo?: string
+          titulo?: string
+          valor?: number
+          valor_pago?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_encargos_omie_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fin_encargos_omie_dias: {
+        Row: {
+          baixas: number
+          coletado_em: string
+          com_encargo: number
+          data: string
+          empresa: string
+        }
+        Insert: {
+          baixas: number
+          coletado_em?: string
+          com_encargo?: number
+          data: string
+          empresa: string
+        }
+        Update: {
+          baixas?: number
+          coletado_em?: string
+          com_encargo?: number
+          data?: string
+          empresa?: string
+        }
+        Relationships: []
+      }
       fin_fluxo_diario: {
         Row: {
           atualizado_em: string

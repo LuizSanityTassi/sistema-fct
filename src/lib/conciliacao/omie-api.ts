@@ -111,6 +111,47 @@ export async function movimentosCaixaDoDia(ch: Chaves, emp: EmpresaOmie, diaBr: 
   }
 }
 
+/** Baixa de conta a pagar do Omie (BXCP), só o que os juros/multas/descontos usam. Os três valores vêm em `detalhes`
+ *  só quando diferentes de zero; o desconto costuma vir numa baixa à parte, sem valor pago e sem departamentos. */
+export type BaixaPagarOmie = {
+  departamentos?: { cCodDepartamento?: string; nDistrPercentual?: number }[];
+  detalhes?: {
+    cCodCateg?: string;
+    cNumTitulo?: string;
+    dDtPagamento?: string;
+    nCodBaixa?: number;
+    nCodMovCC?: number;
+    nCodTitulo?: number;
+    nJuros?: number;
+    nMulta?: number;
+    nDesconto?: number;
+  };
+  resumo?: { nValPago?: number };
+};
+
+/** Uma página das baixas de contas a pagar de um dia (pela data de pagamento), com a distribuição por departamento. */
+export async function baixasPagarDoDia(ch: Chaves, emp: EmpresaOmie, diaBr: string, pagina: number) {
+  try {
+    const r = await chamar(ch, emp, "financas/mf/", "ListarMovimentos", { nPagina: pagina, nRegPorPagina: 100, dDtPagtoDe: diaBr, dDtPagtoAte: diaBr, cTpLancamento: "BXCP", cExibirDepartamentos: "S" });
+    return { baixas: (r.movimentos as BaixaPagarOmie[] | undefined) ?? [], paginas: Number(r.nTotPaginas ?? 1), total: Number(r.nTotRegistros ?? 0) };
+  } catch (e) {
+    if (e instanceof OmieErro && semRegistros(e.message)) return { baixas: [], paginas: 0, total: 0 };
+    throw e;
+  }
+}
+
+/** Distribuição por departamento do próprio título a pagar (para a baixa que não traz a sua, como a do desconto). */
+export async function departamentosDoTitulo(ch: Chaves, emp: EmpresaOmie, codTitulo: number) {
+  try {
+    const r = await chamar(ch, emp, "financas/mf/", "ListarMovimentos", { nPagina: 1, nRegPorPagina: 100, cTpLancamento: "CP", nCodTitulo: codTitulo, cExibirDepartamentos: "S" });
+    const movs = (r.movimentos as BaixaPagarOmie[] | undefined) ?? [];
+    return movs[0]?.departamentos ?? [];
+  } catch (e) {
+    if (e instanceof OmieErro && semRegistros(e.message)) return [];
+    throw e;
+  }
+}
+
 /** Todas as categorias da empresa (receita e despesa), código e nome. */
 export async function listarCategoriasOmie(ch: Chaves, emp: EmpresaOmie) {
   const cats = await todas<{ codigo: string | number; descricao: string }>(ch, emp, "geral/categorias/", "ListarCategorias", {}, "categoria_cadastro");
