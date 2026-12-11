@@ -181,6 +181,11 @@ export default async function UsuariosPage({ searchParams }: PageProps<"/configu
                         administrador do sistema
                       </Badge>
                     )}
+                    {u.equipe_manutencao && u.papel !== "manutencao" && u.papel !== "admin" && (
+                      <Badge variant="outline" className="ml-1" title="Subcargo: atende os chamados de manutenção">
+                        equipe de manutenção
+                      </Badge>
+                    )}
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
                     {u.unidade ? (

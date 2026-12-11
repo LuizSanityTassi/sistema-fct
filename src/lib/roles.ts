@@ -20,8 +20,8 @@ export const PAPEL_LABEL: Record<AppRole, string> = {
 };
 
 /** Como o cargo aparece na tela: "TI · administrador do sistema" para quem tem a marcação. */
-export function rotuloCargo(cargo: AppRole, adminSistema = false) {
-  return adminSistema ? `${PAPEL_LABEL[cargo]} · administrador do sistema` : PAPEL_LABEL[cargo];
+export function rotuloCargo(cargo: AppRole, adminSistema = false, equipeManutencao = false) {
+  return `${PAPEL_LABEL[cargo]}${adminSistema ? " · administrador do sistema" : ""}${equipeManutencao ? " · equipe de manutenção" : ""}`;
 }
 
 export function ehPapel(valor: unknown): valor is AppRole {

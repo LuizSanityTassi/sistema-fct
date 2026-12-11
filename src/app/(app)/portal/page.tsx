@@ -54,7 +54,7 @@ export default async function PortalPage() {
             Seus módulos
           </h2>
           <p className="text-xs text-muted-foreground">
-            {rotuloCargo(sessao.cargo, sessao.adminSistema)} · {pluralizar(modulos.length, "módulo", "módulos")} · {pluralizar(totalTelas, "tela liberada", "telas liberadas")}
+            {rotuloCargo(sessao.cargo, sessao.adminSistema, sessao.equipeManutencao)} · {pluralizar(modulos.length, "módulo", "módulos")} · {pluralizar(totalTelas, "tela liberada", "telas liberadas")}
             {pendencias.length ? ` · ${pluralizar(pendencias.length, "pendência", "pendências")}` : ""}
           </p>
         </div>

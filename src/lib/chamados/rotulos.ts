@@ -55,9 +55,10 @@ export const TRANSICOES_SOLICITANTE: Record<StatusChamado, StatusChamado[]> = {
   cancelado: ["aberto"],
 };
 
-/** Papéis que atendem cada categoria (além do admin e do responsável). */
-export function papelAtende(papel: string, categoria: CategoriaChamado) {
+/** Papéis que atendem cada categoria (além do admin e do responsável). `equipeManutencao` = subcargo Equipe de manutenção. */
+export function papelAtende(papel: string, categoria: CategoriaChamado, equipeManutencao = false) {
   if (papel === "admin") return true;
+  if (categoria === "manutencao" && equipeManutencao) return true;
   if (categoria === "rh") return papel === "rh";
   if (categoria === "financeiro") return papel === "financeiro" || papel === "ti";
   // setores com perfil próprio atendem os seus; a TI continua de reserva

@@ -385,7 +385,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
     tarefas.push(
       (async () => {
         const abertos = () => supabase.from("tickets").select("id", { count: "exact", head: true }).not("status", "in", "(resolvido,cancelado)");
-        const atende = ["admin", "ti", "rh", "financeiro", "manutencao", "compras", "marketing"].includes(sessao.papel);
+        const atende = ["admin", "ti", "rh", "financeiro", "manutencao", "compras", "marketing"].includes(sessao.papel) || sessao.equipeManutencao;
         const [slaEstourado, criticos, semResponsavel, aguardandoMim, meusAtendimentos] = await Promise.all([
           atende ? contar(abertos().is("primeira_resposta_em", null).or(filtroSlaEstourado())) : Promise.resolve(0),
           contar(abertos().eq("prioridade", "critica")),

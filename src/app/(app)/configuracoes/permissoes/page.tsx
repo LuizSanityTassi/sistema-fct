@@ -17,7 +17,7 @@ const ESCRITA: Record<string, string> = {
   "/chamados": "Todos abrem; atendem: TI (exceto RH), RH (categoria RH), Financeiro, Manutenção, Compras e Marketing (cada um a sua categoria), administrador",
   "/filiais": "Administrador",
   "/ti": "Administrador e TI",
-  "/manutencao": "— (painel só de leitura; o atendimento é feito nos chamados)",
+  "/manutencao": "Painel só de leitura. Abrem: Administrador, Manutenção e quem tem o subcargo Equipe de manutenção (que também atende os chamados de manutenção)",
   "/relatorios": "—",
   "/financeiro": "—",
   "/financeiro/lancamentos": "Lançam e editam: Administrador, Financeiro e Contador. Excluem e fecham mês: Administrador e Financeiro. Reabrir mês: só administrador",

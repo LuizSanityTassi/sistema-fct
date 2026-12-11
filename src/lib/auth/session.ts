@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { normalizarBloqueios, podeAcessar, ROTA_FOLHA_EQUIPE, ROTA_MINHAS_VENDAS } from "@/lib/nav";
+import { normalizarBloqueios, podeAcessar, ROTA_FOLHA_EQUIPE, ROTA_MANUTENCAO, ROTA_MINHAS_VENDAS } from "@/lib/nav";
 import { ehPapel, papelEfetivo, type AppRole } from "@/lib/roles";
 
 export type Sessao = {
@@ -14,6 +14,8 @@ export type Sessao = {
   cargo: AppRole;
   /** Tem todos os poderes de administrador mantendo o cargo (profiles.admin_sistema). */
   adminSistema: boolean;
+  /** Subcargo "Equipe de manutenção" (profiles.equipe_manutencao): atende os chamados de manutenção e abre o painel. */
+  equipeManutencao: boolean;
   branchId: string | null;
   /** Coordenador de vendas: a regional que ele coordena (Sul, Serra, Oeste…). */
   regional: string | null;
@@ -32,7 +34,7 @@ export const getSessao = cache(async (): Promise<Sessao> => {
   const user = { id: login.claims.sub, email: login.claims.email };
 
   const [{ data: profile }, { data: extras }] = await Promise.all([
-    supabase.from("profiles").select("nome, papel, branch_id, employee_id, ativo, ultimo_acesso, regional, admin_sistema, modulos_bloqueados").eq("id", user.id).maybeSingle(),
+    supabase.from("profiles").select("nome, papel, branch_id, employee_id, ativo, ultimo_acesso, regional, admin_sistema, equipe_manutencao, modulos_bloqueados").eq("id", user.id).maybeSingle(),
     supabase.from("acesso_telas").select("rota").eq("user_id", user.id),
   ]);
 
@@ -49,6 +51,7 @@ export const getSessao = cache(async (): Promise<Sessao> => {
 
   const cargo: AppRole = ehPapel(profile?.papel) ? profile.papel : "usuario";
   const adminSistema = !!profile?.admin_sistema && cargo !== "admin";
+  const equipeManutencao = !!profile?.equipe_manutencao && cargo !== "admin" && cargo !== "manutencao" && cargo !== "relogio";
   // responsável no cadastro da filial também é gerente, mesmo sem esse papel: vê a Folha da equipe (o papel e o admin já veem)
   let responsavel = false;
   // vendedor com o código do Trier ligado a ele: vê "Minhas vendas" (só a venda dele, pela função vendas_minhas)
@@ -71,9 +74,10 @@ export const getSessao = cache(async (): Promise<Sessao> => {
     papel: adminSistema ? "admin" : papelEfetivo(cargo),
     cargo,
     adminSistema,
+    equipeManutencao,
     branchId: profile?.branch_id ?? null,
     regional: profile?.regional ?? null,
-    telasExtras: [...(extras ?? []).map((e) => e.rota), ...(responsavel ? [ROTA_FOLHA_EQUIPE] : []), ...(vendedor ? [ROTA_MINHAS_VENDAS] : [])],
+    telasExtras: [...(extras ?? []).map((e) => e.rota), ...(responsavel ? [ROTA_FOLHA_EQUIPE] : []), ...(vendedor ? [ROTA_MINHAS_VENDAS] : []), ...(equipeManutencao ? [ROTA_MANUTENCAO] : [])],
     bloqueios: normalizarBloqueios(profile?.modulos_bloqueados),
   };
 });

@@ -29,7 +29,7 @@ export default async function ManutencaoPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Operações"
+        eyebrow="Manutenção"
         titulo="Manutenção"
         descricao="Fila de chamados de manutenção das lojas: elétrica, ar-condicionado, geladeira, fachada e reparos."
         acoes={

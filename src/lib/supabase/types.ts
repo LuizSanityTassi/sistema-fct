@@ -8381,6 +8381,7 @@ export type Database = {
       profiles: {
         Row: {
           admin_sistema: boolean
+          equipe_manutencao: boolean
           ativo: boolean
           branch_id: string | null
           convite_enviado_em: string | null
@@ -8398,6 +8399,7 @@ export type Database = {
         }
         Insert: {
           admin_sistema?: boolean
+          equipe_manutencao?: boolean
           ativo?: boolean
           branch_id?: string | null
           convite_enviado_em?: string | null
@@ -8415,6 +8417,7 @@ export type Database = {
         }
         Update: {
           admin_sistema?: boolean
+          equipe_manutencao?: boolean
           ativo?: boolean
           branch_id?: string | null
           convite_enviado_em?: string | null

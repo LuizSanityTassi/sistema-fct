@@ -148,6 +148,7 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
       nome: r.data.nome,
       papel: r.data.papel,
       admin_sistema: r.data.papel !== "admin" && fd.get("admin_sistema") === "on",
+      equipe_manutencao: podeTerEquipeManutencao(r.data.papel) && fd.get("equipe_manutencao") === "on",
       branch_id: r.data.branch_id ?? null,
       regional: reg.regional,
       papeis_leitura: r.data.papel === PAPEL_TELAS_ESCOLHIDAS ? papeisDeLeitura(telasConvite) : [],
@@ -208,7 +209,7 @@ export async function salvarUsuario(id: string, _prev: EstadoUsuario, fd: FormDa
 
   const supabase = await createClient();
   const [{ data: atual }, { data: acessosAtuais }] = await Promise.all([
-    supabase.from("profiles").select("id, nome, papel, admin_sistema, branch_id, ativo, employee_id, regional, modulos_bloqueados, papeis_leitura").eq("id", id).maybeSingle(),
+    supabase.from("profiles").select("id, nome, papel, admin_sistema, equipe_manutencao, branch_id, ativo, employee_id, regional, modulos_bloqueados, papeis_leitura").eq("id", id).maybeSingle(),
     supabase.from("user_branch_access").select("branch_id").eq("user_id", id),
   ]);
   if (!atual) return { erro: "Usuário não encontrado." };
@@ -225,7 +226,9 @@ export async function salvarUsuario(id: string, _prev: EstadoUsuario, fd: FormDa
   const ehDiretor = r.data.papel === PAPEL_TELAS_ESCOLHIDAS;
   const telas = ehDiretor ? filtrarTelasEscolhiveis(fd.getAll("telas")) : [];
   const papeis_leitura = ehDiretor ? papeisDeLeitura(telas) : [];
-  const patch = { nome: r.data.nome, papel: r.data.papel, admin_sistema, branch_id: r.data.branch_id ?? null, ativo, employee_id, regional: reg.regional, modulos_bloqueados, papeis_leitura };
+  // subcargo Equipe de manutenção: não se aplica a quem já é Administrador, Manutenção ou relógio
+  const equipe_manutencao = podeTerEquipeManutencao(r.data.papel) && fd.get("equipe_manutencao") === "on";
+  const patch = { nome: r.data.nome, papel: r.data.papel, admin_sistema, equipe_manutencao, branch_id: r.data.branch_id ?? null, ativo, employee_id, regional: reg.regional, modulos_bloqueados, papeis_leitura };
   const { error } = await supabase.from("profiles").update(patch).eq("id", id);
   if (error) return { erro: `Não foi possível salvar: ${error.message}` };
 
@@ -415,4 +418,8 @@ export async function excluirUsuario(id: string, _prev: EstadoExclusao, fd: Form
   if (error) return { erro: `Não consegui excluir: ${error.message}` };
   revalidatePath("/configuracoes/usuarios");
   redirect("/configuracoes/usuarios?excluido=1");
+}
+
+function podeTerEquipeManutencao(papel: string) {
+  return papel !== "admin" && papel !== "manutencao" && papel !== "relogio";
 }

@@ -34,11 +34,11 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
   const t = await obterChamado(id);
   if (!t) notFound();
 
-  const atendente = t.responsavel === sessao.id || papelAtende(sessao.papel, t.categoria);
+  const atendente = t.responsavel === sessao.id || papelAtende(sessao.papel, t.categoria, sessao.equipeManutencao);
   const solicitante = t.solicitante === sessao.id;
   const encerrado = STATUS_ENCERRADOS.includes(t.status);
   const transicoes = atendente ? TRANSICOES[t.status] : solicitante ? TRANSICOES_SOLICITANTE[t.status] : [];
-  const podeAssumir = !encerrado && papelAtende(sessao.papel, t.categoria) && t.responsavel !== sessao.id;
+  const podeAssumir = !encerrado && papelAtende(sessao.papel, t.categoria, sessao.equipeManutencao) && t.responsavel !== sessao.id;
   const [itens, atendentes] = await Promise.all([linhaDoTempo(id), atendente && !encerrado ? listarAtendentes() : Promise.resolve([])]);
   const sla = situacaoSla(t);
   // trilho: as duas esperas ficam na etapa "Em atendimento"; cancelado mostra o trilho apagado

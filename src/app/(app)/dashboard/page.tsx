@@ -212,7 +212,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   return (
     <>
       <BoasVindas data={hoje} titulo={`${saudacao}, ${primeiroNome}`} situacao={situacao}>
-        {rotuloCargo(sessao.cargo, sessao.adminSistema)} · {sessao.papel === "coordenador" ? `números da regional ${sessao.regional ?? "—"}` : sessao.papel === "gerente" || sessao.papel === "usuario" ? "números das suas unidades" : sessao.papel === "manutencao" || sessao.papel === "compras" || sessao.papel === "marketing" ? "chamados do seu setor em todas as lojas" : "números de todas as unidades"}
+        {rotuloCargo(sessao.cargo, sessao.adminSistema, sessao.equipeManutencao)} · {sessao.papel === "coordenador" ? `números da regional ${sessao.regional ?? "—"}` : sessao.papel === "gerente" || sessao.papel === "usuario" ? "números das suas unidades" : sessao.papel === "manutencao" || sessao.papel === "compras" || sessao.papel === "marketing" ? "chamados do seu setor em todas as lojas" : "números de todas as unidades"}
       </BoasVindas>
 
       {erro === "sem_permissao" && (

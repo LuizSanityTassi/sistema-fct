@@ -102,6 +102,9 @@ export const ROTA_MINHAS_VENDAS = "/vendas/minhas";
 
 // Fonte única de verdade do menu E da autorização de rota (ver `podeAcessar`).
 // O que cada papel enxerga nos dados continua sendo decidido pelo RLS no banco.
+/** Painel de Manutenção: também abre para quem tem o subcargo "Equipe de manutenção" (profiles.equipe_manutencao). */
+export const ROTA_MANUTENCAO = "/manutencao";
+
 export const NAV: NavGrupo[] = [
   {
     titulo: "Diretoria Estratégica",
@@ -360,13 +363,6 @@ export const NAV: NavGrupo[] = [
         oculto: true,
       },
       {
-        label: "Painel de Manutenção",
-        href: "/manutencao",
-        icon: Wrench,
-        papeis: ["admin", "manutencao"],
-        descricao: "Fila de manutenção das lojas: em aberto, urgentes, aguardando e resolvidos.",
-      },
-      {
         label: "WhatsApp dos setores",
         href: "/chamados/whatsapp",
         icon: MessageCircle,
@@ -590,6 +586,21 @@ export const NAV: NavGrupo[] = [
         icon: Upload,
         papeis: ["admin", "compras"],
         descricao: "Sobe os pré-pedidos (Excel do Trier) e o espelho das notas de entrada (PDF do Trier).",
+      },
+    ],
+  },
+  {
+    titulo: "Manutenção",
+    descricao: "Fila de manutenção das lojas: elétrica, ar-condicionado, geladeira, fachada e reparos.",
+    icone: Wrench,
+    itens: [
+      {
+        label: "Painel de Manutenção",
+        href: ROTA_MANUTENCAO,
+        icon: Wrench,
+        // cargo Manutenção e administradores; o subcargo "Equipe de manutenção" entra pela sessão (telasExtras)
+        papeis: ["admin", "manutencao"],
+        descricao: "Em aberto, urgentes, aguardando, resolvidos e a fila por prioridade.",
       },
     ],
   },

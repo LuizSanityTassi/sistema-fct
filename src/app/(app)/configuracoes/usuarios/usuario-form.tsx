@@ -31,6 +31,7 @@ type Props = {
     employee_id?: string | null;
     regional?: string | null;
     adminSistema?: boolean;
+    equipeManutencao?: boolean;
     modulosBloqueados?: string[];
     /** telas liberadas para a pessoa (acesso_telas); no Diretor de Compras é tudo o que ele vê */
     telas?: string[];
@@ -120,6 +121,17 @@ export function UsuarioForm({ action, unidades, regionais = [], modo, valores, e
                 <span className="block text-xs text-muted-foreground">
                   Todos os poderes do Administrador (usuários, permissões, integrações, salários, folha, auditoria), mantendo o cargo {PAPEL_LABEL[papel]}. Só para quem cuida do sistema.
                   {travarAdminSistema && " No seu próprio usuário fica sempre marcado, para você não perder o acesso."}
+                </span>
+              </span>
+            </label>
+          )}
+          {papel !== "admin" && papel !== "manutencao" && papel !== "relogio" && (
+            <label className="flex items-start gap-2.5 rounded-lg border bg-muted/30 p-3 text-sm sm:col-span-2">
+              <input type="checkbox" name="equipe_manutencao" defaultChecked={valores.equipeManutencao ?? false} className="mt-0.5 size-4" />
+              <span>
+                <span className="font-medium">Equipe de manutenção</span>
+                <span className="block text-xs text-muted-foreground">
+                  Subcargo: abre o painel de Manutenção e vê e atende os chamados de manutenção de todas as lojas, mantendo o cargo {PAPEL_LABEL[papel]}.
                 </span>
               </span>
             </label>

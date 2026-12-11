@@ -75,7 +75,7 @@ async function anexarArquivo(supabase: Cliente, ticketId: string, autorId: strin
 type TicketBase = { id: string; solicitante: string | null; responsavel: string | null; categoria: string; status: StatusChamado };
 
 function podeAtender(sessao: Sessao, t: TicketBase) {
-  return t.responsavel === sessao.id || papelAtende(sessao.papel, t.categoria as never);
+  return t.responsavel === sessao.id || papelAtende(sessao.papel, t.categoria as never, sessao.equipeManutencao);
 }
 
 // ---------- abrir ----------
@@ -188,7 +188,7 @@ export async function assumirChamado(fd: FormData) {
     .select("id, solicitante, responsavel, categoria, status, quem_atende:profiles!tickets_responsavel_fkey(nome)")
     .eq("id", id)
     .maybeSingle();
-  if (!t || !papelAtende(sessao.papel, t.categoria)) return;
+  if (!t || !papelAtende(sessao.papel, t.categoria, sessao.equipeManutencao)) return;
 
   const novoStatus: StatusChamado = t.status === "aberto" ? "em_analise" : t.status;
   const { error } = await supabase.from("tickets").update({ responsavel: sessao.id, status: novoStatus }).eq("id", id);
