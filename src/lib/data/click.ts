@@ -1,6 +1,8 @@
 // Indicadores do Click (Comercial → Indicadores): somas por loja, mês, linha e a foto do estoque, gravadas pelo robô do
 // Click. As razões (ticket, margem %, desconto %, cobertura…) são sempre soma ÷ soma. A regra das tabelas click_* vale
 // (administrador, financeiro e contador tudo; coordenador só a regional dele, desde a 0203; gerente só a loja dele).
+// Desde a 0206 a venda do televendas sai da loja e aparece como a central do tele (901, 902, 903; ver click/tele.ts).
+import { CENTRAIS_TELE_CLICK } from "@/lib/click/tele";
 import { createClient } from "@/lib/supabase/server";
 
 export type SomaClick = { venda: number; margem: number; desconto: number; clientes: number; itens: number; aprovNum: number; aprovClientes: number };
@@ -140,7 +142,9 @@ export async function filiaisClick() {
   const m = new Map<number, { codigo: string; nome: string; regional: string | null }>();
   for (const f of data ?? []) {
     const x = /^F(\d{3})$/i.exec(f.codigo ?? "");
+    const central = CENTRAIS_TELE_CLICK[(f.codigo ?? "").toUpperCase()];
     if (x) m.set(Number(x[1]), { codigo: f.codigo.toUpperCase(), nome: f.nome, regional: f.regional ?? null });
+    else if (central) m.set(central, { codigo: f.codigo.toUpperCase(), nome: f.nome, regional: f.regional ?? null });
   }
   return m;
 }

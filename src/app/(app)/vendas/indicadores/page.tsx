@@ -23,6 +23,7 @@ import {
   type LinhaMixClick,
   type LojaClick,
 } from "@/lib/data/click";
+import { ehCentralTeleClick } from "@/lib/click/tele";
 import { ABAS_PRODUTOS, contagemProdutosClick } from "@/lib/data/click-produtos";
 import { hojeNoBrasil, mesmoDia, ultimoDia } from "@/lib/data/vendas";
 import { formatarData, formatarDataHora } from "@/lib/formatos";
@@ -94,6 +95,8 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
   const hoje = hojeNoBrasil();
   const mesAtual = `${hoje.slice(0, 7)}-01`;
   const loja = /^\d{1,3}$/.test(s("loja")) ? Number(s("loja")) : null;
+  // central do televendas (901, 902, 903): a venda da equipe tirada das lojas; sem estoque nem produtos
+  const centralTele = ehCentralTeleClick(loja);
   const inicioSerie = mesesAntes(mesAtual, 24);
 
   const [serie, coleta, filiais] = await Promise.all([clickSerie(inicioSerie, fimDoMes(mesAtual), loja), ultimaColetaClick(), filiaisClick()]);
@@ -120,7 +123,7 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
     clickEstoque("linha", loja),
     clickEstoque("curva", loja),
     clickEstoque("faixa", loja),
-    contagemProdutosClick(loja, mesAtual).catch(() => null),
+    centralTele ? Promise.resolve(null) : contagemProdutosClick(loja, mesAtual).catch(() => null),
   ]);
   const filtrar = (ls: LojaClick[]) => (loja === null ? ls : ls.filter((l) => l.filial === loja));
   const tot = razoesClick(somarClick(filtrar(lojasAtual)));
@@ -300,7 +303,7 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
         <div className="px-5 pb-5">{pontos.length ? <EvolucaoClick pontos={pontos} selecionado={mes} /> : <p className="text-sm text-muted-foreground">Sem meses ainda.</p>}</div>
       </Painel>
 
-      <Painel className="mb-6" titulo={`Lojas — ${rotuloMes(mes)}${dias}`} icone={Store} descricao={`Clique na loja para ver só ela. M = ${rM}${dias}; A = ${rA}${dias}.`}>
+      <Painel className="mb-6" titulo={`Lojas — ${rotuloMes(mes)}${dias}`} icone={Store} descricao={`Clique na loja para ver só ela. A venda do televendas sai da loja onde foi lançada e aparece na central do tele (TLV), como nas Vendas. M = ${rM}${dias}; A = ${rA}${dias}.`}>
         {lojasOrdenadas.length ? (
           <Table className="text-[13px] [&_td]:px-2 [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th]:px-2 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4">
             <TableHeader>
@@ -454,6 +457,12 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
         )}
       </Painel>
 
+      {centralTele ? (
+        <div role="status" className="mb-6 rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
+          {codLoja(loja as number)} é a central do televendas: a venda dos vendedores da equipe, tirada das lojas onde foi lançada (de setembro/2026 em diante). Não tem estoque nem aproveitamento próprios (o Painel de Bordo do Click não separa por vendedor).
+        </div>
+      ) : (
+      <>
       <section className="mb-6">
         <h2 className="mb-1 flex items-center gap-2 text-base font-semibold">
           <Boxes className="size-4 text-muted-foreground" aria-hidden />
@@ -553,6 +562,8 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
           <EstadoVazio compacto icone={PackageSearch} titulo="O robô ainda não trouxe os produtos" descricao="Ele busca todo dia de manhã, loja por loja." />
         )}
       </Painel>
+      </>
+      )}
 
       {admin && (
         <Painel

@@ -7788,6 +7788,24 @@ export type Database = {
           },
         ]
       }
+      click_tele_dia: {
+        Row: { data: string; filial: number; branch_id: string | null; vendedor_codigo: number; vendedor_nome: string; central_filial: number; central_id: string; venda: number; margem: number; desconto: number; clientes: number; itens: number; coletado_em: string }
+        Insert: { data: string; filial: number; branch_id?: string | null; vendedor_codigo: number; vendedor_nome: string; central_filial: number; central_id: string; venda?: number; margem?: number; desconto?: number; clientes?: number; itens?: number; coletado_em?: string }
+        Update: { data?: string; filial?: number; branch_id?: string | null; vendedor_codigo?: number; vendedor_nome?: string; central_filial?: number; central_id?: string; venda?: number; margem?: number; desconto?: number; clientes?: number; itens?: number; coletado_em?: string }
+        Relationships: []
+      }
+      click_tele_linhas_mes: {
+        Row: { mes: string; filial: number; branch_id: string | null; linha: string; central_filial: number; central_id: string; venda: number; margem: number; desconto: number; itens: number; coletado_em: string }
+        Insert: { mes: string; filial: number; branch_id?: string | null; linha: string; central_filial: number; central_id: string; venda?: number; margem?: number; desconto?: number; itens?: number; coletado_em?: string }
+        Update: { mes?: string; filial?: number; branch_id?: string | null; linha?: string; central_filial?: number; central_id?: string; venda?: number; margem?: number; desconto?: number; itens?: number; coletado_em?: string }
+        Relationships: []
+      }
+      click_tele_meses: {
+        Row: { mes: string; dias: number; linhas: number; sem_nome: string[]; coletado_em: string }
+        Insert: { mes: string; dias?: number; linhas?: number; sem_nome?: string[]; coletado_em?: string }
+        Update: { mes?: string; dias?: number; linhas?: number; sem_nome?: string[]; coletado_em?: string }
+        Relationships: []
+      }
       click_vendas_dia: {
         Row: {
           aprov_num: number | null
@@ -9476,6 +9494,7 @@ export type Database = {
         Returns: number
       }
       click_gravar_mes: { Args: { p_mes: string; p_dias: Json; p_linhas: Json }; Returns: number }
+      click_gravar_tele: { Args: { p_mes: string; p_dias: Json; p_linhas: Json; p_sem_nome?: string[] }; Returns: number }
       click_gravar_estoque: { Args: { p_data: string; p_linhas: Json }; Returns: number }
       click_gravar_produtos: { Args: { p_filial: number; p_data: string; p_linhas: Json }; Returns: number }
       click_fechar_produtos: { Args: { p_filial: number; p_data: string }; Returns: number }
@@ -9506,6 +9525,11 @@ export type Database = {
         Returns: string
       }
       crm_cesta_ligada: { Args: never; Returns: boolean }
+      crm_cesta_opcoes: { Args: never; Returns: Json }
+      crm_cesta_analise: {
+        Args: { p_de: string; p_ate: string; p_tipo: string; p_alvo: string; p_filial?: string | null; p_por?: string; p_janela?: number; p_minimo?: number }
+        Returns: Json
+      }
       crm_cesta_gravar: { Args: { p_dia: string; p_inicio: boolean; p_vendas: Json; p_produtos: Json }; Returns: Json }
       conc_pendencias_novas: { Args: { p_de: string }; Returns: { dia: string; qtd: number }[] }
       folha_equipe: { Args: { p_competencia: string }; Returns: Json }

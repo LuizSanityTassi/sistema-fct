@@ -48,7 +48,8 @@ export default async function CrmPage({ searchParams }: PageProps<"/vendas/crm">
   const minhaRegional = coord && ehRegionalVendas(sessao.regional) ? sessao.regional : null;
   const regional = coord ? (minhaRegional ?? "") : ehRegionalVendas(s("regional")) ? s("regional") : "";
   const ordem: Ordem = s("ordem") in ORDENS ? (s("ordem") as Ordem) : "indice";
-  const filialPedida = /^F\d{3}$/i.test(s("filial")) ? s("filial").toUpperCase() : "";
+  // loja (F001…) ou central do televendas (TLV-CRICIUMA…), para onde vai o vendedor da equipe do tele
+  const filialPedida = /^(F\d{3}|TLV-[A-Z]+)$/i.test(s("filial")) ? s("filial").toUpperCase() : "";
   const envia = sessao.papel === "admin" || sessao.papel === "financeiro";
 
   const [vendedores, dias, importacoes] = await Promise.all([crmPorVendedor(de, ate), diasComCrm(de, ate), envia ? ultimasImportacoesCrm() : Promise.resolve([])]);
@@ -77,7 +78,7 @@ export default async function CrmPage({ searchParams }: PageProps<"/vendas/crm">
       <PageHeader
         eyebrow="Vendas"
         titulo="CRM (fidelização)"
-        descricao="Índice de fidelização do Bunker: quantas vendas tiveram o cliente identificado, por loja e por vendedor. Índice = vendas fidelizadas ÷ vendas. Os números vêm do relatório “Índice de Fidelização por Vendedor (Adm)” do Bunker, enviado aqui um dia por vez."
+        descricao="Índice de fidelização do Bunker: quantas vendas tiveram o cliente identificado, por loja e por vendedor. Índice = vendas fidelizadas ÷ vendas. Os números vêm do relatório “Índice de Fidelização por Vendedor (Adm)” do Bunker, enviado aqui um dia por vez. O vendedor do televendas sai da loja onde vendeu e aparece na central do tele (TLV), como nas Vendas."
       />
       <AbasVendas ativa="/vendas/crm" papel={sessao.papel} />
 

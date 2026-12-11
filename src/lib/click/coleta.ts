@@ -1,8 +1,10 @@
-// Coleta do Click para o portal (só servidor): mês a mês, a venda por dia e loja, o aproveitamento e o mix por linha;
+// Coleta do Click para o portal (só servidor): mês a mês, a venda por dia e loja, o aproveitamento, o mix por linha e a
+// parte de cada vendedor do televendas sem o e-commerce (que a tela tira da loja e põe na central do tele, ver tele.ts);
 // depois a foto do estoque. Grava pelas funções click_gravar_* (service_role) e anota a rodada em click_coletas.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/supabase/types";
 import { consultarClick, dataDoClick, entrarClick, mesDoClick, numClick, tokenDoPainel, type CredenciaisClick, type TokenPainel } from "./api";
+import { CENTRAIS_TELE_CLICK, chaveNomeClick, INICIO_TELE_CLICK } from "./tele";
 
 type Cliente = SupabaseClient<Database>;
 
@@ -22,6 +24,122 @@ const filialDe = (v: unknown) => {
 const cent = (n: number) => Math.round(n * 100) / 100;
 
 type DiaClick = { data: string; filial: number; venda: number; margem: number; desconto: number; clientes: number; itens: number; aprov_num: number | null };
+
+/** Vendedor do tele: código do Trier e a central dele (código 'TLV-…' e o número da central na tela). */
+type VendedorTele = { codigo: number; nome: string; centralCodigo: string; centralFilial: number };
+
+/** A equipe do tele por nome do Click (só quem tem central com número na tela). */
+async function equipeTeleClick(admin: Cliente): Promise<{ porNome: Map<string, VendedorTele>; erros: string[] }> {
+  const [eq, centrais] = await Promise.all([
+    admin.from("vendas_televendas_vendedores").select("vendedor_codigo, nome, equipe"),
+    admin.from("branches").select("codigo, cidade").like("codigo", "TLV-%").eq("ativo", true).order("codigo"),
+  ]);
+  if (eq.error) throw new Error(`equipe do tele: ${eq.error.message}`);
+  if (centrais.error) throw new Error(`centrais do tele: ${centrais.error.message}`);
+  const porNome = new Map<string, VendedorTele>();
+  const erros: string[] = [];
+  for (const v of eq.data ?? []) {
+    const c = (centrais.data ?? []).find((b) => b.cidade === v.equipe && CENTRAIS_TELE_CLICK[b.codigo]);
+    if (!c) {
+      erros.push(`${v.nome}: a equipe ${v.equipe} não tem central do tele com número no Click`);
+      continue;
+    }
+    porNome.set(chaveNomeClick(v.nome), { codigo: v.vendedor_codigo, nome: v.nome, centralCodigo: c.codigo, centralFilial: CENTRAIS_TELE_CLICK[c.codigo] });
+  }
+  return { porNome, erros };
+}
+
+/** Parte da venda de cada vendedor do tele que NÃO é e-commerce, pelo Trier (o e-commerce da equipe fica na filial, como
+ * nas Vendas). Chaves: 'data|filial|vendedor' (dia) e 'filial|vendedor' (mês). Sem venda no Trier, conta tudo. */
+type FatorTele = { venda: number; clientes: number };
+async function fatoresSemEcom(admin: Cliente, mes: string, codigos: number[]) {
+  const dia = new Map<string, FatorTele>();
+  const doMes = new Map<string, FatorTele>();
+  if (!codigos.length) return { dia, doMes };
+  const fim = mesesAntes(mes, -1);
+  const [{ data: vendas, error }, { data: filiais }] = await Promise.all([
+    admin.from("vendas_vendedor_dia").select("data, branch_id, vendedor_codigo, venda, ecom_venda, atendimentos, ecom_atendimentos").in("vendedor_codigo", codigos).gte("data", mes).lt("data", fim).range(0, 9999),
+    admin.from("branches").select("id, codigo"),
+  ]);
+  if (error) throw new Error(`venda do tele no Trier: ${error.message}`);
+  const numero = new Map((filiais ?? []).map((b) => [b.id, /^F(\d{3})$/i.exec(b.codigo ?? "")?.[1]]));
+  const somaMes = new Map<string, { v: number; e: number; a: number; ea: number }>();
+  const fator = (total: number, ecom: number) => (total > 0 ? Math.min(1, Math.max(0, (total - ecom) / total)) : 1);
+  for (const r of vendas ?? []) {
+    const f = numero.get(r.branch_id);
+    if (!f) continue;
+    const filial = Number(f);
+    dia.set(`${r.data}|${filial}|${r.vendedor_codigo}`, { venda: fator(Number(r.venda), Number(r.ecom_venda)), clientes: fator(Number(r.atendimentos), Number(r.ecom_atendimentos)) });
+    const k = `${filial}|${r.vendedor_codigo}`;
+    const t = somaMes.get(k) ?? { v: 0, e: 0, a: 0, ea: 0 };
+    t.v += Number(r.venda);
+    t.e += Number(r.ecom_venda);
+    t.a += Number(r.atendimentos);
+    t.ea += Number(r.ecom_atendimentos);
+    somaMes.set(k, t);
+  }
+  for (const [k, t] of somaMes) doMes.set(k, { venda: fator(t.v, t.e), clientes: fator(t.a, t.ea) });
+  return { dia, doMes };
+}
+
+/** O tele de um mês: a parte de cada vendedor da equipe por dia × loja e por loja × linha, sem o e-commerce. */
+async function coletarTeleMes(admin: Cliente, cmv: TokenPainel, mes: string, equipe: Map<string, VendedorTele>) {
+  const fatores = await fatoresSemEcom(admin, mes, [...new Set([...equipe.values()].map((v) => v.codigo))]);
+  const filtro = { mes_atual: false, f_ano_mes: [mesDoClick(mes)] };
+  const [dias, linhas] = await Promise.all([
+    consultarClick(cmv, ["dt_movimento", "filial", "vendedor"], ["venda_liquida", "margem_bruta_rs", "valor_desconto", "qtd_clientes", "qtd_itens"], filtro),
+    consultarClick(cmv, ["filial", "linha", "vendedor"], ["venda_liquida", "margem_bruta_rs", "valor_desconto", "qtd_itens"], filtro),
+  ]);
+  const achados = new Set<string>();
+  const doTele = (nome: unknown) => {
+    const v = equipe.get(chaveNomeClick(nome));
+    if (v) achados.add(v.nome);
+    return v;
+  };
+  const porDia = dias.flatMap((l) => {
+    const v = doTele(l.vendedor);
+    const d = dataDoClick(l.dt_movimento);
+    const f = filialDe(l.filial);
+    if (!v || !d || !f || !d.startsWith(mes.slice(0, 7))) return [];
+    const k = fatores.dia.get(`${d}|${f}|${v.codigo}`) ?? { venda: 1, clientes: 1 };
+    return [
+      {
+        data: d,
+        filial: f,
+        vendedor_codigo: v.codigo,
+        vendedor_nome: String(l.vendedor ?? v.nome).trim(),
+        central_filial: v.centralFilial,
+        central_codigo: v.centralCodigo,
+        venda: cent(numClick(l.venda_liquida) * k.venda),
+        margem: cent(numClick(l.margem_bruta_rs) * k.venda),
+        desconto: cent(numClick(l.valor_desconto) * k.venda),
+        clientes: Math.round(numClick(l.qtd_clientes) * k.clientes),
+        itens: Math.round(numClick(l.qtd_itens) * k.venda * 1000) / 1000,
+      },
+    ];
+  });
+  const porLinha = linhas.flatMap((l) => {
+    const v = doTele(l.vendedor);
+    const f = filialDe(l.filial);
+    if (!v || !f) return [];
+    const k = fatores.doMes.get(`${f}|${v.codigo}`)?.venda ?? 1;
+    return [
+      {
+        filial: f,
+        linha: String(l.linha ?? "").trim(),
+        central_filial: v.centralFilial,
+        central_codigo: v.centralCodigo,
+        venda: cent(numClick(l.venda_liquida) * k),
+        margem: cent(numClick(l.margem_bruta_rs) * k),
+        desconto: cent(numClick(l.valor_desconto) * k),
+        itens: Math.round(numClick(l.qtd_itens) * k * 1000) / 1000,
+      },
+    ];
+  });
+  // quem é da equipe e não apareceu no Click no mês (sem venda ou com o nome diferente)
+  const semNome = [...equipe.values()].map((v) => v.nome).filter((n) => !achados.has(n));
+  return { porDia, porLinha, semNome };
+}
 
 /** Um mês: venda por dia × loja (CMV e MB), aproveitamento por dia × loja (Painel de Bordo) e mix por loja × linha. */
 async function coletarMes(cmv: TokenPainel, bordo: TokenPainel, mes: string) {
@@ -123,7 +241,18 @@ export async function coletarClick(admin: Cliente, cred: CredenciaisClick, o: { 
           if (count) comDados.add(m);
         }),
       );
-      fila = todos.filter((m, i) => i < 2 || !comDados.has(m));
+      // e os meses (desde o início da separação do tele) em que o tele ainda não foi lido
+      const { data: teleLidos } = await admin.from("click_tele_meses").select("mes");
+      const comTele = new Set((teleLidos ?? []).map((t) => String(t.mes).slice(0, 10)));
+      fila = todos.filter((m, i) => i < 2 || !comDados.has(m) || (m >= INICIO_TELE_CLICK && !comTele.has(m)));
+    }
+    // sem a equipe (erro de leitura), o tele não é regravado e a loja fica como estava
+    let equipe: Awaited<ReturnType<typeof equipeTeleClick>> | null = null;
+    try {
+      equipe = await equipeTeleClick(admin);
+      for (const e of equipe.erros) erros.push(`tele: ${e}`);
+    } catch (e) {
+      erros.push(`tele: ${e instanceof Error ? e.message : String(e)}`);
     }
 
     // a foto do estoque primeiro (é o que muda todo dia e é uma consulta só)
@@ -142,9 +271,13 @@ export async function coletarClick(admin: Cliente, cred: CredenciaisClick, o: { 
     for (const mes of fila) {
       if (Date.now() > prazo) break;
       try {
-        const r = await coletarMes(cmv, bordo, mes);
+        const [r, tele] = await Promise.all([coletarMes(cmv, bordo, mes), equipe && mes >= INICIO_TELE_CLICK ? coletarTeleMes(admin, cmv, mes, equipe.porNome) : Promise.resolve(null)]);
         const { error } = await admin.rpc("click_gravar_mes", { p_mes: mes, p_dias: r.porDia as unknown as Json, p_linhas: r.porLinha as unknown as Json });
         if (error) throw new Error(error.message);
+        if (tele) {
+          const { error: e2 } = await admin.rpc("click_gravar_tele", { p_mes: mes, p_dias: tele.porDia as unknown as Json, p_linhas: tele.porLinha as unknown as Json, p_sem_nome: tele.semNome });
+          if (e2) throw new Error(`tele: ${e2.message}`);
+        }
         meses.push(mes);
         dias += r.porDia.length;
         linhas += r.porLinha.length;
@@ -152,7 +285,7 @@ export async function coletarClick(admin: Cliente, cred: CredenciaisClick, o: { 
         erros.push(`${mesDoClick(mes)}: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
-    const faltaram = fila.length - meses.length - erros.filter((x) => !x.startsWith("estoque")).length;
+    const faltaram = fila.length - meses.length - erros.filter((x) => !x.startsWith("estoque") && !x.startsWith("tele:")).length;
     mensagem = `${meses.length} mês(es) do Click gravado(s)${estoque ? `, estoque de ${dataFoto?.split("-").reverse().join("/")}` : ""}${faltaram > 0 ? `; faltaram ${faltaram} (o tempo acabou, a próxima rodada continua)` : ""}${erros.length ? `; ${erros.length} erro(s)` : ""}.`;
   } catch (e) {
     erros.push(e instanceof Error ? e.message : String(e));
