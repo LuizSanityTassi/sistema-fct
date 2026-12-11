@@ -41,29 +41,33 @@ export async function GET(req: Request) {
   const chave = await chaveBunkerServico(admin);
   if (!chave) return NextResponse.json({ pulado: "Chave do Bunker não cadastrada." }, { headers: semCache });
 
-  const salvar = (c: Config) => admin.from("sistema_config").update({ valor: c as unknown as Json, atualizado_em: new Date().toISOString() }).eq("chave", CHAVE);
-  let atual: Config = { ...cfg, em_andamento: new Date().toISOString() };
-  await salvar(atual);
+  // grava só o andamento por cima do que está no banco agora: "ate" (ou desligar) mudado durante a rodada vale
+  const ler = async () => ((await admin.from("sistema_config").select("valor").eq("chave", CHAVE).maybeSingle()).data?.valor ?? {}) as Config;
+  const salvar = async (andamento: Pick<Config, "proximo" | "feitos" | "erros" | "em_andamento">, fim = false) => {
+    const agora = await ler();
+    const c: Config = { ...agora, ...andamento };
+    if (fim) c.ligado = !!agora.ligado && !!c.proximo && !!agora.ate && c.proximo >= agora.ate;
+    await admin.from("sistema_config").update({ valor: c as unknown as Json, atualizado_em: new Date().toISOString() }).eq("chave", CHAVE);
+    return c;
+  };
+  let atual = await salvar({ em_andamento: new Date().toISOString() });
 
   after(async () => {
     try {
-      for (let i = 0; i < DIAS_POR_CHAMADA && atual.proximo! >= atual.ate!; i++) {
+      for (let i = 0; i < DIAS_POR_CHAMADA && atual.ligado && atual.proximo! >= atual.ate!; i++) {
         const dia = atual.proximo!;
         const r = await importarDiaBunker(admin, chave, dia, "Histórico do Bunker");
         console.log("[cron crm-bunker-historico]", r.mensagem);
-        atual = {
-          ...atual,
+        atual = await salvar({
           proximo: diaAntes(dia),
           feitos: (atual.feitos ?? 0) + (r.ok ? 1 : 0),
           erros: r.ok ? atual.erros : [...(atual.erros ?? []), r.mensagem].slice(-30),
-        };
-        await salvar(atual);
+        });
       }
     } catch (e) {
       console.error("[cron crm-bunker-historico]", e instanceof Error ? e.message : String(e));
     } finally {
-      atual = { ...atual, em_andamento: null, ligado: atual.proximo! >= atual.ate! };
-      await salvar(atual);
+      await salvar({ em_andamento: null }, true);
     }
   });
   return NextResponse.json({ aceito: true, proximo: cfg.proximo }, { status: 202, headers: semCache });
