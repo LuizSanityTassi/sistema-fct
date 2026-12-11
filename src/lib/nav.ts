@@ -69,6 +69,7 @@ import {
   Users,
   Wallet,
   Network,
+  Wrench,
 } from "lucide-react";
 import { papelEfetivo, type AppRole } from "@/lib/roles";
 
@@ -357,6 +358,13 @@ export const NAV: NavGrupo[] = [
         papeis: ["admin", "ti", "rh", "financeiro", "coordenador", "manutencao", "compras", "marketing"],
         descricao: "SLA, tempo de primeira resposta e de resolução, por loja, por categoria e recorrentes.",
         oculto: true,
+      },
+      {
+        label: "Painel de Manutenção",
+        href: "/manutencao",
+        icon: Wrench,
+        papeis: ["admin", "manutencao"],
+        descricao: "Fila de manutenção das lojas: em aberto, urgentes, aguardando e resolvidos.",
       },
       {
         label: "WhatsApp dos setores",

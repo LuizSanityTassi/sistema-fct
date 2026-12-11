@@ -1,4 +1,5 @@
 import { ehUuid } from "@/lib/data/filiais";
+import { filaSetor, resumoFilaSetor } from "@/lib/data/fila-setor";
 import { createClient } from "@/lib/supabase/server";
 import { tipoAtivoValido, type StatusAtivo } from "@/lib/ti/rotulos";
 
@@ -6,47 +7,8 @@ export const TAMANHO_PAGINA = 25;
 
 // ---------- fila de TI (chamados da categoria "ti") ----------
 
-export async function resumoFilaTi() {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("tickets")
-    .select("status, prioridade, responsavel, subcategoria, created_at, resolved_at")
-    .eq("categoria", "ti");
-  if (error) throw error;
-  const limite = Date.now() - 30 * 86_400_000;
-  const r = { abertos: 0, semResponsavel: 0, urgentes: 0, aguardando: 0, acessosPendentes: 0, resolvidos30: 0, horasMedias: null as number | null };
-  let somaHoras = 0;
-  for (const t of data) {
-    const encerrado = t.status === "resolvido" || t.status === "cancelado";
-    if (!encerrado) {
-      r.abertos += 1;
-      if (!t.responsavel) r.semResponsavel += 1;
-      if (t.prioridade === "alta" || t.prioridade === "critica") r.urgentes += 1;
-      if (t.status === "aguardando_usuario" || t.status === "aguardando_terceiro") r.aguardando += 1;
-      if (t.subcategoria === "acesso") r.acessosPendentes += 1;
-    }
-    if (t.status === "resolvido" && t.resolved_at && Date.parse(t.resolved_at) >= limite) {
-      r.resolvidos30 += 1;
-      somaHoras += (Date.parse(t.resolved_at) - Date.parse(t.created_at)) / 3_600_000;
-    }
-  }
-  if (r.resolvidos30 > 0) r.horasMedias = Math.round(somaHoras / r.resolvidos30);
-  return r;
-}
-
-export async function filaTi(limite = 10) {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("tickets")
-    .select("id, numero, titulo, prioridade, status, subcategoria, created_at, unidade:branches(codigo), quem_atende:profiles!tickets_responsavel_fkey(nome)")
-    .eq("categoria", "ti")
-    .not("status", "in", "(resolvido,cancelado)")
-    .order("prioridade", { ascending: false }) // enum: baixa < normal < alta < critica
-    .order("created_at", { ascending: true })
-    .limit(limite);
-  if (error) throw error;
-  return data;
-}
+export const resumoFilaTi = () => resumoFilaSetor("ti");
+export const filaTi = (limite = 10) => filaSetor("ti", limite);
 
 // ---------- ativos ----------
 
