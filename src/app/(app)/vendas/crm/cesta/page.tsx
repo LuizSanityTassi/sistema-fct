@@ -78,7 +78,10 @@ export default async function CestaPage({ searchParams }: PageProps<"/vendas/crm
   const [sessao, sp] = await Promise.all([exigirAcesso("/vendas/crm/cesta"), searchParams]);
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
   const ontem = somarDias(hojeNoBrasil(), -1);
-  const periodo = lerPeriodoVendas(sp, ontem);
+  const supabase = await createClient();
+  const [opcoes, { data: filiais }] = await Promise.all([opcoesCesta(), supabase.from("branches").select("codigo, nome").like("codigo", "F%").eq("ativo", true).order("codigo")]);
+  // sem período escolhido: todos os dias que já têm itens (o histórico vai crescendo)
+  const periodo = lerPeriodoVendas(!s("ver") && opcoes.de && opcoes.ate ? { ...sp, ver: "dia", de: opcoes.de, ate: opcoes.ate } : sp, ontem);
   const { de, ate } = periodo;
   const tipo: TipoAlvo = s("tipo") in TIPOS_ALVO ? (s("tipo") as TipoAlvo) : "nome";
   const alvo = s("alvo").slice(0, 80);
@@ -87,8 +90,6 @@ export default async function CestaPage({ searchParams }: PageProps<"/vendas/crm
   const ordem: Ordem = s("ordem") in ORDENS ? (s("ordem") as Ordem) : "ligacao";
   const filial = /^F\d{3}$/i.test(s("filial")) ? s("filial").toUpperCase() : "";
 
-  const supabase = await createClient();
-  const [opcoes, { data: filiais }] = await Promise.all([opcoesCesta(), supabase.from("branches").select("codigo, nome").like("codigo", "F%").eq("ativo", true).order("codigo")]);
   const resultado = alvo ? await analisarCesta({ de, ate, tipo, alvo, filial: filial || null, por, janela }) : null;
   const dados = resultado?.ok ? resultado.dados : null;
   const r = dados?.resumo;
