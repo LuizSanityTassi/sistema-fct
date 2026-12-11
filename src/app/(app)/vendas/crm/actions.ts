@@ -92,11 +92,11 @@ export async function importarCrm(_prev: EstadoCrm, fd: FormData): Promise<Estad
   };
 }
 
-/** Até quantos dias por clique (cada dia leva ~40 s na API do Bunker). */
-const MAX_DIAS_API = 5;
+/** Até quantos dias por clique (cada dia leva ~100 s na API do Bunker com a cesta; a página tem 300 s). */
+const MAX_DIAS_API = 3;
 const somarDia = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
-/** Busca o CRM direto na API do Bunker, de um dia a outro (no máximo 5 por vez), e grava cada dia (substitui o dia). */
+/** Busca o CRM direto na API do Bunker, de um dia a outro (no máximo 3 por vez), e grava cada dia (substitui o dia). */
 export async function buscarCrmBunker(_prev: EstadoCrm, fd: FormData): Promise<EstadoCrm> {
   const sessao = await getSessao();
   if (sessao.papel !== "admin" && sessao.papel !== "financeiro") return { erro: "Só o administrador e o financeiro buscam o CRM." };
@@ -106,7 +106,7 @@ export async function buscarCrmBunker(_prev: EstadoCrm, fd: FormData): Promise<E
   if (ate >= hojeBrasil()) return { erro: "O dia de hoje ainda não acabou: busque até ontem." };
   const dias: string[] = [];
   for (let d = de; d <= ate; d = somarDia(d, 1)) dias.push(d);
-  if (dias.length > MAX_DIAS_API) return { erro: `No máximo ${MAX_DIAS_API} dias por vez (cada dia leva uns 40 segundos).` };
+  if (dias.length > MAX_DIAS_API) return { erro: `No máximo ${MAX_DIAS_API} dias por vez (cada dia leva perto de 2 minutos).` };
   const supabase = await createClient();
   const chave = await chaveBunker(supabase);
   if (!chave) return { erro: "A chave da API do Bunker não está cadastrada (Configurações → Integrações)." };

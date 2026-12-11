@@ -33,7 +33,7 @@ function corIndice(v: number | null, rede: number | null) {
   return "";
 }
 
-// a busca na API do Bunker roda dentro da página (até 5 dias, ~40 s cada)
+// a busca na API do Bunker roda dentro da página (até 3 dias, ~100 s cada com a cesta)
 export const maxDuration = 300;
 
 export default async function CrmPage({ searchParams }: PageProps<"/vendas/crm">) {
@@ -59,9 +59,9 @@ export default async function CrmPage({ searchParams }: PageProps<"/vendas/crm">
   const indiceRede = indiceCrm(rede);
   const faltam: string[] = [];
   for (let d = de; d <= ate; d = somarDias(d, 1)) if (!dias.has(d)) faltam.push(d);
-  // a busca no Bunker começa no 1º dia que falta (no máximo 5 dias antes de ontem)
+  // a busca no Bunker começa no 1º dia que falta (no máximo 3 dias antes de ontem)
   const faltaAntes = faltam.find((d) => d < hoje);
-  const inicioBusca = faltaAntes ? (faltaAntes < somarDias(ontem, -4) ? somarDias(ontem, -4) : faltaAntes) : ontem;
+  const inicioBusca = faltaAntes ? (faltaAntes < somarDias(ontem, -2) ? somarDias(ontem, -2) : faltaAntes) : ontem;
 
   const chave = (l: { vendas: number; fidelizadas: number; valorFidelizado: number }) =>
     ordem === "vendas" ? l.vendas : ordem === "fidelizadas" ? l.fidelizadas : ordem === "valor" ? l.valorFidelizado : (indiceCrm(l) ?? -1);
@@ -234,7 +234,7 @@ export default async function CrmPage({ searchParams }: PageProps<"/vendas/crm">
           className="mt-6"
           titulo="Buscar o CRM no Bunker"
           icone={CloudDownload}
-          descricao="Todo dia, por volta das 7h, o portal busca sozinho na API do Bunker o CRM de ontem e de anteontem. Use aqui para buscar um dia que faltou ou buscar de novo (até 5 dias por vez; cada dia substitui o que estava gravado)."
+          descricao="Todo dia, por volta das 7h, o portal busca sozinho na API do Bunker o CRM de ontem e de anteontem. Use aqui para buscar um dia que faltou ou buscar de novo (até 3 dias por vez, perto de 2 minutos cada; cada dia substitui o que estava gravado, com os itens da cesta)."
         >
           <div className="px-5 pb-5">
             <BuscarBunker inicio={inicioBusca} ontem={ontem} />

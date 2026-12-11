@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { buscarCrmBunker } from "./actions";
 
-/** Busca o CRM direto na API do Bunker (sem exportar arquivo): de um dia a outro, até 5 por vez. */
+/** Busca o CRM direto na API do Bunker (sem exportar arquivo): de um dia a outro, até 3 por vez. */
 export function BuscarBunker({ inicio, ontem }: { inicio: string; ontem: string }) {
   const [estado, enviar, pendente] = useActionState(buscarCrmBunker, {});
   return (
@@ -23,7 +23,7 @@ export function BuscarBunker({ inicio, ontem }: { inicio: string; ontem: string 
         </label>
         <Button type="submit" disabled={pendente}>
           <CloudDownload data-icon="inline-start" />
-          {pendente ? "Buscando no Bunker… (uns 40 s por dia)" : "Buscar do Bunker"}
+          {pendente ? "Buscando no Bunker… (perto de 2 min por dia)" : "Buscar do Bunker"}
         </Button>
       </div>
       <ErroFormulario mensagem={estado.erro} />

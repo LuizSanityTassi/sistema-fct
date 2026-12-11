@@ -71,6 +71,7 @@ const ABAS = [
   { href: "/vendas/televendas", rotulo: "Televendas" },
   { href: "/vendas/indicadores", rotulo: "Indicadores (Click)" },
   { href: "/vendas/crm", rotulo: "CRM" },
+  { href: "/vendas/crm/cesta", rotulo: "Cesta (CRM)" },
   { href: "/vendas/metas", rotulo: "Metas" },
   { href: "/vendas/vendedores", rotulo: "Acesso dos vendedores" },
 ] as const;
