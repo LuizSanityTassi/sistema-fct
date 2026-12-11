@@ -5,8 +5,8 @@ import { chaveBunkerServico } from "@/lib/integracoes/segredos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/types";
 
-// Histórico do CRM pela API do Bunker (resumo + cesta com os itens), de trás para frente, 2 dias por chamada (~100 s
-// cada). Quem chama é o banco (pg_cron + pg_net, migração 0208) a cada 5 minutos enquanto sistema_config
+// Histórico do CRM pela API do Bunker (resumo + cesta com os itens), de trás para frente, até 4 dias por chamada (~50 s
+// cada; não começa dia novo depois de 170 s, para caber nos 300 s da função). Quem chama é o banco (pg_cron + pg_net, migração 0208) a cada 5 minutos enquanto sistema_config
 // 'crm_cesta_historico' estiver ligado: {"ligado": true, "proximo": "2026-12-02", "ate": "2026-10-01"}. Cada dia
 // buscado (certo ou não) faz o "proximo" andar um dia para trás; chegando antes de "ate", desliga sozinho.
 // Senha: a mesma do robô de vendas de hoje (Vault 'vendas_hoje_token', só o hash em sistema_config) ou o CRON_SECRET.
@@ -14,7 +14,9 @@ import type { Json } from "@/lib/supabase/types";
 export const maxDuration = 300;
 const semCache = { "Cache-Control": "no-store" };
 const CHAVE = "crm_cesta_historico";
-const DIAS_POR_CHAMADA = 2;
+const DIAS_POR_CHAMADA = 4;
+/** Depois disso a rodada não começa outro dia (um dia leva ~50–60 s; a função tem 300 s). */
+const PRAZO_NOVO_DIA_MS = 170_000;
 /** Outra chamada começou há menos que isso: esta não faz nada (cada rodada leva até ~4 min). */
 const EM_ANDAMENTO_MS = 270_000;
 
@@ -52,9 +54,10 @@ export async function GET(req: Request) {
   };
   let atual = await salvar({ em_andamento: new Date().toISOString() });
 
+  const comeco = Date.now();
   after(async () => {
     try {
-      for (let i = 0; i < DIAS_POR_CHAMADA && atual.ligado && atual.proximo! >= atual.ate!; i++) {
+      for (let i = 0; i < DIAS_POR_CHAMADA && Date.now() - comeco < PRAZO_NOVO_DIA_MS && atual.ligado && atual.proximo! >= atual.ate!; i++) {
         const dia = atual.proximo!;
         const r = await importarDiaBunker(admin, chave, dia, "Histórico do Bunker");
         console.log("[cron crm-bunker-historico]", r.mensagem);
