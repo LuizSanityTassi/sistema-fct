@@ -20,18 +20,22 @@ export const DEDOS: [number, string][] = [
 export const nomeDoDedo = (dedo: number) => DEDOS.find(([d]) => d === dedo)?.[1] ?? `Dedo ${dedo}`;
 
 const SEM_AGENTE = "Leitor não encontrado neste computador. Falta instalar o agente do leitor (ou ele não está aberto).";
+const LEITOR_LENTO = "O programa do leitor está aberto, mas demorou demais para responder. Feche outros programas de ponto e tente de novo.";
+// O driver do leitor pode levar alguns segundos para listar o aparelho (numa loja levou 3,9 s): 3 s era pouco e dava "não encontrado".
+const ESPERA_STATUS_MS = 15_000;
 
 /** Nome do leitor ligado neste computador ou, sem ele, o motivo. */
 export async function verLeitor(): Promise<{ leitor: string | null; leitorId?: string | null; versao?: number; erro?: string }> {
   try {
-    const r = await fetch(`${ENDERECO}/status`, { signal: AbortSignal.timeout(3000) });
+    const r = await fetch(`${ENDERECO}/status`, { signal: AbortSignal.timeout(ESPERA_STATUS_MS) });
     if (!r.ok) return { leitor: null, erro: SEM_AGENTE };
     const { leitor, leitorId, versao, erro } = await r.json();
     return typeof leitor === "string" && leitor
       ? { leitor, leitorId: typeof leitorId === "string" ? leitorId : null, versao: typeof versao === "number" ? versao : 1 }
       : { leitor: null, erro: typeof erro === "string" ? erro : SEM_AGENTE };
-  } catch {
-    return { leitor: null, erro: SEM_AGENTE };
+  } catch (falha) {
+    const demorou = falha instanceof DOMException && falha.name === "TimeoutError";
+    return { leitor: null, erro: demorou ? LEITOR_LENTO : SEM_AGENTE };
   }
 }
 
