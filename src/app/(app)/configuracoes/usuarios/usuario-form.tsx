@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MODULOS_BLOQUEAVEIS, PAPEL_TELAS_ESCOLHIDAS, TELAS_ESCOLHIVEIS } from "@/lib/nav";
 import { cuidaDaLoja, PAPEIS, PAPEL_LABEL, type AppRole } from "@/lib/roles";
+import type { FichaParaVinculo } from "@/lib/data/usuarios";
 import type { EstadoUsuario } from "./actions";
 
 export type OpcaoUnidade = { id: string; codigo: string; nome: string; ativo: boolean; grupo: string };
@@ -37,6 +38,8 @@ type Props = {
     telas?: string[];
   };
   funcionarios?: OpcaoFuncionario[];
+  /** Fichas do RH sem login ligado: no convite, o campo Nome busca nelas. */
+  fichas?: FichaParaVinculo[];
   ehProprioUsuario?: boolean;
 };
 
@@ -57,7 +60,113 @@ const DESCRICAO_PAPEL: Record<AppRole, string> = {
   relogio: "Só o relógio de ponto da filial (matrícula e PIN). Crie em Ponto Eletrônico → Relógio da filial.",
 };
 
-export function UsuarioForm({ action, unidades, regionais = [], modo, valores, ehProprioUsuario, funcionarios }: Props) {
+const MAX_SUGESTOES = 8;
+const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/**
+ * Nome do convite com busca na ficha do RH: a partir de 2 letras sugere fichas (sem acento e sem diferença de
+ * maiúscula). Escolher uma liga o usuário à ficha (employee_id) e põe o nome dela; editar o texto depois desfaz o
+ * vínculo. Sem escolha, o nome fica como texto livre, sem vínculo.
+ */
+function NomeComFicha({ fichas, erro, valorInicial }: { fichas: FichaParaVinculo[]; erro?: string; valorInicial: string }) {
+  const [texto, setTexto] = React.useState(valorInicial);
+  const [fichaId, setFichaId] = React.useState("");
+  const [aberta, setAberta] = React.useState(false);
+  const [ativa, setAtiva] = React.useState(0);
+  const idLista = React.useId();
+  const indexadas = React.useMemo(() => fichas.map((f) => ({ ...f, chave: semAcento(f.nome) })), [fichas]);
+  const termo = semAcento(texto.trim());
+  const sugestoes = !fichaId && termo.length >= 2 ? indexadas.filter((f) => f.chave.includes(termo)).slice(0, MAX_SUGESTOES) : [];
+  const mostrar = aberta && sugestoes.length > 0;
+  const escolhida = fichaId ? fichas.find((f) => f.id === fichaId) : undefined;
+  const detalhe = (f: FichaParaVinculo) => [f.matricula && `Mat. ${f.matricula}`, f.filial && `Filial ${f.filial}`, f.cargo].filter(Boolean).join(" · ");
+
+  const escolher = (f: FichaParaVinculo) => {
+    setTexto(f.nome);
+    setFichaId(f.id);
+    setAberta(false);
+  };
+
+  const teclas = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape") {
+      if (mostrar) e.preventDefault();
+      setAberta(false);
+      return;
+    }
+    if (!sugestoes.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!aberta) {
+        setAberta(true);
+        setAtiva(0);
+        return;
+      }
+      setAtiva((i) => (e.key === "ArrowDown" ? (i + 1) % sugestoes.length : (i - 1 + sugestoes.length) % sugestoes.length));
+    } else if (e.key === "Enter" && mostrar) {
+      // Enter na lista escolhe a sugestão em vez de enviar o convite
+      e.preventDefault();
+      escolher(sugestoes[Math.min(ativa, sugestoes.length - 1)]);
+    }
+  };
+
+  const dica = escolhida
+    ? `Ligado à ficha do RH${detalhe(escolhida) ? ` (${detalhe(escolhida)})` : ""}. Se editar o nome, o vínculo é desfeito.`
+    : "Digite 2 letras ou mais para buscar na ficha do RH. Sem escolher, o usuário fica sem vínculo.";
+
+  return (
+    <Campo id="nome" label="Nome" obrigatorio erro={erro} dica={dica}>
+      <div className="relative">
+        <Input
+          id="nome"
+          name="nome"
+          value={texto}
+          onChange={(e) => {
+            setTexto(e.target.value);
+            setFichaId("");
+            setAberta(true);
+            setAtiva(0);
+          }}
+          onFocus={() => setAberta(true)}
+          onBlur={() => setAberta(false)}
+          onKeyDown={teclas}
+          maxLength={fichaId ? 120 : 80}
+          autoComplete="off"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={mostrar}
+          aria-controls={idLista}
+          aria-activedescendant={mostrar ? `${idLista}-${Math.min(ativa, sugestoes.length - 1)}` : undefined}
+          aria-invalid={!!erro}
+        />
+        <input type="hidden" name="employee_id" value={fichaId} />
+        {mostrar && (
+          <ul id={idLista} role="listbox" aria-label="Fichas do RH" className="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-lg border bg-popover p-1 shadow-md">
+            {sugestoes.map((f, i) => (
+              <li
+                key={f.id}
+                id={`${idLista}-${i}`}
+                role="option"
+                aria-selected={i === ativa}
+                // mousedown (antes do blur do campo) para o clique não perder a lista
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  escolher(f);
+                }}
+                onMouseEnter={() => setAtiva(i)}
+                className={`cursor-pointer rounded-md px-2.5 py-1.5 text-sm ${i === ativa ? "bg-accent text-accent-foreground" : ""}`}
+              >
+                <span className="block font-medium">{f.nome}</span>
+                {detalhe(f) && <span className="block text-xs text-muted-foreground">{detalhe(f)}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Campo>
+  );
+}
+
+export function UsuarioForm({ action, unidades, regionais = [], modo, valores, ehProprioUsuario, funcionarios, fichas }: Props) {
   const [estado, formAction] = useActionState(action, {});
   const erro = (c: string) => estado.erros?.[c];
   const [papel, setPapel] = React.useState<AppRole>(valores.papel ?? "usuario");
@@ -93,9 +202,13 @@ export function UsuarioForm({ action, unidades, regionais = [], modo, valores, e
               <Input id="email" value={valores.email ?? ""} disabled />
             </Campo>
           )}
-          <Campo id="nome" label="Nome" obrigatorio erro={erro("nome")}>
-            <Input id="nome" name="nome" defaultValue={valores.nome ?? ""} maxLength={80} aria-invalid={!!erro("nome")} />
-          </Campo>
+          {modo === "convite" ? (
+            <NomeComFicha fichas={fichas ?? []} erro={erro("nome") ?? erro("employee_id")} valorInicial={valores.nome ?? ""} />
+          ) : (
+            <Campo id="nome" label="Nome" obrigatorio erro={erro("nome")}>
+              <Input id="nome" name="nome" defaultValue={valores.nome ?? ""} maxLength={80} aria-invalid={!!erro("nome")} />
+            </Campo>
+          )}
           <Campo id="papel" label="Papel" obrigatorio erro={erro("papel")} dica={DESCRICAO_PAPEL[papel]}>
             <SelectNativo id="papel" name="papel" value={papel} onChange={(e) => setPapel(e.target.value as AppRole)}>
               {PAPEIS.map((p) => (

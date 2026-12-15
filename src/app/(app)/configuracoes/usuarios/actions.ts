@@ -92,14 +92,48 @@ const esquemaConvite = z.object({
   branch_id: z.uuid({ error: "Unidade inválida." }).optional(),
 });
 
+/** Com ficha do RH escolhida, o nome vem da ficha, que aceita até 120 caracteres: o convite aceita o mesmo. */
+const esquemaConviteComFicha = esquemaConvite.extend({
+  nome: z.string({ error: "Informe o nome." }).trim().min(2, "Mínimo de 2 caracteres.").max(120, "Máximo de 120 caracteres."),
+});
+
+/**
+ * Ficha do RH escolhida no convite: tem que existir, não estar desligada e não estar ligada a outro usuário.
+ * Roda ANTES de criar o login, para um erro aqui não deixar conta órfã.
+ */
+async function fichaDoConvite(fichaId: string): Promise<{ ficha: { id: string; nome: string } } | { erro: string }> {
+  if (!ehUuid(fichaId)) return { erro: "Ficha do RH inválida. Escolha o nome de novo na lista." };
+  const supabase = await createClient();
+  const [{ data: ficha, error }, { data: outro, error: erroOutro }] = await Promise.all([
+    supabase.from("employees").select("id, nome, status").eq("id", fichaId).maybeSingle(),
+    supabase.from("profiles").select("nome").eq("employee_id", fichaId).maybeSingle(),
+  ]);
+  if (error || erroOutro) return { erro: `Não foi possível conferir a ficha do RH: ${(error ?? erroOutro)?.message}` };
+  if (!ficha) return { erro: "Ficha do RH não encontrada. Escolha o nome de novo na lista." };
+  if (ficha.status === "desligado") return { erro: "Essa ficha do RH está desligada." };
+  if (outro) return { erro: `Esse funcionário já está ligado ao usuário ${outro.nome || "(sem nome)"}.` };
+  return { ficha: { id: ficha.id, nome: ficha.nome } };
+}
+
 /** Convida por e-mail (Supabase Auth, chave service_role só no servidor) e define papel/unidade. Só admin. */
 export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promise<EstadoUsuario> {
   const sessao = await exigirAdmin();
   if (!sessao) return { erro: "Só administradores convidam usuários." };
 
-  const r = esquemaConvite.safeParse({
+  // ficha do RH escolhida no campo Nome: liga o usuário a ela e o nome passa a ser o da ficha
+  const fichaTexto = texto(fd, "employee_id");
+  let fichaId: string | null = null;
+  let nome = texto(fd, "nome");
+  if (fichaTexto) {
+    const f = await fichaDoConvite(fichaTexto);
+    if ("erro" in f) return { erro: "Confira os campos destacados.", erros: { employee_id: f.erro } };
+    fichaId = f.ficha.id;
+    nome = f.ficha.nome;
+  }
+
+  const r = (fichaId ? esquemaConviteComFicha : esquemaConvite).safeParse({
     email: texto(fd, "email"),
-    nome: texto(fd, "nome"),
+    nome,
     papel: texto(fd, "papel"),
     branch_id: texto(fd, "branch_id"),
   });
@@ -142,19 +176,28 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
   // O trigger handle_new_user já criou o perfil; aqui definimos papel e unidade.
   const supabase = await createClient();
   const telasConvite = r.data.papel === PAPEL_TELAS_ESCOLHIDAS ? filtrarTelasEscolhiveis(fd.getAll("telas")) : [];
+  const perfil = {
+    nome: r.data.nome,
+    papel: r.data.papel,
+    admin_sistema: r.data.papel !== "admin" && fd.get("admin_sistema") === "on",
+    equipe_manutencao: podeTerEquipeManutencao(r.data.papel) && fd.get("equipe_manutencao") === "on",
+    branch_id: r.data.branch_id ?? null,
+    regional: reg.regional,
+    papeis_leitura: r.data.papel === PAPEL_TELAS_ESCOLHIDAS ? papeisDeLeitura(telasConvite) : [],
+  };
   const { error: erroPerfil } = await supabase
     .from("profiles")
-    .update({
-      nome: r.data.nome,
-      papel: r.data.papel,
-      admin_sistema: r.data.papel !== "admin" && fd.get("admin_sistema") === "on",
-      equipe_manutencao: podeTerEquipeManutencao(r.data.papel) && fd.get("equipe_manutencao") === "on",
-      branch_id: r.data.branch_id ?? null,
-      regional: reg.regional,
-      papeis_leitura: r.data.papel === PAPEL_TELAS_ESCOLHIDAS ? papeisDeLeitura(telasConvite) : [],
-    })
+    .update({ ...perfil, employee_id: fichaId })
     .eq("id", userId);
-  if (erroPerfil) return { erro: `Conta criada, mas o perfil não pôde ser ajustado: ${erroPerfil.message}` };
+  let vinculoPerdido = false;
+  if (erroPerfil?.code === "23505" && fichaId) {
+    // outra pessoa ligou a mesma ficha entre a conferência e agora (employee_id é único): o login já existe, então
+    // grava o perfil sem o vínculo, segue com o convite e avisa no fim, em vez de deixar a conta com o perfil padrão
+    const { error: erroSemFicha } = await supabase.from("profiles").update(perfil).eq("id", userId);
+    if (erroSemFicha) return { erro: `Conta criada, mas o perfil não pôde ser ajustado: ${erroSemFicha.message}` };
+    fichaId = null;
+    vinculoPerdido = true;
+  } else if (erroPerfil) return { erro: `Conta criada, mas o perfil não pôde ser ajustado: ${erroPerfil.message}` };
   if (telasConvite.length) {
     const t = await gravarTelas(supabase, userId, telasConvite, sessao.id);
     if (t.erro) return { erro: `Conta criada, mas as telas não foram gravadas: ${t.erro}` };
@@ -169,7 +212,7 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
     acao: "convidar",
     entidade: "profiles",
     registroId: userId,
-    novo: { email: r.data.email, nome: r.data.nome, papel: r.data.papel, branch_id: r.data.branch_id ?? null, regional: reg.regional, filiais_adicionais: filiaisConvite, telas: telasConvite, modo },
+    novo: { email: r.data.email, nome: r.data.nome, papel: r.data.papel, branch_id: r.data.branch_id ?? null, employee_id: fichaId, regional: reg.regional, filiais_adicionais: filiaisConvite, telas: telasConvite, modo },
   });
   revalidatePath("/configuracoes/usuarios");
   if (admin && linkProprio) {
@@ -177,6 +220,8 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
     if (!env.enviados.length) return { erro: `Conta criada, mas o e-mail do convite não saiu (${env.falhas[0] ?? "caixa de e-mail sem configuração"}). Use “Enviar convite” na lista.` };
     await supabase.from("profiles").update({ convite_enviado_em: new Date().toISOString() }).eq("id", userId);
   }
+  if (vinculoPerdido)
+    return { erro: "Convite feito, mas sem o vínculo com a ficha do RH: essa ficha acabou de ser ligada a outro usuário. Não convide de novo; abra o usuário na lista para conferir." };
   redirect(`/configuracoes/usuarios?convidado=1&modo=${modo}`);
 }
 

@@ -88,6 +88,26 @@ export async function convitesPendentes(): Promise<ConvitePendente[]> {
   });
 }
 
+export type FichaParaVinculo = { id: string; nome: string; matricula: string | null; cargo: string | null; filial: string | null };
+
+/**
+ * Fichas do RH que podem ser ligadas a um usuário novo no convite: não desligadas e ainda sem login ligado.
+ * Só o necessário para a busca pelo nome (sem CPF, salário ou outro dado sensível).
+ */
+export async function listarFichasParaVinculo(): Promise<FichaParaVinculo[]> {
+  const supabase = await createClient();
+  const [{ data: fichas, error }, { data: ligados, error: erroLigados }] = await Promise.all([
+    supabase.from("employees").select("id, nome, matricula, cargo, unidade:branches!employees_branch_id_fkey(codigo)").neq("status", "desligado").order("nome").range(0, 4999),
+    supabase.from("profiles").select("employee_id").not("employee_id", "is", null).range(0, 4999),
+  ]);
+  if (error) throw error;
+  if (erroLigados) throw erroLigados;
+  const comLogin = new Set((ligados ?? []).map((l) => l.employee_id));
+  return (fichas ?? [])
+    .filter((f) => !comLogin.has(f.id))
+    .map((f) => ({ id: f.id, nome: f.nome, matricula: f.matricula, cargo: f.cargo, filial: f.unidade?.codigo ?? null }));
+}
+
 /** Funcionários ativos com e-mail na ficha e sem login ligado (ex.: e-mail digitado errado na planilha do RH). */
 export async function funcionariosSemLogin() {
   const supabase = await createClient();
