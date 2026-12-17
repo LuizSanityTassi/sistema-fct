@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
-import { ehSecaoGasto, paraNumeroBR, podeVerGastos } from "@/lib/chamados/gastos";
+import { ehSecaoGasto, paraNumeroBR, podeAprovarGastos, podeVerGastos } from "@/lib/chamados/gastos";
 import { createClient } from "@/lib/supabase/server";
 import type { EstadoChamado } from "./actions";
 
@@ -92,6 +92,39 @@ export async function adicionarGasto(ticketId: string, _prev: EstadoChamado, fd:
   revalidatePath("/manutencao");
   revalidatePath("/manutencao/gastos");
   return { ok: "Gasto lançado." };
+}
+
+/** Aprova (ou desfaz a aprovação de) um gasto. Só o subcargo Equipe de manutenção; o banco confere de novo. */
+export async function aprovarGasto(fd: FormData) {
+  const sessao = await getSessao();
+  if (!podeAprovarGastos(sessao)) return;
+  const id = texto(fd, "id");
+  const ticketId = texto(fd, "ticket_id");
+  const desfazer = texto(fd, "desfazer") === "1";
+  if (!id || !ticketId) return;
+  const supabase = await createClient();
+  // o trigger grava a hora e quem aprovou; aqui só se pede a mudança
+  const { data: feitos, error } = await supabase
+    .from("ticket_gastos")
+    .update({ aprovado_em: desfazer ? null : new Date().toISOString() })
+    .eq("id", id)
+    .eq("ticket_id", ticketId)
+    .select("id");
+  if (error) {
+    console.error("[gastos] aprovar:", error.message);
+    return;
+  }
+  if (!feitos || feitos.length === 0) return;
+  await registrarAuditoria(supabase, {
+    userId: sessao.id,
+    acao: "editar",
+    entidade: "ticket_gastos",
+    registroId: id,
+    anterior: { aprovado: desfazer },
+    novo: { aprovado: !desfazer },
+  });
+  revalidatePath(`/chamados/${ticketId}`);
+  revalidatePath("/manutencao/gastos");
 }
 
 export async function removerGasto(fd: FormData) {

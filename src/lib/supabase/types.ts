@@ -8526,6 +8526,8 @@ export type Database = {
       }
       ticket_gastos: {
         Row: {
+          aprovado_em: string | null
+          aprovado_por: string | null
           created_at: string
           created_by: string | null
           data_gasto: string
@@ -8538,6 +8540,8 @@ export type Database = {
           valor: number
         }
         Insert: {
+          aprovado_em?: string | null
+          aprovado_por?: string | null
           created_at?: string
           created_by?: string | null
           data_gasto?: string
@@ -8550,6 +8554,8 @@ export type Database = {
           valor: number
         }
         Update: {
+          aprovado_em?: string | null
+          aprovado_por?: string | null
           created_at?: string
           created_by?: string | null
           data_gasto?: string

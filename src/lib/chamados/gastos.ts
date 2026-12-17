@@ -19,6 +19,11 @@ export function podeVerGastos(sessao: { papel: string; equipeManutencao: boolean
   return sessao.papel === "admin" || sessao.papel === "manutencao" || sessao.equipeManutencao;
 }
 
+/** Só o subcargo Equipe de manutenção aprova gasto (nem admin nem o papel Manutenção sem o subcargo). Igual à regra do banco. */
+export function podeAprovarGastos(sessao: { equipeManutencao: boolean }) {
+  return sessao.equipeManutencao;
+}
+
 export function ehSecaoGasto(v: unknown): v is SecaoGasto {
   return typeof v === "string" && v in SECAO_GASTO_LABEL;
 }

@@ -8,13 +8,13 @@ import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
 import { ETAPAS_CHAMADO, papelAtende, STATUS_CHAMADO_LABEL, STATUS_ENCERRADOS, TRANSICOES, TRANSICOES_SOLICITANTE } from "@/lib/chamados/rotulos";
 import { COR_SLA, duracao, situacaoSla } from "@/lib/chamados/sla";
-import { dataHoje, podeVerGastos } from "@/lib/chamados/gastos";
+import { dataHoje, podeAprovarGastos, podeVerGastos } from "@/lib/chamados/gastos";
 import { linhaDoTempo, listarAtendentes, obterChamado } from "@/lib/data/chamados";
 import { listarGastos } from "@/lib/data/gastos";
 import { formatarDataHora } from "@/lib/formatos";
 import { alterarStatusChamado, assumirChamado, atribuirChamado, comentarChamado } from "../actions";
 import { AlterarStatusChamado, AtribuirChamado, ComentarioForm } from "../acoes-chamado";
-import { adicionarGasto, editarGasto, removerGasto } from "../gastos-actions";
+import { adicionarGasto, aprovarGasto, editarGasto, removerGasto } from "../gastos-actions";
 import { GastosChamado } from "../gastos-chamado";
 import { BadgeStatusChamado, BadgeTipo } from "../badges-chamado";
 
@@ -113,7 +113,7 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
             )}
           </section>
 
-          {verGastos && <GastosChamado ticketId={t.id} gastos={gastos} hoje={dataHoje()} adicionar={adicionarGasto.bind(null, t.id)} editar={editarGasto} remover={removerGasto} />}
+          {verGastos && <GastosChamado ticketId={t.id} gastos={gastos} hoje={dataHoje()} adicionar={adicionarGasto.bind(null, t.id)} editar={editarGasto} remover={removerGasto} podeAprovar={podeAprovarGastos(sessao)} aprovar={aprovarGasto} />}
 
           <section className="rounded-xl border bg-card p-5">
             <h2 className="mb-4 text-sm font-semibold">Linha do tempo</h2>

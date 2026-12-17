@@ -50,12 +50,24 @@ export async function listarGastos(ticketId: string) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("ticket_gastos")
-    .select("id, secao, descricao, valor, data_gasto, created_at, autor:profiles!ticket_gastos_created_by_fkey(nome)")
+    .select("id, secao, descricao, valor, data_gasto, created_at, aprovado_em, aprovado_por, autor:profiles!ticket_gastos_created_by_fkey(nome)")
     .eq("ticket_id", ticketId)
     .order("data_gasto", { ascending: true })
     .order("created_at", { ascending: true });
   if (error) throw error;
-  return data.map((g) => ({ ...g, secao: g.secao as SecaoGasto, valor: Number(g.valor) }));
+  // aprovado_por não tem FK (evita embed ambíguo): o nome de quem aprovou vem numa consulta à parte
+  const aprovadores = [...new Set(data.map((g) => g.aprovado_por).filter((v): v is string => !!v))];
+  const nomes = new Map<string, string>();
+  if (aprovadores.length > 0) {
+    const { data: perfis } = await supabase.from("profiles").select("id, nome").in("id", aprovadores);
+    for (const p of perfis ?? []) nomes.set(p.id, p.nome);
+  }
+  return data.map((g) => ({
+    ...g,
+    secao: g.secao as SecaoGasto,
+    valor: Number(g.valor),
+    aprovadoPor: g.aprovado_por ? (nomes.get(g.aprovado_por) ?? null) : null,
+  }));
 }
 
 export type GastoChamado = Awaited<ReturnType<typeof listarGastos>>[number];
