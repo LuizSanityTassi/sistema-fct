@@ -12,7 +12,7 @@ const PRECOS: Record<string, Preco> = {
 /** Modelo que não está na tabela (quando a API usa outro no lugar do pedido): conta pelo preço de Opus anterior, o mais caro em que ela costuma cair. */
 const PRECO_OUTRO: Preco = { entrada: 5, saida: 25, cacheLeitura: 0.5 };
 
-const MODELO_PADRAO = "claude-sonnet-5-5";
+const MODELO_PADRAO = "claude-opus-5-5";
 export const modeloDaIa = () => {
   const pedido = process.env.IA_MODELO?.trim();
   return pedido && Object.hasOwn(PRECOS, pedido) ? pedido : MODELO_PADRAO;
