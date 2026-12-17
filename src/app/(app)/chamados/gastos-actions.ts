@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
-import { AVISO_APROVACAO_RETIRADA, ehSecaoGasto, paraNumeroBR, podeAprovarGastos, podeExcluirGastos, podeVerGastos } from "@/lib/chamados/gastos";
+import { avisarManutencao } from "@/lib/chamados/avisos-manutencao";
+import { AVISO_APROVACAO_RETIRADA, ehSecaoGasto, paraNumeroBR, podeAprovarGastos, podeExcluirGastos, podeVerGastos, SECAO_GASTO_LABEL, type SecaoGasto } from "@/lib/chamados/gastos";
 import { coordenaFilialDoChamado } from "@/lib/data/gastos";
 import { createClient } from "@/lib/supabase/server";
+import { formatarMoeda } from "@/lib/formatos";
 import type { EstadoChamado } from "./actions";
 
 function texto(fd: FormData, nome: string) {
@@ -76,7 +78,11 @@ export async function adicionarGasto(ticketId: string, _prev: EstadoChamado, fd:
   if (Object.keys(erros).length > 0) return { erro: "Confira os campos destacados.", erros };
 
   const supabase = await createClient();
-  const { data: t } = await supabase.from("tickets").select("id, categoria, branch_id").eq("id", ticketId).maybeSingle();
+  const { data: t } = await supabase
+    .from("tickets")
+    .select("id, categoria, branch_id, numero, titulo, unidade:branches(codigo, nome)")
+    .eq("id", ticketId)
+    .maybeSingle();
   if (!t || t.categoria !== "manutencao") return { erro: "Gastos só em chamados de manutenção." };
   if (!podeVerGastos(sessao) && !(await coordenaFilialDoChamado(sessao, t.branch_id))) {
     return { erro: "Sem permissão para lançar gastos neste chamado." };
@@ -95,6 +101,20 @@ export async function adicionarGasto(ticketId: string, _prev: EstadoChamado, fd:
     entidade: "ticket_gastos",
     registroId: criado.id,
     novo: { ticket_id: ticketId, secao, valor, data_gasto: data },
+  });
+  // avisa a manutenção no sino (quem lançou não recebe o próprio aviso; falha não derruba o lançamento)
+  await avisarManutencao({
+    autorId: sessao.id,
+    titulo: `Novo gasto de ${formatarMoeda(valor as number)} no chamado #${t.numero}: ${SECAO_GASTO_LABEL[secao as SecaoGasto]}`,
+    detalhe: [
+      `${sessao.nome} lançou o gasto e ele aguarda aprovação.`,
+      `Chamado: ${t.titulo}`,
+      t.unidade ? `Loja: ${t.unidade.codigo} ${t.unidade.nome}` : null,
+      descricao ? `Descrição: ${descricao}` : null,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    href: `/chamados/${ticketId}`,
   });
   revalidatePath(`/chamados/${ticketId}`);
   revalidatePath("/manutencao");
