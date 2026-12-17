@@ -35,7 +35,7 @@ export async function editarGasto(gastoId: string, _prev: EstadoChamado, fd: For
   const supabase = await createClient();
   const { data: antes } = await supabase
     .from("ticket_gastos")
-    .select("ticket_id, secao, valor, descricao, data_gasto")
+    .select("ticket_id, secao, valor, descricao, data_gasto, aprovado_em")
     .eq("id", gastoId)
     .maybeSingle();
   if (!antes) return { erro: "Gasto não encontrado." };
@@ -60,7 +60,10 @@ export async function editarGasto(gastoId: string, _prev: EstadoChamado, fd: For
   revalidatePath(`/chamados/${antes.ticket_id}`);
   revalidatePath("/manutencao");
   revalidatePath("/manutencao/gastos");
-  return { ok: "Gasto atualizado." };
+  // o banco derruba a aprovação quando valor, seção, descrição ou data mudam: avisa quem editou
+  const mudou =
+    antes.secao !== secao || Number(antes.valor) !== valor || (antes.descricao ?? null) !== (descricao ?? null) || antes.data_gasto !== data;
+  return { ok: antes.aprovado_em && mudou ? "Gasto atualizado. A aprovação foi retirada e ele voltou a aguardar aprovação." : "Gasto atualizado." };
 }
 
 export async function adicionarGasto(ticketId: string, _prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
@@ -101,20 +104,28 @@ export async function aprovarGasto(fd: FormData) {
   const id = texto(fd, "id");
   const ticketId = texto(fd, "ticket_id");
   const desfazer = texto(fd, "desfazer") === "1";
-  if (!id || !ticketId) return;
+  // valor que o aprovador viu na tela: se o gasto mudou desde então, nada é aprovado
+  const valorVisto = Number(texto(fd, "valor"));
+  if (!id || !ticketId || !Number.isFinite(valorVisto)) return;
   const supabase = await createClient();
-  // o trigger grava a hora e quem aprovou; aqui só se pede a mudança
-  const { data: feitos, error } = await supabase
+  // o trigger grava a hora e quem aprovou; aqui só se pede a mudança, e só sobre o estado que estava na tela
+  const base = supabase
     .from("ticket_gastos")
     .update({ aprovado_em: desfazer ? null : new Date().toISOString() })
     .eq("id", id)
     .eq("ticket_id", ticketId)
-    .select("id");
+    .eq("valor", valorVisto);
+  const { data: feitos, error } = await (desfazer ? base.not("aprovado_em", "is", null) : base.is("aprovado_em", null)).select("id");
   if (error) {
     console.error("[gastos] aprovar:", error.message);
+    revalidatePath(`/chamados/${ticketId}`); // a tela volta a mostrar o estado real
     return;
   }
-  if (!feitos || feitos.length === 0) return;
+  if (!feitos || feitos.length === 0) {
+    // o gasto mudou desde que a tela abriu (ou o banco recusou): nada foi alterado, só atualiza a tela
+    revalidatePath(`/chamados/${ticketId}`);
+    return;
+  }
   await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: "editar",

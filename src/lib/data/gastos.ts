@@ -59,7 +59,9 @@ export async function listarGastos(ticketId: string) {
   const aprovadores = [...new Set(data.map((g) => g.aprovado_por).filter((v): v is string => !!v))];
   const nomes = new Map<string, string>();
   if (aprovadores.length > 0) {
-    const { data: perfis } = await supabase.from("profiles").select("id, nome").in("id", aprovadores);
+    const { data: perfis, error: erroPerfis } = await supabase.from("profiles").select("id, nome").in("id", aprovadores);
+    // sem o nome a tela ainda mostra "Aprovado em ...": registra a falha em vez de derrubar o chamado
+    if (erroPerfis) console.error("[gastos] nome de quem aprovou:", erroPerfis.message);
     for (const p of perfis ?? []) nomes.set(p.id, p.nome);
   }
   return data.map((g) => ({

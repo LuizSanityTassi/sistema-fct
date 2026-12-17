@@ -83,7 +83,7 @@ export function GastosChamado({
                     rotuloBotao={g.aprovado_em ? "Desfazer aprovação" : "Aprovar"}
                     rotuloConfirmar={g.aprovado_em ? "Desfazer" : "Aprovar"}
                     action={aprovar}
-                    campos={{ id: g.id, ticket_id: ticketId, desfazer: g.aprovado_em ? "1" : "0" }}
+                    campos={{ id: g.id, ticket_id: ticketId, desfazer: g.aprovado_em ? "1" : "0", valor: String(g.valor) }}
                   />
                 )}
                 <EditarGasto
