@@ -18,6 +18,7 @@ import { buscarTrier, criarAgente, revogarAgente, rodarAutomaticaAgora, salvarCo
 import { AutomaticaPainel } from "./automatica-painel";
 import { BuscarTrierForm } from "./buscar-trier-form";
 import { NovoAgenteForm } from "./novo-agente-form";
+import { RecebidosPorDia } from "./recebidos-por-dia";
 
 export const metadata = { title: "Robôs e agente" };
 // A busca no Trier pode levar minutos (login + geração do relatório + download); vale também para as Server Actions desta tela.
@@ -42,6 +43,10 @@ export default async function RobosPage() {
   const agentes = admin ? ((await supabase.from("conc_agentes").select("id, nome, criado_em, revogado_em, ultimo_uso, uploads, criador:profiles(nome)").order("criado_em", { ascending: false })).data ?? []) : [];
   const trier = statusTrier(cred);
   const agenteHabilitado = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  // retornos dos últimos 60 dias, para a tela diária
+  const { data: diario } = await supabase.from("conc_arquivos").select("id, nome, enviado_em, meta").eq("origem", "agente")
+    .gte("enviado_em", new Date(Date.now() - 60 * 86_400_000).toISOString()).order("enviado_em", { ascending: false }).limit(1000);
+  const ultimoContatoAgente = agentes.reduce<string | null>((m, a) => (a.ultimo_uso && (!m || a.ultimo_uso > m) ? a.ultimo_uso : m), null);
   const periodoDe = (meta: unknown) => (meta as { robo?: { periodo?: string } } | null)?.robo?.periodo ?? "";
   const agenteDe = (meta: unknown) => (meta as { agente?: string } | null)?.agente ?? "";
   const recusa = (resumo: unknown) => (resumo ?? {}) as { agente?: string; arquivo?: string; erro?: string };
@@ -229,6 +234,8 @@ export default async function RobosPage() {
             </ul>
           </div>
         )}
+
+        <RecebidosPorDia arquivos={diario ?? []} ultimoContato={ultimoContatoAgente} />
 
         {(recusados ?? []).length > 0 && (
           <div className="mt-4 border-t pt-3 text-sm">
