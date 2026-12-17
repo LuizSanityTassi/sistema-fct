@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { SECAO_GASTO_LABEL, SECOES_GASTO, type SecaoGasto } from "@/lib/chamados/gastos";
 import { formatarData, formatarMoeda } from "@/lib/formatos";
 import type { EstadoChamado } from "./actions";
+import { EditarGasto } from "./editar-gasto";
 
 type Gasto = { id: string; secao: SecaoGasto; descricao: string | null; valor: number; data_gasto: string };
 type Acao = (prev: EstadoChamado, fd: FormData) => Promise<EstadoChamado>;
@@ -19,12 +20,14 @@ export function GastosChamado({
   gastos,
   hoje,
   adicionar,
+  editar,
   remover,
 }: {
   ticketId: string;
   gastos: Gasto[];
   hoje: string;
   adicionar: Acao;
+  editar: (gastoId: string, prev: EstadoChamado, fd: FormData) => Promise<EstadoChamado>;
   remover: (fd: FormData) => Promise<void>;
 }) {
   const [estado, formAction] = useActionState(adicionar, {});
@@ -55,6 +58,10 @@ export function GastosChamado({
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <span className="tabular-nums">{formatarMoeda(g.valor)}</span>
+                <EditarGasto
+                  gasto={{ id: g.id, secao: g.secao, valor: g.valor, descricao: g.descricao, dataGasto: g.data_gasto }}
+                  action={editar.bind(null, g.id)}
+                />
                 <ConfirmarAcao
                   titulo="Excluir este gasto?"
                   descricao={`${SECAO_GASTO_LABEL[g.secao] ?? g.secao}: ${formatarMoeda(g.valor)}. Não dá para desfazer.`}

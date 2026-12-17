@@ -12,10 +12,7 @@ function texto(fd: FormData, nome: string) {
   return typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
 }
 
-export async function adicionarGasto(ticketId: string, _prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
-  const sessao = await getSessao();
-  if (!podeVerGastos(sessao)) return { erro: "Sem permissão para lançar gastos." };
-
+function lerCamposGasto(fd: FormData) {
   const secao = texto(fd, "secao");
   const valor = paraNumeroBR(texto(fd, "valor"));
   const descricao = texto(fd, "descricao");
@@ -26,6 +23,51 @@ export async function adicionarGasto(ticketId: string, _prev: EstadoChamado, fd:
   else if (valor >= 10_000_000) erros.valor = "Valor alto demais.";
   if (descricao && descricao.length > 300) erros.descricao = "Máximo de 300 caracteres.";
   if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data))) erros.data_gasto = "Informe a data.";
+  return { secao, valor, descricao, data, erros };
+}
+
+export async function editarGasto(gastoId: string, _prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
+  const sessao = await getSessao();
+  if (!podeVerGastos(sessao)) return { erro: "Sem permissão para editar gastos." };
+  const { secao, valor, descricao, data, erros } = lerCamposGasto(fd);
+  if (Object.keys(erros).length > 0) return { erro: "Confira os campos destacados.", erros };
+
+  const supabase = await createClient();
+  const { data: antes } = await supabase
+    .from("ticket_gastos")
+    .select("ticket_id, secao, valor, descricao, data_gasto")
+    .eq("id", gastoId)
+    .maybeSingle();
+  if (!antes) return { erro: "Gasto não encontrado." };
+
+  const { data: feitos, error } = await supabase
+    .from("ticket_gastos")
+    .update({ secao: secao as string, valor: valor as number, descricao: descricao ?? null, data_gasto: data as string })
+    .eq("id", gastoId)
+    .select("id");
+  if (error) return { erro: `Não foi possível salvar o gasto: ${error.message}` };
+  // RLS que nega o update não dá erro, só 0 linhas
+  if (!feitos || feitos.length === 0) return { erro: "Sem permissão para editar este gasto." };
+
+  await registrarAuditoria(supabase, {
+    userId: sessao.id,
+    acao: "editar",
+    entidade: "ticket_gastos",
+    registroId: gastoId,
+    anterior: { secao: antes.secao, valor: antes.valor, descricao: antes.descricao, data_gasto: antes.data_gasto },
+    novo: { secao, valor, descricao: descricao ?? null, data_gasto: data },
+  });
+  revalidatePath(`/chamados/${antes.ticket_id}`);
+  revalidatePath("/manutencao");
+  revalidatePath("/manutencao/gastos");
+  return { ok: "Gasto atualizado." };
+}
+
+export async function adicionarGasto(ticketId: string, _prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
+  const sessao = await getSessao();
+  if (!podeVerGastos(sessao)) return { erro: "Sem permissão para lançar gastos." };
+
+  const { secao, valor, descricao, data, erros } = lerCamposGasto(fd);
   if (Object.keys(erros).length > 0) return { erro: "Confira os campos destacados.", erros };
 
   const supabase = await createClient();
@@ -48,6 +90,7 @@ export async function adicionarGasto(ticketId: string, _prev: EstadoChamado, fd:
   });
   revalidatePath(`/chamados/${ticketId}`);
   revalidatePath("/manutencao");
+  revalidatePath("/manutencao/gastos");
   return { ok: "Gasto lançado." };
 }
 
@@ -74,4 +117,5 @@ export async function removerGasto(fd: FormData) {
   });
   revalidatePath(`/chamados/${ticketId}`);
   revalidatePath("/manutencao");
+  revalidatePath("/manutencao/gastos");
 }

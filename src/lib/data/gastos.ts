@@ -1,17 +1,48 @@
 // Gastos dos chamados de manutenção. Tudo pela RLS: só admin, Manutenção e Equipe de manutenção leem.
 import { ehUuid } from "@/lib/data/filiais";
-import { limitesDoMes, mesAtual, SECAO_GASTO_LABEL, type SecaoGasto } from "@/lib/chamados/gastos";
+import { ehSecaoGasto, limitesDoMes, mesAtual, SECAO_GASTO_LABEL, type SecaoGasto } from "@/lib/chamados/gastos";
 import { createClient } from "@/lib/supabase/server";
 
 export type FiltrosGastos = { mes: string; regional?: string; filial?: string };
 
-export function lerFiltrosGastos(sp: Record<string, string | string[] | undefined>): FiltrosGastos {
+function lerMesRegionalFilial(sp: Record<string, string | string[] | undefined>) {
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
   const mes = s("mes");
   return {
-    mes: /^\d{4}-(0[1-9]|1[0-2])$/.test(mes) ? mes : mesAtual(),
-    regional: s("regional") || undefined,
-    filial: ehUuid(s("filial")) ? s("filial") : undefined,
+    s,
+    base: {
+      mes: /^\d{4}-(0[1-9]|1[0-2])$/.test(mes) ? mes : mesAtual(),
+      regional: s("regional") || undefined,
+      filial: ehUuid(s("filial")) ? s("filial") : undefined,
+    } satisfies FiltrosGastos,
+  };
+}
+
+export function lerFiltrosGastos(sp: Record<string, string | string[] | undefined>): FiltrosGastos {
+  return lerMesRegionalFilial(sp).base;
+}
+
+export const TAMANHO_PAGINA_GASTOS = 25;
+
+export type FiltrosListaGastos = FiltrosGastos & {
+  /** busca livre: descrição, nº ou título do chamado, loja, quem lançou */
+  q?: string;
+  secao?: SecaoGasto;
+  /** id de quem lançou */
+  autor?: string;
+  pagina: number;
+};
+
+export function lerFiltrosListaGastos(sp: Record<string, string | string[] | undefined>): FiltrosListaGastos {
+  const { s, base } = lerMesRegionalFilial(sp);
+  const pagina = Number.parseInt(s("pagina"), 10);
+  const secao = s("secao");
+  return {
+    ...base,
+    q: s("q").slice(0, 80) || undefined,
+    secao: ehSecaoGasto(secao) ? secao : undefined,
+    autor: ehUuid(s("autor")) ? s("autor") : undefined,
+    pagina: Number.isFinite(pagina) && pagina > 0 ? pagina : 1,
   };
 }
 
@@ -19,7 +50,7 @@ export async function listarGastos(ticketId: string) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("ticket_gastos")
-    .select("id, secao, descricao, valor, data_gasto, created_at, autor:profiles(nome)")
+    .select("id, secao, descricao, valor, data_gasto, created_at, autor:profiles!ticket_gastos_created_by_fkey(nome)")
     .eq("ticket_id", ticketId)
     .order("data_gasto", { ascending: true })
     .order("created_at", { ascending: true });
@@ -37,51 +68,133 @@ export async function listarLojasComRegional() {
   return data;
 }
 
-/** Total gasto no mês (pela data do gasto), com corte por regional e filial. */
-export async function resumoGastosMes(f: FiltrosGastos) {
-  const { de, ate } = limitesDoMes(f.mes);
+export type GastoDoMes = {
+  id: string;
+  ticketId: string;
+  numero: number | null;
+  titulo: string;
+  secao: SecaoGasto;
+  descricao: string | null;
+  valor: number;
+  dataGasto: string;
+  autorId: string | null;
+  autor: string | null;
+  atualizadoEm: string | null;
+  unidade: { id: string; codigo: string; nome: string; regional: string | null } | null;
+};
+
+/** Todos os gastos do mês (pela data do gasto). Lê em lotes: o PostgREST devolve no máximo 1000 linhas por chamada. */
+async function carregarGastosMes(mes: string): Promise<GastoDoMes[]> {
+  const { de, ate } = limitesDoMes(mes);
   const supabase = await createClient();
-  // o PostgREST devolve no máximo 1000 linhas por chamada: lê o mês em lotes
   const LOTE = 1000;
-  const data = [];
+  const saida: GastoDoMes[] = [];
   for (let inicio = 0; ; inicio += LOTE) {
     const { data: lote, error } = await supabase
       .from("ticket_gastos")
-      .select("valor, secao, ticket:tickets(id, numero, branch_id, unidade:branches(id, codigo, nome, regional))")
+      .select(
+        "id, valor, secao, descricao, data_gasto, created_by, updated_at, autor:profiles!ticket_gastos_created_by_fkey(nome), ticket:tickets(id, numero, titulo, branch_id, unidade:branches(id, codigo, nome, regional))",
+      )
       .gte("data_gasto", de)
       .lt("data_gasto", ate)
-      .order("created_at")
+      .order("data_gasto", { ascending: false })
+      .order("created_at", { ascending: false })
       .order("id")
       .range(inicio, inicio + LOTE - 1);
     if (error) throw error;
-    data.push(...lote);
+    for (const g of lote) {
+      saida.push({
+        id: g.id,
+        ticketId: g.ticket?.id ?? "",
+        numero: g.ticket?.numero ?? null,
+        titulo: g.ticket?.titulo ?? "",
+        secao: g.secao as SecaoGasto,
+        descricao: g.descricao,
+        valor: Number(g.valor),
+        dataGasto: g.data_gasto,
+        autorId: g.created_by,
+        autor: g.autor?.nome ?? null,
+        atualizadoEm: g.updated_at,
+        unidade: g.ticket?.unidade ?? null,
+      });
+    }
     if (lote.length < LOTE) break;
   }
+  return saida;
+}
 
+function passaRegionalFilial(g: GastoDoMes, f: FiltrosGastos) {
+  if (f.filial && g.unidade?.id !== f.filial) return false;
+  if (f.regional && g.unidade?.regional !== f.regional) return false;
+  return true;
+}
+
+function somar(gastos: GastoDoMes[]) {
   let total = 0;
-  let quantidade = 0;
   const porSecao: Record<SecaoGasto, number> = { compra_material: 0, terceirizado: 0, troca_equipamento: 0 };
   const porLoja = new Map<string, { codigo: string; nome: string; total: number }>();
   const chamados = new Set<string>();
-  for (const g of data) {
-    const un = g.ticket?.unidade ?? null;
-    if (f.filial && un?.id !== f.filial) continue;
-    if (f.regional && un?.regional !== f.regional) continue;
-    const v = Number(g.valor);
-    total += v;
-    quantidade += 1;
-    if (g.ticket) chamados.add(g.ticket.id);
-    if (g.secao in SECAO_GASTO_LABEL) porSecao[g.secao as SecaoGasto] += v;
-    const chave = un?.id ?? "-";
-    const l = porLoja.get(chave) ?? { codigo: un?.codigo ?? "Sem unidade", nome: un?.nome ?? "", total: 0 };
-    l.total += v;
+  for (const g of gastos) {
+    total += g.valor;
+    if (g.ticketId) chamados.add(g.ticketId);
+    if (g.secao in SECAO_GASTO_LABEL) porSecao[g.secao] += g.valor;
+    const chave = g.unidade?.id ?? "-";
+    const l = porLoja.get(chave) ?? { codigo: g.unidade?.codigo ?? "Sem unidade", nome: g.unidade?.nome ?? "", total: 0 };
+    l.total += g.valor;
     porLoja.set(chave, l);
   }
   return {
     total,
-    quantidade,
+    quantidade: gastos.length,
     chamados: chamados.size,
     porSecao,
     porLoja: [...porLoja.entries()].map(([id, l]) => ({ id, ...l })).sort((a, b) => b.total - a.total),
+  };
+}
+
+/** Total gasto no mês (pela data do gasto), com corte por regional e filial. */
+export async function resumoGastosMes(f: FiltrosGastos) {
+  const todos = await carregarGastosMes(f.mes);
+  return somar(todos.filter((g) => passaRegionalFilial(g, f)));
+}
+
+function normalizar(t: string) {
+  return t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+}
+
+/** Lista da aba "Gastos do mês": filtros, busca, totais do que está filtrado e página. */
+export async function listarGastosDoMes(f: FiltrosListaGastos) {
+  const todos = await carregarGastosMes(f.mes);
+  const doCorte = todos.filter((g) => passaRegionalFilial(g, f));
+  // quem lançou: as opções vêm do corte de loja, sem o filtro de quem lançou, para dar para trocar de pessoa
+  const autores = [...new Map(doCorte.filter((g) => g.autorId).map((g) => [g.autorId as string, g.autor ?? "—"])).entries()]
+    .map(([id, nome]) => ({ id, nome }))
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+
+  const termo = f.q ? normalizar(f.q).replace(/^#/, "").trim() : "";
+  const filtrados = doCorte.filter((g) => {
+    if (f.secao && g.secao !== f.secao) return false;
+    if (f.autor && g.autorId !== f.autor) return false;
+    if (!termo) return true;
+    if (g.numero !== null && String(g.numero) === termo) return true;
+    const palheiro = normalizar(
+      [g.descricao, g.titulo, g.unidade?.codigo, g.unidade?.nome, g.autor, SECAO_GASTO_LABEL[g.secao], g.numero !== null ? `#${g.numero}` : ""]
+        .filter(Boolean)
+        .join(" "),
+    );
+    return palheiro.includes(termo);
+  });
+
+  const total = filtrados.length;
+  const paginas = Math.max(1, Math.ceil(total / TAMANHO_PAGINA_GASTOS));
+  const pagina = Math.min(f.pagina, paginas);
+  const de = (pagina - 1) * TAMANHO_PAGINA_GASTOS;
+  return {
+    itens: filtrados.slice(de, de + TAMANHO_PAGINA_GASTOS),
+    total,
+    pagina,
+    paginas,
+    resumo: somar(filtrados),
+    autores,
   };
 }

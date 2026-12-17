@@ -14,7 +14,7 @@ import { listarGastos } from "@/lib/data/gastos";
 import { formatarDataHora } from "@/lib/formatos";
 import { alterarStatusChamado, assumirChamado, atribuirChamado, comentarChamado } from "../actions";
 import { AlterarStatusChamado, AtribuirChamado, ComentarioForm } from "../acoes-chamado";
-import { adicionarGasto, removerGasto } from "../gastos-actions";
+import { adicionarGasto, editarGasto, removerGasto } from "../gastos-actions";
 import { GastosChamado } from "../gastos-chamado";
 import { BadgeStatusChamado, BadgeTipo } from "../badges-chamado";
 
@@ -113,7 +113,7 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
             )}
           </section>
 
-          {verGastos && <GastosChamado ticketId={t.id} gastos={gastos} hoje={dataHoje()} adicionar={adicionarGasto.bind(null, t.id)} remover={removerGasto} />}
+          {verGastos && <GastosChamado ticketId={t.id} gastos={gastos} hoje={dataHoje()} adicionar={adicionarGasto.bind(null, t.id)} editar={editarGasto} remover={removerGasto} />}
 
           <section className="rounded-xl border bg-card p-5">
             <h2 className="mb-4 text-sm font-semibold">Linha do tempo</h2>

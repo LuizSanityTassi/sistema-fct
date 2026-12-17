@@ -8533,6 +8533,8 @@ export type Database = {
           id: string
           secao: string
           ticket_id: string
+          updated_at: string | null
+          updated_by: string | null
           valor: number
         }
         Insert: {
@@ -8543,6 +8545,8 @@ export type Database = {
           id?: string
           secao: string
           ticket_id: string
+          updated_at?: string | null
+          updated_by?: string | null
           valor: number
         }
         Update: {
@@ -8553,6 +8557,8 @@ export type Database = {
           id?: string
           secao?: string
           ticket_id?: string
+          updated_at?: string | null
+          updated_by?: string | null
           valor?: number
         }
         Relationships: [
