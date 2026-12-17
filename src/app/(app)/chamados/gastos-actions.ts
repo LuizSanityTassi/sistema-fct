@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
-import { ehSecaoGasto, paraNumeroBR, podeAprovarGastos, podeVerGastos } from "@/lib/chamados/gastos";
+import { AVISO_APROVACAO_RETIRADA, ehSecaoGasto, paraNumeroBR, podeAprovarGastos, podeExcluirGastos, podeVerGastos } from "@/lib/chamados/gastos";
+import { coordenaFilialDoChamado } from "@/lib/data/gastos";
 import { createClient } from "@/lib/supabase/server";
 import type { EstadoChamado } from "./actions";
 
@@ -63,19 +64,23 @@ export async function editarGasto(gastoId: string, _prev: EstadoChamado, fd: For
   // o banco derruba a aprovação quando valor, seção, descrição ou data mudam: avisa quem editou
   const mudou =
     antes.secao !== secao || Number(antes.valor) !== valor || (antes.descricao ?? null) !== (descricao ?? null) || antes.data_gasto !== data;
-  return { ok: antes.aprovado_em && mudou ? "Gasto atualizado. A aprovação foi retirada e ele voltou a aguardar aprovação." : "Gasto atualizado." };
+  return { ok: antes.aprovado_em && mudou ? `Gasto atualizado. ${AVISO_APROVACAO_RETIRADA}` : "Gasto atualizado." };
 }
 
 export async function adicionarGasto(ticketId: string, _prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
   const sessao = await getSessao();
-  if (!podeVerGastos(sessao)) return { erro: "Sem permissão para lançar gastos." };
+  // manutenção, admin e Equipe de manutenção lançam em qualquer chamado de manutenção; coordenador, só nos da regional dele
+  if (!podeVerGastos(sessao) && sessao.papel !== "coordenador") return { erro: "Sem permissão para lançar gastos." };
 
   const { secao, valor, descricao, data, erros } = lerCamposGasto(fd);
   if (Object.keys(erros).length > 0) return { erro: "Confira os campos destacados.", erros };
 
   const supabase = await createClient();
-  const { data: t } = await supabase.from("tickets").select("id, categoria").eq("id", ticketId).maybeSingle();
+  const { data: t } = await supabase.from("tickets").select("id, categoria, branch_id").eq("id", ticketId).maybeSingle();
   if (!t || t.categoria !== "manutencao") return { erro: "Gastos só em chamados de manutenção." };
+  if (!podeVerGastos(sessao) && !(await coordenaFilialDoChamado(sessao, t.branch_id))) {
+    return { erro: "Sem permissão para lançar gastos neste chamado." };
+  }
 
   const { data: criado, error } = await supabase
     .from("ticket_gastos")
@@ -104,17 +109,23 @@ export async function aprovarGasto(fd: FormData) {
   const id = texto(fd, "id");
   const ticketId = texto(fd, "ticket_id");
   const desfazer = texto(fd, "desfazer") === "1";
-  // valor que o aprovador viu na tela: se o gasto mudou desde então, nada é aprovado
+  // o que o aprovador viu na tela: se o gasto mudou desde então (valor, seção, data ou descrição), nada é aprovado
   const valorVisto = Number(texto(fd, "valor"));
-  if (!id || !ticketId || !Number.isFinite(valorVisto)) return;
+  const secaoVista = texto(fd, "secao");
+  const dataVista = texto(fd, "data_gasto");
+  const descricaoVista = texto(fd, "descricao");
+  if (!id || !ticketId || !Number.isFinite(valorVisto) || !secaoVista || !dataVista) return;
   const supabase = await createClient();
   // o trigger grava a hora e quem aprovou; aqui só se pede a mudança, e só sobre o estado que estava na tela
-  const base = supabase
+  let base = supabase
     .from("ticket_gastos")
     .update({ aprovado_em: desfazer ? null : new Date().toISOString() })
     .eq("id", id)
     .eq("ticket_id", ticketId)
-    .eq("valor", valorVisto);
+    .eq("valor", valorVisto)
+    .eq("secao", secaoVista)
+    .eq("data_gasto", dataVista);
+  base = descricaoVista ? base.eq("descricao", descricaoVista) : base.is("descricao", null);
   const { data: feitos, error } = await (desfazer ? base.not("aprovado_em", "is", null) : base.is("aprovado_em", null)).select("id");
   if (error) {
     console.error("[gastos] aprovar:", error.message);
@@ -140,7 +151,7 @@ export async function aprovarGasto(fd: FormData) {
 
 export async function removerGasto(fd: FormData) {
   const sessao = await getSessao();
-  if (!podeVerGastos(sessao)) return;
+  if (!podeExcluirGastos(sessao)) return;
   const id = texto(fd, "id");
   const ticketId = texto(fd, "ticket_id");
   if (!id || !ticketId) return;

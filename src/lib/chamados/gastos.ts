@@ -24,6 +24,14 @@ export function podeAprovarGastos(sessao: { equipeManutencao: boolean }) {
   return sessao.equipeManutencao;
 }
 
+/** Excluir gasto segue a mesma regra de aprovar: só o subcargo Equipe de manutenção. Igual à regra do banco (0214). */
+export function podeExcluirGastos(sessao: { equipeManutencao: boolean }) {
+  return sessao.equipeManutencao;
+}
+
+/** Trecho da resposta de editarGasto que avisa que a aprovação caiu; o diálogo de edição o usa para não fechar sem mostrar. */
+export const AVISO_APROVACAO_RETIRADA = "A aprovação foi retirada e ele voltou a aguardar aprovação.";
+
 export function ehSecaoGasto(v: unknown): v is SecaoGasto {
   return typeof v === "string" && v in SECAO_GASTO_LABEL;
 }

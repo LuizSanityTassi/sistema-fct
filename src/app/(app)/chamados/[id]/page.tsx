@@ -10,7 +10,7 @@ import { ETAPAS_CHAMADO, papelAtende, STATUS_CHAMADO_LABEL, STATUS_ENCERRADOS, T
 import { COR_SLA, duracao, situacaoSla } from "@/lib/chamados/sla";
 import { dataHoje, podeAprovarGastos, podeVerGastos } from "@/lib/chamados/gastos";
 import { linhaDoTempo, listarAtendentes, obterChamado } from "@/lib/data/chamados";
-import { listarGastos } from "@/lib/data/gastos";
+import { coordenaFilialDoChamado, listarGastos } from "@/lib/data/gastos";
 import { formatarDataHora } from "@/lib/formatos";
 import { alterarStatusChamado, assumirChamado, atribuirChamado, comentarChamado } from "../actions";
 import { AlterarStatusChamado, AtribuirChamado, ComentarioForm } from "../acoes-chamado";
@@ -44,7 +44,9 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
   const transicoes = atendente ? TRANSICOES[t.status] : solicitante ? TRANSICOES_SOLICITANTE[t.status] : [];
   const podeAssumir = !encerrado && papelAtende(sessao.papel, t.categoria, sessao.equipeManutencao) && t.responsavel !== sessao.id;
   const [itens, atendentes] = await Promise.all([linhaDoTempo(id), atendente && !encerrado ? listarAtendentes() : Promise.resolve([])]);
-  const verGastos = t.categoria === "manutencao" && podeVerGastos(sessao);
+  // gasto: manutenção, admin e Equipe de manutenção em qualquer chamado de manutenção; coordenador só nos da regional dele (e só lança)
+  const gestaoGastos = podeVerGastos(sessao);
+  const verGastos = t.categoria === "manutencao" && (gestaoGastos || (await coordenaFilialDoChamado(sessao, t.branch_id)));
   const gastos = verGastos ? await listarGastos(id) : [];
   const sla = situacaoSla(t);
   // trilho: as duas esperas ficam na etapa "Em atendimento"; cancelado mostra o trilho apagado
@@ -113,7 +115,7 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
             )}
           </section>
 
-          {verGastos && <GastosChamado ticketId={t.id} gastos={gastos} hoje={dataHoje()} adicionar={adicionarGasto.bind(null, t.id)} editar={editarGasto} remover={removerGasto} podeAprovar={podeAprovarGastos(sessao)} aprovar={aprovarGasto} />}
+          {verGastos && <GastosChamado ticketId={t.id} gastos={gastos} hoje={dataHoje()} adicionar={adicionarGasto.bind(null, t.id)} editar={editarGasto} remover={removerGasto} podeEditar={gestaoGastos} podeAprovar={podeAprovarGastos(sessao)} aprovar={aprovarGasto} />}
 
           <section className="rounded-xl border bg-card p-5">
             <h2 className="mb-4 text-sm font-semibold">Linha do tempo</h2>

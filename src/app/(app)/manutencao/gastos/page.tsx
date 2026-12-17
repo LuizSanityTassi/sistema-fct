@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
-import { mesAtual, podeVerGastos, SECAO_GASTO_LABEL, SECOES_GASTO } from "@/lib/chamados/gastos";
+import { mesAtual, podeExcluirGastos, podeVerGastos, SECAO_GASTO_LABEL, SECOES_GASTO } from "@/lib/chamados/gastos";
 import { lerFiltrosListaGastos, listarGastosDoMes, listarLojasComRegional, TAMANHO_PAGINA_GASTOS } from "@/lib/data/gastos";
 import { formatarData, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { editarGasto, removerGasto } from "../../chamados/gastos-actions";
@@ -174,15 +174,17 @@ export default async function GastosDoMesPage({ searchParams }: PageProps<"/manu
                         gasto={{ id: g.id, secao: g.secao, valor: g.valor, descricao: g.descricao, dataGasto: g.dataGasto }}
                         action={editarGasto.bind(null, g.id)}
                       />
-                      <ConfirmarAcao
-                        titulo="Excluir este gasto?"
-                        descricao={`${SECAO_GASTO_LABEL[g.secao] ?? g.secao}: ${formatarMoeda(g.valor)} (chamado #${g.numero}). Não dá para desfazer.`}
-                        rotuloBotao="Excluir"
-                        rotuloConfirmar="Excluir"
-                        variant="destructive"
-                        action={removerGasto}
-                        campos={{ id: g.id, ticket_id: g.ticketId }}
-                      />
+                      {podeExcluirGastos(sessao) && (
+                        <ConfirmarAcao
+                          titulo="Excluir este gasto?"
+                          descricao={`${SECAO_GASTO_LABEL[g.secao] ?? g.secao}: ${formatarMoeda(g.valor)} (chamado #${g.numero}). Não dá para desfazer.`}
+                          rotuloBotao="Excluir"
+                          rotuloConfirmar="Excluir"
+                          variant="destructive"
+                          action={removerGasto}
+                          campos={{ id: g.id, ticket_id: g.ticketId }}
+                        />
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>

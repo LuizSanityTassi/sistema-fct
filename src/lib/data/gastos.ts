@@ -72,7 +72,18 @@ export async function listarGastos(ticketId: string) {
   }));
 }
 
-export type GastoChamado = Awaited<ReturnType<typeof listarGastos>>[number];
+/**
+ * Coordenador de vendas que coordena a regional da filial do chamado (profiles.regional = branches.regional).
+ * Ele vê os chamados dessas filiais e lança gasto neles; quem edita, aprova e exclui continua sendo outro perfil.
+ */
+export async function coordenaFilialDoChamado(sessao: { papel: string; regional: string | null }, branchId: string | null) {
+  if (sessao.papel !== "coordenador" || !sessao.regional || !branchId) return false;
+  const supabase = await createClient();
+  const { data } = await supabase.from("branches").select("regional").eq("id", branchId).maybeSingle();
+  return data?.regional === sessao.regional;
+}
+
+export type GastoChamado =Awaited<ReturnType<typeof listarGastos>>[number];
 
 /** Lojas com a regional, para os filtros do painel. */
 export async function listarLojasComRegional() {

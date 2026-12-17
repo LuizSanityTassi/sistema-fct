@@ -3,11 +3,11 @@
 import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
-import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { SECOES_GASTO, type SecaoGasto } from "@/lib/chamados/gastos";
+import { AVISO_APROVACAO_RETIRADA, SECOES_GASTO, type SecaoGasto } from "@/lib/chamados/gastos";
 import type { EstadoChamado } from "./actions";
 
 type Acao = (prev: EstadoChamado, fd: FormData) => Promise<EstadoChamado>;
@@ -18,9 +18,14 @@ export type GastoEditavel = { id: string; secao: SecaoGasto; valor: number; desc
 export function EditarGasto({ gasto, action }: { gasto: GastoEditavel; action: Acao }) {
   const [aberto, setAberto] = React.useState(false);
   // fecha o diálogo quando salva (direto no envio, sem efeito)
+  // se a edição derrubou a aprovação, o diálogo fica aberto com o aviso para a pessoa ler
+  const [aviso, setAviso] = React.useState<string | undefined>();
   const [estado, formAction] = useActionState(async (prev: EstadoChamado, fd: FormData) => {
     const resultado = await action(prev, fd);
-    if (resultado.ok) setAberto(false);
+    if (resultado.ok) {
+      if (resultado.ok.includes(AVISO_APROVACAO_RETIRADA)) setAviso(resultado.ok);
+      else setAberto(false);
+    }
     return resultado;
   }, {});
   const id = `gasto-${gasto.id}`;
@@ -34,6 +39,7 @@ export function EditarGasto({ gasto, action }: { gasto: GastoEditavel; action: A
     setValor(gasto.valor.toFixed(2).replace(".", ","));
     setData(gasto.dataGasto);
     setDescricao(gasto.descricao ?? "");
+    setAviso(undefined);
     setAberto(true);
   }
 
@@ -50,6 +56,7 @@ export function EditarGasto({ gasto, action }: { gasto: GastoEditavel; action: A
           </DialogHeader>
           <form action={formAction} noValidate className="space-y-4">
             <ErroFormulario mensagem={estado.erro} />
+            <AvisoSucesso mensagem={aviso} />
             <div className="grid gap-3 sm:grid-cols-3">
               <Campo id={`${id}-secao`} label="Seção" obrigatorio erro={estado.erros?.secao}>
                 <SelectNativo id={`${id}-secao`} name="secao" value={secao} onChange={(e) => setSecao(e.target.value)}>
