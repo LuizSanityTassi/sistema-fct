@@ -417,7 +417,9 @@ async function analisarAnomalias(
   const hist = new Map<string, HistoricoFornecedor>();
   // lotes pequenos: com 500 CNPJs de uma vez a consulta estoura o tempo limite do banco (faixas grandes, como a da Nazário)
   for (let i = 0; i < raizes.length; i += 100) {
+    const inicioLote = Date.now();
     const { data, error } = await supabase.rpc("conc_fornecedor_historico", { p_raizes: raizes.slice(i, i + 100) });
+    console.log("[historico fornecedores]", JSON.stringify({ lote: i / 100 + 1, de: Math.ceil(raizes.length / 100), raizes: Math.min(100, raizes.length - i), ms: Date.now() - inicioLote, erro: error?.message ?? null }));
     if (error) throw new Error(`Não consegui ler o histórico dos fornecedores: ${error.message}`);
     for (const h of data ?? []) hist.set(h.raiz, { n: Number(h.n), cnpjs: h.cnpjs ?? [], bancos: h.bancos ?? [], valores: ((h.valores as [string, number][] | null) ?? []).map(([k, v]) => [k, Number(v)]) });
   }
