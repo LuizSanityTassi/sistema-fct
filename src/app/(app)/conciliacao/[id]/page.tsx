@@ -92,6 +92,16 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
   const anomaliasLista = (r.anomaliasLista ?? []).filter((a) => (a.vencimento ?? "") >= INICIO_OPERACAO);
   const anomaliasGraves = anomaliasLista.filter((a) => a.avisos.some(anomaliaGrave)).length;
   const itens = resultado?.itens ?? [];
+  // quando cada arquivo do DDA chegou no sistema (o item guarda o nome do arquivo de origem)
+  const chegadaDda = await (async () => {
+    const nomes = [...new Set(itens.map((i) => (i.dados as { dda?: { arquivo?: string } | null } | null)?.dda?.arquivo).filter((n): n is string => !!n))];
+    const mapa = new Map<string, string>();
+    if (!nomes.length) return mapa;
+    const supabase = await createClient();
+    const { data } = await supabase.from("conc_arquivos").select("nome, enviado_em").in("nome", nomes).order("enviado_em", { ascending: false });
+    for (const a of data ?? []) if (!mapa.has(a.nome)) mapa.set(a.nome, a.enviado_em);
+    return mapa;
+  })();
   const pendencias = await (async () => {
     if (!itens.length) return new Map<string, { status: "pendente" | "em_analise" | "resolvido" | "justificado"; auto: boolean; motivo: string | null }>();
     const supabase = await createClient();
@@ -451,6 +461,11 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
                         <TableCell className="hidden max-w-xs text-xs text-muted-foreground lg:table-cell">
                           {it.documento && <p className="truncate" title={it.documento}>Trier: {it.documento}</p>}
                           {it.numdoc && <p className="truncate">Boleto: {it.numdoc}</p>}
+                          {(() => {
+                            const arq = (it.dados as { dda?: { arquivo?: string } | null } | null)?.dda?.arquivo;
+                            const chegou = arq ? chegadaDda.get(arq) : undefined;
+                            return chegou ? <p className="truncate text-emerald-800">DDA chegou: {formatarDataHora(chegou)}</p> : null;
+                          })()}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
                           {formatarMoeda(it.valor)}
