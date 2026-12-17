@@ -46,3 +46,6 @@ next-env.d.ts
 
 # amostras locais de teste (dados reais, nunca no Git)
 public/_amostras/
+
+# SQL gerado pelo scripts/escala-f003-sql.ts
+scripts/sql-escala-f003/
