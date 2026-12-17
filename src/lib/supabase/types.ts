@@ -8524,6 +8524,54 @@ export type Database = {
           },
         ]
       }
+      ticket_gastos: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          data_gasto: string
+          descricao: string | null
+          id: string
+          secao: string
+          ticket_id: string
+          valor: number
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          data_gasto?: string
+          descricao?: string | null
+          id?: string
+          secao: string
+          ticket_id: string
+          valor: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          data_gasto?: string
+          descricao?: string | null
+          id?: string
+          secao?: string
+          ticket_id?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ticket_gastos_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ticket_gastos_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ticket_history: {
         Row: {
           acao: string

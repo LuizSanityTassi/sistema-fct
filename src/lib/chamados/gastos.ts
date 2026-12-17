@@ -1,0 +1,50 @@
+// Gastos do reparo nos chamados de manutenção.
+
+export const SECOES_GASTO = [
+  { valor: "compra_material", rotulo: "Compra de material" },
+  { valor: "terceirizado", rotulo: "Terceirizado" },
+  { valor: "troca_equipamento", rotulo: "Troca de equipamento" },
+] as const;
+
+export type SecaoGasto = (typeof SECOES_GASTO)[number]["valor"];
+
+export const SECAO_GASTO_LABEL: Record<SecaoGasto, string> = {
+  compra_material: "Compra de material",
+  terceirizado: "Terceirizado",
+  troca_equipamento: "Troca de equipamento",
+};
+
+/** Só admin, Manutenção e o subcargo Equipe de manutenção veem e lançam gastos (igual à regra do banco). */
+export function podeVerGastos(sessao: { papel: string; equipeManutencao: boolean }) {
+  return sessao.papel === "admin" || sessao.papel === "manutencao" || sessao.equipeManutencao;
+}
+
+export function ehSecaoGasto(v: unknown): v is SecaoGasto {
+  return typeof v === "string" && v in SECAO_GASTO_LABEL;
+}
+
+/** "1.234,56", "1234,56" ou "1234.56" → número; vazio ou inválido → null. */
+export function paraNumeroBR(texto: string | undefined | null): number | null {
+  if (!texto) return null;
+  let t = texto.replace(/[R$\s]/g, "");
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Mês corrente (fuso de Brasília) no formato AAAA-MM. */
+export function mesAtual() {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit" }).format(new Date());
+}
+
+export function dataHoje() {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
+}
+
+/** Primeiro dia do mês e primeiro dia do mês seguinte, de "AAAA-MM". */
+export function limitesDoMes(mes: string) {
+  const [a, m] = mes.split("-").map(Number);
+  const prox = m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, "0")}`;
+  return { de: `${mes}-01`, ate: `${prox}-01` };
+}

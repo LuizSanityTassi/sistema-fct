@@ -1,0 +1,119 @@
+"use client";
+
+import * as React from "react";
+import { useActionState } from "react";
+import { BotaoSalvar } from "@/components/form/botao-salvar";
+import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
+import { Input } from "@/components/ui/input";
+import { SECAO_GASTO_LABEL, SECOES_GASTO, type SecaoGasto } from "@/lib/chamados/gastos";
+import { formatarData, formatarMoeda } from "@/lib/formatos";
+import type { EstadoChamado } from "./actions";
+
+type Gasto = { id: string; secao: SecaoGasto; descricao: string | null; valor: number; data_gasto: string };
+type Acao = (prev: EstadoChamado, fd: FormData) => Promise<EstadoChamado>;
+
+/** Gastos do reparo: lista, formulário para somar mais um e o total do chamado. */
+export function GastosChamado({
+  ticketId,
+  gastos,
+  hoje,
+  adicionar,
+  remover,
+}: {
+  ticketId: string;
+  gastos: Gasto[];
+  hoje: string;
+  adicionar: Acao;
+  remover: (fd: FormData) => Promise<void>;
+}) {
+  const [estado, formAction] = useActionState(adicionar, {});
+  const ref = React.useRef<HTMLFormElement>(null);
+  React.useEffect(() => {
+    if (estado.ok) ref.current?.reset();
+  }, [estado]);
+
+  const total = gastos.reduce((s, g) => s + g.valor, 0);
+  const porSecao = SECOES_GASTO.map((s) => ({ ...s, total: gastos.filter((g) => g.secao === s.valor).reduce((a, g) => a + g.valor, 0) })).filter((s) => s.total > 0);
+
+  return (
+    <section className="rounded-xl border bg-card p-5">
+      <h2 className="mb-4 text-sm font-semibold">Gastos do reparo</h2>
+
+      {gastos.length === 0 ? (
+        <p className="mb-4 text-sm text-muted-foreground">Nenhum gasto lançado.</p>
+      ) : (
+        <ul className="mb-4 divide-y rounded-lg border">
+          {gastos.map((g) => (
+            <li key={g.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+              <div className="min-w-0">
+                <p className="font-medium">{SECAO_GASTO_LABEL[g.secao] ?? g.secao}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {formatarData(g.data_gasto)}
+                  {g.descricao ? ` · ${g.descricao}` : ""}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="tabular-nums">{formatarMoeda(g.valor)}</span>
+                <ConfirmarAcao
+                  titulo="Excluir este gasto?"
+                  descricao={`${SECAO_GASTO_LABEL[g.secao] ?? g.secao}: ${formatarMoeda(g.valor)}. Não dá para desfazer.`}
+                  rotuloBotao="Excluir"
+                  rotuloConfirmar="Excluir"
+                  variant="destructive"
+                  action={remover}
+                  campos={{ id: g.id, ticket_id: ticketId }}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <form ref={ref} action={formAction} noValidate className="space-y-3 rounded-lg border bg-muted/30 p-3">
+        <ErroFormulario mensagem={estado.erro} />
+        <AvisoSucesso mensagem={estado.ok} />
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Campo id="gasto-secao" label="Seção" obrigatorio erro={estado.erros?.secao}>
+            <SelectNativo id="gasto-secao" name="secao" defaultValue="" aria-invalid={!!estado.erros?.secao}>
+              <option value="" disabled>
+                Escolher…
+              </option>
+              {SECOES_GASTO.map((s) => (
+                <option key={s.valor} value={s.valor}>
+                  {s.rotulo}
+                </option>
+              ))}
+            </SelectNativo>
+          </Campo>
+          <Campo id="gasto-valor" label="Valor (R$)" obrigatorio erro={estado.erros?.valor}>
+            <Input id="gasto-valor" name="valor" inputMode="decimal" placeholder="0,00" aria-invalid={!!estado.erros?.valor} />
+          </Campo>
+          <Campo id="gasto-data" label="Data" obrigatorio erro={estado.erros?.data_gasto}>
+            <Input id="gasto-data" name="data_gasto" type="date" defaultValue={hoje} aria-invalid={!!estado.erros?.data_gasto} />
+          </Campo>
+        </div>
+        <Campo id="gasto-descricao" label="Descrição (opcional)" erro={estado.erros?.descricao}>
+          <Input id="gasto-descricao" name="descricao" maxLength={300} placeholder="Ex.: compressor novo, mão de obra do eletricista" />
+        </Campo>
+        <div className="flex justify-end">
+          <BotaoSalvar rotuloPendente="Salvando…">Adicionar gasto</BotaoSalvar>
+        </div>
+      </form>
+
+      <div className="mt-4 flex items-baseline justify-between border-t pt-3">
+        <div className="text-xs text-muted-foreground">
+          {porSecao.map((s) => (
+            <p key={s.valor}>
+              {s.rotulo}: {formatarMoeda(s.total)}
+            </p>
+          ))}
+        </div>
+        <p className="text-sm">
+          <span className="text-muted-foreground">Total do chamado: </span>
+          <strong className="numero">{formatarMoeda(total)}</strong>
+        </p>
+      </div>
+    </section>
+  );
+}

@@ -1,11 +1,15 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { SelectNativo } from "@/components/form/campo";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { exigirAcesso } from "@/lib/auth/session";
+import { podeVerGastos, SECOES_GASTO } from "@/lib/chamados/gastos";
 import { rotuloTipo } from "@/lib/chamados/tipos";
 import { descreverHorasMedias, filaSetor, resumoFilaSetor } from "@/lib/data/fila-setor";
-import { descreverPeriodo } from "@/lib/formatos";
+import { lerFiltrosGastos, listarLojasComRegional, resumoGastosMes } from "@/lib/data/gastos";
+import { descreverPeriodo, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { BadgePrioridade, BadgeStatusChamado } from "../chamados/badges-chamado";
 
 export const metadata = { title: "Manutenção" };
@@ -22,9 +26,21 @@ function Kpi({ rotulo, valor, nota, href, tom }: { rotulo: string; valor: string
   );
 }
 
-export default async function ManutencaoPage() {
-  await exigirAcesso("/manutencao");
-  const [fila, chamados] = await Promise.all([resumoFilaSetor("manutencao"), filaSetor("manutencao", 10)]);
+const NOME_MES = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
+
+export default async function ManutencaoPage({ searchParams }: PageProps<"/manutencao">) {
+  const [sessao, sp] = await Promise.all([exigirAcesso("/manutencao"), searchParams]);
+  const verGastos = podeVerGastos(sessao);
+  const filtros = lerFiltrosGastos(sp);
+  const [fila, chamados, lojas, gastos] = await Promise.all([
+    resumoFilaSetor("manutencao"),
+    filaSetor("manutencao", 10),
+    verGastos ? listarLojasComRegional() : Promise.resolve([]),
+    verGastos ? resumoGastosMes(filtros) : Promise.resolve(null),
+  ]);
+  const regionais = [...new Set(lojas.map((l) => l.regional).filter((r): r is string => !!r))].sort();
+  const lojasDaRegional = filtros.regional ? lojas.filter((l) => l.regional === filtros.regional) : lojas;
+  const nomeMes = NOME_MES.format(new Date(`${filtros.mes}-01T00:00:00Z`));
 
   return (
     <>
@@ -39,6 +55,67 @@ export default async function ManutencaoPage() {
           </Button>
         }
       />
+
+      {gastos && (
+        <section className="mb-6 rounded-xl border bg-card p-4">
+          <form method="get" className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[auto_1fr_1fr_auto_auto] lg:items-center">
+            <Input type="month" name="mes" defaultValue={filtros.mes} aria-label="Mês" className="lg:w-44" />
+            <SelectNativo name="regional" defaultValue={filtros.regional ?? ""} aria-label="Regional">
+              <option value="">Todas as regionais</option>
+              {regionais.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </SelectNativo>
+            <SelectNativo name="filial" defaultValue={filtros.filial ?? ""} aria-label="Filial">
+              <option value="">Todas as filiais</option>
+              {lojasDaRegional.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.codigo} — {l.nome}
+                </option>
+              ))}
+            </SelectNativo>
+            <Button type="submit" variant="outline">
+              Filtrar
+            </Button>
+            <Button type="button" variant="ghost" nativeButton={false} render={<Link href="/manutencao" />}>
+              Limpar
+            </Button>
+          </form>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div>
+              <p className="rotulo">Total gasto em {nomeMes}</p>
+              <p className="mt-1 numero">{formatarMoeda(gastos.total)}</p>
+              <p className="text-xs text-muted-foreground">
+                {pluralizar(gastos.quantidade, "gasto", "gastos")} em {pluralizar(gastos.chamados, "chamado", "chamados")}
+              </p>
+            </div>
+            <ul className="space-y-1 text-sm">
+              {SECOES_GASTO.map((s) => (
+                <li key={s.valor} className="flex justify-between gap-3">
+                  <span className="text-muted-foreground">{s.rotulo}</span>
+                  <span className="tabular-nums">{formatarMoeda(gastos.porSecao[s.valor])}</span>
+                </li>
+              ))}
+            </ul>
+            <ul className="max-h-32 space-y-1 overflow-y-auto text-sm">
+              {gastos.porLoja.length === 0 ? (
+                <li className="text-muted-foreground">Nenhum gasto neste filtro.</li>
+              ) : (
+                gastos.porLoja.map((l) => (
+                  <li key={l.id} className="flex justify-between gap-3">
+                    <span className="truncate" title={l.nome}>
+                      {l.codigo} {l.nome && <span className="text-muted-foreground">· {l.nome}</span>}
+                    </span>
+                    <span className="shrink-0 tabular-nums">{formatarMoeda(l.total)}</span>
+                  </li>
+                ))
+              )}
+            </ul>
+          </div>
+        </section>
+      )}
 
       <section className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi rotulo="Chamados em aberto" valor={fila.abertos} nota={`${fila.semResponsavel} sem responsável`} href={LISTA} />

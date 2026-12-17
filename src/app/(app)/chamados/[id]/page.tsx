@@ -8,10 +8,14 @@ import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
 import { ETAPAS_CHAMADO, papelAtende, STATUS_CHAMADO_LABEL, STATUS_ENCERRADOS, TRANSICOES, TRANSICOES_SOLICITANTE } from "@/lib/chamados/rotulos";
 import { COR_SLA, duracao, situacaoSla } from "@/lib/chamados/sla";
+import { dataHoje, podeVerGastos } from "@/lib/chamados/gastos";
 import { linhaDoTempo, listarAtendentes, obterChamado } from "@/lib/data/chamados";
+import { listarGastos } from "@/lib/data/gastos";
 import { formatarDataHora } from "@/lib/formatos";
 import { alterarStatusChamado, assumirChamado, atribuirChamado, comentarChamado } from "../actions";
 import { AlterarStatusChamado, AtribuirChamado, ComentarioForm } from "../acoes-chamado";
+import { adicionarGasto, removerGasto } from "../gastos-actions";
+import { GastosChamado } from "../gastos-chamado";
 import { BadgeStatusChamado, BadgeTipo } from "../badges-chamado";
 
 export async function generateMetadata({ params }: PageProps<"/chamados/[id]">): Promise<Metadata> {
@@ -40,6 +44,8 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
   const transicoes = atendente ? TRANSICOES[t.status] : solicitante ? TRANSICOES_SOLICITANTE[t.status] : [];
   const podeAssumir = !encerrado && papelAtende(sessao.papel, t.categoria, sessao.equipeManutencao) && t.responsavel !== sessao.id;
   const [itens, atendentes] = await Promise.all([linhaDoTempo(id), atendente && !encerrado ? listarAtendentes() : Promise.resolve([])]);
+  const verGastos = t.categoria === "manutencao" && podeVerGastos(sessao);
+  const gastos = verGastos ? await listarGastos(id) : [];
   const sla = situacaoSla(t);
   // trilho: as duas esperas ficam na etapa "Em atendimento"; cancelado mostra o trilho apagado
   const etapaAtual = t.status === "aguardando_usuario" || t.status === "aguardando_terceiro" ? "em_atendimento" : t.status;
@@ -106,6 +112,8 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
               <p className="text-sm text-muted-foreground">Sem descrição.</p>
             )}
           </section>
+
+          {verGastos && <GastosChamado ticketId={t.id} gastos={gastos} hoje={dataHoje()} adicionar={adicionarGasto.bind(null, t.id)} remover={removerGasto} />}
 
           <section className="rounded-xl border bg-card p-5">
             <h2 className="mb-4 text-sm font-semibold">Linha do tempo</h2>
