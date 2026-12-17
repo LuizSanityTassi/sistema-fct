@@ -21,6 +21,7 @@ import {
   totaisLancamentos,
 } from "@/lib/data/financeiro";
 import { moedaFin } from "@/lib/financeiro/formatos";
+import { naSelecaoUnidade } from "@/lib/financeiro/terceiras";
 import { podeFecharMes, podeLancar, podeReabrirMes } from "@/lib/financeiro/permissoes";
 import { GRUPOS_FINANCEIROS, ORIGEM_FIN_LABEL, ordemGrupo, TIPO_FIN_LABEL, TIPOS_FIN } from "@/lib/financeiro/rotulos";
 import { formatarData, formatarMoeda, pluralizar } from "@/lib/formatos";
@@ -50,7 +51,7 @@ export default async function LancamentosPage({ searchParams }: PageProps<"/fina
   const fechadoSet = new Set(fechados.map((m) => m.competencia));
 
   const gruposUnidade = new Map<string, typeof unidades>();
-  for (const u of unidades) gruposUnidade.set(u.grupo, [...(gruposUnidade.get(u.grupo) ?? []), u]);
+  for (const u of unidades.filter((x) => naSelecaoUnidade(x.codigo))) gruposUnidade.set(u.grupo, [...(gruposUnidade.get(u.grupo) ?? []), u]);
   const gruposCategoria = new Map<string, typeof categorias>();
   for (const c of categorias) {
     if (!c.ativo && c.id !== filtros.categoria) continue;

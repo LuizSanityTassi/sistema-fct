@@ -36,7 +36,7 @@ export const listarUnidadesFinanceiro = cache(async () => {
     ativo: b.ativo,
     regional: b.regional,
     empresa: b.organizations?.nome_fantasia ?? "",
-    grupo: grupoFinanceiro(b.organizations?.nome_fantasia, b.regional),
+    grupo: grupoFinanceiro(b.organizations?.nome_fantasia, b.regional, b.codigo),
   }));
 });
 export type UnidadeFinanceiro = Awaited<ReturnType<typeof listarUnidadesFinanceiro>>[number];
