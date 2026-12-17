@@ -58,11 +58,13 @@ export async function removerGasto(fd: FormData) {
   const ticketId = texto(fd, "ticket_id");
   if (!id || !ticketId) return;
   const supabase = await createClient();
-  const { error } = await supabase.from("ticket_gastos").delete().eq("id", id).eq("ticket_id", ticketId);
+  const { data: apagados, error } = await supabase.from("ticket_gastos").delete().eq("id", id).eq("ticket_id", ticketId).select("id");
   if (error) {
     console.error("[gastos] remover:", error.message);
     return;
   }
+  // RLS ou id inexistente não dá erro, só 0 linhas: nesse caso não há o que auditar
+  if (!apagados || apagados.length === 0) return;
   await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: "excluir",

@@ -41,12 +41,22 @@ export async function listarLojasComRegional() {
 export async function resumoGastosMes(f: FiltrosGastos) {
   const { de, ate } = limitesDoMes(f.mes);
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("ticket_gastos")
-    .select("valor, secao, ticket:tickets(id, numero, branch_id, unidade:branches(id, codigo, nome, regional))")
-    .gte("data_gasto", de)
-    .lt("data_gasto", ate);
-  if (error) throw error;
+  // o PostgREST devolve no máximo 1000 linhas por chamada: lê o mês em lotes
+  const LOTE = 1000;
+  const data = [];
+  for (let inicio = 0; ; inicio += LOTE) {
+    const { data: lote, error } = await supabase
+      .from("ticket_gastos")
+      .select("valor, secao, ticket:tickets(id, numero, branch_id, unidade:branches(id, codigo, nome, regional))")
+      .gte("data_gasto", de)
+      .lt("data_gasto", ate)
+      .order("created_at")
+      .order("id")
+      .range(inicio, inicio + LOTE - 1);
+    if (error) throw error;
+    data.push(...lote);
+    if (lote.length < LOTE) break;
+  }
 
   let total = 0;
   let quantidade = 0;
