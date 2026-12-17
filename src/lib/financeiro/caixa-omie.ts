@@ -7,6 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { EMPRESAS_OMIE, listarCategoriasOmie, listarDepartamentosOmie, movimentosCaixaDoDia, OmieErro, type Chaves, type EmpresaOmie, type MovimentoCaixaOmie } from "@/lib/conciliacao/omie-api";
 import { chavesOmieServico } from "@/lib/integracoes/segredos";
 import type { Database } from "@/lib/supabase/types";
+import { unidadeDestino } from "@/lib/financeiro/terceiras";
 
 type Cliente = SupabaseClient<Database>;
 
@@ -26,11 +27,12 @@ export class TempoEsgotado extends Error {}
 export async function resolvedorFilial(admin: Cliente) {
   const { data, error } = await admin.from("branches").select("id, codigo, cnpj");
   if (error) throw new Error(error.message);
-  const porCodigo = new Map((data ?? []).map((b) => [b.codigo.toUpperCase(), b.id]));
+  const idTerc = (data ?? []).find((b) => b.codigo.toUpperCase() === "TERC")?.id;
+  const porCodigo = new Map((data ?? []).map((b) => [b.codigo.toUpperCase(), unidadeDestino(b.codigo, b.id, idTerc)]));
   const porCnpj = new Map<string, string>();
   for (const b of data ?? []) {
     const c = (b.cnpj ?? "").replace(/\D/g, "");
-    if (c.length === 14) porCnpj.set(c, b.id);
+    if (c.length === 14) porCnpj.set(c, unidadeDestino(b.codigo, b.id, idTerc));
   }
   const ESPECIAIS: Record<string, string> = { TERCEIRIZADAS: "TERC", TELEVENDAS: "TLV", "423 - ADMINISTRATIVO 20-82": "F423" };
   return (nome: string): string | null => {
