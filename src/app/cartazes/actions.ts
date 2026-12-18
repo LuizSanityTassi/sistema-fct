@@ -29,34 +29,46 @@ async function sessaoComAcesso() {
   return podeAcessar(sessao.papel, "/cartazes", sessao.telasExtras, sessao.bloqueios) ? sessao : null;
 }
 
-/** Código reduzido, EAN ou parte do nome → produtos da base de preços; código que não está na base, no Trier. */
+/** Código: o preço vem do Trier (o atual). Sem Trier ou sem o código lá, cai na base de preços. Nome ou EAN: base de preços. */
 export async function buscarProdutoCartaz(termo: string): Promise<ResultadoBusca> {
   const sessao = await sessaoComAcesso();
   if (!sessao) return { itens: [], erro: "Sem acesso ao criador de cartazes." };
   const t = String(termo ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
   if (t.length < 2) return { itens: [], erro: "Digite pelo menos 2 letras ou o código." };
+  const ehCodigo = /^\d{1,14}$/.test(t);
+  const codigo = t.replace(/^0+(?=\d)/, "");
+
+  // 1) código: Trier ao vivo primeiro (quem pode consultar o Trier)
+  let avisoTrier = "";
+  if (ehCodigo && PAPEIS_TRIER.has(sessao.papel)) {
+    const admin = createAdminClient();
+    const cred = admin ? await credenciaisTrierServico(admin) : null;
+    if (admin && cred?.usuario && cred.senha) {
+      const t0 = Date.now();
+      const r = await buscarProdutoTrier(cred, codigo, 30_000);
+      await admin.from("integracao_diagnosticos").insert({
+        sistema: "trier",
+        criado_por: sessao.id,
+        resumo: { tema: "produto_trier", origem: "cartazes", codigo, ok: !!r.produto, motivo: r.motivo ?? null, preco: r.produto?.preco ?? null, ms: Date.now() - t0 },
+        dados: r.diag as unknown as Json,
+      });
+      if (r.produto) {
+        return { itens: [{ codigo, descricao: r.produto.descricao, preco: r.produto.preco, ean: null, linha: null, fabricante: null, origem: "trier", precoLiquido: r.produto.precoLiquido }] };
+      }
+      avisoTrier = `Não achei o código ${codigo} no Trier${r.motivo ? ` (${r.motivo})` : ""}.`;
+    } else {
+      avisoTrier = "O login do Trier não está em Integrações: o preço veio da base de preços.";
+    }
+  }
+
+  // 2) base de preços (nome, EAN ou código que o Trier não achou)
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("cartaz_buscar_precos", { p_termo: t });
   if (error) return { itens: [], erro: `Não consegui buscar na base de preços: ${error.message}` };
   const itens: ProdutoAchado[] = (data ?? []).map((p) => ({ codigo: p.codigo, descricao: p.descricao, preco: Number(p.preco), ean: p.ean, linha: p.linha, fabricante: p.fabricante, origem: "base" }));
-  if (itens.length || !/^\d{1,14}$/.test(t)) return { itens };
-
-  // código que não está na base: o Trier ao vivo (só para quem pode), anotado como na auditoria
-  const admin = PAPEIS_TRIER.has(sessao.papel) ? createAdminClient() : null;
-  if (!admin) return { itens, aviso: "Não está na base de preços. Digite o nome e o preço à mão." };
-  const cred = await credenciaisTrierServico(admin);
-  if (!cred.usuario || !cred.senha) return { itens, aviso: "Não está na base de preços (e o login do Trier não está em Integrações)." };
-  const codigo = t.replace(/^0+(?=\d)/, "");
-  const t0 = Date.now();
-  const r = await buscarProdutoTrier(cred, codigo, 30_000);
-  await admin.from("integracao_diagnosticos").insert({
-    sistema: "trier",
-    criado_por: sessao.id,
-    resumo: { tema: "produto_trier", origem: "cartazes", codigo, ok: !!r.produto, motivo: r.motivo ?? null, preco: r.produto?.preco ?? null, ms: Date.now() - t0 },
-    dados: r.diag as unknown as Json,
-  });
-  if (!r.produto) return { itens, aviso: `Não achei o código ${codigo} na base nem no Trier${r.motivo ? ` (${r.motivo})` : ""}.` };
-  return { itens: [{ codigo, descricao: r.produto.descricao, preco: r.produto.preco, ean: null, linha: null, fabricante: null, origem: "trier", precoLiquido: r.produto.precoLiquido }] };
+  if (itens.length) return { itens, aviso: avisoTrier || undefined };
+  if (!ehCodigo) return { itens, aviso: "Não está na base de preços. Digite o nome e o preço à mão." };
+  return { itens, aviso: avisoTrier || "Não achei o código na base de preços. Digite o nome e o preço à mão." };
 }
 
 /** Lista de produtos de uma planilha (exportada do Trier: código, descrição e preço) para fazer vários cartazes de uma vez. */

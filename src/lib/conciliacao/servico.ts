@@ -418,7 +418,9 @@ async function analisarAnomalias(
   // lotes pequenos: cada chamada tem que caber no statement_timeout de 8 s do usuário logado (a tabela já passa de 890 mil itens).
   // Se um lote ainda estourar o tempo, ele é partido ao meio e tentado de novo (até um fornecedor por vez).
   const lerLote = async (lote: string[]): Promise<void> => {
+    const inicioLote = Date.now();
     const { data, error } = await supabase.rpc("conc_fornecedor_historico", { p_raizes: lote });
+    console.log("[historico fornecedores]", JSON.stringify({ raizes: lote.length, ms: Date.now() - inicioLote, erro: error?.message ?? null }));
     if (error) {
       if (lote.length > 1 && /statement timeout/i.test(error.message)) {
         const meio = Math.ceil(lote.length / 2);

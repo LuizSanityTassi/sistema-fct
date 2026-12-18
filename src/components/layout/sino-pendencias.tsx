@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Popover } from "@base-ui/react/popover";
-import { ArrowRight, Bell, CircleCheckBig } from "lucide-react";
+import { ArrowRight, Bell, CircleCheckBig, Volume2, VolumeX } from "lucide-react";
 import { Dica } from "@/components/ui/tooltip";
 import { COR_SEVERIDADE, EVENTO_SINO, ROTULO_SEVERIDADE } from "@/lib/pendencias-visual";
 import type { Severidade } from "@/lib/data/pendencias";
@@ -29,25 +29,121 @@ async function buscarResumo(): Promise<Resumo | null> {
   }
 }
 
+// ---------- som de aviso novo ----------
+
+const CHAVE_SOM = "sino-som";
+const INTERVALO_AVISOS = 30_000;
+
+let contexto: AudioContext | null = null;
+/** O navegador só libera o áudio depois de um clique ou tecla da pessoa: cria/retoma o contexto nesse momento. */
+function destravarAudio() {
+  try {
+    contexto ??= new AudioContext();
+    if (contexto.state === "suspended") void contexto.resume();
+  } catch {
+    // sem áudio neste navegador: segue sem som
+  }
+}
+
+/** Dois toques curtos ("ding-dong"), gerados no navegador: não depende de arquivo de som. */
+function tocarSom() {
+  try {
+    const ctx = contexto;
+    if (!ctx || ctx.state !== "running") return; // ainda travado pelo navegador: sem som, sem erro
+    const agora = ctx.currentTime;
+    [880, 1175].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const ganho = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const inicio = agora + i * 0.18;
+      ganho.gain.setValueAtTime(0.0001, inicio);
+      ganho.gain.exponentialRampToValueAtTime(0.25, inicio + 0.02);
+      ganho.gain.exponentialRampToValueAtTime(0.0001, inicio + 0.35);
+      osc.connect(ganho).connect(ctx.destination);
+      osc.start(inicio);
+      osc.stop(inicio + 0.4);
+    });
+  } catch {
+    // sem som, sem problema
+  }
+}
+
+async function buscarAvisos(): Promise<Aviso[] | null> {
+  try {
+    const r = await fetch("/api/avisos", { cache: "no-store" });
+    if (!r.ok || !r.headers.get("content-type")?.includes("application/json")) return null;
+    return ((await r.json()) as { avisos: Aviso[] }).avisos;
+  } catch {
+    return null;
+  }
+}
+
 /** Sino do cabeçalho: contagem de pendências (buscada no navegador, sem atrasar a página) e as mais graves. */
 export function SinoPendencias() {
   const pathname = usePathname();
   const [resumo, setResumo] = React.useState<Resumo | null>(null);
   const [aberto, setAberto] = React.useState(false);
   const ultima = React.useRef(0);
+  // avisos que a tela já conhecia: só o que chega depois do primeiro carregamento toca o som
+  const conhecidos = React.useRef<Set<string> | null>(null);
+  // preferência guardada no navegador; só aparece dentro do painel (fechado no servidor), então não há descompasso na hidratação
+  const [somLigado, setSomLigado] = React.useState(() => typeof window === "undefined" || window.localStorage.getItem(CHAVE_SOM) !== "0");
+  const somRef = React.useRef(somLigado);
+
+  React.useEffect(() => {
+    // destrava o áudio no primeiro clique/tecla (regra dos navegadores)
+    const destravar = () => destravarAudio();
+    window.addEventListener("pointerdown", destravar, { once: true });
+    window.addEventListener("keydown", destravar, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", destravar);
+      window.removeEventListener("keydown", destravar);
+    };
+  }, []);
+
+  const alternarSom = () => {
+    const novo = !somRef.current;
+    somRef.current = novo;
+    setSomLigado(novo);
+    window.localStorage.setItem(CHAVE_SOM, novo ? "1" : "0");
+    if (novo) {
+      destravarAudio();
+      tocarSom(); // prévia do som ao ligar
+    }
+  };
+
+  /** Toca o som se apareceu algum aviso que a tela ainda não conhecia (nunca no primeiro carregamento). */
+  const conferirNovos = React.useCallback((lista: Aviso[]) => {
+    const ids = new Set(lista.map((a) => a.id));
+    const antes = conhecidos.current;
+    conhecidos.current = ids;
+    if (antes && somRef.current && lista.some((a) => !antes.has(a.id))) tocarSom();
+  }, []);
 
   // ao trocar de página (depois de justificar, resolver…), a cada 5 min e quando a aba volta a ficar visível;
-  // no máximo uma consulta por minuto
+  // no máximo uma consulta por minuto. Os avisos têm consulta própria, leve, a cada 30 s com a aba visível.
   React.useEffect(() => {
     let vivo = true;
     const puxar = (forcar = false) => {
       if (!forcar && Date.now() - ultima.current < MINIMO) return;
       ultima.current = Date.now();
       void buscarResumo().then((r) => {
-        if (vivo && r) setResumo(r);
+        if (!vivo || !r) return;
+        conferirNovos(r.avisos);
+        setResumo(r);
+      });
+    };
+    const puxarAvisos = () => {
+      if (document.visibilityState !== "visible") return;
+      void buscarAvisos().then((lista) => {
+        if (!vivo || !lista) return;
+        conferirNovos(lista);
+        setResumo((r) => (r ? { ...r, avisos: lista } : r));
       });
     };
     puxar();
+    const ta = window.setInterval(puxarAvisos, INTERVALO_AVISOS);
     const t = window.setInterval(() => puxar(true), INTERVALO);
     const voltar = () => {
       if (document.visibilityState === "visible") puxar();
@@ -59,14 +155,17 @@ export function SinoPendencias() {
     return () => {
       vivo = false;
       window.clearInterval(t);
+      window.clearInterval(ta);
       document.removeEventListener("visibilitychange", voltar);
       window.removeEventListener(EVENTO_SINO, atualizar);
     };
-  }, [pathname]);
+  }, [pathname, conferirNovos]);
 
-  const marcarLidos = (ids: string[]) => {
-    setResumo((r) => (r ? { ...r, avisos: r.avisos.filter((a) => !ids.includes(a.id)) } : r));
-    void fetch("/api/avisos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }) })
+  /** `ids` marca esses avisos; sem `ids`, marca todos os não lidos da pessoa (inclusive os que a lista não mostra). */
+  const marcarLidos = (ids?: string[]) => {
+    setResumo((r) => (r ? { ...r, avisos: ids ? r.avisos.filter((a) => !ids.includes(a.id)) : [] } : r));
+    if (!ids) conhecidos.current = new Set();
+    void fetch("/api/avisos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ids ? { ids } : { todos: true }) })
       .then(async (r) => {
         if (r.ok) return;
         const atual = await buscarResumo(); // não marcou: o aviso volta a aparecer
@@ -110,11 +209,9 @@ export function SinoPendencias() {
               <div className="border-b">
                 <div className="flex items-center justify-between px-4 pt-3 pb-1">
                   <span className="text-sm font-semibold">Avisos</span>
-                  {avisos.length > 1 && (
-                    <button type="button" onClick={() => marcarLidos(avisos.map((a) => a.id))} className="text-xs text-fct-tinta underline">
-                      marcar todos como lidos
-                    </button>
-                  )}
+                  <button type="button" onClick={() => marcarLidos()} className="text-xs text-fct-tinta underline">
+                    marcar todos como lidos
+                  </button>
                 </div>
                 <ul className="max-h-72 overflow-y-auto pb-1">
                   {avisos.map((a) => (
@@ -142,7 +239,19 @@ export function SinoPendencias() {
             )}
             <div className="flex items-center justify-between border-b px-4 py-3">
               <Popover.Title className="text-sm font-semibold">Precisa da sua atenção</Popover.Title>
-              {pendencias > 0 && <span className="text-xs text-muted-foreground tabular-nums">{pendencias}</span>}
+              <div className="flex items-center gap-2">
+                {pendencias > 0 && <span className="text-xs text-muted-foreground tabular-nums">{pendencias}</span>}
+                <button
+                  type="button"
+                  onClick={alternarSom}
+                  aria-pressed={somLigado}
+                  aria-label={somLigado ? "Desligar o som dos avisos" : "Ligar o som dos avisos"}
+                  title={somLigado ? "Som dos avisos ligado" : "Som dos avisos desligado"}
+                  className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {somLigado ? <Volume2 className="size-4" aria-hidden /> : <VolumeX className="size-4" aria-hidden />}
+                </button>
+              </div>
             </div>
             {!resumo ? (
               <div className="space-y-2 p-4">

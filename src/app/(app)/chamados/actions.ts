@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { registrarAuditoria } from "@/lib/auditoria";
+import { avisarManutencao } from "@/lib/chamados/avisos-manutencao";
 import { getSessao, type Sessao } from "@/lib/auth/session";
 import {
   papelAtende,
@@ -133,6 +134,19 @@ export async function abrirChamado(_prev: EstadoChamado, fd: FormData): Promise<
     registroId: criado.id,
     novo: { numero: criado.numero, titulo: r.data.titulo, tipo: r.data.tipo, categoria, prioridade: r.data.prioridade },
   });
+  if (categoria === "manutencao") {
+    // avisa a manutenção no sino (quem abriu não recebe o próprio aviso; falha não derruba a abertura)
+    const filialId = r.data.branch_id ?? sessao.branchId ?? null;
+    const { data: filial } = filialId ? await supabase.from("branches").select("codigo, nome").eq("id", filialId).maybeSingle() : { data: null };
+    await avisarManutencao({
+      autorId: sessao.id,
+      titulo: `Novo chamado de manutenção #${criado.numero}: ${r.data.titulo}`,
+      detalhe: [`Aberto por ${sessao.nome}.`, filial ? `Loja: ${filial.codigo} ${filial.nome}` : null, `Prioridade: ${r.data.prioridade}`]
+        .filter(Boolean)
+        .join("\n"),
+      href: `/chamados/${criado.id}`,
+    });
+  }
   revalidatePath("/chamados");
   redirect(`/chamados/${criado.id}?aberto=1`);
 }

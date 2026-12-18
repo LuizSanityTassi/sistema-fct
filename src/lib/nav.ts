@@ -165,6 +165,13 @@ export const NAV: NavGrupo[] = [
         descricao: "Cadastro e situação dos funcionários por filial. Coordenador e diretor de compras: liberar a extra no ponto.",
       },
       {
+        label: "Links de contratação",
+        href: "/rh/contratacoes",
+        icon: Users,
+        papeis: ["admin", "rh"],
+        descricao: "Link para a pessoa preencher o formulário de admissão e enviar os documentos (vale 72 horas).",
+      },
+      {
         label: "Organograma",
         href: "/rh/organograma",
         icon: Network,

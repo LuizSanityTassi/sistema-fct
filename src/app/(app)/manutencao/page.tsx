@@ -90,6 +90,12 @@ export default async function ManutencaoPage({ searchParams }: PageProps<"/manut
               <p className="text-xs text-muted-foreground">
                 {pluralizar(gastos.quantidade, "gasto", "gastos")} em {pluralizar(gastos.chamados, "chamado", "chamados")}
               </p>
+              <Link
+                href={`/manutencao/gastos?${new URLSearchParams({ mes: filtros.mes, ...(filtros.regional ? { regional: filtros.regional } : {}), ...(filtros.filial ? { filial: filtros.filial } : {}) }).toString()}`}
+                className="mt-1 inline-block text-xs text-fct-tinta underline"
+              >
+                ver, buscar e editar os gastos
+              </Link>
             </div>
             <ul className="space-y-1 text-sm">
               {SECOES_GASTO.map((s) => (

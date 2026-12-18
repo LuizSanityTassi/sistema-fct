@@ -2941,6 +2941,48 @@ export type Database = {
           },
         ]
       }
+      rh_contratacoes: {
+        Row: {
+          arquivos: Json
+          branch_id: string | null
+          criado_em: string
+          criado_por: string | null
+          dados: Json
+          enviada_em: string | null
+          expira_em: string
+          id: string
+          nome_previsto: string | null
+          status: string
+          token: string
+        }
+        Insert: {
+          arquivos?: Json
+          branch_id?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          dados?: Json
+          enviada_em?: string | null
+          expira_em: string
+          id?: string
+          nome_previsto?: string | null
+          status?: string
+          token: string
+        }
+        Update: {
+          arquivos?: Json
+          branch_id?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          dados?: Json
+          enviada_em?: string | null
+          expira_em?: string
+          id?: string
+          nome_previsto?: string | null
+          status?: string
+          token?: string
+        }
+        Relationships: []
+      }
       rh_organograma_versoes: {
         Row: {
           criado_em: string
@@ -8526,6 +8568,8 @@ export type Database = {
       }
       ticket_gastos: {
         Row: {
+          aprovado_em: string | null
+          aprovado_por: string | null
           created_at: string
           created_by: string | null
           data_gasto: string
@@ -8533,9 +8577,13 @@ export type Database = {
           id: string
           secao: string
           ticket_id: string
+          updated_at: string | null
+          updated_by: string | null
           valor: number
         }
         Insert: {
+          aprovado_em?: string | null
+          aprovado_por?: string | null
           created_at?: string
           created_by?: string | null
           data_gasto?: string
@@ -8543,9 +8591,13 @@ export type Database = {
           id?: string
           secao: string
           ticket_id: string
+          updated_at?: string | null
+          updated_by?: string | null
           valor: number
         }
         Update: {
+          aprovado_em?: string | null
+          aprovado_por?: string | null
           created_at?: string
           created_by?: string | null
           data_gasto?: string
@@ -8553,6 +8605,8 @@ export type Database = {
           id?: string
           secao?: string
           ticket_id?: string
+          updated_at?: string | null
+          updated_by?: string | null
           valor?: number
         }
         Relationships: [

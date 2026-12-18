@@ -7,10 +7,19 @@ import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { Input } from "@/components/ui/input";
 import { SECAO_GASTO_LABEL, SECOES_GASTO, type SecaoGasto } from "@/lib/chamados/gastos";
-import { formatarData, formatarMoeda } from "@/lib/formatos";
+import { formatarData, formatarDataHora, formatarMoeda } from "@/lib/formatos";
 import type { EstadoChamado } from "./actions";
+import { EditarGasto } from "./editar-gasto";
 
-type Gasto = { id: string; secao: SecaoGasto; descricao: string | null; valor: number; data_gasto: string };
+type Gasto = {
+  id: string;
+  secao: SecaoGasto;
+  descricao: string | null;
+  valor: number;
+  data_gasto: string;
+  aprovado_em: string | null;
+  aprovadoPor: string | null;
+};
 type Acao = (prev: EstadoChamado, fd: FormData) => Promise<EstadoChamado>;
 
 /** Gastos do reparo: lista, formulário para somar mais um e o total do chamado. */
@@ -19,13 +28,23 @@ export function GastosChamado({
   gastos,
   hoje,
   adicionar,
+  editar,
   remover,
+  podeEditar,
+  podeAprovar,
+  aprovar,
 }: {
   ticketId: string;
   gastos: Gasto[];
   hoje: string;
   adicionar: Acao;
+  editar: (gastoId: string, prev: EstadoChamado, fd: FormData) => Promise<EstadoChamado>;
   remover: (fd: FormData) => Promise<void>;
+  /** coordenador de vendas só lança gasto: o botão de editar fica para manutenção, admin e Equipe de manutenção */
+  podeEditar: boolean;
+  /** só o subcargo Equipe de manutenção vê os botões de aprovar e de excluir */
+  podeAprovar: boolean;
+  aprovar: (fd: FormData) => Promise<void>;
 }) {
   const [estado, formAction] = useActionState(adicionar, {});
   const ref = React.useRef<HTMLFormElement>(null);
@@ -52,18 +71,46 @@ export function GastosChamado({
                   {formatarData(g.data_gasto)}
                   {g.descricao ? ` · ${g.descricao}` : ""}
                 </p>
+                <p className={`text-xs ${g.aprovado_em ? "text-emerald-700" : "text-amber-700"}`}>
+                  {g.aprovado_em
+                    ? `Aprovado${g.aprovadoPor ? ` por ${g.aprovadoPor}` : ""} em ${formatarDataHora(g.aprovado_em)}`
+                    : "Aguardando aprovação"}
+                </p>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                 <span className="tabular-nums">{formatarMoeda(g.valor)}</span>
-                <ConfirmarAcao
-                  titulo="Excluir este gasto?"
-                  descricao={`${SECAO_GASTO_LABEL[g.secao] ?? g.secao}: ${formatarMoeda(g.valor)}. Não dá para desfazer.`}
-                  rotuloBotao="Excluir"
-                  rotuloConfirmar="Excluir"
-                  variant="destructive"
-                  action={remover}
-                  campos={{ id: g.id, ticket_id: ticketId }}
-                />
+                {podeAprovar && (
+                  <ConfirmarAcao
+                    titulo={g.aprovado_em ? "Desfazer a aprovação deste gasto?" : "Aprovar este gasto?"}
+                    descricao={`${SECAO_GASTO_LABEL[g.secao] ?? g.secao}: ${formatarMoeda(g.valor)}.${g.aprovado_em ? "" : " Se o gasto for editado depois, a aprovação cai."}`}
+                    rotuloBotao={g.aprovado_em ? "Desfazer aprovação" : "Aprovar"}
+                    rotuloConfirmar={g.aprovado_em ? "Desfazer" : "Aprovar"}
+                    action={aprovar}
+                    campos={{ id: g.id, ticket_id: ticketId, desfazer: g.aprovado_em ? "1" : "0",
+                      valor: String(g.valor),
+                      secao: g.secao,
+                      data_gasto: g.data_gasto,
+                      descricao: g.descricao ?? "",
+                    }}
+                  />
+                )}
+                {podeEditar && (
+                  <EditarGasto
+                    gasto={{ id: g.id, secao: g.secao, valor: g.valor, descricao: g.descricao, dataGasto: g.data_gasto }}
+                    action={editar.bind(null, g.id)}
+                  />
+                )}
+                {podeAprovar && (
+                  <ConfirmarAcao
+                    titulo="Excluir este gasto?"
+                    descricao={`${SECAO_GASTO_LABEL[g.secao] ?? g.secao}: ${formatarMoeda(g.valor)}. Não dá para desfazer.`}
+                    rotuloBotao="Excluir"
+                    rotuloConfirmar="Excluir"
+                    variant="destructive"
+                    action={remover}
+                    campos={{ id: g.id, ticket_id: ticketId }}
+                  />
+                )}
               </div>
             </li>
           ))}
