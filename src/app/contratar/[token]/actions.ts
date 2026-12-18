@@ -32,7 +32,9 @@ export async function enviarContratacao(token: string, _anterior: EstadoEnvio, f
   const erros: Record<string, string> = {};
   const dados: Record<string, string> = {};
   for (const c of CAMPOS_CONTRATACAO) {
-    const v = texto(fd, c.nome);
+    let v = texto(fd, c.nome);
+    // tudo em caixa alta, menos e-mail e chave PIX (que diferenciam maiúsculas/minúsculas) e campos de escolha/data
+    if (c.tipo !== "email" && c.tipo !== "select" && c.tipo !== "date" && c.nome !== "chave_pix") v = v.toUpperCase();
     if (c.obrigatorio && !v) erros[c.nome] = "Preencha este campo.";
     else if (v && c.tipo === "select" && !c.opcoes?.includes(v)) erros[c.nome] = "Escolha uma das opções.";
     else if (v && c.tipo === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(v)) erros[c.nome] = "Data inválida.";
