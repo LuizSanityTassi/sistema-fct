@@ -2941,6 +2941,48 @@ export type Database = {
           },
         ]
       }
+      rh_contratacoes: {
+        Row: {
+          arquivos: Json
+          branch_id: string | null
+          criado_em: string
+          criado_por: string | null
+          dados: Json
+          enviada_em: string | null
+          expira_em: string
+          id: string
+          nome_previsto: string | null
+          status: string
+          token: string
+        }
+        Insert: {
+          arquivos?: Json
+          branch_id?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          dados?: Json
+          enviada_em?: string | null
+          expira_em: string
+          id?: string
+          nome_previsto?: string | null
+          status?: string
+          token: string
+        }
+        Update: {
+          arquivos?: Json
+          branch_id?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          dados?: Json
+          enviada_em?: string | null
+          expira_em?: string
+          id?: string
+          nome_previsto?: string | null
+          status?: string
+          token?: string
+        }
+        Relationships: []
+      }
       rh_organograma_versoes: {
         Row: {
           criado_em: string
