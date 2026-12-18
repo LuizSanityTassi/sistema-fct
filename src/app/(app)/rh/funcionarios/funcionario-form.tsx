@@ -10,6 +10,31 @@ import type { OpcaoGerente } from "@/lib/data/funcionarios";
 import { CONTRATO_LABEL, ESCOLARIDADES, ESTADOS_CIVIS, RACAS_CORES } from "@/lib/rh/rotulos";
 import type { EstadoFormulario } from "./actions";
 
+/** Ao sair do CEP, busca o endereço no ViaCEP e preenche só os campos vazios. */
+async function buscarEnderecoPeloCep(e: React.FocusEvent<HTMLFormElement>) {
+  const campo = e.target as HTMLInputElement;
+  if (campo.name !== "cep") return;
+  const cep = campo.value.replace(/\D/g, "");
+  if (cep.length !== 8) return;
+  const form = e.currentTarget;
+  try {
+    const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+    const d = await r.json();
+    if (d.erro) return;
+    const preencher = (nome: string, valor: string) => {
+      const el = form.elements.namedItem(nome) as HTMLInputElement | null;
+      if (el && !el.value.trim() && valor) el.value = valor;
+    };
+    preencher("endereco", d.logradouro ?? "");
+    preencher("bairro", d.bairro ?? "");
+    preencher("cidade", d.localidade ?? "");
+    preencher("uf", d.uf ?? "");
+  } catch {
+    // sem internet ou ViaCEP fora: o cadastro segue normalmente, só sem preencher
+  }
+}
+
+
 export type OpcaoUnidade = { id: string; codigo: string; nome: string; ativo: boolean; grupo: string };
 
 export type ValoresFuncionario = Partial<{
@@ -128,7 +153,7 @@ export function FuncionarioForm({ action, unidades, gerentes, valores = {}, pode
   const categorias = categoriaAtual && !CATEGORIAS.includes(categoriaAtual) ? [...CATEGORIAS, categoriaAtual] : CATEGORIAS;
 
   return (
-    <form action={formAction} noValidate className="space-y-6">
+    <form action={formAction} noValidate className="space-y-6" onBlur={buscarEnderecoPeloCep}>
       <ErroFormulario mensagem={estado.erro} />
 
       <section className="rounded-xl border bg-card p-5">
