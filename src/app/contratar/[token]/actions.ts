@@ -34,7 +34,9 @@ export async function enviarContratacao(token: string, _anterior: EstadoEnvio, f
   for (const c of CAMPOS_CONTRATACAO) {
     const v = texto(fd, c.nome);
     if (c.obrigatorio && !v) erros[c.nome] = "Preencha este campo.";
-    if (v.length > c.max) erros[c.nome] = `Use até ${c.max} caracteres.`;
+    else if (v && c.tipo === "select" && !c.opcoes?.includes(v)) erros[c.nome] = "Escolha uma das opções.";
+    else if (v && c.tipo === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(v)) erros[c.nome] = "Data inválida.";
+    else if (v.length > c.max && c.tipo !== "date") erros[c.nome] = `Use até ${c.max} caracteres.`;
     dados[c.nome] = v;
   }
 
