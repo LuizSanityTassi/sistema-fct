@@ -5,7 +5,7 @@ import { CAMPOS_SALDO, montarDre, type CategoriaDre, type Dre, type EstruturaDre
 import { ehGrupoFinanceiro, GRUPOS_FINANCEIROS, type FinTipo } from "@/lib/financeiro/rotulos";
 import { createClient } from "@/lib/supabase/server";
 
-export const GRUPOS_ESCOPO = ["TODOS", "VARELA", "ITAJAÍ", "NAZÁRIO", "BLUMENAU"] as const;
+export const GRUPOS_ESCOPO = ["TODOS", "VARELA", "ITAJAÍ", "NAZÁRIO", "BLUMENAU", "TELEVENDAS"] as const;
 /** Visões somadas por empresa (só leitura no caixa contábil: o ajuste é feito no grupo ou na filial). */
 export const GRUPOS_JUNTOS: Record<string, readonly string[]> = { "VARELA + ITAJAÍ": ["VARELA", "ITAJAÍ"], "NAZÁRIO + BLUMENAU": ["NAZÁRIO", "BLUMENAU"] };
 export type Escopo = { grupo: string; filial?: string; grupos?: readonly string[] };
@@ -17,7 +17,7 @@ export function lerEscopo(sp: Record<string, string | string[] | undefined>): Es
   const de = /^\d{4}-\d{2}$/.test(s("de")) ? s("de") : undefined;
   const filial = ehUuid(s("filial")) ? s("filial") : undefined;
   if (GRUPOS_JUNTOS[grupo]) return { grupo, grupos: GRUPOS_JUNTOS[grupo], filial, ano, de };
-  return { grupo: ehGrupoFinanceiro(grupo) ? grupo : "TODOS", filial, ano, de };
+  return { grupo: ehGrupoFinanceiro(grupo) || grupo === "TELEVENDAS" ? grupo : "TODOS", filial, ano, de };
 }
 
 /** Unidades do recorte (undefined = todas). */

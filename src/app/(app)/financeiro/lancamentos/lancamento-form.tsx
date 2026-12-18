@@ -7,6 +7,7 @@ import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { naSelecaoUnidade } from "@/lib/financeiro/terceiras";
 import { ordemGrupo, TIPO_FIN_LABEL, TIPOS_FIN, type FinTipo } from "@/lib/financeiro/rotulos";
 import { hojeIso } from "@/lib/formatos";
 import type { EstadoLancamento } from "./actions";
@@ -48,7 +49,7 @@ export function LancamentoForm({ action, unidades, categorias, valores = {}, vol
   };
 
   const gruposUnidade = new Map<string, OpcaoUnidadeFin[]>();
-  for (const u of unidades) gruposUnidade.set(u.grupo, [...(gruposUnidade.get(u.grupo) ?? []), u]);
+  for (const u of unidades.filter((x) => naSelecaoUnidade(x.codigo))) gruposUnidade.set(u.grupo, [...(gruposUnidade.get(u.grupo) ?? []), u]);
   const gruposCategoria = new Map<string, OpcaoCategoriaFin[]>();
   for (const c of categorias) {
     if (c.tipo !== tipo || (!c.ativo && c.id !== categoria)) continue;

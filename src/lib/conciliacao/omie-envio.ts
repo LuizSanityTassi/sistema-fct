@@ -282,7 +282,7 @@ const GRUPO_LEGADO: Record<string, string> = { exato: "exatos", aproximado: "apr
 
 async function marcarEnviados(
   supabase: Cliente,
-  userId: string,
+  userId: string | null,
   conc: Conciliacao,
   itens: { linha: ItemConciliacao; item: ItemOmie; empresa: EmpresaOmie | null; codigoOmie?: string | null }[],
   via: "planilha" | "api",
@@ -371,7 +371,7 @@ async function barradasPelaValidacao(supabase: Cliente, conciliacaoId: string, c
   return new Map(v.grave.map((g) => [g.chave, g.motivos.join("; ")]));
 }
 
-async function resolverPendencias(supabase: Cliente, userId: string, chaves: string[], motivo: string) {
+async function resolverPendencias(supabase: Cliente, userId: string | null, chaves: string[], motivo: string) {
   const agora = new Date().toISOString();
   for (let i = 0; i < chaves.length; i += 500) {
     const { data, error: eSel } = await supabase.from("conc_pendencias").select("*").in("chave", chaves.slice(i, i + 500)).in("status", ["pendente", "em_analise"]);
@@ -547,7 +547,7 @@ export type ResultadoApi = {
   modoTeste: EmpresaOmie[];
 };
 
-export async function lancarPorApi(supabase: Cliente, userId: string, conc: Conciliacao, chaves: string[], cfg: ConfigOmie, cadastrarFornecedor: boolean): Promise<ResultadoApi> {
+export async function lancarPorApi(supabase: Cliente, userId: string | null, conc: Conciliacao, chaves: string[], cfg: ConfigOmie, cadastrarFornecedor: boolean): Promise<ResultadoApi> {
   if (!chaves.length) throw new Error("Nenhuma conta selecionada.");
   if (chaves.length > LIMITE_LANCAMENTO_API) throw new Error(`Cada lote aceita até ${LIMITE_LANCAMENTO_API} contas.`);
   const bloqueadas: Bloqueio[] = [];
@@ -573,7 +573,7 @@ export async function lancarPorApi(supabase: Cliente, userId: string, conc: Conc
   }
 }
 
-async function lancarReservadas(supabase: Cliente, userId: string, conc: Conciliacao, linhasItens: ItemConciliacao[], cfg: ConfigOmie, cadastrarFornecedor: boolean, bloqueadas: Bloqueio[]): Promise<ResultadoApi> {
+async function lancarReservadas(supabase: Cliente, userId: string | null, conc: Conciliacao, linhasItens: ItemConciliacao[], cfg: ConfigOmie, cadastrarFornecedor: boolean, bloqueadas: Bloqueio[]): Promise<ResultadoApi> {
   const itens = linhasItens.map((l) => itemDeLinha(l));
   const linhas = Omie.montarLinhas(itens, cfg, Motor.ROTULO);
   const porRegra = aplicarNasLinhas(linhas, linhasItens.map(alvoDeLinha), await regrasAtivas(supabase));
@@ -660,9 +660,60 @@ async function lancarReservadas(supabase: Cliente, userId: string, conc: Concili
       const x = lista.find((y) => y.linha.chave === r.chave)!;
       resultados.push({ ...r, nome: x.conta.nome, valor: x.conta.valor });
     }
-    await registrarAuditoria(supabase, { userId, acao: "criar", entidade: "conc_enviados_omie", novo: { via: "api", empresa: emp, conciliacao: conc.id, enviadas: ok.length, erros: res.length - ok.length, teste: !testado(emp) } });
+    // sem usuário (rodada automática) não há quem assinar a auditoria; o envio fica registrado em conc_enviados_omie (via "api_automatico" na rota)
+    if (userId) await registrarAuditoria(supabase, { userId, acao: "criar", entidade: "conc_enviados_omie", novo: { via: "api", empresa: emp, conciliacao: conc.id, enviadas: ok.length, erros: res.length - ok.length, teste: !testado(emp) } });
   }
   return { resultados, fora, bloqueadas, modoTeste };
+}
+
+// ---------- envio automático dos "Bateu exato" (rota de cron, sem ninguém na tela) ----------
+
+/** Só conciliações criadas a partir de 18/12/2026 (00:00 de Brasília) são enviadas sozinhas. */
+export const INICIO_ENVIO_AUTOMATICO = "2026-12-18T03:00:00.000Z";
+
+export type ResultadoEnvioAutomatico = { enviadas: number; bloqueadas: number; erros: number; motivo?: string };
+
+/**
+ * Lança na Omie os títulos "Bateu exato" (categoria EXATO do grupo Bateram) de uma conciliação, sem usuário.
+ * Usa o mesmo caminho do envio manual (lancarPorApi): valida, confere na Omie e trava duplicidade. Não manda nada
+ * enquanto a Omie de alguma empresa estiver sem teste confirmado (a 1ª conta de cada uma espera a pessoa).
+ * Pára quando passa de `prazoMs` (epoch); o que sobrar fica sem enviado_em e vai na próxima rodada.
+ */
+export async function enviarExatosAutomatico(supabase: Cliente, conc: Conciliacao, prazoMs: number): Promise<ResultadoEnvioAutomatico> {
+  const zero = { enviadas: 0, bloqueadas: 0, erros: 0 };
+  if (conc.criado_em < INICIO_ENVIO_AUTOMATICO) return { ...zero, motivo: "conciliação de antes do início do envio automático" };
+  const { data: cfgs, error: errCfg } = await supabase.from("conc_config").select("chave, valor").in("chave", ["omie", "omie_nazario", "omie_varela"]);
+  if (errCfg) throw new Error(errCfg.message);
+  const mapa = new Map((cfgs ?? []).map((c) => [c.chave, c.valor]));
+  const naoTestadas = (["nazario", "varela"] as EmpresaOmie[]).filter((e) => !(mapa.get(`omie_${e}`) as { testado?: boolean } | undefined)?.testado);
+  if (naoTestadas.length) return { ...zero, motivo: `Omie sem teste confirmado: ${naoTestadas.join(", ")}` };
+  const cfg: ConfigOmie = { ...CONFIG_OMIE_PADRAO, ...((mapa.get("omie") as Partial<ConfigOmie> | undefined) ?? {}) };
+  const chaves: string[] = [];
+  for (let inicio = 0; ; inicio += 1000) {
+    const { data, error } = await supabase
+      .from("conc_itens")
+      .select("chave")
+      .eq("conciliacao_id", conc.id)
+      .eq("grupo", "exato")
+      .eq("categoria", "EXATO")
+      .is("enviado_em", null)
+      .gte("vencimento", INICIO_OPERACAO)
+      .order("id")
+      .range(inicio, inicio + 999);
+    if (error) throw new Error(error.message);
+    chaves.push(...data.map((d) => d.chave));
+    if (data.length < 1000) break;
+  }
+  const unicas = [...new Set(chaves)];
+  if (!unicas.length) return { ...zero, motivo: "nenhum 'Bateu exato' novo" };
+  const out = { ...zero };
+  for (let i = 0; i < unicas.length && Date.now() < prazoMs; i += LIMITE_LANCAMENTO_API) {
+    const r = await lancarPorApi(supabase, null, conc, unicas.slice(i, i + LIMITE_LANCAMENTO_API), cfg, false);
+    out.enviadas += r.resultados.filter((x) => x.ok).length;
+    out.bloqueadas += r.bloqueadas.length;
+    out.erros += r.resultados.filter((x) => !x.ok && !x.adiada).length + r.fora.length;
+  }
+  return out;
 }
 
 // ---------- envios (lotes) e desfazer ----------

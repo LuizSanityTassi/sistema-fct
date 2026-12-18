@@ -36,7 +36,9 @@ export function moedaAbrev(valor: number | string | null | undefined) {
 }
 
 /** Grupo financeiro de uma unidade (como a diretoria acompanha): VARELA, ITAJAÍ, NAZÁRIO, BLUMENAU. */
-export function grupoFinanceiro(nomeFantasia: string | null | undefined, regional: string | null | undefined) {
+export function grupoFinanceiro(nomeFantasia: string | null | undefined, regional: string | null | undefined, codigo?: string | null) {
+  // centrais de televendas (TLV, TLV-CRICIUMA…) formam o grupo próprio, à parte da empresa que as lança
+  if (codigo && /^TLV(-|$)/i.test(codigo)) return "TELEVENDAS";
   if (regional === "Vale do Itajaí") return "ITAJAÍ";
   if (regional === "Blumenau") return "BLUMENAU";
   return (nomeFantasia ?? "—").toUpperCase();

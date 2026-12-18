@@ -8,6 +8,7 @@ import { anosFinanceiro, dreDoPeriodo, GRUPOS_ESCOPO, GRUPOS_JUNTOS, lerEscopo }
 import { listarUnidadesFinanceiro } from "@/lib/data/financeiro";
 import { moedaSemRs } from "@/lib/financeiro/formatos";
 import { podeLancar } from "@/lib/financeiro/permissoes";
+import { naSelecaoUnidade } from "@/lib/financeiro/terceiras";
 import { ordemGrupo } from "@/lib/financeiro/rotulos";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { AbasCaixaContabil, lerAbaCaixa } from "./abas";
@@ -53,7 +54,7 @@ export default async function DrePage({ searchParams }: PageProps<"/financeiro/c
   const hrefVazias = link({ de: escopo.de, vazias: vazias ? undefined : "1" });
   const unidadesDoGrupo = unidades.filter((u) => escopo.grupo === "TODOS" || (escopo.grupos ?? [escopo.grupo]).includes(u.grupo));
   const gruposUnid = new Map<string, typeof unidades>();
-  for (const u of unidadesDoGrupo) gruposUnid.set(u.grupo, [...(gruposUnid.get(u.grupo) ?? []), u]);
+  for (const u of unidadesDoGrupo.filter((x) => naSelecaoUnidade(x.codigo))) gruposUnid.set(u.grupo, [...(gruposUnid.get(u.grupo) ?? []), u]);
   const filialSel = escopo.filial ? unidades.find((u) => u.id === escopo.filial) : undefined;
   const podeEditar = podeLancar(sessao.papel);
   // visão somada (VARELA + ITAJAÍ…) é só para ver: o ajuste fica no grupo ou na filial

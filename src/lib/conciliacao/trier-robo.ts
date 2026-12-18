@@ -830,7 +830,7 @@ export async function buscarMovimentosCaixaTrier(cred: CredenciaisTrier, pedidos
  * O que pedir em cada relatório. Opções conferidas no HTML das telas (diagnóstico de vendas de 28/10/2026):
  * Rel_0056 Vendas por Data — agrup_fil 2 = Filiais; selv 2 = vendas menos devoluções; chk_som_total S = só o total.
  * Rel_0080 Custo da Mercadoria Vendida — agrupFilial 2 = Filiais; agrupProd 1 = Grupo de produtos, 4 = Laboratório;
- *   soTotal S = só os totais do agrupamento; selecaoVend 2 = vendas menos devoluções.
+ *   soTotal S = só os totais do agrupamento; selecaoVend 2 = vendas menos devoluções; selecaoI 5 = custo gerencial.
  * Rel_0028 Vendas por Vendedor — agrup_fil 2 = Filiais; sel_relatorio 0 = totais por vendedor, 3 = vendedor e grupo de
  *   produtos; sel_vendas 2 = vendas menos devoluções; chk_vendastel S = só as vendas por tele-entrega.
  */
@@ -883,8 +883,9 @@ const ANTES_VENDAS_PRODUTOS = [
 
 export const RELATORIOS_VENDAS = {
   filiais: { pagina: "Rel_0056.pod", rotulo: "Vendas por data, por filial", ajustes: { agrup_fil: "2", selv: "2", chk_som_total: "S" } },
-  grupos: { pagina: "Rel_0080.pod", rotulo: "CMV por filial e grupo de produtos", ajustes: { agrupFilial: "2", agrupProd: "1", soTotal: "S", selecaoVend: "2" } },
-  laboratorios: { pagina: "Rel_0080.pod", rotulo: "CMV por filial e laboratório", ajustes: { agrupFilial: "2", agrupProd: "4", soTotal: "S", selecaoVend: "2" } },
+  // selecaoI 5 = Custo Gerencial (o padrão da tela é 3, Custo Cadastro Produto)
+  grupos: { pagina: "Rel_0080.pod", rotulo: "CMV por filial e grupo de produtos", ajustes: { agrupFilial: "2", agrupProd: "1", soTotal: "S", selecaoVend: "2", selecaoI: "5" } },
+  laboratorios: { pagina: "Rel_0080.pod", rotulo: "CMV por filial e laboratório", ajustes: { agrupFilial: "2", agrupProd: "4", soTotal: "S", selecaoVend: "2", selecaoI: "5" } },
   atendimentos: { pagina: "Rel_0028.pod", rotulo: "Vendas por vendedor, por filial", ajustes: { agrup_fil: "2", sel_relatorio: "0", sel_vendas: "2", chk_vendastel: "N" } },
   vendedores: { pagina: "Rel_0028.pod", rotulo: "Vendedor por grupo de produtos (mês)", ajustes: { agrup_fil: "2", sel_relatorio: "3", sel_vendas: "2", chk_vendastel: "N" } },
   tele_entrega: { pagina: "Rel_0028.pod", rotulo: "Tele-entrega por vendedor, por filial", ajustes: { agrup_fil: "2", sel_relatorio: "0", sel_vendas: "2", chk_vendastel: "S" } },

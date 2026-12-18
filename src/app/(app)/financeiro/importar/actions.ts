@@ -7,6 +7,7 @@ import { ehUuid } from "@/lib/data/filiais";
 import { listarUnidadesFinanceiro } from "@/lib/data/financeiro";
 import { analisarImportacao, executarImportacao, desfazerLote, lerPlanilhaOmie, type Analise, type LeituraArquivo, type ResolverUnidade } from "@/lib/financeiro/importacao-omie";
 import { podeExcluirLancamento, podeLancar } from "@/lib/financeiro/permissoes";
+import { unidadeDestino } from "@/lib/financeiro/terceiras";
 import { createClient } from "@/lib/supabase/server";
 
 export type AmostraItem = { unidade: string; tipo: string; grupo: string; categoria: string; valor: number; data: string; situacao: string };
@@ -40,13 +41,19 @@ function texto(fd: FormData, nome: string) {
  */
 async function montarResolvedor(): Promise<{ resolver: ResolverUnidade; rotulo: Map<string, string> }> {
   const supabase = await createClient();
-  const [{ data: comCnpj, error }, unidades] = await Promise.all([supabase.from("branches").select("id, cnpj").not("cnpj", "is", null), listarUnidadesFinanceiro()]);
+  const [{ data: comCnpj, error }, unidades] = await Promise.all([supabase.from("branches").select("id, cnpj, codigo").not("cnpj", "is", null), listarUnidadesFinanceiro()]);
   if (error) throw new Error(error.message);
+  const idTerc = unidades.find((u) => u.codigo.toUpperCase() === "TERC")?.id;
   const porCodigo = new Map(unidades.map((u) => [u.codigo.toUpperCase(), u]));
+  // a unidade de cada código (terceirizadas caem na TERC; ver lib/financeiro/terceiras)
+  const idDoCodigo = (c: string) => {
+    const u = porCodigo.get(c);
+    return u ? unidadeDestino(u.codigo, u.id, idTerc) : null;
+  };
   const porCnpj = new Map<string, string>();
   for (const b of comCnpj ?? []) {
     const cnpj = (b.cnpj ?? "").replace(/\D/g, "");
-    if (cnpj.length === 14) porCnpj.set(cnpj, b.id);
+    if (cnpj.length === 14) porCnpj.set(cnpj, unidadeDestino(b.codigo, b.id, idTerc));
   }
   const rotulo = new Map(unidades.map((u) => [u.id, `${u.codigo} ${u.nome}`]));
   const resolver: ResolverUnidade = (textoFilial) => {
@@ -57,10 +64,10 @@ async function montarResolvedor(): Promise<{ resolver: ResolverUnidade; rotulo: 
       if (id) return id;
     }
     const esp = ESPECIAIS[t.toUpperCase()];
-    if (esp) return porCodigo.get(esp)?.id ?? null;
+    if (esp) return idDoCodigo(esp);
     const cod = /\bF\d{3}\b/i.exec(t)?.[0]?.toUpperCase();
-    if (cod) return porCodigo.get(cod)?.id ?? null;
-    return porCodigo.get(t.toUpperCase())?.id ?? null;
+    if (cod) return idDoCodigo(cod);
+    return idDoCodigo(t.toUpperCase());
   };
   return { resolver, rotulo };
 }
