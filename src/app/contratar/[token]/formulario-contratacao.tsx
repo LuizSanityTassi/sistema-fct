@@ -72,7 +72,7 @@ export function FormularioContratacao({ action, nomePrevisto }: Props) {
                 type={c.tipo ?? "text"}
                 maxLength={c.tipo === "date" ? undefined : c.max}
                 inputMode={c.nome === "cpf" || c.nome === "cep" || c.nome === "telefone" ? "numeric" : undefined}
-                className={`mt-1 w-full rounded-md border px-3 py-2 text-base ${c.tipo === "email" || c.nome === "chave_pix" || c.tipo === "date" ? "" : "uppercase"}`}
+                className={`mt-1 w-full rounded-md border px-3 py-2 text-base ${c.tipo === "date" ? "" : "uppercase"}`}
               />
             )}
             {estado.erros?.[c.nome] && <span className="text-xs text-red-700">{estado.erros[c.nome]}</span>}
