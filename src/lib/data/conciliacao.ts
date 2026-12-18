@@ -105,12 +105,17 @@ export async function usosDeArquivos(ids: string[]) {
   const usos = new Map<string, number>();
   if (!ids.length) return usos;
   const supabase = await createClient();
-  // só as conciliações que tocam esses arquivos, em lotes (a API corta em 1000 linhas sem avisar)
-  for (let inicio = 0; ; inicio += LOTE) {
-    const { data, error } = await supabase.from("conc_conciliacoes").select("arquivos").overlaps("arquivos", ids).order("id").range(inicio, inicio + LOTE - 1);
-    if (error) throw error;
-    for (const c of data) for (const id of c.arquivos) usos.set(id, (usos.get(id) ?? 0) + 1);
-    if (data.length < LOTE) break;
+  // os IDs vão em pedaços pequenos: a lista inteira na URL estoura o limite de cabeçalho (16 KB) com muitos arquivos
+  const PEDACO_IDS = 100;
+  for (let p = 0; p < ids.length; p += PEDACO_IDS) {
+    const pedaco = ids.slice(p, p + PEDACO_IDS);
+    // só as conciliações que tocam esses arquivos, em lotes (a API corta em 1000 linhas sem avisar)
+    for (let inicio = 0; ; inicio += LOTE) {
+      const { data, error } = await supabase.from("conc_conciliacoes").select("arquivos").overlaps("arquivos", pedaco).order("id").range(inicio, inicio + LOTE - 1);
+      if (error) throw error;
+      for (const c of data) for (const id of c.arquivos) usos.set(id, (usos.get(id) ?? 0) + 1);
+      if (data.length < LOTE) break;
+    }
   }
   return usos;
 }
