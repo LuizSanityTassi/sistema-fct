@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
 import { listarGerentesOpcoes, listarUnidadesParaSelecao } from "@/lib/data/funcionarios";
+import { valoresDoEnvio } from "@/lib/rh/contratacao";
 import { createClient } from "@/lib/supabase/server";
 import { salvarFuncionario } from "../actions";
 import { FuncionarioForm, type ValoresFuncionario } from "../funcionario-form";
@@ -20,7 +21,7 @@ export default async function NovoFuncionarioPage({ searchParams }: PageProps<"/
   if (typeof sp.contratacao === "string") {
     const supabase = await createClient();
     const { data } = await supabase.from("rh_contratacoes").select("dados, status").eq("id", sp.contratacao).maybeSingle();
-    if (data?.status === "enviada" && data.dados && typeof data.dados === "object") vindosDoLink = data.dados as ValoresFuncionario;
+    if (data?.status === "enviada" && data.dados && typeof data.dados === "object") vindosDoLink = valoresDoEnvio(data.dados as Record<string, string>) as ValoresFuncionario;
   }
 
   return (
