@@ -48,6 +48,15 @@ export function empresaDaOrganizacao(nome: string | null | undefined): EmpresaOm
   return n === "VARELA" ? "varela" : n === "NAZARIO" ? "nazario" : null;
 }
 
+/** Filial que o Omie cadastra com outro nome: TLV-CRICIÚMA é o departamento "CRICIÚMA CENTRAL DE TELE - F001" da Varela. */
+const DEP_DA_FILIAL_NO_OMIE: Record<string, string> = { "TLV-CRICIUMA": "CRICIUMA CENTRAL DE TELE" };
+
+function departamentoDaSangria(deps: Awaited<ReturnType<typeof listarDepartamentosOmie>>, codigoFilial: string) {
+  const nomeNoOmie = DEP_DA_FILIAL_NO_OMIE[codigoFilial.toUpperCase()];
+  if (nomeNoOmie) return deps.find((d) => normOmie(d.descricao).startsWith(nomeNoOmie)) ?? null;
+  return departamentoPorPrefixo(deps, codigoFilial);
+}
+
 type SangriaLida = {
   id: string;
   conta_id: string;
@@ -145,7 +154,7 @@ export async function enviarSangriasAoOmie(supabase: Cliente, ids: string[], que
         continue;
       }
       const codigoFilial = s.filial?.codigo ?? "";
-      const dep = departamentoPorPrefixo(deps, codigoFilial);
+      const dep = departamentoDaSangria(deps, codigoFilial);
       if (!dep) {
         await falhar(s, { tipo: "erro", motivo: `a filial ${codigoFilial} não tem departamento no Omie da ${nomeEmp}` });
         continue;
@@ -215,7 +224,7 @@ export async function vincularSangriaAoOmie(supabase: Cliente, id: string, quem:
   if (!ch) return { tipo: "erro", motivo: `as chaves do Omie da ${EMPRESAS_OMIE[emp]} não estão configuradas` };
   try {
     const [deps, t] = await Promise.all([listarDepartamentosOmie(ch, emp), consultarContaReceber(ch, emp, Number(s.omie_sugerido))]);
-    const dep = departamentoPorPrefixo(deps, s.filial?.codigo ?? "");
+    const dep = departamentoDaSangria(deps, s.filial?.codigo ?? "");
     const problema =
       t.cliente !== SANGRIA_NO_OMIE[emp].cliente
         ? "o lançamento do Omie não é do Cliente Sangrias"
