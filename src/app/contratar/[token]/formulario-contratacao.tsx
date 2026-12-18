@@ -57,7 +57,7 @@ export function FormularioContratacao({ action, nomePrevisto }: Props) {
               {c.obrigatorio ? " *" : ""}
             </span>
             {c.tipo === "select" ? (
-              <select name={c.nome} className="mt-1 w-full rounded-md border bg-white px-3 py-2 text-base" defaultValue="">
+              <select name={c.nome} autoComplete="off" className="mt-1 w-full rounded-md border bg-white px-3 py-2 text-base" defaultValue="">
                 <option value="">Escolha…</option>
                 {c.opcoes?.map((o) => (
                   <option key={o} value={o}>
@@ -68,10 +68,11 @@ export function FormularioContratacao({ action, nomePrevisto }: Props) {
             ) : (
               <input
                 name={c.nome}
+                autoComplete="off"
                 type={c.tipo ?? "text"}
                 maxLength={c.tipo === "date" ? undefined : c.max}
                 inputMode={c.nome === "cpf" || c.nome === "cep" || c.nome === "telefone" ? "numeric" : undefined}
-                className="mt-1 w-full rounded-md border px-3 py-2 text-base"
+                className={`mt-1 w-full rounded-md border px-3 py-2 text-base ${c.tipo === "email" || c.nome === "chave_pix" || c.tipo === "date" ? "" : "uppercase"}`}
               />
             )}
             {estado.erros?.[c.nome] && <span className="text-xs text-red-700">{estado.erros[c.nome]}</span>}
