@@ -12,7 +12,7 @@ import type { EstadoFormulario } from "./actions";
 
 /** Ao sair do CEP, busca o endereço no ViaCEP e preenche só os campos vazios. */
 async function buscarEnderecoPeloCep(e: React.FocusEvent<HTMLFormElement>) {
-  const campo = e.target as HTMLInputElement;
+  const campo = e.target as unknown as HTMLInputElement;
   if (campo.name !== "cep") return;
   const cep = campo.value.replace(/\D/g, "");
   if (cep.length !== 8) return;
