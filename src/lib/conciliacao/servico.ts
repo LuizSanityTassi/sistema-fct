@@ -415,11 +415,22 @@ async function analisarAnomalias(
   const comBoleto = linhas.filter((l) => l.barra && l.cnpj && l.cnpj.replace(/\D/g, "").length === 14);
   const raizes = [...new Set(comBoleto.map((l) => raizDe(l.cnpj!)))];
   const hist = new Map<string, HistoricoFornecedor>();
-  for (let i = 0; i < raizes.length; i += 500) {
-    const { data, error } = await supabase.rpc("conc_fornecedor_historico", { p_raizes: raizes.slice(i, i + 500) });
-    if (error) throw new Error(`Não consegui ler o histórico dos fornecedores: ${error.message}`);
+  // lotes pequenos: cada chamada tem que caber no statement_timeout de 8 s do usuário logado (a tabela já passa de 890 mil itens).
+  // Se um lote ainda estourar o tempo, ele é partido ao meio e tentado de novo (até um fornecedor por vez).
+  const lerLote = async (lote: string[]): Promise<void> => {
+    const { data, error } = await supabase.rpc("conc_fornecedor_historico", { p_raizes: lote });
+    if (error) {
+      if (lote.length > 1 && /statement timeout/i.test(error.message)) {
+        const meio = Math.ceil(lote.length / 2);
+        await lerLote(lote.slice(0, meio));
+        await lerLote(lote.slice(meio));
+        return;
+      }
+      throw new Error(`Não consegui ler o histórico dos fornecedores: ${error.message}`);
+    }
     for (const h of data ?? []) hist.set(h.raiz, { n: Number(h.n), cnpjs: h.cnpjs ?? [], bancos: h.bancos ?? [], valores: ((h.valores as [string, number][] | null) ?? []).map(([k, v]) => [k, Number(v)]) });
-  }
+  };
+  for (let i = 0; i < raizes.length; i += 50) await lerLote(raizes.slice(i, i + 50));
   const temHistorico = hist.size > 0;
   const apPorForn = new Map<string, Set<string>>();
   for (const x of aprendido) {
