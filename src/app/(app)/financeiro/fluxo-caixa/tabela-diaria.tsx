@@ -16,6 +16,8 @@ export type LinhaDia = {
   /** a pagar do dia por lugar do relatório (Despesas fixas › …) */
   pagarLugares: Record<string, number>;
   motivo: string | null;
+  /** dia acima do limite sem motivo escrito: as categorias do Omie que pesaram ("Boletos (441k) + Aluguel (130k)") */
+  motivoAuto: string | null;
 };
 
 type Props = {
@@ -24,7 +26,7 @@ type Props = {
   empresa: string | null;
   podeEditar: boolean;
   tituloMes: string;
-  /** a pagar do dia a partir disto fica em vermelho forte, como na planilha */
+  /** a pagar do dia acima disto fica em vermelho forte e ganha o motivo automático (VARELA R$ 400 mil, NAZÁRIO R$ 300 mil) */
   diaPesado: number;
 };
 
@@ -76,7 +78,9 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
   const celula = (col: Coluna, l: LinhaDia, i: number) => {
     const valor = col === "motivo" ? l.motivo : l[col];
     const original = col === "motivo" ? (l.motivo ?? "") : valor == null ? "" : num(valor as number);
-    if (!editavel) return col === "motivo" ? <span className="text-xs">{l.motivo}</span> : <span>{moeda(valor as number | null)}</span>;
+    // dia acima do limite sem motivo escrito: mostra as categorias do Omie que pesaram
+    const sugestao = col === "motivo" && !l.motivo ? (l.motivoAuto ?? "") : "";
+    if (!editavel) return col === "motivo" ? <span className="text-xs">{l.motivo || <span className="italic text-muted-foreground">{sugestao}</span>}</span> : <span>{moeda(valor as number | null)}</span>;
     return (
       <input
         key={`${l.data}-${col}-${original}`}
@@ -85,7 +89,7 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
         aria-label={`${col === "receber" ? "A receber" : col === "cartao" ? "Previsão de cartão" : "Motivos"} de ${l.rotulo}`}
         inputMode={col === "motivo" ? "text" : "decimal"}
         maxLength={col === "motivo" ? 500 : 30}
-        placeholder={col === "motivo" ? "" : "—"}
+        placeholder={col === "motivo" ? sugestao : "—"}
         onBlur={(e) => salvar(col, l, e.currentTarget.value, original)}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
@@ -146,13 +150,13 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
           </thead>
           <tbody>
             {comAcumulado.map((l, i) => {
-              const pesado = l.pagar >= diaPesado;
+              const pesado = l.pagar > diaPesado;
               const grupos = Object.entries(l.pagarLugares)
                 .sort((a, b) => b[1] - a[1])
                 .map(([g, v]) => `${g}: R$ ${num(v)}`)
                 .join("\n");
               return (
-                <tr key={l.data} className={`border-b last:border-0 ${l.especial ? "bg-rose-50/70 text-muted-foreground" : ""} ${l.hoje ? "outline-2 -outline-offset-2 outline-primary" : ""}`}>
+                <tr key={l.data} className={`border-b last:border-0 ${i > 0 && l.semana === "Segunda" ? "border-t-2 border-t-neutral-300" : ""} ${l.especial ? "bg-rose-50/70 text-muted-foreground" : ""} ${l.hoje ? "outline-2 -outline-offset-2 outline-primary" : ""}`}>
                   <td className="whitespace-nowrap px-2 py-1">
                     <span className="font-medium tabular-nums text-foreground">{l.rotulo}</span>
                     <span className={`ml-2 text-xs ${l.especial ? "font-semibold text-rose-700" : "text-muted-foreground"}`}>{l.especial ?? l.semana}</span>
@@ -177,7 +181,7 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
           : empresa
             ? "Somente leitura."
             : "Vendo as duas empresas somadas. Para digitar, escolha VARELA ou NAZÁRIO."}{" "}
-        Passe o mouse no a pagar para ver onde ele se divide (fixas, variáveis…). Vermelho forte = dia com a pagar a partir de R$ {num(diaPesado)}.
+        Passe o mouse no a pagar para ver onde ele se divide (fixas, variáveis…). O a pagar de sábado, domingo e feriado já aparece no próximo dia útil. Vermelho forte = dia com a pagar acima de R$ {num(diaPesado)}; sem motivo escrito, aparecem as categorias do Omie acima de R$ 50 mil.
       </p>
     </div>
   );

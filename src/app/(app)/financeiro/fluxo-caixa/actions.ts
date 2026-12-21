@@ -5,6 +5,7 @@ import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { acessoFluxo, ROTA_FLUXO } from "@/lib/data/fluxo-caixa";
 import { ehLugar } from "@/lib/fluxo-caixa/classes";
+import { COLUNAS, LINHAS_EDITAVEIS } from "@/lib/fluxo-caixa/mensal";
 import { ehEmpresaFluxo, type LinhaPagar } from "@/lib/fluxo-caixa/omie-pivot";
 import { somaDias } from "@/lib/fluxo-caixa/periodos";
 import { lerDecimal } from "@/lib/formatos";
@@ -188,4 +189,28 @@ export async function salvarPrevisaoCelula(fd: FormData): Promise<RespostaCelula
 export async function salvarMotivoCelula(fd: FormData): Promise<RespostaCelula> {
   const r = await salvarMotivo({ empresa: String(fd.get("empresa") ?? ""), data: String(fd.get("data") ?? ""), texto: String(fd.get("valor") ?? "") });
   return r.erro ? { erro: r.erro } : { ok: true };
+}
+
+/** Valor digitado numa célula do quadro mensal (aceita negativo: "-1.234,50" ou "(1.234,50)"); vazio volta ao automático. */
+export async function salvarMensalCelula(fd: FormData): Promise<RespostaCelula> {
+  const { sessao, editar } = await podeEditar();
+  if (!editar) return { erro: "Você só pode ver o fluxo de caixa." };
+  const empresa = String(fd.get("empresa") ?? "");
+  const mes = String(fd.get("mes") ?? "");
+  const linha = String(fd.get("linha") ?? "");
+  const coluna = String(fd.get("coluna") ?? "");
+  if (!ehEmpresaFluxo(empresa) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes) || !LINHAS_EDITAVEIS.includes(linha) || !(COLUNAS as string[]).includes(coluna)) return { erro: "Dados inválidos." };
+  const bruto = String(fd.get("valor") ?? "").trim();
+  const negativo = /^-|^\(.*\)$/.test(bruto);
+  const numero = valorDigitado(bruto);
+  if (bruto !== "" && numero === null) return { erro: `Valor inválido: ${bruto}` };
+  const supabase = await createClient();
+  const chave = { empresa, mes: `${mes}-01`, linha, coluna };
+  const { error } =
+    numero === null
+      ? await supabase.from("fin_fluxo_planilha").delete().match(chave)
+      : await supabase.from("fin_fluxo_planilha").upsert({ ...chave, valor: negativo ? -numero : numero, atualizado_por: sessao.id, atualizado_em: new Date().toISOString() });
+  if (error) return { erro: error.message };
+  revalidatePath(ROTA_FLUXO);
+  return { ok: true };
 }

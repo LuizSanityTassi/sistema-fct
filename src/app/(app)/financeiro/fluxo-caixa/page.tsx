@@ -2,24 +2,22 @@ import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
 import { fluxoDiario } from "@/lib/data/caixa";
-import { acessoFluxo, categoriasDespesaOmie, compartilhamentosFluxo, feriadosDoPeriodo, fluxoDoPeriodo, notasFluxo, realizadoPorCategoria, regrasFluxo, ROTA_FLUXO, ultimasImportacoesPagar, type DiaFluxo } from "@/lib/data/fluxo-caixa";
+import { acessoFluxo, ajustesMensais, categoriasDespesaOmie, feriadosDoPeriodo, fluxoDoPeriodo, notasFluxo, realizadoPorCategoria, regrasFluxo, ROTA_FLUXO, type DiaFluxo } from "@/lib/data/fluxo-caixa";
 import { classificador, corBloco, FORA, LUGARES, NAO_CLASSIFICADA, ROTULO_BLOCO, rotuloLugar } from "@/lib/fluxo-caixa/classes";
 import { EMPRESAS_FLUXO, ehEmpresaFluxo, type EmpresaFluxo } from "@/lib/fluxo-caixa/omie-pivot";
 import { podeFecharMes } from "@/lib/financeiro/permissoes";
-import { ddmm, ddmmaaaa, diasEntre, fimDeSemana, mesesDoAno, nomeDiaSemana, nomeMes, segunda, semanasDoMes, somaDias, ultimoDia } from "@/lib/fluxo-caixa/periodos";
+import { ddmm, ddmmaaaa, diasEntre, fimDeSemana, mesesDoAno, nomeDiaSemana, nomeMes, semanasDoMes, somaDias, ultimoDia } from "@/lib/fluxo-caixa/periodos";
 import { Anotacoes } from "./anotacoes";
 import { CartaoDia } from "./cartao-dia";
-import { CategoriasLugar } from "./categorias-lugar";
 import { GradePrevisoes, type DiaPrevisao } from "./grade-previsoes";
-import { Compartilhar } from "./compartilhar";
-import { ImportarPagar } from "./importar-pagar";
+import { autoDoAno, montarMensal } from "@/lib/fluxo-caixa/mensal";
+import { limitePesado, motivoAutomatico } from "@/lib/fluxo-caixa/motivos";
 import { TabelaCategorias, type LinhaCategoria } from "./tabela-categorias";
+import { TabelaMensal } from "./tabela-mensal";
 import { TabelaDiaria, type LinhaDia } from "./tabela-diaria";
 
 export const metadata = { title: "Fluxo de caixa" };
 
-/** A pagar do dia a partir disto fica em vermelho forte (na planilha, os dias de ~R$ 600 mil para cima). */
-const DIA_PESADO = 500_000;
 const VISOES = [
   { chave: "diario", rotulo: "Diário" },
   { chave: "semanal", rotulo: "Semanal" },
@@ -58,37 +56,54 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k] : "");
   const visao = ["semanal", "mensal", "previsoes"].includes(s("visao")) ? s("visao") : "diario";
   const pedida = s("empresa");
-  const empresa: EmpresaFluxo | null = pedida === "TODAS" ? null : ehEmpresaFluxo(pedida) ? pedida : "VARELA";
+  // o mensal mostra sempre as duas empresas e o grupo inteiro (como a planilha do contador)
+  const empresa: EmpresaFluxo | null = visao === "mensal" || pedida === "TODAS" ? null : ehEmpresaFluxo(pedida) ? pedida : "VARELA";
   const empresas = empresa ? [empresa] : EMPRESAS_FLUXO;
   const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
   // diário: o dia escolhido (foto do dia + os 7 dias seguintes)
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(s("dia")) ? s("dia") : hoje;
-  // semanal: a semana (segunda) escolhida; o mês dela dá o resumo das semanas
-  const semana = segunda(/^\d{4}-\d{2}-\d{2}$/.test(s("semana")) ? s("semana") : hoje);
-  const mes = visao === "semanal" ? semana.slice(0, 7) : /^\d{4}-\d{2}$/.test(s("mes")) ? s("mes") : hoje.slice(0, 7);
+  // semanal: o mês inteiro, dia a dia (como a planilha)
+  const mes = /^\d{4}-\d{2}$/.test(s("mes")) ? s("mes") : hoje.slice(0, 7);
   const ano = /^\d{4}$/.test(s("ano")) ? s("ano") : mes.slice(0, 4);
 
+  // semanas de segunda a domingo que tocam o mês (o resumo semanal mostra a semana inteira)
   const semanas = semanasDoMes(mes);
-  // período em foco (cartões e tabela de categorias) e período carregado (o semanal carrega as semanas do mês)
-  const [de, ate] = visao === "diario" ? [dia, somaDias(dia, 6)] : visao === "semanal" ? [semana, somaDias(semana, 6)] : visao === "mensal" ? [`${ano}-01-01`, `${ano}-12-31`] : [`${mes}-01`, ultimoDia(mes)];
+  // período em foco (cartões e tabelas)
+  const [de, ate] = visao === "diario" ? [dia, dia] : visao === "mensal" ? [`${ano}-01-01`, `${ano}-12-31`] : [`${mes}-01`, ultimoDia(mes)];
+  // o semanal carrega também as pontas das semanas que passam do mês
   const [deCarga, ateCarga] = visao === "semanal" ? [semanas[0].de, semanas[semanas.length - 1].ate] : [de, ate];
-  const [fluxo, feriados, acesso, notas, importacoes, regras, categoriasOmie] = await Promise.all([
+  const [fluxo, feriados, acesso, notas, regras, categoriasOmie] = await Promise.all([
     fluxoDoPeriodo(empresas, deCarga, ateCarga),
     feriadosDoPeriodo(deCarga, ateCarga),
     acessoFluxo(sessao.id, sessao.papel),
     notasFluxo(empresas),
-    ultimasImportacoesPagar(),
     regrasFluxo(),
     categoriasDespesaOmie(),
   ]);
-  // mensal: o pago de verdade, para o quadro "realizado" (lançamentos do Omie já importados no sistema)
-  const realizado = visao === "mensal" ? await realizadoPorCategoria(empresas, `${ano}-01`, `${ano}-12`) : [];
+  // mensal: por empresa, o a pagar do Omie do ano, o pago de verdade (lançamentos já importados no sistema) e o que foi digitado
+  const [fluxoAno, realizadoAno, ajustes] =
+    visao === "mensal"
+      ? await Promise.all([
+          Promise.all(EMPRESAS_FLUXO.map((e) => fluxoDoPeriodo([e], `${ano}-01-01`, `${ano}-12-31`))),
+          Promise.all(EMPRESAS_FLUXO.map((e) => realizadoPorCategoria([e], `${ano}-01`, `${ano}-12`))),
+          ajustesMensais(ano),
+        ])
+      : [[], [], { manual: new Map<string, number>(), ok: true }];
+  const realizado = realizadoAno.flat();
   // previsões: as tabelas do financeiro das duas empresas lado a lado
   const porEmpresa = visao === "previsoes" || visao === "diario" ? await Promise.all(EMPRESAS_FLUXO.map((e) => fluxoDoPeriodo([e], de, visao === "diario" ? de : ate))) : [];
   // diário: conferência, o que entrou e saldos das contas (os mesmos da tela Caixa)
   const caixaDia = visao === "diario" ? await fluxoDiario(dia) : [];
   const classifica = classificador(regras);
-  const comp = acesso.compartilhar ? await compartilhamentosFluxo() : null;
+  const secoesMensal =
+    visao === "mensal"
+      ? montarMensal(
+          [...EMPRESAS_FLUXO],
+          Object.fromEntries(EMPRESAS_FLUXO.map((e, i) => [e, autoDoAno(ano, fluxoAno[i], realizadoAno[i], classifica)])),
+          ajustes.manual,
+          acesso.editar,
+        )
+      : [];
 
   const total = somar(diasEntre(de, ate), fluxo, feriados);
   // rodapé da tabela de semanas/meses: tudo o que ela mostra
@@ -97,7 +112,7 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
     .map((d) => ({ d, b: (fluxo.get(d)?.receber ?? 0) - (fluxo.get(d)?.pagar ?? 0) }))
     .reduce<{ d: string; b: number } | null>((p, x) => (!p || x.b < p.b ? x : p), null);
   const link = (extra: Record<string, string>) => {
-    const q = new URLSearchParams({ visao, empresa: empresa ?? "TODAS", mes, ano, semana, dia, ...extra });
+    const q = new URLSearchParams({ visao, empresa: empresa ?? "TODAS", mes, ano, dia, ...extra });
     return `${ROTA_FLUXO}?${q}`;
   };
   const chip = (ativo: boolean) => `rounded-full border px-3 py-1 text-sm ${ativo ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`;
@@ -119,12 +134,14 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
         return t;
       }, {}),
       motivo: x?.motivo ?? null,
+      // dia acima do limite da empresa: de onde veio o peso (categorias do Omie acima de R$ 50 mil)
+      motivoAuto: x && x.pagar > limitePesado(empresa) ? motivoAutomatico(x.pagarCats) : null,
     };
   });
 
   const periodos =
     visao === "semanal"
-      ? semanas.map((w) => ({ chave: w.de, rotulo: `${ddmm(w.de)} a ${ddmm(w.ate)}`, atual: w.de === semana, href: link({ semana: w.de }) as string | null, soma: somar(diasEntre(w.de, w.ate), fluxo, feriados) }))
+      ? semanas.map((w) => ({ chave: w.de, rotulo: `${ddmm(w.de)} a ${ddmm(w.ate)}`, atual: hoje >= w.de && hoje <= w.ate, href: null as string | null, soma: somar(diasEntre(w.de, w.ate), fluxo, feriados) }))
       : mesesDoAno(ano).map((m) => ({ chave: m, rotulo: nomeMes(m), atual: hoje.startsWith(m), href: link({ visao: "diario", mes: m }), soma: somar(diasEntre(`${m}-01`, ultimoDia(m)), fluxo, feriados) }));
   const acumulados = periodos.reduce<number[]>((a, p) => [...a, (a.at(-1) ?? 0) + p.soma.receber - p.soma.pagar], []);
 
@@ -132,7 +149,7 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
   const colunasCat =
     visao === "mensal"
       ? periodos.map((p) => ({ rotulo: p.rotulo.replace(/ \d{4}$/, ""), atual: p.atual, dias: diasEntre(`${p.chave}-01`, ultimoDia(p.chave)) }))
-      : diasEntre(de, ate).map((d) => ({ rotulo: visao === "semanal" ? `${nomeDiaSemana(d).slice(0, 3)} ${ddmm(d)}` : ddmm(d), atual: d === hoje, dias: [d] }));
+      : diasEntre(de, ate).map((d) => ({ rotulo: ddmm(d), atual: d === hoje, dias: [d] }));
   const previstoCols = colunasCat.map((c) => c.dias.flatMap((d) => fluxo.get(d)?.pagarCats ?? []));
   const linhasCat = montarCategorias(previstoCols, classifica, categoriasOmie);
   const totalCat = previstoCols.map((itens) => itens.reduce((t, x) => t + x.valor, 0));
@@ -140,7 +157,6 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
   const linhasReal = montarCategorias(realizadoCols, classifica, categoriasOmie);
   const totalReal = realizadoCols.map((itens) => itens.reduce((t, x) => t + x.valor, 0));
   const nomeEmpresa = empresa ?? "VARELA e NAZÁRIO";
-  const itensCategoria = categoriasOmie.map((c) => ({ ...c, ...classifica(c.grupo, c.categoria) }));
   const colunasPrev = EMPRESAS_FLUXO.flatMap((e) => [
     { chave: `${e}|receber`, empresa: e, campo: "receber" as const, titulo: `A receber ${e}`, sub: "Dinheiro + PIX + Débito" },
     { chave: `${e}|cartao`, empresa: e, campo: "cartao" as const, titulo: `Cartão ${e}`, sub: "Cartões de crédito" },
@@ -159,6 +175,13 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
         eyebrow="Financeiro"
         titulo="Fluxo de caixa"
         descricao="A receber (previsão do financeiro) × a pagar (Omie), balanço, previsão de cartão e os motivos de cada dia. VARELA inclui Itajaí; NAZÁRIO inclui Blumenau."
+        acoes={
+          (acesso.editar || acesso.compartilhar) && (
+            <Link href={`${ROTA_FLUXO}/ajustes`} className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+              Ajustes do fluxo
+            </Link>
+          )
+        }
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -167,12 +190,16 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
             {v.chave === "previsoes" ? "Previsões (a receber e cartão)" : `Fluxo de caixa ${v.rotulo.toLowerCase()}`}
           </Link>
         ))}
-        <span className="mx-1 h-6 w-px bg-border" aria-hidden />
-        {[...EMPRESAS_FLUXO, "TODAS"].map((e) => (
-          <Link key={e} href={link({ empresa: e })} className={chip((empresa ?? "TODAS") === e)}>
-            {e === "TODAS" ? "As duas" : e}
-          </Link>
-        ))}
+        {visao !== "mensal" && (
+          <>
+            <span className="mx-1 h-6 w-px bg-border" aria-hidden />
+            {[...EMPRESAS_FLUXO, "TODAS"].map((e) => (
+              <Link key={e} href={link({ empresa: e })} className={chip((empresa ?? "TODAS") === e)}>
+                {e === "TODAS" ? "As duas" : e}
+              </Link>
+            ))}
+          </>
+        )}
         <span className="ml-auto flex items-center gap-1 text-sm">
           {visao === "mensal" ? (
             <>
@@ -196,18 +223,6 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
                 ›
               </Link>
             </>
-          ) : visao === "semanal" ? (
-            <>
-              <Link href={link({ semana: somaDias(semana, -7) })} className="rounded border px-2 py-1 hover:bg-muted" aria-label="Semana anterior">
-                ‹
-              </Link>
-              <span className="min-w-40 text-center font-semibold">
-                {ddmm(semana)} a {ddmmaaaa(somaDias(semana, 6))}
-              </span>
-              <Link href={link({ semana: somaDias(semana, 7) })} className="rounded border px-2 py-1 hover:bg-muted" aria-label="Próxima semana">
-                ›
-              </Link>
-            </>
           ) : (
             <>
               <Link href={link({ mes: mesVizinho(mes, -1) })} className="rounded border px-2 py-1 hover:bg-muted" aria-label="Mês anterior">
@@ -219,13 +234,13 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
               </Link>
             </>
           )}
-          <Link href={link({ mes: hoje.slice(0, 7), ano: hoje.slice(0, 4), semana: segunda(hoje), dia: hoje })} className="ml-1 rounded border px-2 py-1 text-xs hover:bg-muted">
+          <Link href={link({ mes: hoje.slice(0, 7), ano: hoje.slice(0, 4), dia: hoje })} className="ml-1 rounded border px-2 py-1 text-xs hover:bg-muted">
             hoje
           </Link>
         </span>
       </div>
 
-      <section className={`mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5 ${visao === "diario" ? "hidden" : ""}`}>
+      <section className={`mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5 ${visao === "diario" || visao === "mensal" ? "hidden" : ""}`}>
         {[
           ["A receber", moeda(total.receber), "text-emerald-700", total.semPrevisao ? `${total.semPrevisao} dia(s) útil(eis) sem previsão` : "previsão completa"],
           ["A pagar", moeda(total.pagar), "text-red-700", total.maior ? `maior: ${ddmm(total.maior.data)} · ${moeda(total.maior.valor)}` : "—"],
@@ -241,17 +256,16 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
         ))}
       </section>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className={`grid gap-4 ${visao === "mensal" ? "" : "xl:grid-cols-[minmax(0,1fr)_360px]"}`}>
         <div className="min-w-0 space-y-4">
-          <ImportarPagar importacoes={importacoes} podeEditar={acesso.editar} />
-          {comp && <Compartilhar acessos={comp.acessos} disponiveis={comp.disponiveis} />}
-
-          {visao !== "previsoes" && <CategoriasLugar itens={itensCategoria} podeEditar={acesso.editar} />}
-
           {visao === "previsoes" && <GradePrevisoes dias={diasPrev} colunas={colunasPrev} podeEditar={acesso.editar} tituloMes={nomeMes(mes)} />}
 
           {visao === "mensal" && (
             <>
+              <TabelaMensal secoes={secoesMensal} ano={ano} mesAtual={hoje.startsWith(ano) ? Number(hoje.slice(5, 7)) - 1 : null} tabelaOk={ajustes.ok} />
+              <details className="rounded-xl border bg-card">
+                <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">Resumo por mês e a pagar por categoria do Omie (detalhe)</summary>
+                <div className="space-y-4 p-4">
               <TabelaCategorias
                 faixa={{ texto: `PREVISÃO · ${nomeEmpresa} · ${ano}`, tom: "previsao" }}
                 colunas={colunasCat.map(({ rotulo, atual }) => ({ rotulo, atual }))}
@@ -272,6 +286,8 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
                 nivelInicial={1}
                 rodape={`Realizado = pagamentos do Omie já importados no sistema (Caixa contábil → Importar novo mês), por mês de competência${empresa === "VARELA" ? "; VARELA inclui Itajaí" : empresa === "NAZÁRIO" ? "; NAZÁRIO inclui Blumenau" : ""}.`}
               />
+                </div>
+              </details>
             </>
           )}
 
@@ -300,9 +316,7 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
               })}
             </div>
           )}
-          {(visao === "diario" || visao === "semanal") && (
-            <TabelaDiaria linhas={linhasDia} empresa={empresa} podeEditar={acesso.editar} tituloMes={visao === "semanal" ? `Semana ${ddmm(semana)} a ${ddmm(somaDias(semana, 6))}` : `Próximos 7 dias · ${empresa ?? "as duas"}`} diaPesado={DIA_PESADO} />
-          )}
+          {visao === "semanal" && <TabelaDiaria linhas={linhasDia} empresa={empresa} podeEditar={acesso.editar} tituloMes={`${nomeMes(mes)} · ${empresa ?? "as duas"}`} diaPesado={limitePesado(empresa)} />}
           {(visao === "semanal" || visao === "mensal") && (
             <div className="overflow-x-auto rounded-xl border bg-card">
               <table className="w-full min-w-[900px] text-sm">
@@ -371,12 +385,11 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
                 </tfoot>
               </table>
               <p className="border-t px-3 py-2 text-xs text-muted-foreground">
-                {visao === "semanal" ? `Semanas de segunda a domingo que tocam ${nomeMes(mes)} (de ${ddmm(deCarga)} a ${ddmm(ateCarga)}); clique na semana para abrir o dia a dia.` : "Clique no mês para abrir o dia a dia."} Acumulado = balanço somado desde o 1º período da tabela.
+                {visao === "semanal" ? `Semanas de segunda a domingo que tocam ${nomeMes(mes)} (de ${ddmm(deCarga)} a ${ddmm(ateCarga)}). O dia a dia do mês inteiro está na tabela acima.` : "Clique no mês para abrir o dia a dia."} Acumulado = balanço somado desde o 1º período da tabela.
               </p>
             </div>
           )}
-          {(visao === "diario" || visao === "semanal") && <TabelaCategorias colunas={colunasCat.map(({ rotulo, atual }) => ({ rotulo, atual }))} linhas={linhasCat} totalGeral={totalCat} />}
-        </div>
+                  </div>
         <Anotacoes notas={notas} empresa={empresa} meuId={sessao.id} souAdmin={sessao.papel === "admin"} podeEditar={acesso.editar} />
       </div>
     </>
