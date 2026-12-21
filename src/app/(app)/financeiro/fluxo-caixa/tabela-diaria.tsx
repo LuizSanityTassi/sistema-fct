@@ -45,11 +45,7 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
     (t, l) => ({ receber: t.receber + (l.receber ?? 0), pagar: t.pagar + l.pagar, cartao: t.cartao + (l.cartao ?? 0) }),
     { receber: 0, pagar: 0, cartao: 0 },
   );
-  const comAcumulado = linhas.reduce<(LinhaDia & { balanco: number; acumulado: number })[]>((lista, l) => {
-    const balanco = (l.receber ?? 0) - l.pagar;
-    lista.push({ ...l, balanco, acumulado: (lista.at(-1)?.acumulado ?? 0) + balanco });
-    return lista;
-  }, []);
+  const comBalanco = linhas.map((l) => ({ ...l, balanco: (l.receber ?? 0) - l.pagar }));
 
   const focar = (col: Coluna, i: number) => document.querySelector<HTMLInputElement>(`[data-fluxo="${col}-${i}"]`)?.focus();
 
@@ -125,7 +121,6 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
               <th className="bg-red-900 px-2 py-2 text-right">A receber (previsão)</th>
               <th className="bg-red-800 px-2 py-2 text-right">A pagar</th>
               <th className="bg-red-700 px-2 py-2 text-right">Balanço</th>
-              <th className="bg-red-600 px-2 py-2 text-right">Acumulado</th>
               <th className="bg-amber-400 px-2 py-2 text-right text-neutral-900">Previsão de cartão</th>
               <th className="bg-emerald-100 px-2 py-2 text-left text-neutral-900">Fatores causais (motivos)</th>
             </tr>
@@ -134,7 +129,6 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
               <th className="px-2 py-1 text-right font-normal">Dinheiro + PIX + Débito</th>
               <th className="px-2 py-1 text-right font-normal">Relatório do Omie</th>
               <th className="px-2 py-1 text-right font-normal">A receber − A pagar</th>
-              <th className="px-2 py-1 text-right font-normal">Balanço somado no mês</th>
               <th className="px-2 py-1 text-right font-normal">Cartões de crédito</th>
               <th className="px-2 py-1 text-left font-normal">Motivos</th>
             </tr>
@@ -143,13 +137,12 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
               <th className="px-2 py-1.5 text-right tabular-nums">{moeda(totais.receber)}</th>
               <th className="px-2 py-1.5 text-right tabular-nums text-red-700">{moeda(totais.pagar)}</th>
               <th className={`px-2 py-1.5 text-right tabular-nums ${totais.receber - totais.pagar < 0 ? "text-red-700" : "text-emerald-700"}`}>{moeda(totais.receber - totais.pagar)}</th>
-              <th className="px-2 py-1.5" />
               <th className="px-2 py-1.5 text-right tabular-nums">{moeda(totais.cartao)}</th>
               <th className="px-2 py-1.5" />
             </tr>
           </thead>
           <tbody>
-            {comAcumulado.map((l, i) => {
+            {comBalanco.map((l, i) => {
               const pesado = l.pagar > diaPesado;
               const grupos = Object.entries(l.pagarLugares)
                 .sort((a, b) => b[1] - a[1])
@@ -166,7 +159,6 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
                     {l.pagar ? `(${num(l.pagar)})` : "—"}
                   </td>
                   <td className={`px-2 py-1 text-right font-semibold tabular-nums ${l.balanco < 0 ? "text-red-700" : "text-foreground"}`}>{l.receber == null && !l.pagar ? "—" : moeda(l.balanco)}</td>
-                  <td className={`px-2 py-1 text-right tabular-nums text-xs ${l.acumulado < 0 ? "text-red-700" : "text-emerald-700"}`}>{moeda(l.acumulado)}</td>
                   <td className="px-1 py-0.5 text-right tabular-nums">{celula("cartao", l, i)}</td>
                   <td className="min-w-56 px-1 py-0.5">{celula("motivo", l, i)}</td>
                 </tr>
