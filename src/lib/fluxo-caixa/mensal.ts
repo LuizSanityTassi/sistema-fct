@@ -1,7 +1,11 @@
 // Fluxo de caixa mensal no formato da planilha do contador: por empresa, uma linha por item (Faturamento, Recebimento,
 // A Pagar CMV…) e, para cada mês, quatro colunas: Provisão/Omie, Média dos meses, Realizado e Acertividade.
-//  • vermelho (CMV, fixas, variáveis): a pagar do Omie (provisão = contas a pagar; realizado = pago já importado);
-//  • verde e amarelo: digitados à mão (recebimento e cartão começam pela previsão diária, se houver);
+//  • vermelho (CMV, fixas, variáveis): a previsão é o a pagar do Omie;
+//  • verde e amarelo: a previsão é digitada à mão (recebimento e cartão começam pela previsão diária, se houver);
+//  • realizado = a parte contábil (Caixa contábil): todo o a receber em Recebimento e o a pagar em cada bloco;
+//  • média de um mês = média dos meses de out/2026 até o mês anterior (o realizado; enquanto o mês não fecha, a previsão),
+//    mais ou menos a acertividade do mês anterior (realizado contra previsão);
+//  • acertividade = (realizado − previsão) ÷ previsão;
 //  • qualquer célula aceita valor digitado no lugar do calculado.
 import type { DiaFluxo } from "@/lib/data/fluxo-caixa";
 import type { classificador } from "./classes";
@@ -64,11 +68,25 @@ const vazio = (): Mes12 => Array(12).fill(null);
 const soma = (xs: (number | null)[]) => (xs.every((x) => x == null) ? null : xs.reduce<number>((t, x) => t + (x ?? 0), 0));
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-/** Provisão (a pagar do Omie por data) e realizado (pago por competência) do ano, por linha. */
+/** Bloco do relatório → linha do quadro (o realizado da contábil entra em todas; a previsão do Omie só nas vermelhas). */
+const BLOCO_LINHA: Record<string, string> = {
+  "CUSTO DA MERCADORIA": "cmv",
+  "DESPESAS FIXAS": "fixas",
+  "DESPESAS VARIÁVEIS": "variaveis",
+  "DESPESAS FINANCEIRAS": "financeiras",
+  "OUTRAS DESPESAS": "outras",
+  "PAGAMENTO DE EMPRÉSTIMOS": "emprestimos",
+  INVESTIMENTO: "investimento",
+};
+/** Primeiro mês com a parte contábil no sistema (a média começa aqui): out/2026. */
+export const ANO_INICIO_MEDIA = 2026;
+const MES_INICIO_MEDIA = 9;
+
+/** Provisão (a pagar do Omie por data) e realizado (a parte contábil por competência) do ano, por linha. */
 export function autoDoAno(
   ano: string,
   fluxo: Map<string, DiaFluxo>,
-  realizado: { competencia: string; grupo: string; categoria: string; valor: number }[],
+  realizado: { tipo: "pagar" | "receber"; competencia: string; grupo: string; categoria: string; valor: number }[],
   classifica: ReturnType<typeof classificador>,
 ): AutoEmpresa {
   const auto: AutoEmpresa = Object.fromEntries(LINHAS.map((l) => [l.chave, { provisao: vazio(), realizado: vazio() }]));
@@ -91,8 +109,13 @@ export function autoDoAno(
   }
   for (const r of realizado) {
     if (!r.competencia.startsWith(ano)) continue;
-    const l = linhaDoBloco(r.grupo, r.categoria);
-    if (l) add(auto[l].realizado, Number(r.competencia.slice(5, 7)) - 1, r.valor);
+    const m = Number(r.competencia.slice(5, 7)) - 1;
+    if (r.tipo === "receber") {
+      add(auto.recebimento.realizado, m, r.valor); // todo o a receber da contábil entra em Recebimento
+      continue;
+    }
+    const l = BLOCO_LINHA[classifica(r.grupo, r.categoria).lugar.split("|")[0]];
+    if (l) add(auto[l].realizado, m, r.valor);
   }
   // soma zero = nada lançado: fica em branco, não "0,00"
   for (const l of Object.values(auto)) for (const a of [l.provisao, l.realizado]) a.forEach((v, i) => (a[i] = v === 0 ? null : v));
@@ -104,12 +127,34 @@ export const chaveManual = (empresa: string, m: number, linha: string, coluna: s
 
 type Efetivo = Record<string, Record<Coluna, Mes12>>;
 
-function acert(real: number | null, media: number | null) {
-  return real == null || media == null || media === 0 ? null : (real - media) / Math.abs(media);
+/** Acertividade: o quanto o realizado ficou acima (+) ou abaixo (−) da previsão. */
+function acert(real: number | null, previsao: number | null) {
+  return real == null || previsao == null || previsao === 0 ? null : (real - previsao) / Math.abs(previsao);
+}
+
+export type SerieLinha = { provisao: Mes12; realizado: Mes12 };
+/** Previsão e realizado de cada linha de entrada do ano, já com o que foi digitado à mão por cima do calculado. */
+export function efetivoDoAno(empresa: string, auto: AutoEmpresa, manual: Map<string, number>): Record<string, SerieLinha> {
+  return Object.fromEntries(
+    LINHAS.filter((l) => l.natureza !== "calc").map((l) => {
+      const a = auto[l.chave] ?? { provisao: vazio(), realizado: vazio() };
+      const man = (m: number, c: Coluna) => manual.get(chaveManual(empresa, m, l.chave, c)) ?? null;
+      return [l.chave, { provisao: a.provisao.map((v, m) => man(m, "provisao") ?? v), realizado: a.realizado.map((v, m) => man(m, "realizado") ?? v) }];
+    }),
+  );
 }
 
 /** As três seções do quadro: VARELA, NAZÁRIO e o grupo inteiro (soma das duas). */
-export function montarMensal(empresas: string[], auto: Record<string, AutoEmpresa>, manual: Map<string, number>, podeEditar: boolean): Secao[] {
+export function montarMensal(
+  empresas: string[],
+  auto: Record<string, AutoEmpresa>,
+  manual: Map<string, number>,
+  podeEditar: boolean,
+  ano: string,
+  /** por empresa e linha: previsão e realizado de out/2026 até dez do ano anterior (vazio em 2026) */
+  historico: Record<string, Record<string, SerieLinha>> = {},
+): Secao[] {
+  const anoN = Number(ano);
   const efetivos: Record<string, Efetivo> = {};
   const secoes: Secao[] = [];
 
@@ -117,14 +162,27 @@ export function montarMensal(empresas: string[], auto: Record<string, AutoEmpres
     const man = (l: string, m: number, c: Coluna) => manual.get(chaveManual(e, m, l, c)) ?? null;
     const ef: Efetivo = {};
     const autos: Record<string, Record<Coluna, Mes12>> = {};
-    // linhas de entrada: provisão e realizado = digitado ?? automático; média = digitado ?? média dos realizados anteriores
+    // linhas de entrada: provisão e realizado = digitado ?? automático; média = digitado ?? média desde out/2026 ajustada
     for (const l of LINHAS.filter((x) => x.natureza !== "calc")) {
       const a = auto[e]?.[l.chave] ?? { provisao: vazio(), realizado: vazio() };
       const prov = a.provisao.map((v, m) => man(l.chave, m, "provisao") ?? v);
       const real = a.realizado.map((v, m) => man(l.chave, m, "realizado") ?? v);
+      // média do mês = média dos meses de out/2026 até o mês anterior (realizado; sem ele, a previsão) × (1 + acertividade do mês anterior)
+      const hist = historico[e]?.[l.chave] ?? { provisao: [], realizado: [] };
+      const P: Mes12 = anoN === ANO_INICIO_MEDIA ? prov.slice(MES_INICIO_MEDIA) : [...hist.provisao, ...prov];
+      const R: Mes12 = anoN === ANO_INICIO_MEDIA ? real.slice(MES_INICIO_MEDIA) : [...hist.realizado, ...real];
+      const desloc = anoN === ANO_INICIO_MEDIA ? -MES_INICIO_MEDIA : hist.provisao.length;
       const mediaAuto = real.map((_, m) => {
-        const ant = real.slice(0, m).filter((x): x is number => x != null);
-        return ant.length ? r2(ant.reduce((t, x) => t + x, 0) / ant.length) : null;
+        const pos = m + desloc;
+        if (anoN < ANO_INICIO_MEDIA || pos < 1) return null;
+        const valores: number[] = [];
+        for (let i = 0; i < pos; i++) {
+          const v = R[i] ?? P[i];
+          if (v != null) valores.push(v);
+        }
+        if (!valores.length) return null;
+        const base = valores.reduce((t, x) => t + x, 0) / valores.length;
+        return r2(base * (1 + (acert(R[pos - 1], P[pos - 1]) ?? 0)));
       });
       const media = mediaAuto.map((v, m) => man(l.chave, m, "media") ?? v);
       ef[l.chave] = { provisao: prov, media, realizado: real };
@@ -177,7 +235,7 @@ export function montarMensal(empresas: string[], auto: Record<string, AutoEmpres
         def,
         meses: Array.from({ length: 12 }, (_, m) => {
           const cel = (c: Coluna): Celula => ({ valor: ef[def.chave][c][m], manual: def.editavel ? man(def.chave, m, c) : null, auto: autos[def.chave][c][m], editavel: podeEditar && def.editavel });
-          return { provisao: cel("provisao"), media: cel("media"), realizado: cel("realizado"), acertividade: acert(ef[def.chave].realizado[m], ef[def.chave].media[m]) };
+          return { provisao: cel("provisao"), media: cel("media"), realizado: cel("realizado"), acertividade: acert(ef[def.chave].realizado[m], ef[def.chave].provisao[m]) };
         }),
       })),
     });
@@ -196,8 +254,8 @@ export function montarMensal(empresas: string[], auto: Record<string, AutoEmpres
             return { valor: v == null ? null : r2(v), manual: null, auto: null, editavel: false };
           };
           const real = cel("realizado");
-          const media = cel("media");
-          return { provisao: cel("provisao"), media, realizado: real, acertividade: acert(real.valor, media.valor) };
+          const prov = cel("provisao");
+          return { provisao: prov, media: cel("media"), realizado: real, acertividade: acert(real.valor, prov.valor) };
         }),
       })),
     });

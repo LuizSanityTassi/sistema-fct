@@ -108,8 +108,8 @@ export function TabelaMensal({ secoes, ano, mesAtual, tabelaOk }: { secoes: Seca
         </div>
       ))}
       <p className="text-xs text-muted-foreground">
-        Vermelho (CMV, fixas e variáveis): provisão = a pagar do Omie; realizado = pago já importado. Verde e amarelo: digitados à mão (recebimento e cartão começam pela previsão do diário). Média = média do realizado dos meses anteriores do ano.
-        Acertividade = realizado ÷ média − 1. Saldo do mês = recebimentos − despesas. Acumulado soma os saldos; um valor digitado nele vira o ponto de partida dos meses seguintes. Clique num valor para digitar; apague para voltar ao calculado (célula amarela = valor digitado no lugar do calculado).
+        Vermelho (CMV, fixas e variáveis): a previsão é o a pagar do Omie. Verde e amarelo: previsão digitada à mão (recebimento e cartão começam pela previsão do diário). Realizado = a parte contábil (todo o a receber entra em Recebimento).
+        Média = média dos meses de out/2026 até o mês anterior (o realizado; enquanto o mês não fecha, a previsão), mais ou menos a acertividade do mês anterior. Acertividade = (realizado − previsão) ÷ previsão. Saldo do mês = recebimentos − despesas. Acumulado soma os saldos; um valor digitado nele vira o ponto de partida dos meses seguintes. Clique num valor para digitar; apague para voltar ao calculado (célula amarela = valor digitado no lugar do calculado).
       </p>
     </div>
   );

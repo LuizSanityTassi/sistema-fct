@@ -183,7 +183,7 @@ export async function categoriasDespesaOmie() {
 }
 
 /**
- * Realizado (pago) por mês e categoria: os lançamentos a pagar que já estão no sistema (importados do Omie), das
+ * Realizado (a parte contábil) por mês e categoria, a pagar e a receber: os lançamentos que já estão no sistema (importados do Omie), das
  * unidades da empresa (VARELA inclui Itajaí; NAZÁRIO inclui Blumenau). `de`/`ate` = aaaa-mm.
  */
 export async function realizadoPorCategoria(empresas: readonly EmpresaFluxo[], de: string, ate: string) {
@@ -195,8 +195,8 @@ export async function realizadoPorCategoria(empresas: readonly EmpresaFluxo[], d
   const cat = new Map(categorias.map((c) => [c.id, c]));
   const linhas = await rpcPaginado((a, b) => supabase.rpc("fin_dre", { p_de: de, p_ate: ate, p_branches: branches }).range(a, b));
   return linhas
-    .filter((l) => l.tipo === "pagar")
-    .map((l) => ({ competencia: l.competencia.trim(), grupo: cat.get(l.categoria_id)?.grupo ?? "", categoria: cat.get(l.categoria_id)?.nome ?? "", valor: Number(l.total) }));
+    .filter((l) => l.tipo === "pagar" || l.tipo === "receber")
+    .map((l) => ({ tipo: l.tipo as "pagar" | "receber", competencia: l.competencia.trim(), grupo: cat.get(l.categoria_id)?.grupo ?? "", categoria: cat.get(l.categoria_id)?.nome ?? "", valor: Number(l.total) }));
 }
 
 /**
