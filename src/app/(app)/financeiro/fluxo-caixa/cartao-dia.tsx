@@ -2,9 +2,8 @@ import type { ReactNode } from "react";
 import type { DiarioEmpresa } from "@/lib/data/caixa";
 import { formatarData, formatarMoeda } from "@/lib/formatos";
 import { salvarFluxoDiario } from "../caixa/actions";
-import { CampoTexto } from "../caixa/campo-texto";
 import { CelulaEditavel } from "../caixa-contabil/celula-editavel";
-import { salvarMotivoCelula, salvarPrevisaoCelula } from "./actions";
+import { salvarPrevisaoCelula } from "./actions";
 
 const RECEBIDO = [
   ["receber_dinheiro", "Dinheiro (depósito)"],
@@ -59,14 +58,12 @@ function Cartao({ rotulo, faixa, legenda, children }: { rotulo: string; faixa: s
   );
 }
 
-/** Foto do dia de uma empresa, em blocos: resumo, a receber, saldo por conta, conferência de caixa e cartão. */
+/** Foto do dia de uma empresa, em blocos: resumo, a receber, saldo por conta e cartão. */
 export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa }: Props) {
   const f = FAIXA[empresa] ?? FAIXA.VARELA;
   const g = (c: string) => caixa?.campos[c] ?? null;
   const receber = fluxo.receber ?? 0;
   const balanco = receber - fluxo.pagar;
-  const conf = g("conf_valor");
-  const dif = conf == null ? null : conf - receber;
   const recebido = RECEBIDO.reduce((t, [c]) => t + (g(c) ?? 0), 0);
   const saldos = SALDOS.reduce((t, [c]) => t + (g(c) ?? 0), 0);
   const prev = { empresa, data };
@@ -95,23 +92,6 @@ export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa }
           <span className={`text-base font-bold tabular-nums xl:text-lg ${tom(balanco)}`}>{formatarMoeda(balanco)}</span>
         </Cartao>
       </div>
-
-      {/* onde o a pagar se divide + motivo do dia */}
-      {(fluxo.lugares.length > 0 || podeEditar || fluxo.motivo) && (
-        <Bloco titulo="A pagar por lugar e motivo do dia" faixa="bg-neutral-700">
-          {fluxo.lugares.map(([l, v]) => (
-            <tr key={l} className="border-b last:border-0">
-              <td className="px-3 py-1 text-xs">{l}</td>
-              <td className="px-3 py-1 text-right text-xs tabular-nums text-red-700">{formatarMoeda(v)}</td>
-            </tr>
-          ))}
-          <tr className={fluxo.lugares.length ? "border-t" : ""}>
-            <td colSpan={2} className="px-2 py-1.5">
-              <CampoTexto action={salvarMotivoCelula} campos={prev} valorAtual={fluxo.motivo ?? ""} placeholder="Fatores causais do dia (ex.: aluguel + boletos)" podeEditar={podeEditar} />
-            </td>
-          </tr>
-        </Bloco>
-      )}
 
       {/* o que entrou */}
       <Bloco titulo={`A receber do dia — ${empresa}`} faixa={f.bloco}>
@@ -142,29 +122,6 @@ export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa }
         <tr className="border-t text-xs text-muted-foreground">
           <td className="px-3 py-1">Balanço + saldo das contas</td>
           <td className={`px-3 py-1 text-right tabular-nums ${tom(balanco + saldos)}`}>{formatarMoeda(balanco + saldos)}</td>
-        </tr>
-      </Bloco>
-
-      {/* conferência de caixa */}
-      <Bloco titulo="Conferência de caixa" faixa="bg-neutral-700">
-        <tr className="border-b">
-          <td className="px-3 py-1">Valor esperado (a receber)</td>
-          <td className="px-3 py-1 text-right tabular-nums">{formatarMoeda(receber)}</td>
-        </tr>
-        <tr className="border-b">
-          <td className="px-3 py-1">Valor conferido (contado)</td>
-          <CelulaEditavel action={salvarFluxoDiario} campos={{ ...cx, campo: "conf_valor" }} valorAtual={conf} exibicao={moedaCel(conf)} podeEditar={podeCaixa} />
-        </tr>
-        <tr className="border-b">
-          <td className="px-3 py-1 font-semibold">Diferença</td>
-          <td className={`px-3 py-1 text-right font-semibold tabular-nums ${dif === null ? "text-muted-foreground" : Math.abs(dif) < 1 ? "text-emerald-700" : "text-red-700"}`}>
-            {dif === null ? "—" : Math.abs(dif) < 1 ? "✓ bate" : `${dif > 0 ? "+" : ""}${formatarMoeda(dif)}`}
-          </td>
-        </tr>
-        <tr>
-          <td colSpan={2} className="px-2 py-1.5">
-            <CampoTexto action={salvarFluxoDiario} campos={{ ...cx, campo: "conf_motivo", tipo: "texto" }} valorAtual={caixa?.textos.conf_motivo ?? ""} placeholder="Motivo da diferença (opcional)" podeEditar={podeCaixa} />
-          </td>
         </tr>
       </Bloco>
 
