@@ -179,9 +179,13 @@ export function Etiqueta({ item, ajustes }: { item: ItemCartaz; ajustes: Ajustes
   const ate = (fin.chamada || fin.de !== null || o.modelo !== "padrao") && dataBr(ajustes.validade) ? `até ${dataBr(ajustes.validade).slice(0, 5)}` : "";
   const duo = (o.modelo === "atacado" || o.modelo === "cliente") && item.preco !== null;
   const barras = ajustes.mostrarCodigo && barrasEan(item.ean) !== null;
-  // condição da oferta (2ª unidade / parcelado): vai numa faixa amarela na largura toda, em letra grande
+  // condição da oferta (2ª unidade / parcelado): em duas linhas logo abaixo do preço, na largura do próprio preço
   const extra =
-    o.modelo === "segunda" ? `2ª un. ${o.pct}% off: ${reais(o.preco)}` : o.modelo === "parcelado" ? `ou ${o.vezes}x ${reais(o.parcela)} s/ juros` : "";
+    o.modelo === "segunda"
+      ? { a: `2ª un. ${o.pct}% off`, b: reais(o.preco) }
+      : o.modelo === "parcelado"
+        ? { a: `ou ${o.vezes}x`, b: `${reais(o.parcela)} s/ juros` }
+        : null;
   return (
     <div className={cn("et",`tema-${ajustes.tema}`, fin.lista && "et-lista", duo && "et-duo-modo")}>
       <div className="et-topo">{fin.chamada || (fin.lista ? "PREÇO" : "FCT")}</div>
@@ -222,14 +226,14 @@ export function Etiqueta({ item, ajustes }: { item: ItemCartaz; ajustes: Ajustes
               </div>
             )}
             {item.preco !== null && <ValorEt valor={item.preco} />}
-            {!extra && ate && <div className="et-mini">{ate}</div>}
+            {extra && (
+              <div className="et-extra">
+                <span className="et-extra-a">{extra.a}</span>
+                <span className="et-extra-b">{extra.b}</span>
+              </div>
+            )}
+            {ate && <div className="et-mini">{ate}</div>}
           </div>
-        </div>
-      )}
-      {!duo && extra && (
-        <div className="et-faixa">
-          <span className="et-extra">{extra}</span>
-          {ate && <span className="et-ate">{ate}</span>}
         </div>
       )}
       {ajustes.mostrarCodigo && (item.codigo || item.ean) && (
@@ -334,16 +338,16 @@ export const CSS_CARTAZES = `
 .et-mini { font-size: 5.6cqmin; font-weight: 700; line-height: 1.1; color: #3d3536; }
 .et-preco { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; flex-shrink: 0; }
 .et-de { font-size: 7cqmin; font-weight: 800; text-decoration-color: #E30613; }
-.et-valor { display: flex; align-items: flex-start; color: #E30613; font-family: var(--font-display), "Arial Black", sans-serif; line-height: .9; }
+.et-valor { display: flex; align-items: flex-start; color: #E30613; font-family: var(--font-display), "Arial Black", sans-serif; font-weight: 900; line-height: .9; }
 .et-lista .et-valor { color: #161213; }
 .et-rs { font-size: 8.5cqmin; margin-top: 2cqmin; margin-right: .6cqmin; }
 .et-int { font-size: 33cqmin; letter-spacing: -.02em; }
 .et-cent { font-size: 13.5cqmin; margin-top: 1.2cqmin; }
 .et-de-linha { display: flex; align-items: center; gap: 1.6cqmin; }
 .et-selo { background: #E30613; color: #fff; font-weight: 900; font-size: 5.6cqmin; line-height: 1; padding: .6cqmin 1.4cqmin; border-radius: 99cqmin; }
-.et-faixa { display: flex; align-items: center; justify-content: space-between; gap: 2cqmin; margin: 0 3cqmin 1cqmin; padding: .8cqmin 2cqmin; background: #F5C518; border-radius: 1.2cqmin; }
-.et-extra { font-size: 9cqmin; font-weight: 900; line-height: 1.05; white-space: nowrap; text-transform: uppercase; }
-.et-ate { font-size: 7cqmin; font-weight: 800; line-height: 1.05; white-space: nowrap; text-transform: uppercase; }
+.et-extra { display: flex; flex-direction: column; align-items: flex-end; margin-top: .6cqmin; font-weight: 900; line-height: 1.02; white-space: nowrap; text-transform: uppercase; }
+.et-extra-a { font-size: 8.6cqmin; }
+.et-extra-b { font-size: 11cqmin; }
 .et-corpo-duo { flex-direction: column; gap: 1cqmin; padding-bottom: .6cqmin; }
 .et-duo-modo .et-nome { font-size: 8.6cqmin; -webkit-line-clamp: 2; }
 .et-duo { display: grid; grid-template-columns: 1fr 1.25fr; border: .5cqmin solid #161213; border-radius: 1.2cqmin; overflow: hidden; }
