@@ -71,6 +71,29 @@ export async function buscarProdutoCartaz(termo: string): Promise<ResultadoBusca
   return { itens, aviso: avisoTrier || "Não achei o código na base de preços. Digite o nome e o preço à mão." };
 }
 
+/** Laboratórios que têm produtos na base de preços (fabricante do Click, casado pelo EAN), com quantos produtos cada um tem. */
+export async function listarLaboratoriosCartaz(): Promise<{ laboratorios: { nome: string; produtos: number }[]; erro?: string }> {
+  const sessao = await sessaoComAcesso();
+  if (!sessao) return { laboratorios: [], erro: "Sem acesso ao criador de cartazes." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("cartaz_laboratorios");
+  if (error) return { laboratorios: [], erro: `Não consegui listar os laboratórios: ${error.message}` };
+  return { laboratorios: (data ?? []).map((l) => ({ nome: l.laboratorio, produtos: Number(l.produtos) })) };
+}
+
+/** Produtos de um laboratório da base de preços (até 200), para entrar no cartaz de uma vez. */
+export async function produtosDoLaboratorioCartaz(laboratorio: string): Promise<ResultadoBusca> {
+  const sessao = await sessaoComAcesso();
+  if (!sessao) return { itens: [], erro: "Sem acesso ao criador de cartazes." };
+  const lab = String(laboratorio ?? "").trim().slice(0, 120);
+  if (!lab) return { itens: [], erro: "Escolha um laboratório." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("cartaz_produtos_do_laboratorio", { p_laboratorio: lab });
+  if (error) return { itens: [], erro: `Não consegui buscar os produtos: ${error.message}` };
+  const itens: ProdutoAchado[] = (data ?? []).map((p) => ({ codigo: p.codigo, descricao: p.descricao, preco: Number(p.preco), ean: p.ean, linha: p.linha, fabricante: p.fabricante, origem: "base" }));
+  return { itens, aviso: itens.length === 200 ? "Mostrando os 200 primeiros do laboratório." : undefined };
+}
+
 /** Lista de produtos de uma planilha (exportada do Trier: código, descrição e preço) para fazer vários cartazes de uma vez. */
 export async function lerPlanilhaCartazes(fd: FormData): Promise<ResultadoBusca> {
   const sessao = await sessaoComAcesso();
