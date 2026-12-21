@@ -342,8 +342,8 @@ export const CSS_CARTAZES = `
 .et-de-linha { display: flex; align-items: center; gap: 1.6cqmin; }
 .et-selo { background: #E30613; color: #fff; font-weight: 900; font-size: 5.6cqmin; line-height: 1; padding: .6cqmin 1.4cqmin; border-radius: 99cqmin; }
 .et-faixa { display: flex; align-items: center; justify-content: space-between; gap: 2cqmin; margin: 0 3cqmin 1cqmin; padding: .8cqmin 2cqmin; background: #F5C518; border-radius: 1.2cqmin; }
-.et-extra { font-size: 8cqmin; font-weight: 900; line-height: 1.05; white-space: nowrap; text-transform: uppercase; }
-.et-ate { font-size: 6.4cqmin; font-weight: 800; line-height: 1.05; white-space: nowrap; text-transform: uppercase; }
+.et-extra { font-size: 9cqmin; font-weight: 900; line-height: 1.05; white-space: nowrap; text-transform: uppercase; }
+.et-ate { font-size: 7cqmin; font-weight: 800; line-height: 1.05; white-space: nowrap; text-transform: uppercase; }
 .et-corpo-duo { flex-direction: column; gap: 1cqmin; padding-bottom: .6cqmin; }
 .et-duo-modo .et-nome { font-size: 8.6cqmin; -webkit-line-clamp: 2; }
 .et-duo { display: grid; grid-template-columns: 1fr 1.25fr; border: .5cqmin solid #161213; border-radius: 1.2cqmin; overflow: hidden; }
