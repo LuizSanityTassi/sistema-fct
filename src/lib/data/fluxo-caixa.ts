@@ -123,6 +123,13 @@ export async function notasFluxo(empresas: readonly EmpresaFluxo[]): Promise<Not
     .sort((a, b) => Number(!!a.resolvidaEm) - Number(!!b.resolvidaEm) || Number(b.importante) - Number(a.importante) || b.criadoEm.localeCompare(a.criadoEm));
 }
 
+/** Empresas que já tiveram alguma importação do a pagar do Omie. */
+export async function empresasComPagarImportado() {
+  const supabase = await createClient();
+  const { data } = await supabase.from("fin_fluxo_pagar_importacoes").select("empresa").limit(500);
+  return new Set((data ?? []).map((i) => i.empresa));
+}
+
 export async function ultimasImportacoesPagar() {
   const supabase = await createClient();
   const { data } = await supabase
