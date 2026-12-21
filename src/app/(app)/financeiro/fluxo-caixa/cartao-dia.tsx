@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { DiarioEmpresa } from "@/lib/data/caixa";
 import { formatarData, formatarMoeda } from "@/lib/formatos";
+import { saldosDaEmpresa } from "@/lib/fluxo-caixa/saldos";
 import { salvarFluxoDiario } from "../caixa/actions";
 import { CelulaEditavel } from "../caixa-contabil/celula-editavel";
 import { salvarPrevisaoCelula } from "./actions";
@@ -9,12 +10,6 @@ const RECEBIDO = [
   ["receber_dinheiro", "Dinheiro (depósito)"],
   ["receber_pix", "PIX"],
   ["receber_boletos", "Boletos"],
-] as const;
-const SALDOS = [
-  ["saldo_omiecash", "OmieCash"],
-  ["saldo_sicredi", "Sicredi"],
-  ["saldo_itau", "Itaú"],
-  ["saldo_santander", "Santander"],
 ] as const;
 /** Cores da faixa de cada empresa (como na planilha: VARELA vermelho, NAZÁRIO azul-escuro). */
 const FAIXA: Record<string, { topo: string; bloco: string; total: string }> = {
@@ -65,7 +60,8 @@ export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa }
   const receber = fluxo.receber ?? 0;
   const balanco = receber - fluxo.pagar;
   const recebido = RECEBIDO.reduce((t, [c]) => t + (g(c) ?? 0), 0);
-  const saldos = SALDOS.reduce((t, [c]) => t + (g(c) ?? 0), 0);
+  const contas = saldosDaEmpresa(empresa);
+  const saldos = contas.reduce((t, [c]) => t + (g(c) ?? 0), 0);
   const prev = { empresa, data };
   const cx = { grupo: empresa, data };
   const moedaCel = (v: number | null) => (v == null ? "—" : formatarMoeda(v));
@@ -109,7 +105,7 @@ export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa }
 
       {/* saldos das contas */}
       <Bloco titulo={`Saldo por conta — ${empresa}`} faixa={f.bloco}>
-        {SALDOS.map(([c, r]) => (
+        {contas.map(([c, r]) => (
           <tr key={c} className="border-b">
             <td className="px-3 py-1">{r}</td>
             <CelulaEditavel action={salvarFluxoDiario} campos={{ ...cx, campo: c }} valorAtual={g(c)} exibicao={moedaCel(g(c))} classe={(g(c) ?? 0) < 0 ? "text-red-700" : ""} podeEditar={podeCaixa} />
