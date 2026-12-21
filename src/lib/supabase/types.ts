@@ -1486,6 +1486,44 @@ export type Database = {
           },
         ]
       }
+      fin_fluxo_planilha: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          coluna: string
+          empresa: string
+          linha: string
+          mes: string
+          valor: number
+        }
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          coluna: string
+          empresa: string
+          linha: string
+          mes: string
+          valor: number
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          coluna?: string
+          empresa?: string
+          linha?: string
+          mes?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_fluxo_planilha_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fin_fluxo_previsoes: {
         Row: {
           atualizado_em: string

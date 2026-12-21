@@ -3,6 +3,7 @@ import { listarCategorias, listarUnidadesFinanceiro } from "@/lib/data/financeir
 import { EMPRESAS_CAIXA } from "@/lib/financeiro/rotulos";
 import type { Regra } from "@/lib/fluxo-caixa/classes";
 import type { EmpresaFluxo } from "@/lib/fluxo-caixa/omie-pivot";
+import { fimDeSemana, somaDias } from "@/lib/fluxo-caixa/periodos";
 import { createClient } from "@/lib/supabase/server";
 
 export const ROTA_FLUXO = "/financeiro/fluxo-caixa";
@@ -20,14 +21,24 @@ export type DiaFluxo = {
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-/** A receber, cartão, a pagar e motivos de `de` a `ate`, por dia. Com as duas empresas, soma e junta os motivos. */
+/**
+ * A receber, cartão, a pagar e motivos de `de` a `ate`, por dia. Com as duas empresas, soma e junta os motivos.
+ * Como na planilha do fluxo semanal, o a pagar de sábado, domingo e feriado vai para o próximo dia útil
+ * (por isso busca alguns dias antes de `de`: o fim de semana anterior cai na primeira segunda do período).
+ */
 export async function fluxoDoPeriodo(empresas: readonly EmpresaFluxo[], de: string, ate: string) {
   const supabase = await createClient();
-  const [pagar, previsoes, motivos] = await Promise.all([
-    rpcPaginado((a, b) => supabase.rpc("fin_fluxo_pagar_somas", { p_de: de, p_ate: ate }).range(a, b)),
+  const deBusca = somaDias(de, -10);
+  const [pagar, previsoes, motivos, feriados] = await Promise.all([
+    rpcPaginado((a, b) => supabase.rpc("fin_fluxo_pagar_somas", { p_de: deBusca, p_ate: ate }).range(a, b)),
     rpcPaginado((a, b) => supabase.from("fin_fluxo_previsoes").select("empresa, data, campo, valor").gte("data", de).lte("data", ate).in("empresa", [...empresas]).order("data").order("empresa").order("campo").range(a, b)),
     rpcPaginado((a, b) => supabase.from("fin_fluxo_motivos").select("empresa, data, texto").gte("data", de).lte("data", ate).in("empresa", [...empresas]).order("data").order("empresa").range(a, b)),
+    feriadosDoPeriodo(deBusca, somaDias(ate, 10)),
   ]);
+  const proximoDiaUtil = (d: string) => {
+    while (fimDeSemana(d) || feriados.has(d)) d = somaDias(d, 1);
+    return d;
+  };
   const dias = new Map<string, DiaFluxo>();
   const dia = (d: string) => {
     let x = dias.get(d);
@@ -36,7 +47,9 @@ export async function fluxoDoPeriodo(empresas: readonly EmpresaFluxo[], de: stri
   };
   for (const p of pagar) {
     if (!empresas.includes(p.empresa as EmpresaFluxo)) continue;
-    const x = dia(p.data);
+    const d = proximoDiaUtil(p.data);
+    if (d < de || d > ate) continue;
+    const x = dia(d);
     const v = Number(p.valor);
     x.pagar = r2(x.pagar + v);
     const c = x.pagarCats.find((y) => y.grupo === p.grupo && y.categoria === p.categoria);
@@ -177,4 +190,22 @@ export async function realizadoPorCategoria(empresas: readonly EmpresaFluxo[], d
   return linhas
     .filter((l) => l.tipo === "pagar")
     .map((l) => ({ competencia: l.competencia.trim(), grupo: cat.get(l.categoria_id)?.grupo ?? "", categoria: cat.get(l.categoria_id)?.nome ?? "", valor: Number(l.total) }));
+}
+
+/**
+ * Valores digitados à mão no quadro mensal (planilha do contador) do ano: chave empresa|mês(0–11)|linha|coluna.
+ * `ok: false` = a tabela ainda não existe no banco (o quadro abre só com o que é calculado).
+ */
+export async function ajustesMensais(ano: string) {
+  const manual = new Map<string, number>();
+  try {
+    const supabase = await createClient();
+    const linhas = await rpcPaginado((a, b) =>
+      supabase.from("fin_fluxo_planilha").select("empresa, mes, linha, coluna, valor").gte("mes", `${ano}-01-01`).lte("mes", `${ano}-12-01`).order("mes").order("empresa").order("linha").order("coluna").range(a, b),
+    );
+    for (const l of linhas) manual.set(`${l.empresa}|${Number(l.mes.slice(5, 7)) - 1}|${l.linha}|${l.coluna}`, Number(l.valor));
+    return { manual, ok: true };
+  } catch {
+    return { manual, ok: false };
+  }
 }
