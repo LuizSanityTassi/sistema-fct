@@ -11,6 +11,7 @@ import { podeFecharMes } from "@/lib/financeiro/permissoes";
 import { EMPRESAS_CAIXA } from "@/lib/financeiro/rotulos";
 import { formatarData, formatarMoeda } from "@/lib/formatos";
 import { competenciaAtual, rotuloCompetencia } from "@/lib/rh/competencia";
+import { saldosDaEmpresa } from "@/lib/fluxo-caixa/saldos";
 import { CelulaEditavel } from "../caixa-contabil/celula-editavel";
 import { salvarFluxoDiario, salvarFluxoMensal } from "./actions";
 import { CampoTexto } from "./campo-texto";
@@ -21,12 +22,6 @@ const RECEBER = [
   ["receber_dinheiro", "Dinheiro (depósito)"],
   ["receber_pix", "PIX (provisão)"],
   ["receber_boletos", "Boletos"],
-] as const;
-const SALDOS = [
-  ["saldo_omiecash", "OmieCash"],
-  ["saldo_sicredi", "Sicredi"],
-  ["saldo_itau", "Itaú"],
-  ["saldo_santander", "Santander"],
 ] as const;
 const ABAS = [
   { chave: "diario", rotulo: "Diário (foto do dia)" },
@@ -129,7 +124,8 @@ async function DiarioView({ data, podeEditar }: { data: string; podeEditar: bool
         const receber = g("receber_override") ?? recebAuto;
         const pagar = g("pagar_override") ?? e.pagoAuto;
         const balanco = receber - pagar;
-        const saldos = SALDOS.reduce((s, [c]) => s + (g(c) ?? 0), 0);
+        const contas = saldosDaEmpresa(e.empresa);
+        const saldos = contas.reduce((s, [c]) => s + (g(c) ?? 0), 0);
         const conf = g("conf_valor");
         const dif = conf == null ? null : conf - receber;
         const base = { grupo: e.empresa, data };
@@ -192,7 +188,7 @@ async function DiarioView({ data, podeEditar }: { data: string; podeEditar: bool
                     Saldo por conta
                   </td>
                 </tr>
-                {SALDOS.map(([c, r]) => (
+                {contas.map(([c, r]) => (
                   <tr key={c}>
                     <td className="py-1">{r}</td>
                     <CelulaEditavel action={salvarFluxoDiario} campos={{ ...base, campo: c }} valorAtual={g(c)} exibicao={g(c) == null ? "—" : formatarMoeda(g(c)!)} podeEditar={podeEditar} />
