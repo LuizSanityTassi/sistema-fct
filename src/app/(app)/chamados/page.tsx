@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChartColumn, Plus, Search } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
+import { MultiSelecao } from "@/components/form/multi-selecao";
 import { PageHeader } from "@/components/layout/page-header";
 import { Paginacao } from "@/components/layout/paginacao";
 import { Button } from "@/components/ui/button";
@@ -30,12 +31,13 @@ export default async function ChamadosPage({ searchParams }: PageProps<"/chamado
     q: filtros.q,
     visao: filtros.visao,
     status: filtros.status,
-    categoria: filtros.categoria,
+    categoria: filtros.categoria.join(",") || undefined,
+    tipo: filtros.tipo.join(",") || undefined,
     prioridade: filtros.prioridade,
-    filial: filtros.filial,
+    filial: filtros.filial.join(",") || undefined,
     sla: filtros.sla,
   };
-  const temFiltro = Boolean(filtros.q || filtros.categoria || filtros.tipo || filtros.prioridade || filtros.filial || filtros.sla || filtros.status !== "abertos" || filtros.visao !== "todos");
+  const temFiltro = Boolean(filtros.q || filtros.categoria.length || filtros.tipo.length || filtros.prioridade || filtros.filial.length || filtros.sla || filtros.status !== "abertos" || filtros.visao !== "todos");
 
   const cartoes = [
     { rotulo: "SLA estourado", valor: resumo.slaEstourado, href: "/chamados?sla=estourado", classe: resumo.slaEstourado ? "text-red-700" : "text-emerald-700" },
@@ -102,30 +104,33 @@ export default async function ChamadosPage({ searchParams }: PageProps<"/chamado
             ))}
           </optgroup>
         </SelectNativo>
-        <SelectNativo name="tipo" defaultValue={filtros.tipo ?? ""} aria-label="Tipo do chamado" className="lg:w-52">
-          <option value="">Todos os tipos</option>
-          {TIPOS_CHAMADO.map((t) => (
-            <option key={t.valor} value={t.valor}>
-              {t.rotulo}
-            </option>
-          ))}
-        </SelectNativo>
-        <SelectNativo name="categoria" defaultValue={filtros.categoria ?? ""} aria-label="Setor que atende" className="lg:w-36">
-          <option value="">Todo setor</option>
-          {Object.entries(CATEGORIA_CHAMADO_LABEL).map(([valor, rotulo]) => (
-            <option key={valor} value={valor}>
-              {rotulo}
-            </option>
-          ))}
-        </SelectNativo>
-        <SelectNativo name="filial" defaultValue={filtros.filial ?? ""} aria-label="Unidade" className="lg:w-44">
-          <option value="">Toda unidade</option>
-          {unidades.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.codigo} — {u.nome}
-            </option>
-          ))}
-        </SelectNativo>
+        <MultiSelecao
+          name="tipo"
+          vazio="Todos os tipos"
+          plural="tipos"
+          aria-label="Tipo do chamado"
+          className="lg:w-52"
+          defaultValue={filtros.tipo}
+          opcoes={TIPOS_CHAMADO.map((t) => ({ valor: t.valor, rotulo: t.rotulo }))}
+        />
+        <MultiSelecao
+          name="categoria"
+          vazio="Todo setor"
+          plural="setores"
+          aria-label="Setor que atende"
+          className="lg:w-36"
+          defaultValue={filtros.categoria}
+          opcoes={Object.entries(CATEGORIA_CHAMADO_LABEL).map(([valor, rotulo]) => ({ valor, rotulo }))}
+        />
+        <MultiSelecao
+          name="filial"
+          vazio="Toda unidade"
+          plural="unidades"
+          aria-label="Unidade"
+          className="lg:w-44"
+          defaultValue={filtros.filial}
+          opcoes={unidades.map((u) => ({ valor: u.id, rotulo: `${u.codigo} — ${u.nome}` }))}
+        />
         <Button type="submit" variant="outline">
           Filtrar
         </Button>

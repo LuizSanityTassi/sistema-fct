@@ -12,23 +12,30 @@ export type FiltrosChamados = {
   q?: string;
   visao: VisaoChamados;
   status: StatusFiltro;
-  categoria?: CategoriaChamado;
-  /** tipo do chamado (tickets.subcategoria), ex.: "ferias" */
-  tipo?: string;
+  /** Setores que atendem (vários ao mesmo tempo). */
+  categoria: CategoriaChamado[];
+  /** tipos do chamado (tickets.subcategoria), ex.: "ferias" (vários ao mesmo tempo). */
+  tipo: string[];
   prioridade?: PrioridadeChamado;
-  filial?: string;
+  /** Unidades (vários ao mesmo tempo). */
+  filial: string[];
   /** Só os abertos sem resposta com o prazo de primeira resposta vencido. */
   sla?: "estourado";
   pagina: number;
 };
+
+/** Lê um parâmetro que pode vir repetido (?a=1&a=2) ou separado por vírgula (?a=1,2). */
+function lerLista(sp: Record<string, string | string[] | undefined>, k: string): string[] {
+  const bruto = sp[k];
+  const partes = (Array.isArray(bruto) ? bruto : [bruto ?? ""]).flatMap((v) => v.split(","));
+  return [...new Set(partes.map((v) => v.trim()).filter(Boolean))];
+}
 
 export function lerFiltrosChamados(sp: Record<string, string | string[] | undefined>): FiltrosChamados {
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
   const pagina = Number.parseInt(s("pagina"), 10);
   const visao = s("visao");
   const status = s("status");
-  const categoria = s("categoria");
-  const tipo = s("tipo");
   const prioridade = s("prioridade");
   return {
     q: s("q") || undefined,
@@ -37,10 +44,10 @@ export function lerFiltrosChamados(sp: Record<string, string | string[] | undefi
       status === "encerrados" || status === "todos" || status in STATUS_CHAMADO_LABEL
         ? (status as StatusFiltro)
         : "abertos",
-    categoria: categoria ? (categoria as CategoriaChamado) : undefined,
-    tipo: tipo && /^[a-z_]{2,40}$/.test(tipo) ? tipo : undefined,
+    categoria: lerLista(sp, "categoria").filter((c) => /^[a-z_]{2,40}$/.test(c)) as CategoriaChamado[],
+    tipo: lerLista(sp, "tipo").filter((t) => /^[a-z_]{2,40}$/.test(t)),
     prioridade: prioridade ? (prioridade as PrioridadeChamado) : undefined,
-    filial: ehUuid(s("filial")) ? s("filial") : undefined,
+    filial: lerLista(sp, "filial").filter(ehUuid),
     sla: s("sla") === "estourado" ? "estourado" : undefined,
     pagina: Number.isFinite(pagina) && pagina > 0 ? pagina : 1,
   };
@@ -58,10 +65,10 @@ export async function listarChamados(f: FiltrosChamados, usuarioId: string) {
   if (f.status === "abertos") consulta = consulta.not("status", "in", "(resolvido,cancelado)");
   else if (f.status === "encerrados") consulta = consulta.in("status", ["resolvido", "cancelado"]);
   else if (f.status !== "todos") consulta = consulta.eq("status", f.status);
-  if (f.categoria) consulta = consulta.eq("categoria", f.categoria);
-  if (f.tipo) consulta = consulta.eq("subcategoria", f.tipo);
+  if (f.categoria.length) consulta = consulta.in("categoria", f.categoria);
+  if (f.tipo.length) consulta = consulta.in("subcategoria", f.tipo);
   if (f.prioridade) consulta = consulta.eq("prioridade", f.prioridade);
-  if (f.filial) consulta = consulta.eq("branch_id", f.filial);
+  if (f.filial.length) consulta = consulta.in("branch_id", f.filial);
   if (f.sla === "estourado") consulta = consulta.not("status", "in", "(resolvido,cancelado)").is("primeira_resposta_em", null).or(filtroSlaEstourado());
   if (f.q) {
     const termo = f.q.replace(/[%_,().]/g, " ").trim();
