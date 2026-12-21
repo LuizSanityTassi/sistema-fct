@@ -31,7 +31,7 @@ import {
   advertenciaMip,
 } from "@/lib/cartazes/regras";
 import { cn } from "cn";
-import { buscarProdutoCartaz, lerPlanilhaCartazes, type ProdutoAchado } from "./actions";
+import { buscarProdutoCartaz, listarLaboratoriosCartaz, lerPlanilhaCartazes, produtosDoLaboratorioCartaz, type ProdutoAchado } from "./actions";
 import { Cartaz, CSS_CARTAZES, Etiqueta } from "./pecas";
 
 const CHAVE = "fct-cartazes-v1";
@@ -133,6 +133,50 @@ function Editor({ base, podeTrier }: { base: { produtos: number; atualizadoEm: s
     setTermo("");
     setAchados([]);
     setMsg(null);
+  };
+
+  // por laboratório: escolhe o laboratório e entram todos os produtos dele na base de preços (até 200)
+  const [laboratorios, setLaboratorios] = React.useState<{ nome: string; produtos: number }[]>([]);
+  const [labEscolhido, setLabEscolhido] = React.useState("");
+  const [buscandoLab, iniciarLab] = React.useTransition();
+  React.useEffect(() => {
+    listarLaboratoriosCartaz().then((r) => {
+      if (r.erro) return setMsg({ tom: "erro", texto: r.erro });
+      setLaboratorios(r.laboratorios);
+    });
+  }, []);
+  const adicionarLaboratorio = () => {
+    if (!labEscolhido) return;
+    iniciarLab(async () => {
+      const r = await produtosDoLaboratorioCartaz(labEscolhido);
+      if (r.erro) return setMsg({ tom: "erro", texto: r.erro });
+      adicionar(r.itens.map(produtoParaItem));
+      setMsg({ tom: r.aviso ? "aviso" : "ok", texto: r.aviso ?? `${r.itens.length} produtos de ${labEscolhido} entraram na lista.` });
+    });
+  };
+
+  // vários códigos de uma vez: um por um pela mesma busca (base de preços, e o Trier para quem pode)
+  const [codigosTexto, setCodigosTexto] = React.useState("");
+  const [progressoCodigos, setProgressoCodigos] = React.useState<{ feitos: number; total: number } | null>(null);
+  const colarCodigos = async () => {
+    const cods = [...new Set(codigosTexto.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean))];
+    if (!cods.length) return;
+    const entraram: ItemCartaz[] = [];
+    const naoAchados: string[] = [];
+    for (const [i, c] of cods.entries()) {
+      setProgressoCodigos({ feitos: i, total: cods.length });
+      const r = await buscarProdutoCartaz(c);
+      if (r.itens.length) entraram.push(produtoParaItem(r.itens[0]));
+      else naoAchados.push(c);
+    }
+    setProgressoCodigos(null);
+    if (entraram.length) adicionar(entraram);
+    setCodigosTexto(naoAchados.join(" "));
+    setMsg(
+      naoAchados.length
+        ? { tom: "aviso", texto: `${entraram.length} entraram na lista. Não achei: ${naoAchados.join(", ")}.` }
+        : { tom: "ok", texto: `${entraram.length} produtos entraram na lista.` },
+    );
   };
 
   const [lendo, iniciarLeitura] = React.useTransition();
@@ -289,6 +333,47 @@ function Editor({ base, podeTrier }: { base: { produtos: number; atualizadoEm: s
               <option value="PIX, DÉBITO E DINHEIRO" />
               <option value="À VISTA" />
             </datalist>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-sm font-semibold">Por laboratório</h2>
+            <div className="flex gap-2">
+              <select
+                value={labEscolhido}
+                onChange={(e) => setLabEscolhido(e.target.value)}
+                aria-label="Laboratório"
+                className="h-8 min-w-0 flex-1 rounded-lg border bg-background px-2 text-sm"
+              >
+                <option value="">{laboratorios.length ? "Escolha o laboratório" : "Carregando laboratórios…"}</option>
+                {laboratorios.map((l) => (
+                  <option key={l.nome} value={l.nome}>
+                    {l.nome} ({l.produtos})
+                  </option>
+                ))}
+              </select>
+              <Button type="button" variant="outline" size="sm" disabled={!labEscolhido || buscandoLab} onClick={adicionarLaboratorio}>
+                {buscandoLab ? "Buscando…" : "Adicionar todos"}
+              </Button>
+            </div>
+            {laboratorios.length === 0 && <p className="text-xs text-muted-foreground">Nenhum laboratório na base: os laboratórios aparecem quando o produto da base de preços tem o EAN no Click.</p>}
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-sm font-semibold">Vários códigos de uma vez</h2>
+            <textarea
+              value={codigosTexto}
+              onChange={(e) => setCodigosTexto(e.target.value)}
+              placeholder="cole os códigos separados por espaço, vírgula ou linha"
+              aria-label="Códigos"
+              rows={3}
+              className="w-full rounded-lg border bg-background px-2.5 py-1.5 text-sm"
+            />
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" size="sm" disabled={!codigosTexto.trim() || progressoCodigos !== null} onClick={colarCodigos}>
+                {progressoCodigos ? `Buscando ${progressoCodigos.feitos + 1} de ${progressoCodigos.total}…` : "Adicionar códigos"}
+              </Button>
+              <span className="text-xs text-muted-foreground">os que não forem achados ficam no campo</span>
+            </div>
           </section>
 
           <section className="space-y-2">

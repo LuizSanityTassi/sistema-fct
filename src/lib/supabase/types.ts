@@ -9426,6 +9426,25 @@ export type Database = {
           preco: number
         }[]
       }
+      cartaz_laboratorios: {
+        Args: never
+        Returns: {
+          laboratorio: string
+          produtos: number
+        }[]
+      }
+      cartaz_produtos_do_laboratorio: {
+        Args: { p_laboratorio: string }
+        Returns: {
+          atualizado_em: string
+          codigo: string
+          descricao: string
+          ean: string | null
+          fabricante: string | null
+          linha: string | null
+          preco: number
+        }[]
+      }
       caixa_folha_travada: {
         Args: { p_competencia: string; p_employees: string[] }
         Returns: {
