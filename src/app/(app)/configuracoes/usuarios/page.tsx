@@ -53,19 +53,20 @@ export default async function UsuariosPage({ searchParams }: PageProps<"/configu
       />
 
       {(pendentes.length > 0 || semLogin.length > 0) && (
-        <section aria-labelledby="titulo-convites" className="mb-4 space-y-3 rounded-xl border border-sky-200 bg-sky-50/60 p-4">
-          <div className="flex items-start gap-3">
-            <MailWarning className="mt-0.5 size-5 shrink-0 text-sky-700" aria-hidden />
-            <div>
-              <h2 id="titulo-convites" className="font-heading font-semibold">
-                Convites de acesso
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {pendentes.length === 1 ? "1 pessoa já tem login" : `${pendentes.length} pessoas já têm login`}, mas ainda não {pendentes.length === 1 ? "recebeu" : "receberam"} o e-mail para criar a senha.
-                Nada é enviado até você clicar em <strong>Enviar convites</strong>.
-              </p>
-            </div>
-          </div>
+        <details className="group mb-4 rounded-xl border border-sky-200 bg-sky-50/60 p-4">
+          <summary className="flex cursor-pointer list-none items-center gap-3">
+            <MailWarning className="size-5 shrink-0 text-sky-700" aria-hidden />
+            <h2 className="font-heading font-semibold">Convites de acesso</h2>
+            <span className="ml-auto text-sm text-sky-700 underline">
+              <span className="group-open:hidden">Mostrar</span>
+              <span className="hidden group-open:inline">Esconder</span>
+            </span>
+          </summary>
+          <div className="mt-3 space-y-3">
+          <p className="text-sm text-muted-foreground">
+            {pendentes.length === 1 ? "1 pessoa já tem login" : `${pendentes.length} pessoas já têm login`}, mas ainda não {pendentes.length === 1 ? "recebeu" : "receberam"} o e-mail para criar a senha.
+            Nada é enviado até você clicar em <strong>Enviar convites</strong>.
+          </p>
           {pendentes.length > 0 && <EnviarConvitesForm action={enviarConvites} total={pendentes.length} opcoes={opcoesConvite} />}
           {semLogin.length > 0 && (
             <p className="text-sm text-amber-900">
@@ -73,7 +74,8 @@ export default async function UsuariosPage({ searchParams }: PageProps<"/configu
               {semLogin.map((f) => `${f.nome} (${f.email})`).join(", ")}. Corrija o e-mail na ficha e use <strong>Convidar usuário</strong>.
             </p>
           )}
-        </section>
+          </div>
+        </details>
       )}
 
       {sp.convidado === "1" && (
