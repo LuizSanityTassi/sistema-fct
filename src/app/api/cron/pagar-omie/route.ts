@@ -28,7 +28,10 @@ export async function GET(req: Request) {
   const simular = url.searchParams.get("simular") === "1";
 
   if (simular) {
-    const r = await sincronizarPagarOmie(admin, { modo, prazoMs: 240_000, simular: true });
+    const iso = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+    const de = iso(url.searchParams.get("de"));
+    const ate = iso(url.searchParams.get("ate")) ?? de;
+    const r = await sincronizarPagarOmie(admin, { modo, prazoMs: 240_000, simular: true, janela: de && ate && ate >= de ? [de, ate] : undefined });
     return NextResponse.json(r, { headers: semCache });
   }
   after(async () => {
