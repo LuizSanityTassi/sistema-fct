@@ -9,6 +9,8 @@ import { COLUNAS, LINHAS_EDITAVEIS } from "@/lib/fluxo-caixa/mensal";
 import { ehEmpresaFluxo, type LinhaPagar } from "@/lib/fluxo-caixa/omie-pivot";
 import { somaDias } from "@/lib/fluxo-caixa/periodos";
 import { lerDecimal } from "@/lib/formatos";
+import { sincronizarPagarOmie } from "@/lib/fluxo-caixa/sincronizar-pagar";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { RespostaCelula } from "../caixa-contabil/actions";
 
@@ -83,6 +85,20 @@ export async function salvarMotivo(p: { empresa: string; data: string; texto: st
   if (error) return { erro: error.message };
   revalidatePath(ROTA_FLUXO);
   return { ok: true };
+}
+
+/** Lê agora no Omie o a pagar dos próximos 45 dias das duas empresas e troca o que está gravado (o robô faz o mesmo duas vezes por dia). */
+export async function sincronizarPagarAgora(): Promise<Resposta> {
+  const { sessao, editar } = await podeEditar();
+  if (!editar) return { erro: "Você só pode ver o fluxo de caixa." };
+  const admin = createAdminClient();
+  if (!admin) return { erro: "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor." };
+  const r = await sincronizarPagarOmie(admin, { modo: "proximos", prazoMs: 240_000 });
+  await registrarAuditoria(await createClient(), { userId: sessao.id, acao: "importar", entidade: "fin_fluxo_pagar", novo: { feitos: r.feitos.length, erros: r.erros.length } });
+  revalidatePath(ROTA_FLUXO);
+  const resumo = r.feitos.length ? [...new Set(r.feitos.map((f) => f.empresa))].join(" e ") : "";
+  if (r.erros.length) return { erro: r.erros.slice(0, 3).join(" · ") + (resumo ? ` (${resumo} atualizada)` : "") };
+  return { ok: true, mensagem: `A pagar do Omie atualizado (${resumo}) para os próximos 45 dias.` };
 }
 
 /** A pagar lido do relatório do Omie (no navegador): troca, por empresa, os dias que o relatório cobre. */

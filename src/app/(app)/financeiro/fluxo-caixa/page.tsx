@@ -129,9 +129,10 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
       receber: x?.receber ?? null,
       cartao: x?.cartao ?? null,
       pagar: x?.pagar ?? 0,
-      pagarLugares: (x?.pagarCats ?? []).reduce<Record<string, number>>((t, c) => {
-        const l = rotuloLugar(classifica(c.grupo, c.categoria).lugar);
-        t[l] = (t[l] ?? 0) + c.valor;
+      // no balão do a pagar: a categoria do Omie (ex.: Advogados), não o grupo nem a família
+      pagarCategorias: (x?.pagarCats ?? []).reduce<Record<string, number>>((t, c) => {
+        const nome = c.categoria || c.grupo || "(sem categoria)";
+        t[nome] = (t[nome] ?? 0) + c.valor;
         return t;
       }, {}),
       motivo: x?.motivo ?? null,

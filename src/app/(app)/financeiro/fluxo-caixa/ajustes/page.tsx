@@ -6,8 +6,11 @@ import { classificador } from "@/lib/fluxo-caixa/classes";
 import { CategoriasLugar } from "../categorias-lugar";
 import { Compartilhar } from "../compartilhar";
 import { ImportarPagar } from "../importar-pagar";
+import { SincronizarPagar } from "../sincronizar-pagar";
 
 export const metadata = { title: "Ajustes do fluxo de caixa" };
+// a sincronização manual lê o Omie das duas empresas (pode passar de um minuto)
+export const maxDuration = 300;
 
 /** Tudo o que não precisa ficar na tela do dia a dia: importar o a pagar do Omie, onde cada categoria entra e quem vê a tela. */
 export default async function AjustesFluxoPage() {
@@ -15,6 +18,7 @@ export default async function AjustesFluxoPage() {
   const [acesso, importacoes, regras, categoriasOmie] = await Promise.all([acessoFluxo(sessao.id, sessao.papel), ultimasImportacoesPagar(), regrasFluxo(), categoriasDespesaOmie()]);
   const comp = acesso.compartilhar ? await compartilhamentosFluxo() : null;
   const classifica = classificador(regras);
+  const ultimaSinc = importacoes.find((i) => i.arquivo.startsWith("Omie (sincronização"));
   const itensCategoria = categoriasOmie.map((c) => ({ ...c, ...classifica(c.grupo, c.categoria) }));
 
   return (
@@ -30,6 +34,7 @@ export default async function AjustesFluxoPage() {
         }
       />
       <div className="max-w-5xl space-y-4">
+        <SincronizarPagar podeEditar={acesso.editar} ultima={ultimaSinc ? new Date(ultimaSinc.criado_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : null} />
         <ImportarPagar importacoes={importacoes} podeEditar={acesso.editar} />
         <CategoriasLugar itens={itensCategoria} podeEditar={acesso.editar} />
         {comp && <Compartilhar acessos={comp.acessos} disponiveis={comp.disponiveis} />}

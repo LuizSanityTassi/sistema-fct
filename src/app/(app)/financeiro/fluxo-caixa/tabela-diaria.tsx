@@ -14,7 +14,7 @@ export type LinhaDia = {
   cartao: number | null;
   pagar: number;
   /** a pagar do dia por lugar do relatório (Despesas fixas › …) */
-  pagarLugares: Record<string, number>;
+  pagarCategorias: Record<string, number>;
   motivo: string | null;
   /** dia acima do limite sem motivo escrito: as categorias do Omie que pesaram ("Boletos (441k) + Aluguel (130k)") */
   motivoAuto: string | null;
@@ -144,7 +144,7 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
           <tbody>
             {comBalanco.map((l, i) => {
               const pesado = l.pagar > diaPesado;
-              const grupos = Object.entries(l.pagarLugares)
+              const grupos = Object.entries(l.pagarCategorias)
                 .sort((a, b) => b[1] - a[1])
                 .map(([g, v]) => `${g}: R$ ${num(v)}`)
                 .join("\n");
@@ -173,7 +173,7 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
           : empresa
             ? "Somente leitura."
             : "Vendo as duas empresas somadas. Para digitar, escolha VARELA ou NAZÁRIO."}{" "}
-        Passe o mouse no a pagar para ver onde ele se divide (fixas, variáveis…). O a pagar de sábado, domingo e feriado já aparece no próximo dia útil. Vermelho forte = dia com a pagar acima de R$ {num(diaPesado)}; sem motivo escrito, aparecem as categorias do Omie acima de R$ 50 mil.
+        Passe o mouse no a pagar para ver as categorias do Omie que o formam. O a pagar de sábado, domingo e feriado já aparece no próximo dia útil. Vermelho forte = dia com a pagar acima de R$ {num(diaPesado)}; sem motivo escrito, aparecem as categorias do Omie acima de R$ 50 mil.
       </p>
     </div>
   );
