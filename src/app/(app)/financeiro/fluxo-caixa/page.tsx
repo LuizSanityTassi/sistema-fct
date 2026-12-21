@@ -329,7 +329,7 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
                     <th className="bg-red-900 px-2 py-2 text-right">A receber</th>
                     <th className="bg-red-800 px-2 py-2 text-right">A pagar</th>
                     <th className="bg-red-700 px-2 py-2 text-right">Balanço</th>
-                    <th className="bg-red-600 px-2 py-2 text-right">Acumulado</th>
+                    {visao !== "semanal" && <th className="bg-red-600 px-2 py-2 text-right">Acumulado</th>}
                     <th className="bg-amber-400 px-2 py-2 text-right text-neutral-900">Previsão de cartão</th>
                     <th className="bg-neutral-700 px-2 py-2 text-right">Dias no vermelho</th>
                     <th className="bg-emerald-100 px-2 py-2 text-left text-neutral-900">Maior a pagar · motivos</th>
@@ -354,7 +354,7 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
                         <td className="px-2 py-1.5 text-right tabular-nums">{moeda(p.soma.receber)}</td>
                         <td className={`px-2 py-1.5 text-right tabular-nums text-red-700`}>{p.soma.pagar ? `(${moeda(p.soma.pagar).replace("R$ ", "")})` : "—"}</td>
                         <td className={`px-2 py-1.5 text-right font-semibold tabular-nums ${tom(balanco)}`}>{moeda(balanco)}</td>
-                        <td className={`px-2 py-1.5 text-right text-xs tabular-nums ${tom(acumulado)}`}>{moeda(acumulado)}</td>
+                        {visao !== "semanal" && <td className={`px-2 py-1.5 text-right text-xs tabular-nums ${tom(acumulado)}`}>{moeda(acumulado)}</td>}
                         <td className="px-2 py-1.5 text-right tabular-nums">{moeda(p.soma.cartao)}</td>
                         <td className={`px-2 py-1.5 text-right tabular-nums ${p.soma.negativos ? "text-red-700" : "text-muted-foreground"}`}>{p.soma.negativos}</td>
                         <td className="max-w-md px-2 py-1.5 text-xs">
@@ -388,7 +388,7 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
                 </tfoot>
               </table>
               <p className="border-t px-3 py-2 text-xs text-muted-foreground">
-                {visao === "semanal" ? `Semanas de segunda a domingo que tocam ${nomeMes(mes)} (de ${ddmm(deCarga)} a ${ddmm(ateCarga)}). O dia a dia do mês inteiro está na tabela acima.` : "Clique no mês para abrir o dia a dia."} Acumulado = balanço somado desde o 1º período da tabela.
+                {visao === "semanal" ? `Semanas de segunda a domingo que tocam ${nomeMes(mes)} (de ${ddmm(deCarga)} a ${ddmm(ateCarga)}). O dia a dia do mês inteiro está na tabela acima.` : "Clique no mês para abrir o dia a dia."} {visao !== "semanal" && "Acumulado = balanço somado desde o 1º período da tabela."}
               </p>
             </div>
           )}

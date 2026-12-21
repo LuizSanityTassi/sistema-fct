@@ -34,7 +34,7 @@ const num = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2,
 const moeda = (v: number | null) => (v == null ? "—" : `${v < 0 ? "-" : ""}R$ ${num(Math.abs(v))}`);
 type Coluna = "receber" | "cartao" | "motivo";
 
-/** Resumo diário do mês, como a planilha: digita a receber, cartão e motivo direto na linha; cola uma coluna inteira. */
+/** Resumo diário do mês, como a planilha: digita a receber e cartão direto na linha; cola uma coluna inteira. */
 export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado }: Props) {
   const router = useRouter();
   const [aviso, setAviso] = React.useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
@@ -122,7 +122,6 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
               <th className="bg-red-800 px-2 py-2 text-right">A pagar</th>
               <th className="bg-red-700 px-2 py-2 text-right">Balanço</th>
               <th className="bg-amber-400 px-2 py-2 text-right text-neutral-900">Previsão de cartão</th>
-              <th className="bg-emerald-100 px-2 py-2 text-left text-neutral-900">Fatores causais (motivos)</th>
             </tr>
             <tr className="text-[11px] italic text-muted-foreground">
               <th className="px-2 py-1 text-left font-normal" />
@@ -130,7 +129,6 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
               <th className="px-2 py-1 text-right font-normal">Relatório do Omie</th>
               <th className="px-2 py-1 text-right font-normal">A receber − A pagar</th>
               <th className="px-2 py-1 text-right font-normal">Cartões de crédito</th>
-              <th className="px-2 py-1 text-left font-normal">Motivos</th>
             </tr>
             <tr className="border-y bg-rose-50 text-xs font-semibold">
               <th className="px-2 py-1.5 text-left uppercase">{tituloMes}</th>
@@ -138,7 +136,6 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
               <th className="px-2 py-1.5 text-right tabular-nums text-red-700">{moeda(totais.pagar)}</th>
               <th className={`px-2 py-1.5 text-right tabular-nums ${totais.receber - totais.pagar < 0 ? "text-red-700" : "text-emerald-700"}`}>{moeda(totais.receber - totais.pagar)}</th>
               <th className="px-2 py-1.5 text-right tabular-nums">{moeda(totais.cartao)}</th>
-              <th className="px-2 py-1.5" />
             </tr>
           </thead>
           <tbody>
@@ -160,7 +157,6 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
                   </td>
                   <td className={`px-2 py-1 text-right font-semibold tabular-nums ${l.balanco < 0 ? "text-red-700" : "text-foreground"}`}>{l.receber == null && !l.pagar ? "—" : moeda(l.balanco)}</td>
                   <td className="px-1 py-0.5 text-right tabular-nums">{celula("cartao", l, i)}</td>
-                  <td className="min-w-56 px-1 py-0.5">{celula("motivo", l, i)}</td>
                 </tr>
               );
             })}
@@ -173,7 +169,7 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
           : empresa
             ? "Somente leitura."
             : "Vendo as duas empresas somadas. Para digitar, escolha VARELA ou NAZÁRIO."}{" "}
-        Passe o mouse no a pagar para ver as categorias do Omie que o formam. O a pagar de sábado, domingo e feriado já aparece no próximo dia útil. Vermelho forte = dia com a pagar acima de R$ {num(diaPesado)}; sem motivo escrito, aparecem as categorias do Omie acima de R$ 50 mil.
+        Passe o mouse no a pagar para ver as categorias do Omie que o formam. O a pagar de sábado, domingo e feriado já aparece no próximo dia útil. Vermelho forte = dia com a pagar acima de R$ {num(diaPesado)}.
       </p>
     </div>
   );
