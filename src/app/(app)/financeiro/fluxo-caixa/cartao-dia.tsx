@@ -28,6 +28,8 @@ type Props = {
   podeEditar: boolean;
   /** conferência, recebido e saldos: só Administrador e Financeiro (como na tela Caixa) */
   podeCaixa: boolean;
+  /** a empresa nunca teve o a pagar do Omie importado (o 0,00 não é “nada a pagar”) */
+  semPagarImportado?: boolean;
 };
 
 /** Bloco com faixa de título colorida e tabela de linhas (as linhas editáveis são <tr> com <CelulaEditavel>). */
@@ -54,7 +56,7 @@ function Cartao({ rotulo, faixa, legenda, children }: { rotulo: string; faixa: s
 }
 
 /** Foto do dia de uma empresa, em blocos: resumo, a receber, saldo por conta e cartão. */
-export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa }: Props) {
+export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa, semPagarImportado }: Props) {
   const f = FAIXA[empresa] ?? FAIXA.VARELA;
   const g = (c: string) => caixa?.campos[c] ?? null;
   const receber = fluxo.receber ?? 0;
@@ -76,16 +78,16 @@ export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa }
           <table>
             <tbody>
               <tr>
-                <CelulaEditavel action={salvarPrevisaoCelula} campos={{ ...prev, campo: "receber" }} valorAtual={fluxo.receber} exibicao={formatarMoeda(receber)} classe="text-base font-bold text-emerald-700 xl:text-lg" podeEditar={podeEditar} />
+                <CelulaEditavel action={salvarPrevisaoCelula} campos={{ ...prev, campo: "receber" }} valorAtual={fluxo.receber} exibicao={formatarMoeda(receber)} classe="whitespace-nowrap text-sm font-bold text-emerald-700 xl:text-base" podeEditar={podeEditar} />
               </tr>
             </tbody>
           </table>
         </Cartao>
-        <Cartao rotulo="Total a pagar" faixa={f.bloco} legenda="Contas a pagar do Omie">
-          <span className="text-base font-bold tabular-nums text-red-700 xl:text-lg">{formatarMoeda(fluxo.pagar)}</span>
+        <Cartao rotulo="Total a pagar" faixa={f.bloco} legenda={semPagarImportado ? "⚠ Omie ainda não importado" : "Contas a pagar do Omie"}>
+          <span className="whitespace-nowrap text-sm font-bold tabular-nums text-red-700 xl:text-base">{formatarMoeda(fluxo.pagar)}</span>
         </Cartao>
         <Cartao rotulo="Balanço" faixa={f.bloco} legenda="A receber − a pagar">
-          <span className={`text-base font-bold tabular-nums xl:text-lg ${tom(balanco)}`}>{formatarMoeda(balanco)}</span>
+          <span className={`whitespace-nowrap text-sm font-bold tabular-nums xl:text-base ${tom(balanco)}`}>{formatarMoeda(balanco)}</span>
         </Cartao>
       </div>
 

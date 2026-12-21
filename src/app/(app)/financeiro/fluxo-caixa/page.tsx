@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
 import { fluxoDiario } from "@/lib/data/caixa";
-import { acessoFluxo, ajustesMensais, categoriasDespesaOmie, feriadosDoPeriodo, fluxoDoPeriodo, notasFluxo, realizadoPorCategoria, regrasFluxo, ROTA_FLUXO, type DiaFluxo } from "@/lib/data/fluxo-caixa";
+import { acessoFluxo, ajustesMensais, categoriasDespesaOmie, empresasComPagarImportado, feriadosDoPeriodo, fluxoDoPeriodo, notasFluxo, realizadoPorCategoria, regrasFluxo, ROTA_FLUXO, type DiaFluxo } from "@/lib/data/fluxo-caixa";
 import { classificador, corBloco, FORA, LUGARES, NAO_CLASSIFICADA, ROTULO_BLOCO, rotuloLugar } from "@/lib/fluxo-caixa/classes";
 import { EMPRESAS_FLUXO, ehEmpresaFluxo, type EmpresaFluxo } from "@/lib/fluxo-caixa/omie-pivot";
 import { podeFecharMes } from "@/lib/financeiro/permissoes";
@@ -94,6 +94,7 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
   const porEmpresa = visao === "previsoes" || visao === "diario" ? await Promise.all(EMPRESAS_FLUXO.map((e) => fluxoDoPeriodo([e], de, visao === "diario" ? de : ate))) : [];
   // diário: conferência, o que entrou e saldos das contas (os mesmos da tela Caixa)
   const caixaDia = visao === "diario" ? await fluxoDiario(dia) : [];
+  const comPagar = visao === "diario" ? await empresasComPagarImportado() : new Set<string>();
   const classifica = classificador(regras);
   const secoesMensal =
     visao === "mensal"
@@ -311,6 +312,7 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
                     caixa={caixaDia.find((c) => c.empresa === e)}
                     podeEditar={acesso.editar}
                     podeCaixa={podeFecharMes(sessao.papel)}
+                    semPagarImportado={!comPagar.has(e)}
                   />
                 );
               })}
