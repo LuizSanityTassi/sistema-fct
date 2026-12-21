@@ -88,7 +88,7 @@ export type ResultadoSincronia = {
 };
 
 /** Uma rodada: "proximos" (hoje + 45 dias) ou "completo" (o resto até 24 meses, de onde parou). */
-export async function sincronizarPagarOmie(admin: Cliente, opt: { modo: "proximos" | "completo"; prazoMs: number; simular?: boolean; empresas?: EmpresaOmie[]; agora?: Date }): Promise<ResultadoSincronia> {
+export async function sincronizarPagarOmie(admin: Cliente, opt: { modo: "proximos" | "completo"; prazoMs: number; simular?: boolean; empresas?: EmpresaOmie[]; agora?: Date; /** só com simular: lê apenas este período e devolve todas as linhas */ janela?: [string, string] }): Promise<ResultadoSincronia> {
   const prazo = Date.now() + opt.prazoMs;
   const hoje = diaBrasil(opt.agora ?? new Date());
   const fimProximos = somarDias(hoje, DIAS_PROXIMOS);
@@ -102,6 +102,10 @@ export async function sincronizarPagarOmie(admin: Cliente, opt: { modo: "proximo
     const guardado = (cfg?.valor as { proximo?: string } | null)?.proximo;
     de = guardado && guardado > somarDias(fimProximos, 1) && guardado <= horizonte ? guardado : somarDias(fimProximos, 1);
     ate = horizonte;
+  }
+  if (opt.simular && opt.janela) {
+    de = opt.janela[0];
+    ate = opt.janela[1];
   }
   const empresas = opt.empresas ?? EMPRESAS;
   const chaves = new Map<EmpresaOmie, Chaves | null>();
@@ -127,7 +131,8 @@ export async function sincronizarPagarOmie(admin: Cliente, opt: { modo: "proximo
         if (!opt.simular) {
           const { error } = await admin.rpc("fin_fluxo_sincronizar_pagar", { p_empresa: NOME_FLUXO[emp], p_de: ini, p_ate: fim, p_linhas: linhas });
           if (error) throw new Error(`${EMPRESAS_OMIE[emp]}: ${error.message}`);
-        } else if (!out.amostra && linhas.length) out.amostra = linhas.slice(0, 12);
+        } else if (opt.janela) out.amostra = [...(out.amostra ?? []), ...linhas.map((l) => ({ ...l, grupo: `${NOME_FLUXO[emp]} · ${l.grupo}` }))].slice(0, 120);
+        else if (!out.amostra && linhas.length) out.amostra = linhas.slice(0, 12);
         out.feitos.push({ empresa: NOME_FLUXO[emp], de: ini, ate: fim, titulos: movs.length, linhas: linhas.length, total });
       } catch (e) {
         completa = false;
