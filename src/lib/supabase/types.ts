@@ -9211,6 +9211,15 @@ export type Database = {
           relevancia: number
         }[]
       }
+      fin_fluxo_sincronizar_pagar: {
+        Args: {
+          p_ate: string
+          p_de: string
+          p_empresa: string
+          p_linhas: Json
+        }
+        Returns: number
+      }
       fin_fluxo_importar_pagar: {
         Args: {
           p_arquivo: string

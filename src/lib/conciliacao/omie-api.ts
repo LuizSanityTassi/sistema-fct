@@ -617,3 +617,28 @@ export async function alterarValorContaPagar(ch: Chaves, emp: EmpresaOmie, codig
     observacao: observacao.slice(0, 2000),
   });
 }
+
+/** Categorias da empresa: código → nome da categoria e do grupo dela (a categoria "mãe" no plano do Omie). */
+export async function categoriasComGrupoOmie(ch: Chaves, emp: EmpresaOmie) {
+  const cats = await todas<{ codigo: string | number; descricao: string; categoria_superior?: string | number }>(ch, emp, "geral/categorias/", "ListarCategorias", {}, "categoria_cadastro");
+  const nome = new Map(cats.map((c) => [String(c.codigo), c.descricao]));
+  return new Map(cats.map((c) => [String(c.codigo), { categoria: c.descricao, grupo: nome.get(String(c.categoria_superior ?? "")) ?? "" }]));
+}
+
+/** Título a pagar como o Omie devolve em ListarMovimentos (só o que o fluxo de caixa usa). */
+export type TituloPagarAberto = {
+  categorias?: { cCodCateg?: string; nDistrPercentual?: number }[];
+  detalhes?: { cCodCateg?: string; cStatus?: string; dDtPrevisao?: string; nCodTitulo?: number };
+  resumo?: { cLiquidado?: string; nValAberto?: number };
+};
+
+/** Uma página dos títulos a pagar com data de previsão no período (dd/mm/aaaa), com o total que o Omie informa. Só leitura. */
+export async function pagarPorPrevisaoOmie(ch: Chaves, emp: EmpresaOmie, deBr: string, ateBr: string, pagina: number) {
+  try {
+    const r = await chamar(ch, emp, "financas/mf/", "ListarMovimentos", { nPagina: pagina, nRegPorPagina: 100, cTpLancamento: "CP", cNatureza: "P", dDtPrevDe: deBr, dDtPrevAte: ateBr });
+    return { paginas: Number(r.nTotPaginas ?? 1), total: Number(r.nTotRegistros ?? 0), movimentos: (r.movimentos as TituloPagarAberto[] | undefined) ?? [] };
+  } catch (e) {
+    if (e instanceof OmieErro && semRegistros(e.message)) return { paginas: 0, total: 0, movimentos: [] as TituloPagarAberto[] };
+    throw e;
+  }
+}
