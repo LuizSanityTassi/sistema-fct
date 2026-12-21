@@ -10,7 +10,7 @@ import { ddmm, ddmmaaaa, diasEntre, fimDeSemana, mesesDoAno, nomeDiaSemana, nome
 import { Anotacoes } from "./anotacoes";
 import { CartaoDia } from "./cartao-dia";
 import { GradePrevisoes, type DiaPrevisao } from "./grade-previsoes";
-import { autoDoAno, montarMensal } from "@/lib/fluxo-caixa/mensal";
+import { ANO_INICIO_MEDIA, autoDoAno, efetivoDoAno, montarMensal, type SerieLinha } from "@/lib/fluxo-caixa/mensal";
 import { limitePesado, motivoAutomatico } from "@/lib/fluxo-caixa/motivos";
 import { TabelaCategorias, type LinhaCategoria } from "./tabela-categorias";
 import { TabelaMensal } from "./tabela-mensal";
@@ -89,13 +89,34 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
           ajustesMensais(ano),
         ])
       : [[], [], { manual: new Map<string, number>(), ok: true }];
-  const realizado = realizadoAno.flat();
+  const realizado = realizadoAno.flat().filter((r) => r.tipo === "pagar");
   // previsões: as tabelas do financeiro das duas empresas lado a lado
   const porEmpresa = visao === "previsoes" || visao === "diario" ? await Promise.all(EMPRESAS_FLUXO.map((e) => fluxoDoPeriodo([e], de, visao === "diario" ? de : ate))) : [];
   // diário: conferência, o que entrou e saldos das contas (os mesmos da tela Caixa)
   const caixaDia = visao === "diario" ? await fluxoDiario(dia) : [];
   const comPagar = visao === "diario" ? await empresasComPagarImportado() : new Set<string>();
   const classifica = classificador(regras);
+  // a média do mensal começa em out/2026: para 2027 em diante, traz a previsão e o realizado dos anos anteriores
+  const historico: Record<string, Record<string, SerieLinha>> = Object.fromEntries(EMPRESAS_FLUXO.map((e) => [e, {}]));
+  if (visao === "mensal") {
+    for (let y = ANO_INICIO_MEDIA; y < Number(ano); y++) {
+      const [fluxoY, realizadoY, ajustesY] = await Promise.all([
+        Promise.all(EMPRESAS_FLUXO.map((e) => fluxoDoPeriodo([e], `${y}-01-01`, `${y}-12-31`))),
+        Promise.all(EMPRESAS_FLUXO.map((e) => realizadoPorCategoria([e], `${y}-01`, `${y}-12`))),
+        ajustesMensais(String(y)),
+      ]);
+      EMPRESAS_FLUXO.forEach((e, i) => {
+        const efetivo = efetivoDoAno(e, autoDoAno(String(y), fluxoY[i], realizadoY[i], classifica), ajustesY.manual);
+        // 2026 só conta de outubro em diante
+        const de = y === ANO_INICIO_MEDIA ? 9 : 0;
+        for (const [linha, s] of Object.entries(efetivo)) {
+          const h = (historico[e][linha] ??= { provisao: [], realizado: [] });
+          h.provisao.push(...s.provisao.slice(de));
+          h.realizado.push(...s.realizado.slice(de));
+        }
+      });
+    }
+  }
   const secoesMensal =
     visao === "mensal"
       ? montarMensal(
@@ -103,6 +124,8 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
           Object.fromEntries(EMPRESAS_FLUXO.map((e, i) => [e, autoDoAno(ano, fluxoAno[i], realizadoAno[i], classifica)])),
           ajustes.manual,
           acesso.editar,
+          ano,
+          historico,
         )
       : [];
 
