@@ -2,7 +2,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { normalizarBloqueios, podeAcessar, ROTA_FOLHA_EQUIPE, ROTA_MANUTENCAO, ROTA_MINHAS_VENDAS } from "@/lib/nav";
-import { ehPapel, papelEfetivo, type AppRole } from "@/lib/roles";
+import { ehCargoAdmin, ehPapel, papelEfetivo, type AppRole } from "@/lib/roles";
 
 export type Sessao = {
   id: string;
@@ -51,7 +51,7 @@ export const getSessao = cache(async (): Promise<Sessao> => {
 
   const cargo: AppRole = ehPapel(profile?.papel) ? profile.papel : "usuario";
   const adminSistema = !!profile?.admin_sistema && cargo !== "admin";
-  const equipeManutencao = !!profile?.equipe_manutencao && cargo !== "admin" && cargo !== "manutencao" && cargo !== "relogio";
+  const equipeManutencao = !!profile?.equipe_manutencao && cargo !== "admin" && !ehCargoAdmin(cargo) && cargo !== "manutencao" && cargo !== "relogio";
   // responsável no cadastro da filial também é gerente, mesmo sem esse papel: vê a Folha da equipe (o papel e o admin já veem)
   let responsavel = false;
   // vendedor com o código do Trier ligado a ele: vê "Minhas vendas" (só a venda dele, pela função vendas_minhas)

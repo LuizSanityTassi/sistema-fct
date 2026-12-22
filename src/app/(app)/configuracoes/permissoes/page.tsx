@@ -3,9 +3,13 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import { NAV, podeVerItem } from "@/lib/nav";
-import { PAPEIS, PAPEL_LABEL } from "@/lib/roles";
+import { ehCargoAdmin, PAPEIS, PAPEL_LABEL } from "@/lib/roles";
 
 export const metadata = { title: "Permissões" };
+
+// Os cargos que valem como administrador teriam colunas iguais à dele: ficam numa frase acima da tabela.
+const COLUNAS = PAPEIS.filter((p) => !ehCargoAdmin(p));
+const COMO_ADMIN = PAPEIS.filter((p) => ehCargoAdmin(p)).map((p) => PAPEL_LABEL[p]);
 
 // Quem pode ESCREVER em cada módulo (espelha as políticas de RLS do banco).
 const ESCRITA: Record<string, string> = {
@@ -69,12 +73,16 @@ export default async function PermissoesPage() {
         descricao="O que cada papel enxerga e pode alterar. As regras valem no menu, nas telas e no banco (RLS)."
       />
 
+      <p className="mb-4 text-sm text-muted-foreground">
+        <span className="font-medium text-foreground">Mesmas permissões do Administrador:</span> {COMO_ADMIN.join(", ")}.
+      </p>
+
       <div className="rounded-xl border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Módulo</TableHead>
-              {PAPEIS.map((p) => (
+              {COLUNAS.map((p) => (
                 <TableHead key={p} className="text-center">
                   {PAPEL_LABEL[p]}
                 </TableHead>
@@ -89,7 +97,7 @@ export default async function PermissoesPage() {
                   <p className="font-medium">{item.label}</p>
                   <p className="text-xs text-muted-foreground">{item.grupo}</p>
                 </TableCell>
-                {PAPEIS.map((p) => (
+                {COLUNAS.map((p) => (
                   <TableCell key={p} className="text-center">
                     {podeVerItem(item, p) ? <Check className="mx-auto size-4 text-emerald-600" aria-label="sim" /> : <span className="text-muted-foreground">—</span>}
                   </TableCell>

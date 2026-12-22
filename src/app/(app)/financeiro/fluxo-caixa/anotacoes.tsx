@@ -78,7 +78,7 @@ export function Anotacoes({ notas, empresa, meuId, souAdmin, podeEditar }: Props
   );
 
   return (
-    <section className="rounded-xl border bg-card p-4">
+    <section id="anotacoes" className="rounded-xl border bg-card p-4">
       <h2 className="text-base font-semibold">Anotações para o Diretor Geral</h2>
       <p className="mb-3 text-xs text-muted-foreground">O que o Diretor Geral precisa saber do caixa: dias apertados, pagamentos grandes, combinados com banco ou fornecedor.</p>
       <form onSubmit={enviar} className="space-y-2">
