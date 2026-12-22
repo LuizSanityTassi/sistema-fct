@@ -1,9 +1,8 @@
 import { ehUuid } from "@/lib/data/filiais";
 import { createClient } from "@/lib/supabase/server";
 import type { CategoriaChamado, PrioridadeChamado, StatusChamado } from "@/lib/chamados/rotulos";
-import { CATEGORIA_CHAMADO_LABEL, papelAtende, PRIORIDADE_LABEL, STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
+import { CATEGORIA_CHAMADO_LABEL, PRIORIDADE_LABEL, STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
 import { filtroSlaEstourado } from "@/lib/chamados/sla";
-import { papelDoPerfil } from "@/lib/roles";
 
 export const TAMANHO_PAGINA = 25;
 
@@ -67,7 +66,7 @@ export function lerFiltrosChamados(sp: Record<string, string | string[] | undefi
 }
 
 const SELECAO_LISTA =
-  "id, numero, titulo, categoria, subcategoria, prioridade, status, created_at, updated_at, resolved_at, primeira_resposta_em, branch_id, solicitante, responsavel, unidade:branches(id, codigo, nome), quem_abriu:profiles!tickets_solicitante_fkey(id, nome), quem_atende:profiles!tickets_responsavel_fkey(id, nome)";
+  "id, numero, titulo, categoria, subcategoria, prioridade, status, created_at, updated_at, resolved_at, primeira_resposta_em, prazo_desde, branch_id, solicitante, responsavel, unidade:branches(id, codigo, nome), quem_abriu:profiles!tickets_solicitante_fkey(id, nome), quem_atende:profiles!tickets_responsavel_fkey(id, nome)";
 
 type Recorte = Omit<FiltrosChamados, "pagina">;
 
@@ -200,17 +199,12 @@ export async function linhaDoTempo(ticketId: string): Promise<ItemLinhaDoTempo[]
   return itens.sort((x, y) => x.quando.localeCompare(y.quando));
 }
 
-/** Pessoas ativas que atendem este setor (a mesma regra de papelAtende). Vazio para quem não enxerga os perfis. */
+/** Pessoas ativas que atendem este setor (a regra de papelAtende, no banco). Vazio para quem não atende o setor. */
 export async function listarAtendentes(categoria: CategoriaChamado) {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id, nome, papel, admin_sistema, equipe_manutencao")
-    .or("papel.in.(admin,ti,rh,financeiro,manutencao,compras,marketing),admin_sistema.eq.true,equipe_manutencao.eq.true")
-    .eq("ativo", true)
-    .order("nome");
-  if (error) return [];
-  return data.filter((p) => papelAtende(papelDoPerfil(p), categoria, p.equipe_manutencao)).map(({ id, nome, papel }) => ({ id, nome, papel }));
+  const { data, error } = await supabase.rpc("chamados_atendentes", { p_categoria: categoria });
+  if (error) console.error("[chamados] atendentes:", error.message);
+  return data ?? [];
 }
 
 export async function obterAnexo(id: string) {

@@ -1,0 +1,685 @@
+{
+ "versao": "PostgreSQL 17.11 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit",
+ "enums": [
+  {
+   "n": "app_role",
+   "v": [
+    "admin",
+    "diretor_geral",
+    "diretor_comercial",
+    "coordenadora_financeira",
+    "coordenadora_rh_dp",
+    "consultoria",
+    "coordenadora_marketing",
+    "rh",
+    "ti",
+    "financeiro",
+    "gerente",
+    "lider_loja",
+    "usuario",
+    "contador",
+    "coordenador",
+    "manutencao",
+    "compras",
+    "marketing",
+    "relogio",
+    "diretor_compras"
+   ]
+  },
+  {
+   "n": "ticket_category",
+   "v": [
+    "ti",
+    "rh",
+    "financeiro",
+    "manutencao",
+    "compras",
+    "outros",
+    "marketing"
+   ]
+  },
+  {
+   "n": "ticket_priority",
+   "v": [
+    "baixa",
+    "normal",
+    "alta",
+    "critica"
+   ]
+  },
+  {
+   "n": "ticket_status",
+   "v": [
+    "aberto",
+    "em_analise",
+    "em_atendimento",
+    "aguardando_usuario",
+    "aguardando_terceiro",
+    "resolvido",
+    "cancelado"
+   ]
+  }
+ ],
+ "cols": [
+  {
+   "t": "avisos",
+   "c": "id",
+   "ty": "uuid",
+   "n": "NO",
+   "d": "gen_random_uuid()"
+  },
+  {
+   "t": "avisos",
+   "c": "user_id",
+   "ty": "uuid",
+   "n": "NO",
+   "d": null
+  },
+  {
+   "t": "avisos",
+   "c": "tipo",
+   "ty": "text",
+   "n": "NO",
+   "d": null
+  },
+  {
+   "t": "avisos",
+   "c": "severidade",
+   "ty": "text",
+   "n": "NO",
+   "d": "'info'::text"
+  },
+  {
+   "t": "avisos",
+   "c": "titulo",
+   "ty": "text",
+   "n": "NO",
+   "d": null
+  },
+  {
+   "t": "avisos",
+   "c": "detalhe",
+   "ty": "text",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "avisos",
+   "c": "href",
+   "ty": "text",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "avisos",
+   "c": "lida_em",
+   "ty": "timestamptz",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "avisos",
+   "c": "created_at",
+   "ty": "timestamptz",
+   "n": "NO",
+   "d": "now()"
+  },
+  {
+   "t": "ticket_attachments",
+   "c": "id",
+   "ty": "uuid",
+   "n": "NO",
+   "d": "gen_random_uuid()"
+  },
+  {
+   "t": "ticket_attachments",
+   "c": "ticket_id",
+   "ty": "uuid",
+   "n": "NO",
+   "d": null
+  },
+  {
+   "t": "ticket_attachments",
+   "c": "nome",
+   "ty": "text",
+   "n": "NO",
+   "d": null
+  },
+  {
+   "t": "ticket_attachments",
+   "c": "storage_path",
+   "ty": "text",
+   "n": "NO",
+   "d": null
+  },
+  {
+   "t": "ticket_attachments",
+   "c": "uploaded_by",
+   "ty": "uuid",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "ticket_attachments",
+   "c": "created_at",
+   "ty": "timestamptz",
+   "n": "NO",
+   "d": "now()"
+  },
+  {
+   "t": "ticket_comments",
+   "c": "id",
+   "ty": "uuid",
+   "n": "NO",
+   "d": "gen_random_uuid()"
+  },
+  {
+   "t": "ticket_comments",
+   "c": "ticket_id",
+   "ty": "uuid",
+   "n": "NO",
+   "d": null
+  },
+  {
+   "t": "ticket_comments",
+   "c": "author_id",
+   "ty": "uuid",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "ticket_comments",
+   "c": "comentario",
+   "ty": "text",
+   "n": "NO",
+   "d": null
+  },
+  {
+   "t": "ticket_comments",
+   "c": "created_at",
+   "ty": "timestamptz",
+   "n": "NO",
+   "d": "now()"
+  },
+  {
+   "t": "ticket_gastos",
+   "c": "id",
+   "ty": "uuid",
+   "n": "NO",
+   "d": "gen_random_uuid()"
+  },
+  {
+   "t": "ticket_gastos",
+   "c": "ticket_id",
+   "ty": "uuid",
+   "n": "NO",
+   "d": null
+  },
+  {
+   "t": "ticket_gastos",
+   "c": "secao",
+   "ty": "text",
+   "n": "NO",
+   "d": null
+  },
+  {
+   "t": "ticket_gastos",
+   "c": "descricao",
+   "ty": "text",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "ticket_gastos",
+   "c": "valor",
+   "ty": "numeric",
+   "n": "NO",
+   "d": null
+  },
+  {
+   "t": "ticket_gastos",
+   "c": "data_gasto",
+   "ty": "date",
+   "n": "NO",
+   "d": "((now() AT TIME ZONE 'America/Sao_Paulo'::text))::date"
+  },
+  {
+   "t": "ticket_gastos",
+   "c": "created_by",
+   "ty": "uuid",
+   "n": "YES",
+   "d": "auth.uid()"
+  },
+  {
+   "t": "ticket_gastos",
+   "c": "created_at",
+   "ty": "timestamptz",
+   "n": "NO",
+   "d": "now()"
+  },
+  {
+   "t": "ticket_gastos",
+   "c": "updated_at",
+   "ty": "timestamptz",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "ticket_gastos",
+   "c": "updated_by",
+   "ty": "uuid",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "ticket_gastos",
+   "c": "aprovado_em",
+   "ty": "timestamptz",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "ticket_gastos",
+   "c": "aprovado_por",
+   "ty": "uuid",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "ticket_history",
+   "c": "id",
+   "ty": "uuid",
+   "n": "NO",
+   "d": "gen_random_uuid()"
+  },
+  {
+   "t": "ticket_history",
+   "c": "ticket_id",
+   "ty": "uuid",
+   "n": "NO",
+   "d": null
+  },
+  {
+   "t": "ticket_history",
+   "c": "author_id",
+   "ty": "uuid",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "ticket_history",
+   "c": "acao",
+   "ty": "text",
+   "n": "NO",
+   "d": null
+  },
+  {
+   "t": "ticket_history",
+   "c": "de",
+   "ty": "text",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "ticket_history",
+   "c": "para",
+   "ty": "text",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "ticket_history",
+   "c": "created_at",
+   "ty": "timestamptz",
+   "n": "NO",
+   "d": "now()"
+  },
+  {
+   "t": "tickets",
+   "c": "id",
+   "ty": "uuid",
+   "n": "NO",
+   "d": "gen_random_uuid()"
+  },
+  {
+   "t": "tickets",
+   "c": "numero",
+   "ty": "int8",
+   "n": "NO",
+   "d": "nextval('ticket_numero_seq'::regclass)"
+  },
+  {
+   "t": "tickets",
+   "c": "titulo",
+   "ty": "text",
+   "n": "NO",
+   "d": null
+  },
+  {
+   "t": "tickets",
+   "c": "descricao",
+   "ty": "text",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "tickets",
+   "c": "categoria",
+   "ty": "ticket_category",
+   "n": "NO",
+   "d": "'outros'::ticket_category"
+  },
+  {
+   "t": "tickets",
+   "c": "subcategoria",
+   "ty": "text",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "tickets",
+   "c": "branch_id",
+   "ty": "uuid",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "tickets",
+   "c": "solicitante",
+   "ty": "uuid",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "tickets",
+   "c": "responsavel",
+   "ty": "uuid",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "tickets",
+   "c": "prioridade",
+   "ty": "ticket_priority",
+   "n": "NO",
+   "d": "'normal'::ticket_priority"
+  },
+  {
+   "t": "tickets",
+   "c": "status",
+   "ty": "ticket_status",
+   "n": "NO",
+   "d": "'aberto'::ticket_status"
+  },
+  {
+   "t": "tickets",
+   "c": "created_at",
+   "ty": "timestamptz",
+   "n": "NO",
+   "d": "now()"
+  },
+  {
+   "t": "tickets",
+   "c": "updated_at",
+   "ty": "timestamptz",
+   "n": "NO",
+   "d": "now()"
+  },
+  {
+   "t": "tickets",
+   "c": "resolved_at",
+   "ty": "timestamptz",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "tickets",
+   "c": "primeira_resposta_em",
+   "ty": "timestamptz",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "wpp_fila",
+   "c": "id",
+   "ty": "int8",
+   "n": "NO",
+   "d": null
+  },
+  {
+   "t": "wpp_fila",
+   "c": "ticket_id",
+   "ty": "uuid",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "wpp_fila",
+   "c": "categoria",
+   "ty": "ticket_category",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "wpp_fila",
+   "c": "grupo_jid",
+   "ty": "text",
+   "n": "NO",
+   "d": null
+  },
+  {
+   "t": "wpp_fila",
+   "c": "mensagem",
+   "ty": "text",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "wpp_fila",
+   "c": "criado_em",
+   "ty": "timestamptz",
+   "n": "NO",
+   "d": "now()"
+  },
+  {
+   "t": "wpp_fila",
+   "c": "enviado_em",
+   "ty": "timestamptz",
+   "n": "YES",
+   "d": null
+  },
+  {
+   "t": "wpp_fila",
+   "c": "tentativas",
+   "ty": "int4",
+   "n": "NO",
+   "d": "0"
+  },
+  {
+   "t": "wpp_fila",
+   "c": "erro",
+   "ty": "text",
+   "n": "YES",
+   "d": null
+  }
+ ],
+ "fks": [
+  "tickets FOREIGN KEY (branch_id) REFERENCES branches(id) ON DELETE SET NULL",
+  "tickets FOREIGN KEY (responsavel) REFERENCES profiles(id) ON DELETE SET NULL",
+  "tickets FOREIGN KEY (solicitante) REFERENCES profiles(id) ON DELETE SET NULL",
+  "ticket_comments FOREIGN KEY (author_id) REFERENCES profiles(id) ON DELETE SET NULL",
+  "ticket_comments FOREIGN KEY (ticket_id) REFERENCES tickets(id) ON DELETE CASCADE",
+  "ticket_attachments FOREIGN KEY (ticket_id) REFERENCES tickets(id) ON DELETE CASCADE",
+  "ticket_attachments FOREIGN KEY (uploaded_by) REFERENCES profiles(id) ON DELETE SET NULL",
+  "ticket_history FOREIGN KEY (author_id) REFERENCES profiles(id) ON DELETE SET NULL",
+  "ticket_history FOREIGN KEY (ticket_id) REFERENCES tickets(id) ON DELETE CASCADE",
+  "ticket_gastos FOREIGN KEY (created_by) REFERENCES profiles(id)",
+  "ticket_gastos CHECK (((descricao IS NULL) OR (char_length(descricao) <= 300)))",
+  "ticket_gastos CHECK ((secao = ANY (ARRAY['compra_material'::text, 'terceirizado'::text, 'troca_equipamento'::text])))",
+  "ticket_gastos FOREIGN KEY (ticket_id) REFERENCES tickets(id) ON DELETE CASCADE",
+  "ticket_gastos CHECK ((valor > (0)::numeric))"
+ ],
+ "triggers": [
+  "CREATE TRIGGER t_ticket_upd BEFORE UPDATE ON public.tickets FOR EACH ROW EXECUTE FUNCTION set_updated_at()",
+  "CREATE TRIGGER t_tickets_whatsapp AFTER INSERT ON public.tickets FOR EACH ROW EXECUTE FUNCTION private.wpp_enfileirar_chamado()",
+  "CREATE TRIGGER t_ticket_comments_resposta AFTER INSERT ON public.ticket_comments FOR EACH ROW EXECUTE FUNCTION private.t_ticket_primeira_resposta()",
+  "CREATE TRIGGER t_ticket_history_resposta AFTER INSERT ON public.ticket_history FOR EACH ROW EXECUTE FUNCTION private.t_ticket_primeira_resposta()",
+  "CREATE TRIGGER ticket_gastos_nasce_pendente BEFORE INSERT ON public.ticket_gastos FOR EACH ROW EXECUTE FUNCTION private.gasto_nasce_pendente()",
+  "CREATE TRIGGER ticket_gastos_travar BEFORE UPDATE ON public.ticket_gastos FOR EACH ROW EXECUTE FUNCTION private.travar_campos_gasto()"
+ ],
+ "funcs": [
+  {
+   "n": "private.coordena_filial",
+   "d": "CREATE OR REPLACE FUNCTION private.coordena_filial(b uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'private', 'public'\nAS $function$\n  select b is not null and exists (\n    select 1\n      from public.profiles p\n      join public.branches br on br.id = b\n     where p.id = auth.uid() and p.ativo and p.papel = 'coordenador'\n       and p.regional is not null and br.regional = p.regional\n  );\n$function$\n"
+  },
+  {
+   "n": "private.filiais_visiveis",
+   "d": "CREATE OR REPLACE FUNCTION private.filiais_visiveis()\n RETURNS uuid[]\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'private', 'public'\nAS $function$\n  select coalesce(array_agg(b.id), '{}'::uuid[]) from public.branches b where private.pode_ver_filial(b.id);\n$function$\n"
+  },
+  {
+   "n": "private.gasto_nasce_pendente",
+   "d": "CREATE OR REPLACE FUNCTION private.gasto_nasce_pendente()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'private', 'public'\nAS $function$\nbegin\n  new.aprovado_em := null;\n  new.aprovado_por := null;\n  new.updated_at := null;\n  new.updated_by := null;\n  new.created_at := now();\n  return new;\nend;\n$function$\n"
+  },
+  {
+   "n": "private.pode_ver_filial",
+   "d": "CREATE OR REPLACE FUNCTION private.pode_ver_filial(b uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'private', 'public'\nAS $function$\n  select case\n    when auth.uid() is not null and not coalesce((select ativo from public.profiles where id = auth.uid()), false) then false\n    when (select papel from public.profiles where id = auth.uid()) = 'relogio' then false\n    when b is null then true\n    when (select papel from public.profiles where id = auth.uid()) in ('admin','rh','ti','financeiro') then true\n    when (select papel::text from public.profiles where id = auth.uid()) = 'diretor_compras' and current_setting('transaction_read_only') = 'on' then true\n    when coalesce((select admin_sistema from public.profiles where id = auth.uid()), false) then true\n    when exists (select 1 from public.profiles p where p.id = auth.uid() and p.branch_id = b) then true\n    when exists (select 1 from public.user_branch_access u where u.user_id = auth.uid() and u.branch_id = b) then true\n    when private.coordena_filial(b) then true\n    else false\n  end;\n$function$\n"
+  },
+  {
+   "n": "private.tem_papel",
+   "d": "CREATE OR REPLACE FUNCTION private.tem_papel(VARIADIC papeis app_role[])\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'private', 'public'\nAS $function$\n  select coalesce((\n    select ativo and (\n      papel = any (papeis)\n      or (papel::text = 'lider_loja' and 'gerente'::app_role = any (papeis))\n      or (admin_sistema and 'admin'::app_role = any (papeis))\n      or (equipe_manutencao and 'manutencao'::app_role = any (papeis))\n      or (papel::text = 'diretor_compras' and papeis_leitura && papeis::text[] and current_setting('transaction_read_only') = 'on')\n    )\n    from public.profiles where id = auth.uid()), false);\n$function$\n"
+  },
+  {
+   "n": "private.travar_campos_gasto",
+   "d": "CREATE OR REPLACE FUNCTION private.travar_campos_gasto()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'private', 'public'\nAS $function$\nbegin\n  new.ticket_id := old.ticket_id;\n  new.created_by := old.created_by;\n  new.created_at := old.created_at;\n\n  if (new.valor, new.secao, new.descricao, new.data_gasto) is distinct from (old.valor, old.secao, old.descricao, old.data_gasto) then\n    new.aprovado_em := null;\n    new.aprovado_por := null;\n    new.updated_at := now();\n    new.updated_by := auth.uid();\n  else\n    new.updated_at := old.updated_at;\n    new.updated_by := old.updated_by;\n    if new.aprovado_em is distinct from old.aprovado_em then\n      if not private.sou_equipe_manutencao() then\n        raise exception 'Só a equipe de manutenção aprova gastos.' using errcode = '42501';\n      end if;\n      if new.aprovado_em is null then\n        new.aprovado_por := null;\n      elsif old.aprovado_em is not null then\n        new.aprovado_em := old.aprovado_em;\n        new.aprovado_por := old.aprovado_por;\n      else\n        new.aprovado_em := now();\n        new.aprovado_por := auth.uid();\n      end if;\n    else\n      new.aprovado_em := old.aprovado_em;\n      new.aprovado_por := old.aprovado_por;\n    end if;\n  end if;\n  return new;\nend;\n$function$\n"
+  },
+  {
+   "n": "private.coordena_chamado_manutencao",
+   "d": "CREATE OR REPLACE FUNCTION private.coordena_chamado_manutencao(t uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'private', 'public'\nAS $function$\n  select exists (\n    select 1 from public.tickets k\n    where k.id = t and k.categoria = 'manutencao' and private.coordena_filial(k.branch_id)\n  );\n$function$\n"
+  },
+  {
+   "n": "private.pode_gerir_gasto",
+   "d": "CREATE OR REPLACE FUNCTION private.pode_gerir_gasto(t uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'private', 'public'\nAS $function$\n  select exists (\n    select 1 from public.tickets k\n    where k.id = t\n      and k.categoria = 'manutencao'\n      and (sou_admin() or tem_papel('manutencao'))\n  );\n$function$\n"
+  },
+  {
+   "n": "private.pode_ver_ticket",
+   "d": "CREATE OR REPLACE FUNCTION private.pode_ver_ticket(t uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'private', 'public'\nAS $function$\n  select exists (\n    select 1 from public.tickets k where k.id = t and (\n      sou_admin()\n      or k.solicitante = auth.uid()\n      or k.responsavel = auth.uid()\n      or (k.categoria = 'rh' and tem_papel('rh'))\n      or (k.categoria = 'financeiro' and tem_papel('financeiro'))\n      or (k.categoria = 'manutencao' and tem_papel('manutencao'))\n      or (k.categoria = 'compras' and tem_papel('compras'))\n      or (k.categoria = 'marketing' and tem_papel('marketing'))\n      or (k.categoria <> 'rh' and (tem_papel('ti') or pode_ver_filial(k.branch_id)))\n    )\n  );\n$function$\n"
+  },
+  {
+   "n": "public.set_updated_at",
+   "d": "CREATE OR REPLACE FUNCTION public.set_updated_at()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO 'public'\nAS $function$\nbegin new.updated_at := now(); return new; end; $function$\n"
+  },
+  {
+   "n": "private.sou_admin",
+   "d": "CREATE OR REPLACE FUNCTION private.sou_admin()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'private', 'public'\nAS $function$\n  select coalesce((select (papel = 'admin' or admin_sistema) and ativo from public.profiles where id = auth.uid()), false);\n$function$\n"
+  },
+  {
+   "n": "private.sou_equipe_manutencao",
+   "d": "CREATE OR REPLACE FUNCTION private.sou_equipe_manutencao()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'private', 'public'\nAS $function$\n  select coalesce((select ativo and equipe_manutencao from public.profiles where id = auth.uid()), false);\n$function$\n"
+  },
+  {
+   "n": "private.t_ticket_primeira_resposta",
+   "d": "CREATE OR REPLACE FUNCTION private.t_ticket_primeira_resposta()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'private', 'public'\nAS $function$\ndeclare v_autor uuid := coalesce(new.author_id, auth.uid());\nbegin\n  if v_autor is null then return null; end if;\n  update public.tickets\n     set primeira_resposta_em = coalesce(primeira_resposta_em, now())\n   where id = new.ticket_id and primeira_resposta_em is null and solicitante is distinct from v_autor;\n  return null;\nend;\n$function$\n"
+  },
+  {
+   "n": "private.wpp_enfileirar_chamado",
+   "d": "CREATE OR REPLACE FUNCTION private.wpp_enfileirar_chamado()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'private', 'public'\nAS $function$\ndeclare\n  d public.wpp_destinos;\nbegin\n  select * into d from public.wpp_destinos where categoria = new.categoria and ativo and grupo_jid is not null;\n  if d.categoria is null then return null; end if;\n  insert into public.wpp_fila (ticket_id, categoria, grupo_jid) values (new.id, new.categoria, d.grupo_jid);\n  return null;\nexception when others then\n  return null;\nend\n$function$\n"
+  }
+ ],
+ "policies": [
+  {
+   "t": "public.profiles",
+   "p": "prof_adm_del",
+   "sql": "create policy prof_adm_del on public.profiles for delete to authenticated using (( SELECT private.sou_admin() AS sou_admin));"
+  },
+  {
+   "t": "public.profiles",
+   "p": "prof_adm_ins",
+   "sql": "create policy prof_adm_ins on public.profiles for insert to authenticated with check (( SELECT private.sou_admin() AS sou_admin));"
+  },
+  {
+   "t": "public.profiles",
+   "p": "prof_sel",
+   "sql": "create policy prof_sel on public.profiles for select to authenticated using (((id = ( SELECT auth.uid() AS uid)) OR ( SELECT private.sou_admin() AS sou_admin) OR ( SELECT private.tem_papel(VARIADIC ARRAY['rh'::app_role, 'ti'::app_role]) AS tem_papel) OR (EXISTS ( SELECT 1\n   FROM tickets k\n  WHERE (((k.solicitante = profiles.id) OR (k.responsavel = profiles.id)) AND private.pode_ver_ticket(k.id))))));"
+  },
+  {
+   "t": "public.profiles",
+   "p": "prof_upd",
+   "sql": "create policy prof_upd on public.profiles for update to authenticated using (((id = ( SELECT auth.uid() AS uid)) OR ( SELECT private.sou_admin() AS sou_admin))) with check (((id = ( SELECT auth.uid() AS uid)) OR ( SELECT private.sou_admin() AS sou_admin)));"
+  },
+  {
+   "t": "public.ticket_attachments",
+   "p": "ta_ins",
+   "sql": "create policy ta_ins on public.ticket_attachments for insert to authenticated with check (private.pode_ver_ticket(ticket_id));"
+  },
+  {
+   "t": "public.ticket_attachments",
+   "p": "ta_sel",
+   "sql": "create policy ta_sel on public.ticket_attachments for select to authenticated using (private.pode_ver_ticket(ticket_id));"
+  },
+  {
+   "t": "public.ticket_comments",
+   "p": "tc_ins",
+   "sql": "create policy tc_ins on public.ticket_comments for insert to authenticated with check ((private.pode_ver_ticket(ticket_id) AND (author_id = ( SELECT auth.uid() AS uid))));"
+  },
+  {
+   "t": "public.ticket_comments",
+   "p": "tc_sel",
+   "sql": "create policy tc_sel on public.ticket_comments for select to authenticated using (private.pode_ver_ticket(ticket_id));"
+  },
+  {
+   "t": "public.ticket_gastos",
+   "p": "tg_del",
+   "sql": "create policy tg_del on public.ticket_gastos for delete to authenticated using ((private.sou_equipe_manutencao() AND private.pode_gerir_gasto(ticket_id)));"
+  },
+  {
+   "t": "public.ticket_gastos",
+   "p": "tg_ins",
+   "sql": "create policy tg_ins on public.ticket_gastos for insert to authenticated with check (((private.pode_gerir_gasto(ticket_id) OR private.coordena_chamado_manutencao(ticket_id)) AND (created_by = auth.uid())));"
+  },
+  {
+   "t": "public.ticket_gastos",
+   "p": "tg_sel",
+   "sql": "create policy tg_sel on public.ticket_gastos for select to authenticated using ((private.pode_gerir_gasto(ticket_id) OR private.coordena_chamado_manutencao(ticket_id)));"
+  },
+  {
+   "t": "public.ticket_gastos",
+   "p": "tg_upd",
+   "sql": "create policy tg_upd on public.ticket_gastos for update to authenticated using (private.pode_gerir_gasto(ticket_id)) with check (private.pode_gerir_gasto(ticket_id));"
+  },
+  {
+   "t": "public.ticket_history",
+   "p": "th_ins",
+   "sql": "create policy th_ins on public.ticket_history for insert to authenticated with check (private.pode_ver_ticket(ticket_id));"
+  },
+  {
+   "t": "public.ticket_history",
+   "p": "th_sel",
+   "sql": "create policy th_sel on public.ticket_history for select to authenticated using (private.pode_ver_ticket(ticket_id));"
+  },
+  {
+   "t": "public.tickets",
+   "p": "tk_ins",
+   "sql": "create policy tk_ins on public.tickets for insert to authenticated with check ((solicitante = ( SELECT auth.uid() AS uid)));"
+  },
+  {
+   "t": "public.tickets",
+   "p": "tk_sel",
+   "sql": "create policy tk_sel on public.tickets for select to authenticated using ((( SELECT private.sou_admin() AS sou_admin) OR (solicitante = ( SELECT auth.uid() AS uid)) OR (responsavel = ( SELECT auth.uid() AS uid)) OR ((categoria = 'rh'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['rh'::app_role]) AS tem_papel)) OR ((categoria = 'financeiro'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['financeiro'::app_role]) AS tem_papel)) OR ((categoria = 'manutencao'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['manutencao'::app_role]) AS tem_papel)) OR ((categoria = 'compras'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['compras'::app_role]) AS tem_papel)) OR ((categoria = 'marketing'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['marketing'::app_role]) AS tem_papel)) OR ((categoria <> 'rh'::ticket_category) AND (( SELECT private.tem_papel(VARIADIC ARRAY['ti'::app_role]) AS tem_papel) OR ((branch_id IS NULL) OR (branch_id = ANY (( SELECT private.filiais_visiveis() AS filiais_visiveis)::uuid[])))))));"
+  },
+  {
+   "t": "public.tickets",
+   "p": "tk_upd",
+   "sql": "create policy tk_upd on public.tickets for update to authenticated using ((( SELECT private.sou_admin() AS sou_admin) OR ( SELECT private.tem_papel(VARIADIC ARRAY['ti'::app_role]) AS tem_papel) OR (responsavel = ( SELECT auth.uid() AS uid)) OR (solicitante = ( SELECT auth.uid() AS uid)) OR ((categoria = 'rh'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['rh'::app_role]) AS tem_papel)) OR ((categoria = 'financeiro'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['financeiro'::app_role]) AS tem_papel)) OR ((categoria = 'manutencao'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['manutencao'::app_role]) AS tem_papel)) OR ((categoria = 'compras'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['compras'::app_role]) AS tem_papel)) OR ((categoria = 'marketing'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['marketing'::app_role]) AS tem_papel)))) with check ((( SELECT private.sou_admin() AS sou_admin) OR ( SELECT private.tem_papel(VARIADIC ARRAY['ti'::app_role]) AS tem_papel) OR (responsavel = ( SELECT auth.uid() AS uid)) OR (solicitante = ( SELECT auth.uid() AS uid)) OR ((categoria = 'rh'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['rh'::app_role]) AS tem_papel)) OR ((categoria = 'financeiro'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['financeiro'::app_role]) AS tem_papel)) OR ((categoria = 'manutencao'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['manutencao'::app_role]) AS tem_papel)) OR ((categoria = 'compras'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['compras'::app_role]) AS tem_papel)) OR ((categoria = 'marketing'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['marketing'::app_role]) AS tem_papel))));"
+  },
+  {
+   "t": "public.wpp_fila",
+   "p": "wppf_ins",
+   "sql": "create policy wppf_ins on public.wpp_fila for insert to authenticated with check ((( SELECT private.sou_admin() AS sou_admin) AND (mensagem IS NOT NULL) AND (enviado_em IS NULL)));"
+  },
+  {
+   "t": "public.wpp_fila",
+   "p": "wppf_sel",
+   "sql": "create policy wppf_sel on public.wpp_fila for select to authenticated using (( SELECT private.sou_admin() AS sou_admin));"
+  }
+ ]
+}

@@ -17,8 +17,8 @@ import {
   type StatusChamado,
 } from "@/lib/chamados/rotulos";
 import { ehTipoChamado, tipoDoValor } from "@/lib/chamados/tipos";
+import { listarAtendentes } from "@/lib/data/chamados";
 import { BUCKET_DOCUMENTOS, nomeSeguro } from "@/lib/rh/arquivos";
-import { papelDoPerfil } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
 
@@ -306,9 +306,8 @@ export async function atribuirChamado(ticketId: string, _prev: EstadoChamado, fd
   if (STATUS_ENCERRADOS.includes(t.status)) return { erro: `Este chamado já foi ${STATUS_CHAMADO_LABEL[t.status].toLowerCase()}.` };
   if (t.responsavel === responsavel) return { ok: `Já está com ${t.quem_atende?.nome ?? "essa pessoa"}.` };
 
-  const { data: novo } = await supabase.from("profiles").select("id, nome, papel, admin_sistema, equipe_manutencao, ativo").eq("id", responsavel).maybeSingle();
-  if (!novo) return { erro: "Responsável não encontrado." };
-  if (!novo.ativo || !papelAtende(papelDoPerfil(novo), t.categoria, novo.equipe_manutencao)) return { erro: `${novo.nome} não atende os chamados deste setor.` };
+  const novo = (await listarAtendentes(t.categoria)).find((p) => p.id === responsavel);
+  if (!novo) return { erro: "Essa pessoa não atende os chamados deste setor." };
 
   const erro = await trocarResponsavel(supabase, sessao, t, novo);
   return erro ? { erro: `Não foi possível atribuir. ${erro}` } : { ok: `Atribuído a ${novo.nome}.` };
@@ -359,6 +358,15 @@ export async function alterarStatusChamado(ticketId: string, _prev: EstadoChamad
     return { erro: "Conte o que foi feito para concluir.", erros: { comentario: "Escreva o que foi feito." } };
   }
 
+  // na reabertura o prazo recomeça: o comentário entra antes, para não contar como a primeira resposta da nova rodada
+  const comentar = async () =>
+    comentario ? (await supabase.from("ticket_comments").insert({ ticket_id: ticketId, author_id: sessao.id, comentario })).error : null;
+  const reabrindo = novo === "aberto";
+  if (reabrindo) {
+    const erro = await comentar();
+    if (erro) return { erro: `Não foi possível reabrir: ${erro.message}` };
+  }
+
   const patch = {
     status: novo,
     resolved_at: novo === "resolvido" ? new Date().toISOString() : novo === "aberto" ? null : undefined,
@@ -370,9 +378,7 @@ export async function alterarStatusChamado(ticketId: string, _prev: EstadoChamad
     return { erro: MUDOU };
   }
 
-  const { error: erroComentario } = comentario
-    ? await supabase.from("ticket_comments").insert({ ticket_id: ticketId, author_id: sessao.id, comentario })
-    : { error: null };
+  const erroComentario = reabrindo ? null : await comentar();
   await registrarHistorico(supabase, ticketId, sessao.id, "status", STATUS_CHAMADO_LABEL[t.status], STATUS_CHAMADO_LABEL[novo]);
   await registrarAuditoria(supabase, {
     userId: sessao.id,

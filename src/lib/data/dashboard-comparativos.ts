@@ -139,8 +139,8 @@ async function vendas(): Promise<Comparativo[]> {
 }
 
 async function chamados(supabase: Cliente, p: Periodos): Promise<Comparativo[]> {
-  const linhas = await todas<{ created_at: string; resolved_at: string | null; prioridade: "baixa" | "normal" | "alta" | "critica"; status: string; primeira_resposta_em: string | null }>((de, ate) =>
-    supabase.from("tickets").select("created_at, resolved_at, prioridade, status, primeira_resposta_em").gte("created_at", `${p.inicioAnt}T00:00:00-03:00`).order("created_at").range(de, ate),
+  const linhas = await todas<{ created_at: string; resolved_at: string | null; prioridade: "baixa" | "normal" | "alta" | "critica"; status: string; primeira_resposta_em: string | null; prazo_desde: string }>((de, ate) =>
+    supabase.from("tickets").select("created_at, resolved_at, prioridade, status, primeira_resposta_em, prazo_desde").gte("created_at", `${p.inicioAnt}T00:00:00-03:00`).order("created_at").range(de, ate),
   );
   const abertosAtual = linhas.filter((t) => noAtual(diaDe(t.created_at), p));
   const abertosAnt = linhas.filter((t) => noAnterior(diaDe(t.created_at), p));

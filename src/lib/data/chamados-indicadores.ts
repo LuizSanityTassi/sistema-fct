@@ -17,6 +17,7 @@ type Linha = {
   created_at: string;
   resolved_at: string | null;
   primeira_resposta_em: string | null;
+  prazo_desde: string;
   unidade: { id: string; codigo: string; nome: string } | null;
 };
 
@@ -35,7 +36,7 @@ export async function carregarIndicadoresChamados(dias: number) {
   for (let de = 0; ; de += 1000) {
     const { data, error } = await supabase
       .from("tickets")
-      .select("id, numero, titulo, categoria, subcategoria, prioridade, status, created_at, resolved_at, primeira_resposta_em, unidade:branches(id, codigo, nome)")
+      .select("id, numero, titulo, categoria, subcategoria, prioridade, status, created_at, resolved_at, primeira_resposta_em, prazo_desde, unidade:branches(id, codigo, nome)")
       .gte("created_at", desde)
       .order("created_at")
       .range(de, de + 999);
@@ -45,7 +46,7 @@ export async function carregarIndicadoresChamados(dias: number) {
   }
 
   const resumir = (lista: Linha[]) => {
-    const respostas = lista.filter((t) => t.primeira_resposta_em).map((t) => minutos(t.created_at, t.primeira_resposta_em!));
+    const respostas = lista.filter((t) => t.primeira_resposta_em).map((t) => minutos(t.prazo_desde, t.primeira_resposta_em!));
     const resolucoes = lista.filter((t) => t.status === "resolvido" && t.resolved_at).map((t) => minutos(t.created_at, t.resolved_at!));
     const avaliados = lista.map((t) => situacaoSla(t).estado).filter((e) => e === "respondido" || e === "respondido_atrasado" || e === "estourado");
     const noPrazo = avaliados.filter((e) => e === "respondido").length;
