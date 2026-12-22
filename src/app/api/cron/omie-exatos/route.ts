@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { enviarExatosAutomatico, INICIO_ENVIO_AUTOMATICO } from "@/lib/conciliacao/omie-envio";
+import { enviarExatosAutomatico, INICIO_ENVIO_AUTOMATICO, type ResultadoEnvioAutomatico } from "@/lib/conciliacao/omie-envio";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Envio automático dos "Bateu exato" ao Omie (vercel.json → crons, depois da conciliação automática). Só a Vercel chama:
@@ -7,7 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // ainda não foi enviado (a trava do envio impede repetir), então rodar de novo não duplica.
 export const maxDuration = 300;
 const semCache = { "Cache-Control": "no-store" };
-/** Para de começar lote novo depois disto (a função morre em 300 s). */
+/** Depois disto não começa lote novo nem lança mais nada (a função morre em 300 s). */
 const PRAZO_MS = 270_000;
 
 export async function GET(req: Request) {
@@ -20,22 +20,26 @@ export async function GET(req: Request) {
 
   const prazo = Date.now() + PRAZO_MS;
   try {
+    // da mais nova para a mais antiga: com a ordem contrária, passando de 50 conciliações as novas nunca entrariam
     const { data: concs, error } = await admin
       .from("conc_conciliacoes")
       .select("*")
       .gte("criado_em", INICIO_ENVIO_AUTOMATICO)
-      .order("criado_em")
+      .order("criado_em", { ascending: false })
       .limit(50);
     if (error) throw new Error(error.message);
-    const porConciliacao: { id: string; titulo: string | null; enviadas: number; bloqueadas: number; erros: number; motivo?: string }[] = [];
+    const porConciliacao: ({ id: string; titulo: string | null } & ResultadoEnvioAutomatico)[] = [];
+    const tentadas = new Set<string>();
     for (const conc of concs) {
       if (Date.now() >= prazo) break;
-      const r = await enviarExatosAutomatico(admin, conc, prazo);
+      const r = await enviarExatosAutomatico(admin, conc, prazo, tentadas);
       porConciliacao.push({ id: conc.id, titulo: conc.titulo, ...r });
+      if (r.parada) break;
     }
     const total = porConciliacao.reduce((s, x) => ({ enviadas: s.enviadas + x.enviadas, bloqueadas: s.bloqueadas + x.bloqueadas, erros: s.erros + x.erros }), { enviadas: 0, bloqueadas: 0, erros: 0 });
     const resultado = { ok: true, conciliacoes: porConciliacao.length, ...total, detalhe: porConciliacao };
-    console.log("[cron omie-exatos]", JSON.stringify({ conciliacoes: resultado.conciliacoes, ...total }));
+    const motivos = porConciliacao.filter((x) => x.erros || x.parada).map((x) => x.motivo);
+    console.log("[cron omie-exatos]", JSON.stringify({ conciliacoes: resultado.conciliacoes, ...total, motivos }));
     return NextResponse.json(resultado, { headers: semCache });
   } catch (e) {
     const erro = e instanceof Error ? e.message : String(e);

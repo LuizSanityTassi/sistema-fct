@@ -23,6 +23,7 @@ export const ENTIDADES_AUDITADAS: Record<string, string> = {
   caixa_diferencas: "Diferença de caixa",
   caixa_operadores: "Operadores do caixa",
   caixa_gestores: "Gestores das quebras",
+  fin_fluxo_notas: "Anotações do fluxo de caixa",
   ponto_marcacoes: "Ponto · marcações",
   ponto_ajustes: "Ponto · ajustes",
   ponto_justificativas: "Ponto · justificativas",
@@ -45,6 +46,7 @@ export const ACOES_AUDITADAS: Record<string, string> = {
   reativar: "Reativou",
   importar: "Importou",
   excluir: "Excluiu",
+  convidar: "Convidou",
   exportar: "Exportou",
 };
 

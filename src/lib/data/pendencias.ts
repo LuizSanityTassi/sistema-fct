@@ -31,7 +31,7 @@ export function modulosMonitorados(sessao: Sessao): { area: AreaPendencia; href:
     { area: "Ponto", href: "/ponto/ajustes", ve: pode("/ponto/ajustes") },
     { area: "Chamados", href: "/chamados", ve: pode("/chamados") },
     { area: "Coordenação", href: "/coordenacao", ve: pode("/coordenacao") },
-    { area: "Acessos", href: "/configuracoes/acessos", ve: sessao.papel === "admin" },
+    { area: "Acessos", href: "/configuracoes/acessos", ve: sessao.papel === "admin" && pode("/configuracoes/acessos") },
     { area: "Alvarás", href: "/filiais/alvaras", ve: sessao.papel === "admin" },
     { area: "Fluxo de caixa", href: "/financeiro/fluxo-caixa", ve: sessao.cargo === "diretor_geral" && pode("/financeiro/fluxo-caixa") },
   ];
@@ -710,11 +710,11 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
     );
   }
 
-  // ---------- Pedidos de acesso (administrador) ----------
-  if (sessao.papel === "admin") {
+  // ---------- Pedidos de acesso (administrador; o próprio pedido é outro administrador que responde) ----------
+  if (sessao.papel === "admin" && pode("/configuracoes/acessos")) {
     tarefas.push(
       (async () => {
-        const pedidos = await quantos("Acessos", "pedidos de acesso", () => supabase.from("acesso_solicitacoes").select("id", { count: "exact", head: true }).eq("status", "pendente"));
+        const pedidos = await quantos("Acessos", "pedidos de acesso", () => supabase.from("acesso_solicitacoes").select("id", { count: "exact", head: true }).eq("status", "pendente").neq("solicitante", sessao.id));
         if (pedidos)
           out.push({
             id: "acessos-pedidos",

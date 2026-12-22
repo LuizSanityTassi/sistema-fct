@@ -164,12 +164,15 @@ export async function resolverNota(p: { id: string; resolvida: boolean }): Promi
   return { ok: true };
 }
 
+/** Apaga a anotação; o que estava escrito fica na auditoria. */
 export async function apagarNota(p: { id: string }): Promise<Resposta> {
-  await getSessao();
+  const sessao = await getSessao();
   const supabase = await createClient();
-  const { data, error } = await supabase.from("fin_fluxo_notas").delete().eq("id", p.id).select("id");
+  const { data, error } = await supabase.from("fin_fluxo_notas").delete().eq("id", p.id).select("id, empresa, referencia, texto, importante, autor, criado_em, resolvida_em, resolvida_por");
   if (error) return { erro: error.message };
   if (!data.length) return { erro: "Só quem escreveu (ou o administrador) apaga a anotação." };
+  const { id, ...anterior } = data[0];
+  await registrarAuditoria(supabase, { userId: sessao.id, acao: "excluir", entidade: "fin_fluxo_notas", registroId: id, anterior });
   revalidatePath(ROTA_FLUXO);
   return { ok: true };
 }

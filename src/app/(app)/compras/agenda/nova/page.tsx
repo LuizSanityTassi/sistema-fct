@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { AvisoAtencao } from "@/components/form/campo";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { exigirAcesso, semAcesso } from "@/lib/auth/session";
+import { exigirAcesso } from "@/lib/auth/session";
 import { podeEscreverCompras } from "@/lib/compras/permissao";
 import { opcoesDeFabricantes } from "@/lib/data/agenda-compras";
 import { hojeNoBrasil } from "@/lib/data/vendas";
@@ -13,7 +14,7 @@ export const metadata = { title: "Nova agenda de compras" };
 
 export default async function NovaAgendaPage() {
   const sessao = await exigirAcesso("/compras/agenda");
-  if (!(await podeEscreverCompras(sessao.papel))) semAcesso("/compras/agenda/nova");
+  if (!(await podeEscreverCompras(sessao.papel))) redirect("/compras/agenda");
   const opcoes = await opcoesDeFabricantes();
   return (
     <>

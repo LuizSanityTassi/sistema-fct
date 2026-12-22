@@ -100,14 +100,19 @@ export type NotaFluxo = {
 /** Anotações da empresa (e as das duas empresas), abertas primeiro. */
 export async function notasFluxo(empresas: readonly EmpresaFluxo[]): Promise<NotaFluxo[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("fin_fluxo_notas")
-    .select("id, empresa, referencia, texto, importante, autor, criado_em, resolvida_em, autor_p:profiles!fin_fluxo_notas_autor_fkey(nome), resolvida_p:profiles!fin_fluxo_notas_resolvida_por_fkey(nome)")
-    .or(`empresa.is.null,empresa.in.(${empresas.map((e) => `"${e}"`).join(",")})`)
-    .order("criado_em", { ascending: false })
-    .limit(200);
-  if (error) throw new Error(error.message);
-  return data
+  const notas = () =>
+    supabase
+      .from("fin_fluxo_notas")
+      .select("id, empresa, referencia, texto, importante, autor, criado_em, resolvida_em, autor_p:profiles!fin_fluxo_notas_autor_fkey(nome), resolvida_p:profiles!fin_fluxo_notas_resolvida_por_fkey(nome)")
+      .or(`empresa.is.null,empresa.in.(${empresas.map((e) => `"${e}"`).join(",")})`);
+  // o limite é só das resolvidas: uma aberta antiga não some do quadro porque vieram muitas depois dela
+  const [abertas, resolvidas] = await Promise.all([
+    notas().is("resolvida_em", null).order("criado_em", { ascending: false }),
+    notas().not("resolvida_em", "is", null).order("resolvida_em", { ascending: false }).limit(200),
+  ]);
+  if (abertas.error) throw new Error(abertas.error.message);
+  if (resolvidas.error) throw new Error(resolvidas.error.message);
+  return [...abertas.data, ...resolvidas.data]
     .map((n) => ({
       id: n.id,
       empresa: n.empresa,

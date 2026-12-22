@@ -1,7 +1,7 @@
 // Envio das contas conciliadas ao Omie (só servidor): monta as contas a partir dos itens gravados,
 // valida (🟢/🟡/🔴), gera a planilha oficial de importação (JSZip sobre o modelo) ou lança pela API,
 // registra o que foi enviado (para não mandar duas vezes) e resolve as pendências correspondentes.
-import { INICIO_OPERACAO } from "@/lib/operacao";
+import { INICIO_OPERACAO, vencimentoMinimoPendencias } from "@/lib/operacao";
 import JSZip from "jszip";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { registrarAuditoria } from "@/lib/auditoria";
@@ -12,8 +12,9 @@ import { Motor, type TituloDDA, type TituloTrierConciliado } from "./motor";
 import { Omie, type ConfigOmie, type ItemOmie, type LinhaOmie } from "./omie";
 import { mapaFiliais, obterConfig } from "@/lib/data/conciliacao";
 import { hojeBrasil } from "@/lib/validacao/datas";
+import { chavesOmieServico } from "@/lib/integracoes/segredos";
 import { conferirDuplicidade, normalizarBarra, type Bloqueio, type ContaConferir } from "./duplicidade";
-import { LIMITE_LANCAMENTO_API } from "./rotulos";
+import { LIMITE_LANCAMENTO_API, proximoLote } from "./rotulos";
 import { buscarCadastros, chavesOmie, EMPRESAS_OMIE, lancarContas, todosTitulosOmie, type CacheOmie, type Chaves, type ContaApi, type EmpresaOmie, type ResultadoLancamento } from "./omie-api";
 import { OMIE_MODELO_B64 } from "./omie-modelo";
 import { alvoDeLinha, aplicarNasLinhas, contarUso, gravarUso, regrasAtivas, regrasDaConta, regrasUsadas, type Regra, type RegrasDaConta, type Uso } from "./regras";
@@ -511,6 +512,17 @@ async function jaEnviadas(supabase: Cliente, chaves: string[]) {
   return out;
 }
 
+/** Contas cujo envio uma pessoa desfez: voltam para a tela e o robô não lança de novo por conta própria. */
+async function envioDesfeito(supabase: Cliente, chaves: string[]) {
+  const out = new Set<string>();
+  for (let i = 0; i < chaves.length; i += 500) {
+    const { data, error } = await supabase.from("conc_enviados_omie").select("chave").in("chave", chaves.slice(i, i + 500)).not("desfeito_em", "is", null);
+    if (error) throw new Error(`Não consegui conferir os envios desfeitos: ${error.message}`);
+    for (const e of data) out.add(e.chave);
+  }
+  return out;
+}
+
 /** Trava contra duplicidade: confere com o que está na Omie agora. Se a consulta falhar, o erro sobe e nada é enviado. */
 async function conferirComOmie(ch: Chaves, emp: EmpresaOmie, contas: ContaConferir[], limiteMs: number) {
   const isoDe = (br: string) => `${br.slice(6, 10)}-${br.slice(3, 5)}-${br.slice(0, 2)}`;
@@ -547,7 +559,8 @@ export type ResultadoApi = {
   modoTeste: EmpresaOmie[];
 };
 
-export async function lancarPorApi(supabase: Cliente, userId: string | null, conc: Conciliacao, chaves: string[], cfg: ConfigOmie, cadastrarFornecedor: boolean): Promise<ResultadoApi> {
+/** `userId` nulo é a rodada automática (cliente service_role). `prazoFinal` (epoch) é quando quem chama precisa ter terminado. */
+export async function lancarPorApi(supabase: Cliente, userId: string | null, conc: Conciliacao, chaves: string[], cfg: ConfigOmie, cadastrarFornecedor: boolean, prazoFinal = Infinity): Promise<ResultadoApi> {
   if (!chaves.length) throw new Error("Nenhuma conta selecionada.");
   if (chaves.length > LIMITE_LANCAMENTO_API) throw new Error(`Cada lote aceita até ${LIMITE_LANCAMENTO_API} contas.`);
   const bloqueadas: Bloqueio[] = [];
@@ -567,13 +580,13 @@ export async function lancarPorApi(supabase: Cliente, userId: string | null, con
   const reserva = await reservar(supabase, semRepetir.map((l) => ({ chave: l.chave, barra: l.barra })));
   for (const chave of reserva.ocupadas) bloqueadas.push({ chave, tipo: "em_andamento", motivo: "outro envio ao Omie com esta conta está em andamento (outra tela ou outro usuário)", codigoOmie: null });
   try {
-    return await lancarReservadas(supabase, userId, conc, semRepetir.filter((l) => reserva.livres.has(l.chave)), cfg, cadastrarFornecedor, bloqueadas);
+    return await lancarReservadas(supabase, userId, conc, semRepetir.filter((l) => reserva.livres.has(l.chave)), cfg, cadastrarFornecedor, bloqueadas, prazoFinal);
   } finally {
     await liberar(supabase, reserva.ids);
   }
 }
 
-async function lancarReservadas(supabase: Cliente, userId: string | null, conc: Conciliacao, linhasItens: ItemConciliacao[], cfg: ConfigOmie, cadastrarFornecedor: boolean, bloqueadas: Bloqueio[]): Promise<ResultadoApi> {
+async function lancarReservadas(supabase: Cliente, userId: string | null, conc: Conciliacao, linhasItens: ItemConciliacao[], cfg: ConfigOmie, cadastrarFornecedor: boolean, bloqueadas: Bloqueio[], prazoFinal: number): Promise<ResultadoApi> {
   const itens = linhasItens.map((l) => itemDeLinha(l));
   const linhas = Omie.montarLinhas(itens, cfg, Motor.ROTULO);
   const porRegra = aplicarNasLinhas(linhas, linhasItens.map(alvoDeLinha), await regrasAtivas(supabase));
@@ -581,7 +594,9 @@ async function lancarReservadas(supabase: Cliente, userId: string | null, conc: 
   const cfgMap = new Map((cfgs ?? []).map((c) => [c.chave, c.valor]));
   const cache = (emp: EmpresaOmie) => cfgMap.get(`omie_cache_${emp}`) as CacheOmie | undefined;
   const testado = (emp: EmpresaOmie) => !!(cfgMap.get(`omie_${emp}`) as { testado?: boolean } | undefined)?.testado;
-  const credOmie: Record<EmpresaOmie, Chaves | null> = { nazario: await chavesOmie(supabase, "nazario"), varela: await chavesOmie(supabase, "varela") };
+  // sem usuário não há papel para o banco conferir: a rodada automática lê as chaves com a service_role
+  const lerChaves = userId ? chavesOmie : chavesOmieServico;
+  const credOmie: Record<EmpresaOmie, Chaves | null> = { nazario: await lerChaves(supabase, "nazario"), varela: await lerChaves(supabase, "varela") };
 
   const hoje = new Date();
   // só emissão do mês atual: o contador fecha o mês anterior na Omie logo no começo do mês (outubro foi fechado em
@@ -633,12 +648,12 @@ async function lancarReservadas(supabase: Cliente, userId: string | null, conc: 
   const modoTeste: EmpresaOmie[] = [];
   const resultados: ResultadoApi["resultados"] = [];
   // a função da Vercel vai até 300 s: para antes, para dar tempo de marcar como enviado o que já foi lançado
-  const prazo = Date.now() + PRAZO_LANCAMENTO_MS;
+  const prazo = Math.min(Date.now() + PRAZO_LANCAMENTO_MS, prazoFinal);
   for (const emp of ["nazario", "varela"] as EmpresaOmie[]) {
     let lista = porEmpresa[emp];
     if (!lista.length) continue;
     // a trava: o que já está na Omie não sobe. Sem conseguir conferir, o erro sobe e nada é lançado.
-    const conferencia = await conferirComOmie(credOmie[emp]!, emp, lista.map((x) => ({ chave: x.linha.chave, codigo: x.conta.codigo, barra: x.conta.barra, doc: x.conta.cnpj, venc: x.conta.venc, valor: x.conta.valor, valorBoleto: x.item.d?.valor ?? null })), PRAZO_CONFERIR_LOTE_MS);
+    const conferencia = await conferirComOmie(credOmie[emp]!, emp, lista.map((x) => ({ chave: x.linha.chave, codigo: x.conta.codigo, barra: x.conta.barra, doc: x.conta.cnpj, venc: x.conta.venc, valor: x.conta.valor, valorBoleto: x.item.d?.valor ?? null })), Math.min(PRAZO_CONFERIR_LOTE_MS, prazoFinal - Date.now()));
     bloqueadas.push(...conferencia.bloqueadas);
     const livres = new Set(conferencia.liberadas);
     lista = lista.filter((x) => livres.has(x.linha.chave));
@@ -660,7 +675,7 @@ async function lancarReservadas(supabase: Cliente, userId: string | null, conc: 
       const x = lista.find((y) => y.linha.chave === r.chave)!;
       resultados.push({ ...r, nome: x.conta.nome, valor: x.conta.valor });
     }
-    // sem usuário (rodada automática) não há quem assinar a auditoria; o envio fica registrado em conc_enviados_omie (via "api_automatico" na rota)
+    // sem usuário (rodada automática) não há quem assinar a auditoria; o envio fica registrado em conc_enviados_omie, com enviado_por nulo
     if (userId) await registrarAuditoria(supabase, { userId, acao: "criar", entidade: "conc_enviados_omie", novo: { via: "api", empresa: emp, conciliacao: conc.id, enviadas: ok.length, erros: res.length - ok.length, teste: !testado(emp) } });
   }
   return { resultados, fora, bloqueadas, modoTeste };
@@ -671,15 +686,18 @@ async function lancarReservadas(supabase: Cliente, userId: string | null, conc: 
 /** Só conciliações criadas a partir de 18/12/2026 (00:00 de Brasília) são enviadas sozinhas. */
 export const INICIO_ENVIO_AUTOMATICO = "2026-12-18T03:00:00.000Z";
 
-export type ResultadoEnvioAutomatico = { enviadas: number; bloqueadas: number; erros: number; motivo?: string };
+/** `parada`: a Omie bloqueou a API, recusou várias seguidas ou o tempo acabou na conferência; quem chama não deve insistir nesta rodada. */
+export type ResultadoEnvioAutomatico = { enviadas: number; bloqueadas: number; erros: number; motivo?: string; parada?: boolean };
 
 /**
  * Lança na Omie os títulos "Bateu exato" (categoria EXATO do grupo Bateram) de uma conciliação, sem usuário.
  * Usa o mesmo caminho do envio manual (lancarPorApi): valida, confere na Omie e trava duplicidade. Não manda nada
  * enquanto a Omie de alguma empresa estiver sem teste confirmado (a 1ª conta de cada uma espera a pessoa).
+ * Conta vencida não sobe, como na tela: em geral já foi paga e lançada à mão. Envio desfeito também não: espera a pessoa.
  * Pára quando passa de `prazoMs` (epoch); o que sobrar fica sem enviado_em e vai na próxima rodada.
+ * `tentadas` guarda as contas desta rodada: a mesma conta aparece em várias conciliações e só é tentada uma vez.
  */
-export async function enviarExatosAutomatico(supabase: Cliente, conc: Conciliacao, prazoMs: number): Promise<ResultadoEnvioAutomatico> {
+export async function enviarExatosAutomatico(supabase: Cliente, conc: Conciliacao, prazoMs: number, tentadas: Set<string>): Promise<ResultadoEnvioAutomatico> {
   const zero = { enviadas: 0, bloqueadas: 0, erros: 0 };
   if (conc.criado_em < INICIO_ENVIO_AUTOMATICO) return { ...zero, motivo: "conciliação de antes do início do envio automático" };
   const { data: cfgs, error: errCfg } = await supabase.from("conc_config").select("chave, valor").in("chave", ["omie", "omie_nazario", "omie_varela"]);
@@ -688,31 +706,56 @@ export async function enviarExatosAutomatico(supabase: Cliente, conc: Conciliaca
   const naoTestadas = (["nazario", "varela"] as EmpresaOmie[]).filter((e) => !(mapa.get(`omie_${e}`) as { testado?: boolean } | undefined)?.testado);
   if (naoTestadas.length) return { ...zero, motivo: `Omie sem teste confirmado: ${naoTestadas.join(", ")}` };
   const cfg: ConfigOmie = { ...CONFIG_OMIE_PADRAO, ...((mapa.get("omie") as Partial<ConfigOmie> | undefined) ?? {}) };
-  const chaves: string[] = [];
+  const aPartirDe = vencimentoMinimoPendencias();
+  const vencimento = new Map<string, string | null>();
   for (let inicio = 0; ; inicio += 1000) {
     const { data, error } = await supabase
       .from("conc_itens")
-      .select("chave")
+      .select("chave, vencimento")
       .eq("conciliacao_id", conc.id)
       .eq("grupo", "exato")
       .eq("categoria", "EXATO")
       .is("enviado_em", null)
-      .gte("vencimento", INICIO_OPERACAO)
+      .gte("vencimento", aPartirDe)
+      .order("vencimento")
       .order("id")
       .range(inicio, inicio + 999);
     if (error) throw new Error(error.message);
-    chaves.push(...data.map((d) => d.chave));
+    for (const l of data) {
+      if (tentadas.has(l.chave)) continue;
+      tentadas.add(l.chave);
+      vencimento.set(l.chave, l.vencimento);
+    }
     if (data.length < 1000) break;
   }
-  const unicas = [...new Set(chaves)];
-  if (!unicas.length) return { ...zero, motivo: "nenhum 'Bateu exato' novo" };
-  const out = { ...zero };
-  for (let i = 0; i < unicas.length && Date.now() < prazoMs; i += LIMITE_LANCAMENTO_API) {
-    const r = await lancarPorApi(supabase, null, conc, unicas.slice(i, i + LIMITE_LANCAMENTO_API), cfg, false);
+  const desfeitas = await envioDesfeito(supabase, [...vencimento.keys()]);
+  const fila = [...vencimento.keys()].filter((k) => !desfeitas.has(k));
+  if (!fila.length) return { ...zero, motivo: "nenhum 'Bateu exato' novo" };
+  const out: ResultadoEnvioAutomatico = { ...zero };
+  const motivos = new Set<string>();
+  while (fila.length && !out.parada && Date.now() < prazoMs) {
+    const lote = proximoLote(fila, (k) => vencimento.get(k));
+    fila.splice(0, lote.length);
+    let r: ResultadoApi;
+    try {
+      r = await lancarPorApi(supabase, null, conc, lote, cfg, false, prazoMs);
+    } catch (e) {
+      if (Date.now() < prazoMs) throw e;
+      // o tempo da rodada acabou no meio da conferência: este lote vai na próxima
+      motivos.add(e instanceof Error ? e.message : String(e));
+      out.parada = true;
+      break;
+    }
+    const recusadas = r.resultados.filter((x) => !x.ok && !x.adiada);
     out.enviadas += r.resultados.filter((x) => x.ok).length;
     out.bloqueadas += r.bloqueadas.length;
-    out.erros += r.resultados.filter((x) => !x.ok && !x.adiada).length + r.fora.length;
+    out.erros += recusadas.length + r.fora.length;
+    for (const x of recusadas) motivos.add(x.erro ?? "recusado");
+    for (const x of r.fora) motivos.add(x.motivo);
+    out.parada = r.resultados.some((x) => x.parada);
   }
+  // ninguém está na tela: o motivo dos erros precisa aparecer no registro da rodada
+  if (motivos.size) out.motivo = [...motivos].slice(0, 5).join("; ");
   return out;
 }
 
