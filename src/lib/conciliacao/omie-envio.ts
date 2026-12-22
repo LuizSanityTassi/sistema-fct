@@ -686,7 +686,7 @@ async function lancarReservadas(supabase: Cliente, userId: string | null, conc: 
 /** Só conciliações criadas a partir de 18/12/2026 (00:00 de Brasília) são enviadas sozinhas. */
 export const INICIO_ENVIO_AUTOMATICO = "2026-12-18T03:00:00.000Z";
 
-/** `parada`: a Omie bloqueou a API ou recusou várias seguidas; quem chama não deve insistir nesta rodada. */
+/** `parada`: a Omie bloqueou a API, recusou várias seguidas ou o tempo acabou na conferência; quem chama não deve insistir nesta rodada. */
 export type ResultadoEnvioAutomatico = { enviadas: number; bloqueadas: number; erros: number; motivo?: string; parada?: boolean };
 
 /**
@@ -743,6 +743,7 @@ export async function enviarExatosAutomatico(supabase: Cliente, conc: Conciliaca
       if (Date.now() < prazoMs) throw e;
       // o tempo da rodada acabou no meio da conferência: este lote vai na próxima
       motivos.add(e instanceof Error ? e.message : String(e));
+      out.parada = true;
       break;
     }
     const recusadas = r.resultados.filter((x) => !x.ok && !x.adiada);
