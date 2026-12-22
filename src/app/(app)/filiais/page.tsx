@@ -27,7 +27,7 @@ export default async function FiliaisPage({ searchParams }: PageProps<"/filiais"
     listarOrganizacoes(),
     listarRegionais(),
     contarUnidadesPorOrganizacao(),
-    listarFiliais(filtros),
+    listarFiliais(filtros, sessao),
   ]);
   const admin = sessao.papel === "admin";
   const params = { q: filtros.q, grupo: filtros.grupo, regional: filtros.regional, status: filtros.status };
@@ -168,7 +168,16 @@ export default async function FiliaisPage({ searchParams }: PageProps<"/filiais"
                   <TableCell className="hidden md:table-cell">{b.regional ?? "—"}</TableCell>
                   <TableCell className="hidden font-mono text-xs lg:table-cell">{b.cnpj ?? "—"}</TableCell>
                   <TableCell className="hidden lg:table-cell">{b.responsavel?.nome ?? b.responsavel_nome ?? "—"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{b.funcionarios}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {b.funcionarios ?? (
+                      <>
+                        <span className="text-muted-foreground" aria-hidden>
+                          —
+                        </span>
+                        <span className="sr-only">sem acesso</span>
+                      </>
+                    )}
+                  </TableCell>
                   <TableCell>
                     <BadgeAtivo ativo={b.ativo} />
                   </TableCell>
@@ -177,6 +186,9 @@ export default async function FiliaisPage({ searchParams }: PageProps<"/filiais"
             )}
           </TableBody>
         </Table>
+        {resultado.itens.some((b) => b.funcionarios === null) && (
+          <p className="border-t px-4 py-2 text-xs text-muted-foreground">“—” em Func.: o seu acesso não mostra os funcionários dessa unidade.</p>
+        )}
         <div className="border-t px-4 py-3">
           <Paginacao pagina={resultado.pagina} paginas={resultado.paginas} total={resultado.total} tamanho={TAMANHO_PAGINA} params={params} />
         </div>

@@ -1,7 +1,10 @@
 import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Sessao } from "@/lib/auth/session";
+import { lerLista } from "@/lib/data/consulta";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/types";
+import { lerPagina, termoDeBusca } from "@/lib/validacao/parametros";
 
 /** Empresa do cadastro (VARELA, NAZÁRIO…) de cada filial, para regras por empresa (ex.: quebra do farmacêutico). */
 export async function empresaDasFiliais(supabase: SupabaseClient<Database>) {
@@ -39,13 +42,12 @@ export const ehUuid = (v: string) => UUID.test(v);
 export function lerFiltros(sp: Record<string, string | string[] | undefined>): FiltrosFiliais {
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
   const status = s("status");
-  const pagina = Number.parseInt(s("pagina"), 10);
   return {
     q: s("q") || undefined,
     grupo: ehUuid(s("grupo")) ? s("grupo") : undefined,
     regional: s("regional") || undefined,
     status: status === "inativas" || status === "todas" ? status : "ativas",
-    pagina: Number.isFinite(pagina) && pagina > 0 ? pagina : 1,
+    pagina: lerPagina(s("pagina")),
   };
 }
 
@@ -82,7 +84,7 @@ export async function listarRegionais() {
   return [...conjunto];
 }
 
-/** Funcionários (não desligados) por unidade — respeita o RLS de employees. */
+/** Funcionários (não desligados) por unidade. Só conta os que a pessoa vê: unidade sem linha não quer dizer "nenhum". */
 export async function contagemFuncionarios() {
   const supabase = await createClient();
   const { data, error } = await supabase.from("branch_employee_counts").select("branch_id, total");
@@ -90,42 +92,54 @@ export async function contagemFuncionarios() {
   return new Map(data.map((c) => [c.branch_id ?? "", c.total ?? 0]));
 }
 
-export async function listarFiliais(f: FiltrosFiliais) {
+/** Filtro da busca por código, nome, razão social ou CNPJ (com ou sem a pontuação). */
+function filtroDeBusca(q: string | undefined) {
+  const termo = termoDeBusca(q);
+  if (!termo) return null;
+  const like = `%${termo.replace(/ /g, "%")}%`;
+  const filtros = ["codigo", "nome", "razao_social", "cnpj"].map((coluna) => `${coluna}.ilike.${like}`);
+  // o CNPJ é guardado como 12.345.678/0001-90: quem digita só os números (a raiz ou ele todo) também acha ("_" = a pontuação)
+  const partes = /^(\d{2})(\d{3})(\d{3})(\d{0,4})(\d{0,2})$/.exec(termo);
+  if (partes) filtros.push(`cnpj.ilike.${partes.slice(1).filter(Boolean).join("_")}%`);
+  return filtros.join(",");
+}
+
+type Quem = Pick<Sessao, "papel" | "branchId" | "regional">;
+/** A pessoa vê os funcionários desta unidade? (A regra é a de `employees` no banco; TI e Financeiro não veem os de nenhuma.) */
+export const veFuncionarios = (quem: Quem, filial: { id: string; regional: string | null }) =>
+  quem.papel === "admin" ||
+  quem.papel === "rh" ||
+  quem.papel === "diretor_compras" ||
+  (quem.papel === "gerente" && filial.id === quem.branchId) ||
+  (quem.papel === "coordenador" && !!quem.regional && filial.regional === quem.regional);
+
+export async function listarFiliais(f: FiltrosFiliais, quem: Quem) {
   const supabase = await createClient();
-  const de = (f.pagina - 1) * TAMANHO_PAGINA;
-
-  let consulta = supabase
-    .from("branches")
-    .select(
-      "id, codigo, nome, razao_social, cnpj, regional, cidade, estado, ativo, responsavel_nome, organization_id, organizations(id, nome_fantasia), responsavel:employees!branches_responsavel_employee_id_fkey(id, nome)",
-      { count: "exact" },
-    );
-  if (f.status !== "todas") consulta = consulta.eq("ativo", f.status === "ativas");
-  if (f.grupo) consulta = consulta.eq("organization_id", f.grupo);
-  if (f.regional) consulta = consulta.eq("regional", f.regional);
-  if (f.q) {
-    // remove caracteres com significado na sintaxe de filtro do PostgREST
-    const termo = f.q.replace(/[%_,().]/g, " ").trim();
-    if (termo) {
-      const like = `%${termo}%`;
-      consulta = consulta.or(
-        `codigo.ilike.${like},nome.ilike.${like},razao_social.ilike.${like},cnpj.ilike.${like}`,
-      );
-    }
-  }
-
-  const [{ data, error, count }, funcionarios] = await Promise.all([
-    consulta.order("codigo").range(de, de + TAMANHO_PAGINA - 1),
+  const busca = filtroDeBusca(f.q);
+  const [{ linhas, ...lista }, funcionarios] = await Promise.all([
+    lerLista(
+      (de, ate) => {
+        let consulta = supabase
+          .from("branches")
+          .select(
+            "id, codigo, nome, razao_social, cnpj, regional, cidade, estado, ativo, responsavel_nome, organization_id, organizations(id, nome_fantasia), responsavel:employees!branches_responsavel_employee_id_fkey(id, nome)",
+            { count: "exact" },
+          );
+        if (f.status !== "todas") consulta = consulta.eq("ativo", f.status === "ativas");
+        if (f.grupo) consulta = consulta.eq("organization_id", f.grupo);
+        if (f.regional) consulta = consulta.eq("regional", f.regional);
+        if (busca) consulta = consulta.or(busca);
+        return consulta.order("codigo").order("id").range(de, ate);
+      },
+      f.pagina,
+      TAMANHO_PAGINA,
+    ),
     contagemFuncionarios(),
   ]);
-  if (error) throw error;
-
-  const total = count ?? 0;
   return {
-    itens: data.map((b) => ({ ...b, funcionarios: funcionarios.get(b.id) ?? 0 })),
-    total,
-    pagina: f.pagina,
-    paginas: Math.max(1, Math.ceil(total / TAMANHO_PAGINA)),
+    ...lista,
+    // null: a pessoa não vê os funcionários dali, e zero seria mentira
+    itens: linhas.map((b) => ({ ...b, funcionarios: funcionarios.get(b.id) ?? (veFuncionarios(quem, b) ? 0 : null) })),
   };
 }
 

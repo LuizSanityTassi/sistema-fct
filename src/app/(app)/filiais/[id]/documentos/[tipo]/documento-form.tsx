@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { CampoArquivo } from "@/components/form/campo-arquivo";
 import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DOCUMENTO } from "@/lib/arquivos/regras";
 import { ANDAMENTOS, ROTULO_ANDAMENTO } from "@/lib/filiais/documentos";
-import { ACCEPT_ARQUIVO } from "@/lib/rh/arquivos";
 import { salvarDocumentoFilial } from "../../../documentos-actions";
 
 type Props = {
@@ -52,8 +53,8 @@ export function DocumentoForm({ branchId, tipo, valores, anexo, voltarPara }: Pr
           <Campo id="observacao" label="Observação" erro={erro("observacao")} className="sm:col-span-2">
             <Input id="observacao" name="observacao" defaultValue={valores.observacao ?? ""} maxLength={500} placeholder="Ex.: falta habite-se, encaminhado para a contabilidade…" />
           </Campo>
-          <Campo id="anexo" label={anexo ? "Trocar o arquivo" : "Arquivo do documento"} erro={erro("anexo")} dica="PDF, JPG, PNG ou WebP, até 20 MB." className="sm:col-span-2">
-            <Input id="anexo" name="anexo" type="file" accept={ACCEPT_ARQUIVO} />
+          <Campo id="anexo" label={anexo ? "Trocar o arquivo" : "Arquivo do documento"} erro={erro("anexo")} className="sm:col-span-2">
+            <CampoArquivo id="anexo" name="anexo" regra={DOCUMENTO} />
           </Campo>
           {anexo && (
             <div className="flex flex-wrap items-center gap-3 text-sm sm:col-span-2">
