@@ -29,7 +29,7 @@ export function MigrarForm({ action }: Props) {
       <section className="rounded-xl border bg-card p-5">
         <h2 className="mb-1 text-sm font-semibold">Arquivos do sistema anterior</h2>
         <p className="mb-4 text-xs text-muted-foreground">
-          Envie o <strong>fluxo-caixa.db</strong> (pasta <code>backend/data</code> do fluxo de caixa) e, junto, os arquivos <strong>seed-dre.json</strong> e <strong>seed-financeiro.json</strong> (pasta <code>backend</code>) para classificar as categorias no caixa contábil e na visão financeira. Nada sai do servidor: o banco é lido e descartado.
+          Envie o <strong>fluxo-caixa.db</strong> (pasta <code>backend/data</code> do fluxo de caixa) e, junto, os arquivos <strong>seed-dre.json</strong> e <strong>seed-financeiro.json</strong> (pasta <code>backend</code>) para classificar as categorias no caixa contábil e na visão financeira. Os arquivos ficam guardados no servidor só até a migração terminar; se ela não terminar, são apagados depois de um dia.
         </p>
         <ErroFormulario mensagem={estado.erro} />
         <div className="mt-3 grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">

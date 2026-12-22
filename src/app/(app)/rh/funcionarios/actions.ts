@@ -456,7 +456,7 @@ export async function marcarItemDesligamento(employeeId: string, item: string, f
   const { error } = feito
     ? await supabase.from("rh_desligamento_checklist").upsert({ employee_id: employeeId, item, feito_por: sessao.id, feito_por_nome: sessao.nome, feito_em: new Date().toISOString() }, { onConflict: "employee_id,item" })
     : await supabase.from("rh_desligamento_checklist").delete().eq("employee_id", employeeId).eq("item", item);
-  if (error) return { erro: error.message };
+  if (error) return { erro: mensagemErroBanco(error) };
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "employees", registroId: employeeId, novo: { desligamento: item, feito } });
   revalidatePath(`/rh/funcionarios/${employeeId}`);
   return {};

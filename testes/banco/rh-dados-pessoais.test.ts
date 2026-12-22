@@ -89,6 +89,32 @@ describe("dados pessoais do funcionário", () => {
       for (const d of [{ papel: "gerente", branchId: outra }, { papel: "coordenador", regional: "Sul" }, { papel: "diretor_compras" }, { papel: "financeiro" }] as const) expect(await doUsuario(d), d.papel).toEqual([]);
     }));
 
+  it("diretor de compras com telas do RH marcadas vê as pessoas, mas nenhum documento, mesmo na leitura pela API", () =>
+    emTransacao(async (db) => {
+      const { loja, pessoa } = await cenario(db);
+      const [diretor, rh] = [await db.usuario({ papel: "diretor_compras" }), await db.usuario({ papel: "rh" })];
+      await db.linhas("update public.profiles set papeis_leitura = '{compras,coordenador,diretor_compras,gerente,rh}' where id = $1", [diretor.id]);
+      await db.linhas("insert into public.rh_contratacoes (token, branch_id, expira_em, status, dados) values ('link-de-teste', $1, now() + interval '1 day', 'enviada', jsonb_build_object('cpf', $2::text))", [loja, CPF]);
+      // é assim que a API lê: transação só de leitura, em que tem_papel('rh') responde sim para ele
+      const lendo = async <T>(u: Usuario, sql: string, valores: unknown[] = []) => {
+        await db.linhas("savepoint leitura");
+        await db.linhas("set local transaction read only");
+        const linhas = await db.como(u, (c) => c.linhas<T>(sql, valores));
+        await db.linhas("rollback to savepoint leitura");
+        return linhas;
+      };
+      const tudo = async (u: Usuario) => ({
+        temPapel: (await lendo<{ v: boolean }>(u, "select private.tem_papel('rh') v"))[0].v,
+        pessoas: (await lendo(u, "select id from public.employees where id = $1", [pessoa])).length,
+        ficha: Object.keys((await lendo<{ v: object }>(u, "select public.rh_dados_pessoais($1) v", [pessoa]))[0].v).length > 2,
+        porCpf: (await lendo<{ id: string }>(u, "select id from public.busca_global($1) where tipo = 'funcionario'", [CPF])).some((l) => l.id === pessoa),
+        folha: (await lendo(u, "select * from public.ponto_folha_documentos($1)", [[pessoa]])).length,
+        contratacoes: (await lendo(u, "select id from public.rh_contratacoes")).length,
+      });
+      expect(await tudo(diretor)).toEqual({ temPapel: true, pessoas: 1, ficha: false, porCpf: false, folha: 0, contratacoes: 0 });
+      expect(await tudo(rh)).toEqual({ temPapel: true, pessoas: 1, ficha: true, porCpf: true, folha: 1, contratacoes: 1 });
+    }));
+
   it("o teste de permissões do banco continua medindo o que cada papel grava", () =>
     emTransacao(async (db) => {
       await cenario(db);

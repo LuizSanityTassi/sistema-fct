@@ -23,6 +23,9 @@ export async function guardarDocumento(supabase: Cliente, caminho: string, arqui
   return !error;
 }
 
+/** A gravação falhou sem código do banco: a resposta se perdeu e ela pode ter entrado. Aí o arquivo não pode ser apagado. */
+export const SEM_CONFIRMACAO = "Não consegui confirmar se foi gravado. Atualize a página e confira antes de enviar de novo.";
+
 /** Apaga um arquivo que ficou sem registro. É o servidor que apaga: o gerente pode enviar um assinado, mas não excluir. */
 export async function apagarDocumento(supabase: Cliente, caminho: string) {
   const { error } = await (createAdminClient() ?? supabase).storage.from(BUCKET_DOCUMENTOS).remove([caminho]);

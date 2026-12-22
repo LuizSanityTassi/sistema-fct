@@ -67,7 +67,8 @@ export async function enviarJustificativa(_prev: EstadoPonto, fd: FormData): Pro
     solicitado_por: sessao.id,
   });
   if (error) {
-    if (caminho) await supabase.storage.from(BUCKET_DOCUMENTOS).remove([caminho]);
+    // sem código do banco a resposta se perdeu, e ele pode ter gravado: o arquivo fica
+    if (caminho && error.code) await supabase.storage.from(BUCKET_DOCUMENTOS).remove([caminho]);
     return { erro: mensagemBanco(error, "Não foi possível enviar a justificativa.") };
   }
   revalidatePath("/ponto", "layout");

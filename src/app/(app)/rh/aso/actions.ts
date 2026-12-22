@@ -8,7 +8,7 @@ import { SEM_PERMISSAO } from "@/lib/auth/session";
 import { mensagemDoErro } from "@/lib/data/consulta";
 import { sessaoDoRh } from "@/lib/rh/acesso";
 import { caminhoArquivo } from "@/lib/rh/arquivos";
-import { apagarDocumento, guardarDocumento, lerDocumento } from "@/lib/rh/guardar-arquivo";
+import { apagarDocumento, guardarDocumento, lerDocumento, SEM_CONFIRMACAO } from "@/lib/rh/guardar-arquivo";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
 import type { EstadoArquivo } from "../documentos/actions";
@@ -75,6 +75,7 @@ export async function salvarAso(employeeId: string, _prev: EstadoArquivo, fd: Fo
   const { data: criado, error } = await supabase.from("employee_aso").insert(registro).select("id").single();
   if (error) {
     console.error("[rh/aso] registrar:", mensagemDoErro(error));
+    if (!error.code) return { erro: SEM_CONFIRMACAO };
     if (caminho) await apagarDocumento(supabase, caminho);
     return { erro: "Não foi possível registrar o ASO. Tente de novo." };
   }

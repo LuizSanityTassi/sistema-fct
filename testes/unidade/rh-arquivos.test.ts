@@ -68,6 +68,13 @@ describe("arquivos de Recursos Humanos acima de 4,5 MB", () => {
     expect(b.guardados("entrada")).toHaveLength(1);
   });
 
+  it.each(DOCUMENTOS)("$nome: se a resposta do banco se perder, o arquivo fica e a pessoa é avisada para conferir", async ({ tabela, chamar, campos }) => {
+    const b = comBanco({ [NA_ENTRADA]: grande() }, { falhar: (c) => (c.tabela === tabela && (c.operacao !== "ler" || tabela.startsWith("rpc:")) ? { message: "fetch failed", code: "" } : undefined) });
+    expect((await chamar(comReferencia("arquivo", "laudo.pdf", campos))).erro).toMatch(/^Não consegui confirmar se foi gravado/);
+    expect(b.guardados("documentos")).toHaveLength(2);
+    expect(b.guardados("entrada")).toHaveLength(1);
+  });
+
   it.each(DOCUMENTOS)("$nome: planilha no lugar do documento é recusada", async ({ chamar, campos }) => {
     const b = comBanco({ [NA_ENTRADA]: grande("application/vnd.ms-excel") });
     const r = await chamar(comReferencia("arquivo", "folha.xls", campos));

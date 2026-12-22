@@ -74,7 +74,8 @@ async function anexarArquivo(supabase: Cliente, ticketId: string, autorId: strin
     .from("ticket_attachments")
     .insert({ ticket_id: ticketId, nome: arquivo.name, storage_path: caminho, uploaded_by: autorId });
   if (error) {
-    await supabase.storage.from(BUCKET_DOCUMENTOS).remove([caminho]);
+    // sem código do banco a resposta se perdeu, e ele pode ter gravado: o arquivo fica
+    if (error.code) await supabase.storage.from(BUCKET_DOCUMENTOS).remove([caminho]);
     return `Não foi possível registrar o anexo: ${error.message}`;
   }
   return null;

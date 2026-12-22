@@ -35,6 +35,20 @@ describe("salário do funcionário", () => {
       }
     }));
 
+  it("corrigir o salário de quem ainda vai ser admitido vale na hora e mantém a data da admissão", () =>
+    emTransacao(async (db) => {
+      const pessoa = await db.funcionario({ branchId: await db.filial() });
+      const rh = await db.usuario({ papel: "rh" });
+      const admissao = await db.valor<string>(`select (${HOJE} + 14)::text`);
+      for (const v of [2000, 2200]) await db.como(rh, (c) => c.valor(definir, [pessoa, v, admissao]));
+      expect(await vigente(db, pessoa)).toBe(2200);
+      expect(await db.como(rh, (c) => c.valor(definir, [pessoa, 2200, admissao]))).toBeNull(); // já era esse: não repete no histórico
+      expect(await db.linhas("select salario::float8 salario, vigencia_inicio::text inicio, vigencia_fim::text fim from public.employee_salaries where employee_id = $1 order by salario", [pessoa])).toEqual([
+        { salario: 2000, inicio: admissao, fim: admissao },
+        { salario: 2200, inicio: admissao, fim: null },
+      ]);
+    }));
+
   it("se o valor novo não couber, o salário de hoje continua valendo", () =>
     emTransacao(async (db) => {
       const pessoa = await db.funcionario({ branchId: await db.filial() });

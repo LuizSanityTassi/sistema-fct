@@ -8,9 +8,10 @@ create or replace view public.employee_current_salary with (security_invoker = t
 select distinct on (employee_id) employee_id, salario, vigencia_inicio, origem
   from public.employee_salaries
  where vigencia_fim is null or vigencia_fim >= current_date
- order by employee_id, vigencia_inicio desc, vigencia_fim desc nulls first, created_at desc;
+ order by employee_id, (vigencia_fim is null) desc, vigencia_inicio desc, vigencia_fim desc, created_at desc;
 
-/* Devolve o que mudou, ou nulo se o salário já era esse. O primeiro salário vale desde a admissão; os outros, desde hoje. */
+/* Devolve o que mudou, ou nulo se o salário já era esse. O primeiro salário vale desde a admissão; os outros, desde hoje, ou desde a
+   admissão se ela ainda não chegou. */
 create or replace function public.rh_definir_salario(p_employee uuid, p_salario numeric, p_admissao date default null) returns jsonb
 language plpgsql set search_path = '' as $$
 declare
@@ -31,7 +32,8 @@ begin
   if v_anterior = v_novo then return null; end if;
 
   v_primeiro := not exists (select 1 from public.employee_salaries s where s.employee_id = p_employee);
-  v_inicio := case when v_primeiro then coalesce(p_admissao, v_hoje) else v_hoje end;
+  v_inicio := case when v_primeiro then coalesce(p_admissao, v_hoje)
+                   else greatest(v_hoje, (select max(s.vigencia_inicio) from public.employee_salaries s where s.employee_id = p_employee and s.vigencia_fim is null)) end;
   update public.employee_salaries set vigencia_fim = v_inicio where employee_id = p_employee and vigencia_fim is null;
   insert into public.employee_salaries (employee_id, salario, vigencia_inicio, origem)
   values (p_employee, v_novo, v_inicio, case when v_primeiro then 'Cadastro' else 'Alteração manual no cadastro' end);

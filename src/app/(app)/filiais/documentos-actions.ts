@@ -87,7 +87,8 @@ export async function salvarDocumentoFilial(_prev: EstadoDocumento, fd: FormData
   };
   const { data: salvo, error } = await supabase.from("filial_documentos").upsert(novo, { onConflict: "branch_id,tipo" }).select("id").single();
   if (error) {
-    if (novoCaminho) await supabase.storage.from(BUCKET_DOCUMENTOS).remove([novoCaminho]);
+    // sem código do banco a resposta se perdeu, e ele pode ter gravado: o arquivo fica
+    if (novoCaminho && error.code) await supabase.storage.from(BUCKET_DOCUMENTOS).remove([novoCaminho]);
     console.error("[alvarás] gravar:", error.message);
     return { erro: error.code === "42501" ? SEM_PERMISSAO : "Não foi possível salvar agora. Tente de novo em instantes." };
   }

@@ -8,7 +8,7 @@ import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { mensagemDoErro } from "@/lib/data/consulta";
 import { sessaoDoRh } from "@/lib/rh/acesso";
 import { caminhoArquivo } from "@/lib/rh/arquivos";
-import { apagarDocumento, guardarDocumento, lerDocumento } from "@/lib/rh/guardar-arquivo";
+import { apagarDocumento, guardarDocumento, lerDocumento, SEM_CONFIRMACAO } from "@/lib/rh/guardar-arquivo";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
 
@@ -75,6 +75,7 @@ export async function enviarDocumento(employeeId: string, _prev: EstadoArquivo, 
   const { data: criado, error } = await supabase.from("employee_documents").insert(registro).select("id").single();
   if (error) {
     console.error("[rh/documentos] registrar:", mensagemDoErro(error));
+    if (!error.code) return { erro: SEM_CONFIRMACAO };
     await apagarDocumento(supabase, caminho);
     return { erro: "Não foi possível registrar o documento. Tente de novo." };
   }
@@ -103,6 +104,7 @@ export async function devolverAssinado(documentoId: string, employeeId: string, 
   if (!(await guardarDocumento(supabase, caminho, arquivo))) return { erro: "Não foi possível guardar o arquivo. Confira se o funcionário é da sua filial e tente de novo." };
   const { error } = await supabase.rpc("rh_documento_devolver_assinado", { p_documento: documentoId, p_caminho: caminho });
   if (error) {
+    if (!error.code) return { erro: SEM_CONFIRMACAO };
     await apagarDocumento(supabase, caminho);
     if (error.code === "P0001") return { erro: error.message }; // já devolvido, removido ou de outra filial: a frase vem do banco
     console.error("[rh/documentos] devolver assinado:", mensagemDoErro(error));

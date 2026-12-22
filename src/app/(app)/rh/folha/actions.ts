@@ -12,7 +12,7 @@ import { sessaoDoRh } from "@/lib/rh/acesso";
 import { nomeSeguro } from "@/lib/rh/arquivos";
 import { calcularFolha } from "@/lib/rh/calculo-folha";
 import { competenciaValida } from "@/lib/rh/competencia";
-import { apagarDocumento, guardarDocumento, lerDocumento } from "@/lib/rh/guardar-arquivo";
+import { apagarDocumento, guardarDocumento, lerDocumento, SEM_CONFIRMACAO } from "@/lib/rh/guardar-arquivo";
 import { createClient } from "@/lib/supabase/server";
 import type { Atualizar } from "@/lib/tipos";
 import { lerNumero } from "@/lib/validacao/numeros";
@@ -289,6 +289,7 @@ export async function enviarHolerite(id: string, _prev: EstadoFolha, fd: FormDat
   const { data: salvo, error } = await supabase.from("payroll_records").update({ storage_path: caminho }).eq("id", id).select("id");
   if (error || !salvo.length) {
     if (error) console.error("[rh/folha] anexar o holerite:", mensagemDoErro(error));
+    if (error && !error.code) return { erro: SEM_CONFIRMACAO };
     await apagarDocumento(supabase, caminho);
     return { erro: "Não foi possível registrar o holerite. Tente de novo." };
   }
