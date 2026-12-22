@@ -24,7 +24,7 @@ export function PageHeader({ titulo, descricao, eyebrow, acoes, className }: Pag
         <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-[1.7rem]">{titulo}</h1>
         {descricao && <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">{descricao}</p>}
       </div>
-      {acoes && <div className="flex shrink-0 flex-wrap items-center gap-2">{acoes}</div>}
+      {acoes && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 sm:max-w-[70%] sm:justify-end">{acoes}</div>}
     </div>
   );
 }

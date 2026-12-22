@@ -129,7 +129,7 @@ export default async function ConferenciaComprovantesPage({ searchParams }: Page
       )}
       <AvisoFalhas falhas={falhas} className="mb-4" />
 
-      <div className="mb-4 grid grid-cols-3 gap-4">
+      <div className="mb-4 grid gap-3 sm:grid-cols-3 sm:gap-4">
         {(Object.keys(CONFERENCIAS) as Conferencia[]).map((c) => (
           <Link key={c} href={`/financeiro/comprovantes?${urlDosFiltros(filtros, { conferencia: c })}`} className={`rounded-xl border bg-card p-4 transition-colors hover:bg-muted/40 ${filtros.conferencia === c ? "ring-2 ring-primary/20" : ""}`}>
             <div className="flex items-center justify-between gap-2">

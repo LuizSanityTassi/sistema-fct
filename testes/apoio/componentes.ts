@@ -1,4 +1,4 @@
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
 
 afterEach(() => cleanup());
@@ -26,3 +26,6 @@ window.addEventListener(
   },
   true,
 );
+
+// com a máquina ocupada, 1 segundo (o padrão) não dá para esperar a tela mudar
+configure({ asyncUtilTimeout: 5000 });

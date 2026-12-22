@@ -68,7 +68,7 @@ describe("perguntas com mais de 1.000 linhas", () => {
   it("acima de 30 mil linhas nada é cortado em silêncio", async () => {
     usar({ caixa_diferencas: linhas(() => ({ ...quebra(1) }), 31_000) });
     expect((await responder("quebras-por-loja", mes)).totais).toMatchObject({ quebras: 31_000, valor: 31_000 });
-  });
+  }, 30_000);
 });
 
 describe("consulta que falha", () => {

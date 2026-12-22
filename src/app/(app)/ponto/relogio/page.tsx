@@ -89,12 +89,12 @@ export default async function RelogioPage({
         descricao="O relógio abre em tela cheia, sem o menu do sistema: o funcionário só coloca o dedo ou digita a matrícula e o PIN. Para sair, pede a senha."
         acoes={
           opcoes.length > 1 && (
-            <form method="get" className="flex gap-2">
+            <form method="get" className="flex max-w-full gap-2">
               <SelectNativo
                 name="filial"
                 defaultValue={filial?.id ?? ""}
                 aria-label="Filial do relógio"
-                className="w-64"
+                className="w-64 min-w-0 shrink"
               >
                 <option value="" disabled>
                   Escolha a filial…

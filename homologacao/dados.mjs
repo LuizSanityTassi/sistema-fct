@@ -14,7 +14,7 @@ const PASTA_MODULOS = path.join(import.meta.dirname, "dados");
 const ORIGEM = "homologacao-fct-v1"; // a semente de tudo: não mude, senão mudam todos os ids e números
 
 /** UUID que depende só do rótulo: o mesmo rótulo dá sempre o mesmo id. */
-function idFixo(rotulo) {
+export function idFixo(rotulo) {
   const h = crypto.createHash("sha1").update(`${ORIGEM}:${rotulo}`).digest("hex");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }

@@ -49,12 +49,12 @@ export default async function AsoPage({ searchParams }: PageProps<"/rh/aso">) {
         ))}
       </ul>
 
-      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-[minmax(12rem,1fr)_auto_auto_auto_auto_auto] lg:items-center">
+      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(12rem,1fr)_auto_auto_auto_auto_auto] xl:items-center">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input name="q" defaultValue={filtros.q ?? ""} placeholder="Nome do funcionário" className="pl-8" aria-label="Buscar por funcionário" />
         </div>
-        <SelectNativo name="filial" defaultValue={filtros.filial ?? ""} aria-label="Unidade" className="lg:w-48">
+        <SelectNativo name="filial" defaultValue={filtros.filial ?? ""} aria-label="Unidade" className="xl:w-48">
           <option value="">Todas as unidades</option>
           {unidades.map((u) => (
             <option key={u.id} value={u.id}>
@@ -62,7 +62,7 @@ export default async function AsoPage({ searchParams }: PageProps<"/rh/aso">) {
             </option>
           ))}
         </SelectNativo>
-        <SelectNativo name="tipo" defaultValue={filtros.tipo ?? ""} aria-label="Tipo de exame" className="lg:w-40">
+        <SelectNativo name="tipo" defaultValue={filtros.tipo ?? ""} aria-label="Tipo de exame" className="xl:w-40">
           <option value="">Todos os tipos</option>
           {Object.entries(ASO_TIPO_LABEL).map(([valor, rotulo]) => (
             <option key={valor} value={valor}>
@@ -70,7 +70,7 @@ export default async function AsoPage({ searchParams }: PageProps<"/rh/aso">) {
             </option>
           ))}
         </SelectNativo>
-        <SelectNativo name="situacao" defaultValue={situacaoUrl ?? ""} aria-label="Situação" className="lg:w-48">
+        <SelectNativo name="situacao" defaultValue={situacaoUrl ?? ""} aria-label="Situação" className="xl:w-48">
           <option value="">Todas as situações</option>
           {ORDEM_ASO.map((s) => (
             <option key={s} value={SITUACAO_ASO[s].filtro}>

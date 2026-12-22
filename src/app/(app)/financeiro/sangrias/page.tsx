@@ -125,7 +125,7 @@ export default async function ConferenciaSangriasPage({ searchParams }: PageProp
       )}
       <AvisoFalhas falhas={falhas} className="mb-4" />
 
-      <div className="mb-4 grid grid-cols-3 gap-4">
+      <div className="mb-4 grid gap-3 sm:grid-cols-3 sm:gap-4">
         {(["pendente", "conferida", "cancelada"] as SituacaoSangria[]).map((s) => (
           <Link key={s} href={linkSituacao(s)} className={`rounded-xl border bg-card p-4 ${filtros.situacao === s ? "ring-2 ring-primary/20" : ""}`}>
             <div className="flex items-center justify-between gap-2">

@@ -48,26 +48,26 @@ export default async function OrcamentoPage({ searchParams }: PageProps<"/financ
     <>
       <PageHeader eyebrow="Financeiro" titulo="Orçamento" descricao="Orçado × realizado por categoria de despesa. O realizado vem dos lançamentos; dá para sobrescrever (apague para voltar ao automático)." />
 
-      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-[auto_auto_auto_auto_auto_auto] lg:items-center">
-        <SelectNativo name="grupo" defaultValue={escopo.grupo} aria-label="Grupo" className="lg:w-44">
+      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[auto_auto_auto_auto_auto_auto] xl:items-center">
+        <SelectNativo name="grupo" defaultValue={escopo.grupo} aria-label="Grupo" className="xl:w-44">
           {GRUPOS_ESCOPO.map((g) => (
             <option key={g} value={g}>
               {g === "TODOS" ? "Todas (grupo)" : g}
             </option>
           ))}
         </SelectNativo>
-        <SelectNativo name="visao" defaultValue={visao} aria-label="Visão" className="lg:w-40">
+        <SelectNativo name="visao" defaultValue={visao} aria-label="Visão" className="xl:w-40">
           <option value="mes">Mês a mês</option>
           <option value="ano">Ano (matriz)</option>
         </SelectNativo>
-        <SelectNativo name="ano" defaultValue={escopo.ano} aria-label="Ano" className="lg:w-28">
+        <SelectNativo name="ano" defaultValue={escopo.ano} aria-label="Ano" className="xl:w-28">
           {anos.map((a) => (
             <option key={a} value={a}>
               {a}
             </option>
           ))}
         </SelectNativo>
-        <SelectNativo name="mes" defaultValue={mes} aria-label="Mês" className="lg:w-48">
+        <SelectNativo name="mes" defaultValue={mes} aria-label="Mês" className="xl:w-48">
           {[...new Set([mes, ...mesesDoAno])].sort().reverse().map((m) => (
             <option key={m} value={m}>
               {rotuloCompetencia(m)}
