@@ -22,14 +22,18 @@ organization (grupo: VARELA, NAZÁRIO) → branch (unidade: F001…, F301…, AD
 ```
 
 ## Papéis e regra de acesso
-`admin` · `rh` · `ti` · `financeiro` · `contador` · `gerente` · `usuario`
+`admin` · `rh` · `ti` · `financeiro` · `contador` · `gerente` · `usuario` — lista completa em `src/lib/roles.ts` (`PAPEIS`)
 
+- Cargos com poderes de administrador (`CARGOS_ADMIN`, no mesmo arquivo): `diretor_geral`, `diretor_comercial`,
+  `coordenadora_financeira`, `coordenadora_rh_dp`, `consultoria` e `coordenadora_marketing` valem como `admin` em tudo,
+  inclusive salário e folha. O gatilho `z_diretor_eh_admin` liga `profiles.admin_sistema` neles; ao tirar alguém de um
+  desses cargos por SQL, grave também `admin_sistema = false` (a tela de usuários já faz isso).
 - Papéis corporativos (admin, RH, TI, financeiro, contador) enxergam todas as unidades; gerente e usuário só a
   unidade principal + `user_branch_access`.
 - Financeiro: admin, financeiro e contador lançam/editam/classificam; excluir e fechar mês é admin/financeiro;
   reabrir mês, só admin. Gerente vê os lançamentos das próprias unidades. Mês fechado bloqueia alterações
   (trigger `fin_lancamento_antes`), exceto para admin.
-- Salários e folha: só admin e RH. Documentos/ASO: lê quem vê o funcionário, escreve admin/RH.
+- Salários e folha: só admin (e quem vale como admin) e RH. Documentos/ASO: lê quem vê o funcionário, escreve admin/RH.
 - Chamados de RH: só RH, admin, quem abriu e quem atende. TI não acessa dados de RH.
 - O menu (`src/lib/nav.ts`) e `exigirAcesso()` escondem/bloqueiam telas, mas a barreira real é o RLS
   (funções no schema `private`: `sou_admin`, `tem_papel`, `pode_ver_filial`, `pode_ver_employee`,

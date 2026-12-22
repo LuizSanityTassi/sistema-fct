@@ -67,7 +67,8 @@ que o RLS deixa cada usuário ver. Um usuário real e ativo de cada papel, já c
 
 Conclusões:
 
-- Salário e folha seguem só com admin e RH. Nenhum papel novo alcança salário.
+- Salário e folha seguem só com admin e RH. Nenhum papel novo desta tabela alcança salário (os cargos com poderes de
+  administrador, criados depois, alcançam: veja o último item).
 - O coordenador fica na regional dele em funcionários, quebras, vendas, CRM e agora também no Click (16 filiais da
   regional Sul; antes da 0203 eram as 45).
 - Gerente e líder de loja ficam nas filiais deles. O usuário comum vê só a própria quebra. O relógio não lê nada.
@@ -75,13 +76,21 @@ Conclusões:
 - O diretor de compras foi medido numa transação de escrita. No uso real (telas em GET, transação só de leitura), ele
   lê também os dados dos papéis marcados em `papeis_leitura`, então os números dele na tela podem ser maiores.
 - Um dos usuários de TI tem `admin_sistema`, por isso o TI não entrou nesta tabela (ele veria igual ao admin).
+- Cargos com poderes de administrador (migrações 0220 e 0221, 22/12/2026): Diretor Geral, Diretor Comercial, Coordenadora
+  Financeira, Coordenadora RH/DP, Consultoria e Coordenadora Marketing têm `admin_sistema` sempre ligado e leem o mesmo
+  que o admin, inclusive salário e folha. Medido em 22/12/2026 com a mesma `private.teste_leitura`: os dois diretores
+  deram números iguais aos do admin nas 18 tabelas. Os outros quatro cargos ainda não tinham ninguém para medir.
 
-Para repetir (um usuário ativo por papel, escolhido na hora):
+Para repetir (um usuário ativo por papel, escolhido na hora). Quem tem `admin_sistema` marcado à parte fica de fora, porque
+lê como admin e não representa o papel; nos seis cargos acima a marcação é do próprio cargo, então eles entram:
 
 ```sql
 select jsonb_pretty(private.teste_leitura((
   select array_agg(id) from (
     select distinct on (papel) id from public.profiles
-     where ativo and not coalesce(admin_sistema, false) and email not like '%@fct.local'
+     where ativo and email not like '%@fct.local'
+       and (not coalesce(admin_sistema, false)
+            or papel in ('diretor_geral', 'diretor_comercial', 'coordenadora_financeira', 'coordenadora_rh_dp',
+                         'consultoria', 'coordenadora_marketing'))
      order by papel, ultimo_acesso desc nulls last) x)));
 ```
