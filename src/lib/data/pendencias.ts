@@ -663,11 +663,11 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
     );
   }
 
-  // ---------- Fluxo de caixa: anotações em aberto (são para o Diretor Geral) ----------
+  // ---------- Fluxo de caixa: anotações em aberto (são para o Diretor Geral; as que ele mesmo escreveu não contam) ----------
   if (sessao.cargo === "diretor_geral" && pode("/financeiro/fluxo-caixa")) {
     tarefas.push(
       (async () => {
-        const abertas = () => supabase.from("fin_fluxo_notas").select("id", { count: "exact", head: true }).is("resolvida_em", null);
+        const abertas = () => supabase.from("fin_fluxo_notas").select("id", { count: "exact", head: true }).is("resolvida_em", null).neq("autor", sessao.id);
         const [total, importantes] = await Promise.all([contar(abertas()), contar(abertas().eq("importante", true))]);
         if (total)
           out.push({
@@ -676,7 +676,8 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
             area: "Fluxo de caixa",
             quantidade: total,
             minha: true,
-            href: "/financeiro/fluxo-caixa",
+            // a contagem é das duas empresas: sem isso a tela abre só na VARELA
+            href: "/financeiro/fluxo-caixa?empresa=TODAS#anotacoes",
             titulo: `${total} ${plural(total, "anotação do fluxo de caixa para você", "anotações do fluxo de caixa para você")}`,
             detalhe: importantes ? `${importantes} ${plural(importantes, "marcada", "marcadas")} como importante` : undefined,
           });
