@@ -19,9 +19,9 @@ export async function POST(req: Request) {
   const pedido = PEDIDO.safeParse(await req.json().catch(() => null));
   if (!pedido.success) return NextResponse.json({ erro: "Pedido inválido." }, { status: 400 });
   const { empresa, de, ate, pagina, detalhe, status } = pedido.data;
-  const ch = await chavesOmie(await createClient(), empresa);
-  if (!ch) return NextResponse.json({ erro: "Esta empresa ainda não tem chave da Omie configurada." }, { status: 400 });
   try {
+    const ch = await chavesOmie(await createClient(), empresa);
+    if (!ch) return NextResponse.json({ erro: "Esta empresa ainda não tem chave da Omie configurada." }, { status: 400 });
     if (status) return NextResponse.json(await listarContasPorStatus(ch, empresa, status, pagina));
     return NextResponse.json(await (detalhe ? listarTitulosDetalhados : listarTitulosOmie)(ch, empresa, br(de), br(ate), pagina));
   } catch (e) {

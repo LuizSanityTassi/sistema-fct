@@ -1,22 +1,21 @@
 import Link from "next/link";
 import { Download } from "lucide-react";
+import { Aviso, AvisoFalhas } from "@/components/layout/aviso";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
+import { Indisponivel } from "@/components/layout/indisponivel";
 import { PageHeader } from "@/components/layout/page-header";
 import { Ponto } from "@/components/layout/status";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
-import { ultimaAutomatica } from "@/lib/conciliacao/automatica";
 import { podeConciliar, podeConfigurarConciliacao } from "@/lib/conciliacao/permissoes";
-import { CONFIG_TRIER_PADRAO, statusTrier, type ConfigTrier } from "@/lib/conciliacao/trier-robo";
-import { obterConfig } from "@/lib/data/conciliacao";
+import { DIAS_RETORNO_RECENTE, diasSemRetorno, rodadaAtrasada, situacaoDaRodada } from "@/lib/conciliacao/rodada";
+import { CONFIG_TRIER_PADRAO, statusTrier } from "@/lib/conciliacao/trier-robo";
+import { carregarRobos } from "@/lib/data/robos";
 import { formatarDataHora } from "@/lib/formatos";
-import { credenciaisTrier } from "@/lib/integracoes/segredos";
-import { createClient } from "@/lib/supabase/server";
 import { buscarTrier, criarAgente, revogarAgente, rodarAutomaticaAgora, salvarConfigTrier, testarTrier } from "./actions";
 import { AutomaticaPainel } from "./automatica-painel";
 import { BuscarTrierForm } from "./buscar-trier-form";
+import { ConfigTrierForm } from "./config-trier-form";
 import { NovoAgenteForm } from "./novo-agente-form";
 import { RecebidosPorDia } from "./recebidos-por-dia";
 
@@ -29,24 +28,15 @@ const ARQUIVOS_AGENTE_LINUX = ["agente-itau.sh", "instalar-linux.sh", "LEIA-ME-l
 
 export default async function RobosPage() {
   const sessao = await exigirAcesso("/conciliacao/robos");
-  const supabase = await createClient();
   const admin = podeConfigurarConciliacao(sessao.papel);
-  const [cfg, { data: buscas }, { data: recebidos }, { data: recusados }, cred, ultima] = await Promise.all([
-    obterConfig<ConfigTrier>("trier", CONFIG_TRIER_PADRAO),
-    supabase.from("conc_arquivos").select("id, nome, enviado_em, meta, quem:profiles!conc_arquivos_enviado_por_fkey(nome)").eq("origem", "robo_trier").order("enviado_em", { ascending: false }).limit(5),
-    supabase.from("conc_arquivos").select("id, nome, enviado_em, meta").eq("origem", "agente").order("enviado_em", { ascending: false }).limit(5),
-    // arquivos que o sistema não conseguiu ler (só o administrador enxerga; o agente não manda esses de novo)
-    supabase.from("integracao_diagnosticos").select("id, criado_em, resumo").eq("sistema", "agente").order("criado_em", { ascending: false }).limit(5),
-    credenciaisTrier(supabase),
-    ultimaAutomatica(supabase),
-  ]);
-  const agentes = admin ? ((await supabase.from("conc_agentes").select("id, nome, criado_em, revogado_em, ultimo_uso, uploads, criador:profiles(nome)").order("criado_em", { ascending: false })).data ?? []) : [];
-  const trier = statusTrier(cred);
+  const { agora, falhas, config, buscas, recebidos, recusados, credenciais, ultima, agentes, diario } = await carregarRobos({ admin });
+  const trier = credenciais && statusTrier(credenciais);
+  const rodada = ultima?.resultado ?? null;
+  const situacao = rodada && situacaoDaRodada(rodada);
   const agenteHabilitado = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
-  // retornos dos últimos 60 dias, para a tela diária
-  const { data: diario } = await supabase.from("conc_arquivos").select("id, nome, enviado_em, meta").eq("origem", "agente")
-    .gte("enviado_em", new Date(Date.now() - 60 * 86_400_000).toISOString()).order("enviado_em", { ascending: false }).limit(1000);
-  const ultimoContatoAgente = agentes.reduce<string | null>((m, a) => (a.ultimo_uso && (!m || a.ultimo_uso > m) ? a.ultimo_uso : m), null);
+  const ultimoContatoAgente = (agentes ?? []).reduce<string | null>((m, a) => (a.ultimo_uso && (!m || a.ultimo_uso > m) ? a.ultimo_uso : m), null);
+  const ultimoRetorno = recebidos?.[0]?.enviado_em ?? null;
+  const parado = recebidos ? diasSemRetorno(ultimoRetorno, agora) : null;
   const periodoDe = (meta: unknown) => (meta as { robo?: { periodo?: string } } | null)?.robo?.periodo ?? "";
   const agenteDe = (meta: unknown) => (meta as { agente?: string } | null)?.agente ?? "";
   const recusa = (resumo: unknown) => (resumo ?? {}) as { agente?: string; arquivo?: string; erro?: string };
@@ -55,23 +45,32 @@ export default async function RobosPage() {
     <>
       <PageHeader eyebrow="Automações" titulo="Robôs e agente" descricao="A conciliação roda sozinha todo dia: o agente manda os retornos do Itaú, o robô gera o relatório do Trier e o sistema concilia cada faixa de filiais." />
 
+      <AvisoFalhas falhas={falhas} className="mb-4" />
+
       <section className="mb-4 rounded-xl border bg-card p-5">
-        <h2 className="mb-1 text-sm font-semibold"><Ponto tom={ultima && !ultima.erro && ultima.faixas.some((f) => f.id) ? "sucesso" : "neutro"} rotulo="Conciliação automática" className="mr-1.5" />
+        <h2 className="mb-1 text-sm font-semibold"><Ponto tom={situacao?.tom ?? "neutro"} rotulo={situacao?.titulo ?? (ultima ? "Ainda não rodou" : "Não consegui consultar")} className="mr-1.5" />
           Conciliação automática</h2>
         <p className="mb-3 text-xs text-muted-foreground">
           Toda manhã (9h10, segunda a sábado) e no começo da tarde (13h10, só se chegou retorno novo do banco): gera o relatório do Trier, junta com os retornos de DDA que estão no sistema e faz uma conciliação por faixa de filiais. As pendências novas aparecem em{" "}
           <Link href="/conciliacao/pendencias" className="underline">Pendências</Link>; as que bateram são resolvidas sozinhas. Sem retorno do banco não tem o que conciliar: instale o agente abaixo.
         </p>
-        <AutomaticaPainel rodar={rodarAutomaticaAgora} ultima={ultima} podeRodar={trier.configurado && podeConciliar(sessao.papel)} />
+        {rodada && rodadaAtrasada(rodada.quando, agora) && (
+          <Aviso tom="atencao" titulo="A última rodada da manhã não deixou resultado" className="mb-3">
+            O que aparece abaixo é de {formatarDataHora(rodada.quando)}. O robô pode ter parado no meio: use “Rodar agora” e, se repetir, avise a TI.
+          </Aviso>
+        )}
+        <AutomaticaPainel rodar={rodarAutomaticaAgora} ultima={ultima ? rodada : undefined} podeRodar={!!trier?.configurado && podeConciliar(sessao.papel)} />
       </section>
 
       <section className="mb-4 rounded-xl border bg-card p-5">
-        <h2 className="mb-1 text-sm font-semibold"><Ponto tom={trier.configurado ? "sucesso" : "neutro"} rotulo={trier.configurado ? "Configurado" : "Não configurado"} className="mr-1.5" />
+        <h2 className="mb-1 text-sm font-semibold"><Ponto tom={trier?.configurado ? "sucesso" : "neutro"} rotulo={!trier ? "Não consegui consultar" : trier.configurado ? "Configurado" : "Não configurado"} className="mr-1.5" />
           Robô do Trier — relatório “Contas a Pagar ou Pagas”</h2>
         <p className="mb-3 text-xs text-muted-foreground">
-          Entra no Trier ({trier.url}), gera o relatório de todas as filiais (a pagar, detalhado, por vencimento, em Excel), traz e guarda como um arquivo da conciliação. Depois é só conciliar.
+          Entra no Trier{trier ? ` (${trier.url})` : ""}, gera o relatório de todas as filiais (a pagar, detalhado, por vencimento, em Excel), traz e guarda como um arquivo da conciliação. Depois é só conciliar.
         </p>
-        {!trier.configurado ? (
+        {!trier ? (
+          <p className="mb-3 text-sm text-amber-800">Não consegui ler agora o usuário e a senha do robô. Enquanto isso, o relatório pode ser enviado à mão em DDA x Trier → Arquivos.</p>
+        ) : !trier.configurado ? (
           <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
             Robô ainda sem usuário e senha do Trier.{" "}
             {admin ? (
@@ -92,28 +91,14 @@ export default async function RobosPage() {
             Usuário do robô: {trier.usuario} ({trier.origem === "sistema" ? "cadastrado em Administração → Integrações" : "variáveis de ambiente do servidor"}). A senha nunca aparece no sistema.
           </p>
         )}
-        <BuscarTrierForm buscar={buscarTrier} testar={testarTrier} config={cfg} configurado={trier.configurado} podeBuscar={podeConciliar(sessao.papel)} />
-        {admin && (
-          <form action={salvarConfigTrier} className="mt-4 flex flex-wrap items-end gap-3 border-t pt-4">
-            <p className="w-full sobrescrito">Período padrão da busca (administrador)</p>
-            <label className="text-sm">
-              Dias para trás
-              <Input name="diasAntes" type="number" min={0} max={90} defaultValue={cfg.diasAntes} className="mt-1 w-28" />
-            </label>
-            <label className="text-sm">
-              Dias para a frente
-              <Input name="diasDepois" type="number" min={1} max={180} defaultValue={cfg.diasDepois} className="mt-1 w-28" />
-            </label>
-            <Button type="submit" variant="outline" size="sm">
-              Salvar padrão
-            </Button>
-          </form>
-        )}
-        {(buscas ?? []).length > 0 && (
+        <BuscarTrierForm buscar={buscarTrier} testar={testarTrier} config={config ?? CONFIG_TRIER_PADRAO} configurado={!!trier?.configurado} podeBuscar={podeConciliar(sessao.papel)} />
+        {/* sem saber o padrão gravado, salvar por cima trocaria o valor certo pelo de fábrica */}
+        {admin && config && <ConfigTrierForm action={salvarConfigTrier} config={config} />}
+        {!!buscas?.length && (
           <div className="mt-4 border-t pt-3 text-sm">
             <p className="mb-1 sobrescrito">Últimas buscas</p>
             <ul className="space-y-0.5">
-              {buscas!.map((b) => (
+              {buscas.map((b) => (
                 <li key={b.id} className="flex flex-wrap items-center gap-x-2 text-xs">
                   <span className="tabular-nums">{formatarDataHora(b.enviado_em)}</span>
                   <a href={`/api/conciliacao/arquivo/${b.id}`} className="text-fct-tinta underline">
@@ -166,6 +151,9 @@ export default async function RobosPage() {
         {admin ? (
           <>
             <NovoAgenteForm action={criarAgente} />
+            {!agentes ? (
+              <Indisponivel oque="as chaves dos agentes" />
+            ) : (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -213,16 +201,28 @@ export default async function RobosPage() {
                 )}
               </TableBody>
             </Table>
+            )}
           </>
         ) : (
           <p className="text-sm text-muted-foreground">Gerar e revogar chaves de agente é tarefa do administrador.</p>
         )}
 
-        {(recebidos ?? []).length > 0 && (
+        {parado !== null && parado >= DIAS_RETORNO_RECENTE && (
+          <Aviso tom="atencao" titulo={`O agente não manda retorno há ${parado} dias`} className="mt-4">
+            O último chegou em {formatarDataHora(ultimoRetorno)}. A conciliação automática só usa retorno dos últimos {DIAS_RETORNO_RECENTE} dias, então as lojas ficam sem conciliar até chegar um novo. Confira se o computador
+            do Itaú Mailbox está ligado e com internet, ou envie os .RET à mão em{" "}
+            <Link href="/conciliacao/arquivos" className="font-medium underline">
+              DDA x Trier → Arquivos
+            </Link>
+            .
+          </Aviso>
+        )}
+
+        {!!recebidos?.length && (
           <div className="mt-4 border-t pt-3 text-sm">
             <p className="mb-1 sobrescrito">Últimos arquivos recebidos pelo agente</p>
             <ul className="space-y-0.5">
-              {recebidos!.map((b) => (
+              {recebidos.map((b) => (
                 <li key={b.id} className="flex flex-wrap items-center gap-x-2 text-xs">
                   <span className="tabular-nums">{formatarDataHora(b.enviado_em)}</span>
                   <Link href={`/conciliacao/arquivos?q=${encodeURIComponent(b.nome)}`} className="text-fct-tinta underline">
@@ -235,14 +235,14 @@ export default async function RobosPage() {
           </div>
         )}
 
-        <RecebidosPorDia arquivos={diario ?? []} ultimoContato={ultimoContatoAgente} />
+        <RecebidosPorDia arquivos={diario} ultimo={ultimoRetorno} ultimoContato={ultimoContatoAgente} agora={agora} />
 
-        {(recusados ?? []).length > 0 && (
+        {!!recusados?.length && (
           <div className="mt-4 border-t pt-3 text-sm">
             <p className="mb-1 sobrescrito">Arquivos recusados</p>
             <p className="mb-1 text-xs text-muted-foreground">O sistema não conseguiu ler estes arquivos; o agente não os manda de novo (se o arquivo for corrigido na pasta, ele muda e sobe sozinho).</p>
             <ul className="space-y-0.5">
-              {recusados!.map((d) => (
+              {recusados.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center gap-x-2 text-xs">
                   <span className="tabular-nums">{formatarDataHora(d.criado_em)}</span>
                   <span className="font-medium">{recusa(d.resumo).arquivo}</span>

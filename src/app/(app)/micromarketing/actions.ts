@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
+import { lerTudo, mensagemDoErro } from "@/lib/data/consulta";
 import { lojasPermitidas } from "@/lib/data/micromarketing";
 import { hojeNoBrasil } from "@/lib/data/vendas";
 import { chaveGoogleMapsServico } from "@/lib/integracoes/segredos";
@@ -45,6 +46,16 @@ async function conferir(branchId: string) {
   return { sessao, loja, erro: null };
 }
 
+/** A chave do Google, ou por que não dá para usar: ninguém cadastrou ou a leitura falhou agora. */
+async function chaveDoGoogle(): Promise<string | { erro: string }> {
+  const admin = createAdminClient();
+  try {
+    return (admin && (await chaveGoogleMapsServico(admin))) || { erro: "Falta a chave do Google em Configurações → Integrações." };
+  } catch (e) {
+    return { erro: `${mensagemDoErro(e)}. Tente de novo em instantes.` };
+  }
+}
+
 /** Recalcula a distância das empresas da loja até a loja (depois de marcar a loja no mapa). */
 async function recalcularDistancias(supabase: Awaited<ReturnType<typeof createClient>>, branchId: string, centro: { lat: number; lng: number }) {
   const { data } = await supabase.from("mkt_empresas").select("id, lat, lng").eq("branch_id", branchId).not("lat", "is", null).not("lng", "is", null);
@@ -71,9 +82,8 @@ export async function salvarLocalLoja(_prev: EstadoMkt, fd: FormData): Promise<E
     if (lat === null || lng === null) return { erro: "Não veio a localização do celular. Libere a localização para o portal e tente de novo." };
     if (precisao !== null && precisao > 150) aviso = ` A precisão do GPS estava em ${Math.round(precisao)} m: se der, marque de novo perto da porta da loja.`;
   } else if (modo === "endereco") {
-    const admin = createAdminClient();
-    const chave = admin ? await chaveGoogleMapsServico(admin) : null;
-    if (!chave) return { erro: "Falta a chave do Google em Configurações → Integrações. Use a localização do celular, estando na loja." };
+    const chave = await chaveDoGoogle();
+    if (typeof chave !== "string") return { erro: `${chave.erro} Use a localização do celular, estando na loja.` };
     const endereco = [loja.endereco, loja.cidade, loja.estado].filter(Boolean).join(", ");
     if (!loja.endereco) return { erro: "A loja está sem endereço no cadastro de filiais. Use a localização do celular, estando na loja." };
     try {
@@ -113,15 +123,20 @@ export async function buscarEmpresasGoogle(_prev: EstadoMkt, fd: FormData): Prom
   const supabase = await createClient();
   const { data: local } = await supabase.from("mkt_lojas").select("lat, lng, raio_m").eq("branch_id", branchId).maybeSingle();
   if (!local) return { erro: "Marque a loja no mapa primeiro." };
-  const admin = createAdminClient();
-  const chave = admin ? await chaveGoogleMapsServico(admin) : null;
-  if (!chave) return { erro: "Falta a chave do Google em Configurações → Integrações." };
+  const chave = await chaveDoGoogle();
+  if (typeof chave !== "string") return chave;
 
   const r = await buscarEmpresasPerto(chave, { lat: local.lat, lng: local.lng }, local.raio_m, termos);
   if (!r.lugares.length && r.erros.length) return { erro: `O Google recusou: ${r.erros[0]}` };
-  const { data: existentes } = await supabase.from("mkt_empresas").select("google_place_id, nome").eq("branch_id", branchId).limit(5000);
-  const jaGoogle = new Set((existentes ?? []).map((e) => e.google_place_id).filter(Boolean));
-  const jaNome = new Set((existentes ?? []).map((e) => nomeChave(e.nome)));
+  // sem a lista completa do que já existe, a busca cadastraria tudo de novo
+  let existentes: { google_place_id: string | null; nome: string }[];
+  try {
+    existentes = await lerTudo((inicio, fim) => supabase.from("mkt_empresas").select("google_place_id, nome").eq("branch_id", branchId).order("id").range(inicio, fim));
+  } catch (e) {
+    return { erro: `O Google respondeu, mas não consegui conferir o que já está cadastrado: ${mensagemDoErro(e)}. Nada foi gravado.` };
+  }
+  const jaGoogle = new Set(existentes.map((e) => e.google_place_id).filter(Boolean));
+  const jaNome = new Set(existentes.map((e) => nomeChave(e.nome)));
   const novas = r.lugares.filter((l) => !jaGoogle.has(l.id) && !jaNome.has(nomeChave(l.nome)));
   const repetidas = r.lugares.length - novas.length;
   if (novas.length) {

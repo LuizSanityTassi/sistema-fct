@@ -5,6 +5,7 @@ import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { importarDiaBunker } from "@/lib/crm/bunker-api";
 import { lerCsvCrm } from "@/lib/crm/bunker-csv";
+import { mensagemDoErro } from "@/lib/data/consulta";
 import { chaveBunker } from "@/lib/integracoes/segredos";
 import { createClient } from "@/lib/supabase/server";
 import { ehData, hojeBrasil } from "@/lib/validacao/datas";
@@ -107,8 +108,9 @@ export async function buscarCrmBunker(_prev: EstadoCrm, fd: FormData): Promise<E
   for (let d = de; d <= ate; d = somarDia(d, 1)) dias.push(d);
   if (dias.length > MAX_DIAS_API) return { erro: `No máximo ${MAX_DIAS_API} dias por vez (cada dia leva perto de 2 minutos).` };
   const supabase = await createClient();
-  const chave = await chaveBunker(supabase);
+  const chave = await chaveBunker(supabase).catch((e: unknown) => ({ falha: mensagemDoErro(e) }));
   if (!chave) return { erro: "A chave da API do Bunker não está cadastrada (Configurações → Integrações)." };
+  if (typeof chave !== "string") return { erro: chave.falha };
   const resultados = [];
   for (const d of dias) resultados.push(await importarDiaBunker(supabase, chave, d, sessao.nome));
   const certos = resultados.filter((r) => r.ok);

@@ -3,7 +3,7 @@
 import { lerPlanilhaPrecos } from "@/lib/auditoria/precos-planilha";
 import { getSessao } from "@/lib/auth/session";
 import { buscarProdutoTrier } from "@/lib/conciliacao/trier-robo";
-import { credenciaisTrierServico } from "@/lib/integracoes/segredos";
+import { credenciaisTrierServico, motivoSemTrier } from "@/lib/integracoes/segredos";
 import { podeAcessar } from "@/lib/nav";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -57,7 +57,7 @@ export async function buscarProdutoCartaz(termo: string): Promise<ResultadoBusca
       }
       avisoTrier = `Não achei o código ${codigo} no Trier${r.motivo ? ` (${r.motivo})` : ""}.`;
     } else {
-      avisoTrier = "O login do Trier não está em Integrações: o preço veio da base de preços.";
+      avisoTrier = `${motivoSemTrier(cred ?? {})} O preço veio da base de preços.`;
     }
   }
 

@@ -6,7 +6,7 @@ import { getSessao } from "@/lib/auth/session";
 import { coletarDiferencas, filiaisDoTrier } from "@/lib/caixa/coleta";
 import type { PedidoCaixaTrier } from "@/lib/conciliacao/trier-robo";
 import { empresaDasFiliais } from "@/lib/data/filiais";
-import { credenciaisTrier } from "@/lib/integracoes/segredos";
+import { credenciaisTrier, motivoSemTrier } from "@/lib/integracoes/segredos";
 import { semQuebraDeCaixa } from "@/lib/rh/lancamentos";
 import { createClient } from "@/lib/supabase/server";
 import { ehData } from "@/lib/validacao/datas";
@@ -76,14 +76,15 @@ export async function buscarDoTrier(_prev: EstadoBusca, fd: FormData): Promise<E
 
   const supabase = await createClient();
   const cred = await credenciaisTrier(supabase);
-  if (!cred.usuario || !cred.senha) return { erro: "O robô do Trier ainda não tem usuário e senha (Administração → Integrações)." };
+  if (!cred.usuario || !cred.senha) return { erro: motivoSemTrier(cred) };
   const todas = await filiaisDoTrier(supabase);
   const filiais = UUID.test(filialEscolhida) ? todas.filter((f) => f.id === filialEscolhida) : todas;
   if (!filiais.length) return { erro: "Nenhuma loja do Trier no cadastro de filiais (códigos F001, F002…)." };
 
   // o que já foi lido: nesta busca (qualquer resultado) ou antes (com sucesso, se não for para buscar de novo)
-  const { data: lidas } = await supabase.from("caixa_coletas").select("dia, branch_id, status, coletado_em").gte("dia", de).lte("dia", ate);
-  const pular = new Set((lidas ?? []).filter((c) => Date.parse(c.coletado_em) >= inicioMs || (!forcar && c.status === "ok")).map((c) => `${c.dia}|${c.branch_id}`));
+  const { data: lidas, error: erroLidas } = await supabase.from("caixa_coletas").select("dia, branch_id, status, coletado_em").gte("dia", de).lte("dia", ate);
+  if (erroLidas) return { erro: `Não consegui conferir o que já foi lido: ${erroLidas.message}` };
+  const pular = new Set(lidas.filter((c) => Date.parse(c.coletado_em) >= inicioMs || (!forcar && c.status === "ok")).map((c) => `${c.dia}|${c.branch_id}`));
   const todosPedidos: PedidoCaixaTrier[] = dias.flatMap((dia) => filiais.map((f) => ({ dia, filial: f.filial })));
   const idDaFilial = new Map(filiais.map((f) => [f.filial, f.id]));
   const pedidos = todosPedidos.filter((p) => !pular.has(`${p.dia}|${idDaFilial.get(p.filial)}`));

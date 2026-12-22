@@ -3,7 +3,7 @@ import { after, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { coletarMovimentosCaixa } from "@/lib/caixa/movimentos";
 import { amostraMovimentosCaixaTrier, type VariacaoMovimentos } from "@/lib/conciliacao/trier-robo";
-import { credenciaisTrierServico } from "@/lib/integracoes/segredos";
+import { credenciaisTrierServico, motivoSemTrier } from "@/lib/integracoes/segredos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/types";
 import { ehData } from "@/lib/validacao/datas";
@@ -28,7 +28,11 @@ export async function GET(req: Request) {
   if (!confere) return NextResponse.json({ erro: "Não autorizado." }, { status: 401, headers: semCache });
 
   const cred = await credenciaisTrierServico(admin);
-  if (!cred.usuario || !cred.senha) return NextResponse.json({ pulado: "O robô do Trier não tem usuário e senha." }, { headers: semCache });
+  if (cred.erro) {
+    console.error("[cron retiradas-trier]", cred.erro);
+    return NextResponse.json({ erro: motivoSemTrier(cred) }, { status: 503, headers: semCache });
+  }
+  if (!cred.usuario || !cred.senha) return NextResponse.json({ pulado: motivoSemTrier(cred) }, { headers: semCache });
 
   const u = new URL(req.url);
   if (u.searchParams.get("amostra") === "1") {

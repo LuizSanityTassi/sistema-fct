@@ -131,9 +131,10 @@ export async function enviarSangriasAoOmie(supabase: Cliente, ids: string[], que
 
   for (const [emp, grupo] of porEmpresa) {
     const nomeEmp = EMPRESAS_OMIE[emp];
-    const ch = await chavesOmie(supabase, emp);
-    if (!ch) {
-      for (const s of grupo) await falhar(s, { tipo: "erro", motivo: `as chaves do Omie da ${nomeEmp} não estão configuradas (Administração → Integrações)` });
+    const ch = await chavesOmie(supabase, emp).catch((e: unknown) => ({ falha: e instanceof Error ? e.message : String(e) }));
+    if (!ch || "falha" in ch) {
+      const motivo = ch ? ch.falha : `as chaves do Omie da ${nomeEmp} não estão configuradas (Administração → Integrações)`;
+      for (const s of grupo) await falhar(s, { tipo: "erro", motivo });
       continue;
     }
     let deps: Awaited<ReturnType<typeof listarDepartamentosOmie>>;
@@ -220,9 +221,9 @@ export async function vincularSangriaAoOmie(supabase: Cliente, id: string, quem:
   if (!s.omie_sugerido) return { tipo: "erro", motivo: "a conferência não achou lançamento igual no Omie para ligar" };
   const emp = empresaDaOrganizacao(s.filial?.organizacao?.nome_fantasia);
   if (!emp) return { tipo: "erro", motivo: "a filial não é da Varela nem da Nazário no cadastro" };
-  const ch = await chavesOmie(supabase, emp);
-  if (!ch) return { tipo: "erro", motivo: `as chaves do Omie da ${EMPRESAS_OMIE[emp]} não estão configuradas` };
   try {
+    const ch = await chavesOmie(supabase, emp);
+    if (!ch) return { tipo: "erro", motivo: `as chaves do Omie da ${EMPRESAS_OMIE[emp]} não estão configuradas` };
     const [deps, t] = await Promise.all([listarDepartamentosOmie(ch, emp), consultarContaReceber(ch, emp, Number(s.omie_sugerido))]);
     const dep = departamentoDaSangria(deps, s.filial?.codigo ?? "");
     const problema =

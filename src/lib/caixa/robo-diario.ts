@@ -6,7 +6,7 @@
 // Várias rodadas por madrugada (vercel.json): cada uma faz o que couber em ~4 min e a próxima continua de onde parou.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PedidoCaixaTrier } from "@/lib/conciliacao/trier-robo";
-import { credenciaisTrierServico } from "@/lib/integracoes/segredos";
+import { credenciaisTrierServico, motivoSemTrier } from "@/lib/integracoes/segredos";
 import type { Database } from "@/lib/supabase/types";
 import { diasAtras, hojeBrasil, instanteBrasil } from "@/lib/validacao/datas";
 import { coletarDiferencas, filiaisDoTrier, type FilialCaixa } from "./coleta";
@@ -41,7 +41,8 @@ export type ResultadoRobo = { pulado?: string; pedidos: number; lidas: number; c
 export async function rodarRoboDiario(admin: Cliente, prazoMs: number): Promise<ResultadoRobo> {
   const vazio = { pedidos: 0, lidas: 0, caixas: 0, quebras: 0, erros: 0, faltam: 0, ms: 0, primeirosErros: [] };
   const cred = await credenciaisTrierServico(admin);
-  if (!cred.usuario || !cred.senha) return { ...vazio, pulado: "O robô do Trier não tem usuário e senha (Administração → Integrações)." };
+  if (cred.erro) throw new Error(cred.erro);
+  if (!cred.usuario || !cred.senha) return { ...vazio, pulado: motivoSemTrier(cred) };
   const filiais = await filiaisDoTrier(admin);
   const pedidos = await pedidosDoRobo(admin, filiais);
   if (!pedidos.length) return { ...vazio, pulado: "Nada para buscar: os últimos dias já foram lidos hoje." };

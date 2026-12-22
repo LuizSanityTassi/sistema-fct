@@ -10,7 +10,7 @@ import { SMTP_PADRAO, testarSmtp } from "@/lib/email";
 import { testarBunker } from "@/lib/crm/bunker-api";
 import { testarClick } from "@/lib/click/api";
 import { acharEndereco } from "@/lib/micromarketing/google";
-import { chaveBunker, chaveGoogleMapsServico, chavesOmieDe, credenciaisClick, credenciaisTrier, lerSegredos, salvarSegredo, SEGREDOS } from "@/lib/integracoes/segredos";
+import { chaveBunker, chaveGoogleMapsServico, chavesOmieDe, credenciaisClick, credenciaisTrier, lerSegredos, motivoSemTrier, salvarSegredo, SEGREDOS } from "@/lib/integracoes/segredos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
@@ -65,6 +65,7 @@ export async function salvarTrier(_prev: EstadoIntegracao, fd: FormData): Promis
   if (!testar) return { ok: "Credenciais do Trier salvas." };
   try {
     const cred = await credenciaisTrier(supabase);
+    if (cred.erro) return { erro: `Salvo, mas não consegui testar. ${motivoSemTrier(cred)}` };
     if (!cred.usuario || !cred.senha) return { erro: "Salvo, mas ainda falta usuário ou senha para testar." };
     await testarLoginTrier(cred);
     return { ok: "Salvo e testado: o robô entrou no Trier com esse usuário e senha." };
@@ -108,7 +109,7 @@ export async function salvarOmie(_prev: EstadoIntegracao, fd: FormData): Promise
     const avisos = [cache.conta ? null : "conta corrente padrão não achada", cache.categoria ? null : "categoria padrão não achada", cache.departamentosFaltando.length ? `${cache.departamentosFaltando.length} departamento(s) não achado(s)` : null].filter(Boolean);
     return { ok: `Salvo e testado: a Omie ${EMPRESAS_OMIE[empresa]} respondeu (${cache.todos.length} departamentos, ${cache.opcoesConta.length} contas correntes).${avisos.length ? ` Atenção: ${avisos.join("; ")} — ajuste em Conciliação → Omie.` : ""}` };
   } catch (e) {
-    return { erro: `Salvo, mas a Omie recusou: ${mensagem(e)}` };
+    return { erro: `Salvo, mas o teste não passou: ${mensagem(e)}` };
   }
 }
 
@@ -171,7 +172,7 @@ export async function diagnosticarRelatoriosTrier(_prev: EstadoDiagnostico, fd: 
   const filial = texto(fd, "filial").replace(/\D/g, "").replace(/^0+(?=\d)/, "");
   const supabase = await createClient();
   const cred = await credenciaisTrier(supabase);
-  if (!cred.usuario || !cred.senha) return { erro: "Cadastre antes o usuário e a senha do robô do Trier." };
+  if (!cred.usuario || !cred.senha) return { erro: motivoSemTrier(cred) };
   let diag;
   try {
     diag = await diagnosticarTrier(cred, dia, filial);
@@ -206,7 +207,7 @@ export async function diagnosticarRelatoriosVendasTrier(_prev: EstadoDiagnostico
   const filial = texto(fd, "filial").replace(/\D/g, "").replace(/^0+(?=\d)/, "");
   const supabase = await createClient();
   const cred = await credenciaisTrier(supabase);
-  if (!cred.usuario || !cred.senha) return { erro: "Cadastre antes o usuário e a senha do robô do Trier." };
+  if (!cred.usuario || !cred.senha) return { erro: motivoSemTrier(cred) };
   let diag;
   try {
     diag = await diagnosticarVendasTrier(cred, dia, filial);
@@ -248,14 +249,13 @@ export async function salvarBunker(_prev: EstadoIntegracao, fd: FormData): Promi
   revalidatePath("/vendas/crm");
   if (limpar) return { ok: "Chave do Bunker apagada: o CRM volta a ser só pelo arquivo." };
   if (!testar) return { ok: "Chave do Bunker salva." };
-  const ch = await chaveBunker(supabase);
-  if (!ch) return { erro: "Ainda não há chave para testar." };
-  const ontem = diasAtras(1);
   try {
-    const r = await testarBunker(ch, ontem);
+    const ch = await chaveBunker(supabase);
+    if (!ch) return { erro: "Ainda não há chave para testar." };
+    const r = await testarBunker(ch, diasAtras(1));
     return { ok: `Salvo e testado: o Bunker respondeu (${r.total.toLocaleString("pt-BR")} vendas ontem).` };
   } catch (e) {
-    return { erro: `Salvo, mas o Bunker recusou: ${mensagem(e)}` };
+    return { erro: `Salvo, mas o teste não passou: ${mensagem(e)}` };
   }
 }
 
@@ -285,14 +285,14 @@ export async function salvarClick(_prev: EstadoIntegracao, fd: FormData): Promis
   revalidatePath("/vendas/indicadores");
   if (limpar) return { ok: "Usuário do Click apagado: o robô dos Indicadores para." };
   if (!testar) return { ok: "Usuário do Click salvo." };
-  const cred = await credenciaisClick(supabase);
-  if (!cred) return { erro: "Falta o e-mail ou a senha do Click." };
   try {
+    const cred = await credenciaisClick(supabase);
+    if (!cred) return { erro: "Falta o e-mail ou a senha do Click." };
     const r = await testarClick(cred);
     const carga = r.ultimaCarga ? new Date(r.ultimaCarga).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "sem data";
     return { ok: `Salvo e testado: entrei no Click (última carga ${carga}; venda do mês até agora R$ ${r.vendaMes.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, ${r.clientesMes.toLocaleString("pt-BR")} clientes).` };
   } catch (e) {
-    return { erro: `Salvo, mas o Click recusou: ${mensagem(e)}` };
+    return { erro: `Salvo, mas o teste não passou: ${mensagem(e)}` };
   }
 }
 
@@ -316,13 +316,13 @@ export async function salvarGoogleMaps(_prev: EstadoIntegracao, fd: FormData): P
   revalidatePath("/micromarketing");
   if (limpar) return { ok: "Chave do Google apagada: o Micromarketing volta a ser só à mão." };
   if (!testar) return { ok: "Chave do Google salva." };
-  const admin = createAdminClient();
-  const ch = admin ? await chaveGoogleMapsServico(admin) : null;
-  if (!ch) return { erro: "Falta a chave do Google." };
   try {
+    const admin = createAdminClient();
+    const ch = admin ? await chaveGoogleMapsServico(admin) : null;
+    if (!ch) return { erro: "Falta a chave do Google." };
     const r = await acharEndereco(ch, "Praça XV de Novembro, Florianópolis, SC");
     return r ? { ok: `Salvo e testado: o Google achou "${r.endereco}".` } : { erro: "Salvo, mas o Google não achou o endereço de teste." };
   } catch (e) {
-    return { erro: `Salvo, mas o Google recusou: ${mensagem(e)}` };
+    return { erro: `Salvo, mas o teste não passou: ${mensagem(e)}` };
   }
 }

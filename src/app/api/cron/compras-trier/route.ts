@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { importarEspelhoPdf } from "@/lib/compras/importar-espelho";
 import { buscarEspelhoNotasTrier } from "@/lib/conciliacao/trier-robo";
-import { credenciaisTrierServico } from "@/lib/integracoes/segredos";
+import { credenciaisTrierServico, motivoSemTrier } from "@/lib/integracoes/segredos";
 import { cronAutorizado } from "@/lib/seguranca/cron";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { diasAtras, hojeBrasil } from "@/lib/validacao/datas";
@@ -24,7 +24,8 @@ export async function GET(req: Request) {
   const de = hora < 12 ? diasAtras(1) : hoje;
   try {
     const cred = await credenciaisTrierServico(admin);
-    if (!cred.usuario || !cred.senha) return NextResponse.json({ pulado: "O robô do Trier não tem usuário e senha (Administração → Integrações)." }, { headers: semCache });
+    if (cred.erro) throw new Error(cred.erro);
+    if (!cred.usuario || !cred.senha) return NextResponse.json({ pulado: motivoSemTrier(cred) }, { headers: semCache });
     const gerado = await buscarEspelhoNotasTrier(cred, de, hoje, 210_000);
     if ("semMovimento" in gerado) return NextResponse.json({ de, ate: hoje, semMovimento: true }, { headers: semCache });
     const nome = `Trier espelho notas ${de.split("-").reverse().join("-")} a ${hoje.split("-").reverse().join("-")}.pdf`;

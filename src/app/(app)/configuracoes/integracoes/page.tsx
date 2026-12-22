@@ -1,11 +1,13 @@
 import Link from "next/link";
+import { AvisoFalhas } from "@/components/layout/aviso";
 import { PageHeader } from "@/components/layout/page-header";
 import { Ponto } from "@/components/layout/status";
 import { exigirAcesso, semAcesso } from "@/lib/auth/session";
 import { SMTP_PADRAO } from "@/lib/email";
 import { EMPRESAS_OMIE, statusChaves, type EmpresaOmie } from "@/lib/conciliacao/omie-api";
+import { contar, criarLeitor, dados } from "@/lib/data/consulta";
 import { credenciaisTrier, SEGREDOS, statusSegredos } from "@/lib/integracoes/segredos";
-import { formatarDataHora } from "@/lib/formatos";
+import { formatarDataHora, pluralizar } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
 import { diasAtras } from "@/lib/validacao/datas";
 import { diagnosticarRelatoriosTrier, diagnosticarRelatoriosVendasTrier, salvarBunker, salvarClick, salvarGoogleMaps, salvarOmie, salvarSmtp, salvarTrier } from "./actions";
@@ -17,19 +19,20 @@ export const maxDuration = 300;
 
 const Estado = ({ ok, texto }: { ok: boolean; texto: string }) => <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${ok ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}><Ponto tom={ok ? "sucesso" : "atencao"} /> {texto}</span>;
 
-// dia anterior no horário de Brasília (UTC−3), em aaaa-mm-dd
-
 export default async function IntegracoesPage() {
   const sessao = await exigirAcesso("/configuracoes/integracoes");
   if (sessao.papel !== "admin") semAcesso("/configuracoes/integracoes");
   const supabase = await createClient();
-  const [segredos, cred, omie, { count: agentes }, { data: ultimoDiag }, { data: ultimoVendas }] = await Promise.all([
+  const { falhas, ler } = criarLeitor("integracoes");
+  const [segredos, cred, omie, agentes, ultimoDiag, ultimoVendas] = await Promise.all([
     statusSegredos(supabase),
     credenciaisTrier(supabase),
     statusChaves(supabase),
-    supabase.from("conc_agentes").select("id", { count: "exact", head: true }).is("revogado_em", null),
-    supabase.from("integracao_diagnosticos").select("criado_em").eq("sistema", "trier").order("criado_em", { ascending: false }).limit(1).maybeSingle(),
-    supabase.from("integracao_diagnosticos").select("criado_em").eq("sistema", "trier").eq("resumo->>tema", "vendas").order("criado_em", { ascending: false }).limit(1).maybeSingle(),
+    ler("quantos agentes estão ativos", () => contar(supabase.from("conc_agentes").select("id", { count: "exact", head: true }).is("revogado_em", null))),
+    ler("o último diagnóstico do Trier", () => dados(supabase.from("integracao_diagnosticos").select("criado_em").eq("sistema", "trier").order("criado_em", { ascending: false }).limit(1).maybeSingle())),
+    ler("o último diagnóstico de vendas", () =>
+      dados(supabase.from("integracao_diagnosticos").select("criado_em").eq("sistema", "trier").eq("resumo->>tema", "vendas").order("criado_em", { ascending: false }).limit(1).maybeSingle()),
+    ),
   ]);
   const ontem = diasAtras(1);
   const temServiceRole = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
@@ -40,11 +43,12 @@ export default async function IntegracoesPage() {
   return (
     <>
       <PageHeader eyebrow="Administração" titulo="Integrações" descricao="Tudo que precisa de chave ou senha para o sistema conversar com os outros: Trier, Omie, agente do Itaú, e-mail dos avisos e convite por e-mail. Os valores ficam criptografados no banco (Vault) e nunca voltam para a tela." />
+      <AvisoFalhas falhas={falhas} className="mb-4" />
 
       <section className="mb-4 rounded-xl border bg-card p-5">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <h2 className="text-sm font-semibold">Trier — robô dos relatórios</h2>
-          <Estado ok={trierOk} texto={trierOk ? `configurado (${cred.origem === "sistema" ? "aqui" : "ambiente"})` : "falta usuário e senha"} />
+          <Estado ok={trierOk} texto={trierOk ? `configurado (${cred.origem === "sistema" ? "aqui" : "ambiente"})` : cred.erro ? "não consegui ler agora" : "falta usuário e senha"} />
           {quando("trier_senha") && <span className="text-xs text-muted-foreground">senha alterada em {formatarDataHora(quando("trier_senha")!)}</span>}
         </div>
         <p className="mb-3 text-xs text-muted-foreground">
@@ -70,7 +74,7 @@ export default async function IntegracoesPage() {
           <section key={e} className="mb-4 rounded-xl border bg-card p-5">
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-semibold">Omie {EMPRESAS_OMIE[e]} — API de contas a pagar</h2>
-              <Estado ok={omie[e].configurado} texto={omie[e].configurado ? `configurada (${omie[e].origem === "sistema" ? "aqui" : "ambiente"})` : "sem chaves: só planilha"} />
+              <Estado ok={omie[e].configurado} texto={omie[e].configurado ? `configurada (${omie[e].origem === "sistema" ? "aqui" : "ambiente"})` : omie[e].erro ? "não consegui ler agora" : "sem chaves: só planilha"} />
               {segredos[key].atualizadoEm && <span className="text-xs text-muted-foreground">alterada em {formatarDataHora(segredos[key].atualizadoEm!)}</span>}
             </div>
             <p className="mb-3 text-xs text-muted-foreground">
@@ -84,7 +88,7 @@ export default async function IntegracoesPage() {
       <section className="mb-4 rounded-xl border bg-card p-5 text-sm">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <h2 className="text-sm font-semibold">Agente dos .RET do Itaú (PC do Itaú Mailbox)</h2>
-          <Estado ok={temServiceRole} texto={temServiceRole ? `pronto · ${agentes ?? 0} agente(s) ativo(s)` : "precisa de 1 variável no servidor"} />
+          <Estado ok={temServiceRole} texto={temServiceRole ? `pronto · ${agentes === null ? "—" : pluralizar(agentes, "agente ativo", "agentes ativos")}` : "precisa de 1 variável no servidor"} />
         </div>
         <p className="text-muted-foreground">
           A chave de cada PC é gerada em{" "}

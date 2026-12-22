@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { cronAutorizado } from "@/lib/seguranca/cron";
-import { credenciaisTrierServico } from "@/lib/integracoes/segredos";
+import { credenciaisTrierServico, motivoSemTrier } from "@/lib/integracoes/segredos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { diasAtras } from "@/lib/validacao/datas";
 import { coletarVendas, diasDivergentes, pedidosDoRoboVendas } from "@/lib/vendas/coleta";
@@ -21,7 +21,8 @@ export async function GET(req: Request) {
 
   try {
     const cred = await credenciaisTrierServico(admin);
-    if (!cred.usuario || !cred.senha) return NextResponse.json({ pulado: "O robô do Trier não tem usuário e senha (Administração → Integrações)." }, { headers: semCache });
+    if (cred.erro) throw new Error(cred.erro);
+    if (!cred.usuario || !cred.senha) return NextResponse.json({ pulado: motivoSemTrier(cred) }, { headers: semCache });
     // dias que não batem com a venda por horário entram no começo da lista (pedidosDoRoboVendas); aqui só fica no log
     const divergentes = await diasDivergentes(admin).catch(() => ({ dias: [] }));
     if (divergentes.dias.length) console.log("[cron vendas-trier] relendo dias diferentes da venda por horário", JSON.stringify(divergentes.dias.map((d) => `${d.data}: ${d.detalhe}`)));

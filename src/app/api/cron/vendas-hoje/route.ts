@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { after, NextResponse } from "next/server";
-import { credenciaisTrierServico } from "@/lib/integracoes/segredos";
+import { credenciaisTrierServico, motivoSemTrier } from "@/lib/integracoes/segredos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { coletarVendas, lerReceitasGuardadas, pedidosDeHoje, receitaPendente } from "@/lib/vendas/coleta";
 import { coletarHorario, lerHorarioGuardados, pedidosHorario } from "@/lib/vendas/horario";
@@ -26,7 +26,11 @@ export async function GET(req: Request) {
   if (!confere) return NextResponse.json({ erro: "Não autorizado." }, { status: 401, headers: semCache });
 
   const cred = await credenciaisTrierServico(admin);
-  if (!cred.usuario || !cred.senha) return NextResponse.json({ pulado: "O robô do Trier não tem usuário e senha (Administração → Integrações)." }, { headers: semCache });
+  if (cred.erro) {
+    console.error("[cron vendas-hoje]", cred.erro);
+    return NextResponse.json({ erro: motivoSemTrier(cred) }, { status: 503, headers: semCache });
+  }
+  if (!cred.usuario || !cred.senha) return NextResponse.json({ pulado: motivoSemTrier(cred) }, { headers: semCache });
 
   after(async () => {
     try {

@@ -16,6 +16,7 @@ import { podeConciliar } from "@/lib/conciliacao/permissoes";
 import { CATEGORIA_LABEL, GRUPO_LABEL, type GrupoItem } from "@/lib/conciliacao/rotulos";
 import { anomaliaGrave, type ResumoAnomalia } from "@/lib/conciliacao/servico";
 import { chavesDoFiltro, contagemAbas, resumoDoPeriodo, lerFiltrosItens, listarItens, mapaFiliais, obterConciliacao, obterConfig, TAMANHO_PAGINA_ITENS } from "@/lib/data/conciliacao";
+import { dados } from "@/lib/data/consulta";
 import { formatarData, formatarDataHora, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { COOKIE_VENC, comDatasGuardadas } from "@/lib/conciliacao/datas-filtro";
 import { INICIO_OPERACAO } from "@/lib/operacao";
@@ -123,12 +124,12 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
     aba === "omie"
       ? await (async () => {
           const supabase = await createClient();
-          const [contas, config, { data: cfgs }] = await Promise.all([
+          const [contas, config, cfgs] = await Promise.all([
             contasAEnviar(supabase, c.id, grupoAberto),
             obterConfig<ConfigOmie>("omie", CONFIG_OMIE_PADRAO),
-            supabase.from("conc_config").select("chave, valor").in("chave", ["omie_cache_nazario", "omie_cache_varela", "omie_nazario", "omie_varela"]),
+            dados(supabase.from("conc_config").select("chave, valor").in("chave", ["omie_cache_nazario", "omie_cache_varela", "omie_nazario", "omie_varela"])),
           ]);
-          const cfg = new Map((cfgs ?? []).map((x) => [x.chave, x.valor]));
+          const cfg = new Map(cfgs.map((x) => [x.chave, x.valor]));
           const ch = await statusChaves(supabase);
           const status = (e: EmpresaOmie) => {
             const cache = cfg.get(`omie_cache_${e}`) as CacheOmie | undefined;

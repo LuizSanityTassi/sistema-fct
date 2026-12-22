@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
-import { credenciaisTrier } from "@/lib/integracoes/segredos";
+import { credenciaisTrier, motivoSemTrier } from "@/lib/integracoes/segredos";
 import { createClient } from "@/lib/supabase/server";
 import { ehData } from "@/lib/validacao/datas";
 import { coletarVendas, ehRelatorioVendas, ontemNoBrasil, pedidosDoPeriodo, pedidosPendentes } from "@/lib/vendas/coleta";
@@ -33,7 +33,7 @@ export async function buscarVendasAgora(prev: EstadoBuscaVendas, fd: FormData): 
   const forcar = fd.get("forcar") === "1" && !prev.restantes;
   const supabase = await createClient();
   const cred = await credenciaisTrier(supabase);
-  if (!cred.usuario || !cred.senha) return { erro: "Cadastre antes o usuário e a senha do robô do Trier (Administração → Integrações)." };
+  if (!cred.usuario || !cred.senha) return { erro: motivoSemTrier(cred) };
   const todos = pedidosDoPeriodo(de, ate, relatorios);
   const pedidos = forcar ? todos : await pedidosPendentes(supabase, todos);
   if (!pedidos.length) return { ok: "Esse período já foi todo buscado. Marque “buscar de novo” para trazer outra vez." };

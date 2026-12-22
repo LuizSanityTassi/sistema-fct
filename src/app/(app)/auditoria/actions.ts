@@ -128,7 +128,7 @@ export async function buscarPreco(codigo: string): Promise<ResultadoPreco> {
         dados: r.diag as unknown as Json,
       });
       if (r.produto) return { produto: { codigo: c, descricao: r.produto.descricao, preco: r.produto.preco, precoLiquido: r.produto.precoLiquido, origem: "trier" } };
-    } else motivoTrier = "login do Trier não configurado em Integrações";
+    } else motivoTrier = motivoSemTrier(cred);
   }
   const supabase = await createClient();
   const { data } = await supabase.from("aud_precos").select("codigo, descricao, preco").eq("codigo", c).maybeSingle();

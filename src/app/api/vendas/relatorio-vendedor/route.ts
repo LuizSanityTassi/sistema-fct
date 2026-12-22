@@ -4,7 +4,7 @@ import { z } from "zod";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { gerarRelatorioAvulsoTrier, type PassoAntesTrier } from "@/lib/conciliacao/trier-robo";
-import { credenciaisTrier } from "@/lib/integracoes/segredos";
+import { credenciaisTrier, motivoSemTrier } from "@/lib/integracoes/segredos";
 import type { Json } from "@/lib/supabase/types";
 import { createClient } from "@/lib/supabase/server";
 import { ehData } from "@/lib/validacao/datas";
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
 
   const supabase = await createClient();
   const cred = await credenciaisTrier(supabase);
-  if (!cred.usuario || !cred.senha) return NextResponse.json({ erro: "O robô do Trier não está configurado." }, { status: 400 });
+  if (!cred.usuario || !cred.senha) return NextResponse.json({ erro: motivoSemTrier(cred) }, { status: cred.erro ? 503 : 400 });
 
   const antes: PassoAntesTrier[] = [
     // a tela avisa o servidor quando muda o tipo do relatório

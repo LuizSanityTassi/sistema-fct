@@ -4,9 +4,10 @@
 // Uma rodada por dia já basta; as outras do dia só rodam se chegou arquivo novo do banco depois da última.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { montarMapaFiliais } from "@/lib/data/conciliacao";
-import type { CredenciaisTrier } from "@/lib/integracoes/segredos";
+import { motivoSemTrier, type CredenciaisTrier } from "@/lib/integracoes/segredos";
 import type { Database, Json } from "@/lib/supabase/types";
 import { diaBrasil } from "@/lib/validacao/datas";
+import { DIAS_RETORNO_RECENTE } from "./rodada";
 import { FAIXAS_PADRAO } from "./rotulos";
 import { executarConciliacao, guardarArquivo } from "./servico";
 import { buscarRelatorioTrier, CONFIG_TRIER_PADRAO, statusTrier, TrierErro, type ConfigTrier, type PassoTrier0010 } from "./trier-robo";
@@ -19,8 +20,6 @@ export const CHAVE_AUTOMATICA = "automatica";
 const MAX_DDA = 400;
 /** Sem tempo para mais uma faixa depois disto (a função da Vercel vai até 300 s). */
 const PRAZO_FAIXAS_MS = 240_000;
-/** Faixa só concilia se chegou retorno do banco dela há no máximo isto (com arquivo velho, todo título viraria "só no Trier"). */
-const DIAS_RETORNO_RECENTE = 3;
 /** Filiais com retorno do banco nestes últimos dias são as conciliadas (título do Trier de filial sem retorno fica de fora). */
 const DIAS_COBERTURA = 7;
 /**
@@ -45,11 +44,13 @@ const horaBrasil = (d: Date) => new Intl.DateTimeFormat("pt-BR", { timeZone: "Am
 const mensagem = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 async function lerConfig<T>(c: Cliente, chave: string, padrao: T): Promise<T> {
-  const { data } = await c.from("conc_config").select("valor").eq("chave", chave).maybeSingle();
+  const { data, error } = await c.from("conc_config").select("valor").eq("chave", chave).maybeSingle();
+  if (error) throw new Error(`Não consegui ler a configuração "${chave}": ${error.message}`);
   return (data?.valor as T | undefined) ?? padrao;
 }
 
-export const ultimaAutomatica = (c: Cliente) => lerConfig<ResultadoAutomatica | null>(c, CHAVE_AUTOMATICA, null);
+/** Resultado da última rodada; null se nunca rodou. Erro do banco vira exceção. */
+export const lerUltimaAutomatica = (c: Cliente) => lerConfig<ResultadoAutomatica | null>(c, CHAVE_AUTOMATICA, null);
 
 async function guardarResultado(c: Cliente, r: ResultadoAutomatica, userId: string | null) {
   const { error } = await c.from("conc_config").upsert({ chave: CHAVE_AUTOMATICA, valor: r as unknown as Json, atualizado_em: r.quando, atualizado_por: userId }, { onConflict: "chave" });
@@ -77,7 +78,7 @@ export async function rodarConciliacaoAutomatica(c: Cliente, cred: CredenciaisTr
     return r;
   };
 
-  if (!statusTrier(cred).configurado) return fim({ pulado: "O robô do Trier não tem usuário e senha (Administração → Integrações)." });
+  if (!statusTrier(cred).configurado) return fim(cred.erro ? { erro: motivoSemTrier(cred) } : { pulado: motivoSemTrier(cred) });
   const cfgTrier = await lerConfig<ConfigTrier>(c, "trier", CONFIG_TRIER_PADRAO);
   const desde = diaBrasil(new Date(agora.getTime() - cfgTrier.diasAntes * 86_400_000));
 
@@ -98,7 +99,7 @@ export async function rodarConciliacaoAutomatica(c: Cliente, cred: CredenciaisTr
   if (!dda.length) return fim({ pulado: "Nenhum retorno de DDA do banco no sistema: instale o agente no servidor que recebe os .RET do Itaú ou envie em Conciliação → Arquivos." });
 
   if (!opcoes.forcar) {
-    const ultima = await ultimaAutomatica(c);
+    const ultima = await lerUltimaAutomatica(c);
     const rodouHoje = ultima && !ultima.pulado && !ultima.erro && ultima.faixas.some((f) => f.id) && diaBrasil(new Date(ultima.quando)) === diaBrasil(agora);
     // retorno novo = arquivo que chegou depois da última rodada e tem boleto (um .RET só com cabeçalho de lote não acorda o robô)
     const temBoleto = (a: { meta: unknown }) => Number((a.meta as { qtd?: number | string } | null)?.qtd ?? 1) > 0;
@@ -111,7 +112,7 @@ export async function rodarConciliacaoAutomatica(c: Cliente, cred: CredenciaisTr
   const filiais = await montarMapaFiliais(c);
   let trierId = "";
   // relatório do Trier buscado há pouco (à mão ou na rodada anterior) serve: poupa minutos de Trier
-  const { data: recente } = await c
+  const { data: recente, error: erroRecente } = await c
     .from("conc_arquivos")
     .select("id, nome, meta")
     .eq("tipo", "trier")
@@ -121,6 +122,7 @@ export async function rodarConciliacaoAutomatica(c: Cliente, cred: CredenciaisTr
     .order("enviado_em", { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (erroRecente) return fim({ erro: `Não consegui conferir o relatório do Trier já guardado: ${erroRecente.message}` });
   if (recente) {
     trierId = recente.id;
     r.trier = { id: recente.id, nome: recente.nome, periodo: (recente.meta as { robo?: { periodo?: string } } | null)?.robo?.periodo ?? "", repetido: true };
@@ -156,7 +158,7 @@ export async function rodarConciliacaoAutomatica(c: Cliente, cred: CredenciaisTr
   const ha = (dias: number) => new Date(agora.getTime() - dias * 86_400_000).toISOString();
 
   // Trier enviado à mão nos últimos dias: cada filial fica com o relatório mais novo que a traz (no lugar do robô)
-  const { data: manuais } = await c
+  const { data: manuais, error: erroManuais } = await c
     .from("conc_arquivos")
     .select("id, nome, enviado_em, meta")
     .eq("tipo", "trier")
@@ -164,6 +166,8 @@ export async function rodarConciliacaoAutomatica(c: Cliente, cred: CredenciaisTr
     .is("arquivado_em", null)
     .gte("enviado_em", ha(DIAS_TRIER_MANUAL))
     .order("enviado_em", { ascending: false });
+  // sem essa lista, os títulos das filiais com relatório à mão sairiam do robô, que não as alcança
+  if (erroManuais) return fim({ erro: `Não consegui ler os relatórios do Trier enviados à mão: ${erroManuais.message}` });
   const donoManual = new Map<number, { id: string; nome: string }>();
   for (const m of manuais ?? []) {
     for (const f of ((m.meta as { filiais?: number[] } | null)?.filiais ?? [])) if (!donoManual.has(f)) donoManual.set(f, { id: m.id, nome: m.nome });

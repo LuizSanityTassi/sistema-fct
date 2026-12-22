@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { ResultadoAcao } from "@/components/layout/confirmar-acao";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { gerarTokenAgente, hashToken } from "@/lib/conciliacao/agentes";
@@ -10,14 +11,13 @@ import { guardarArquivo, type ResultadoUpload } from "@/lib/conciliacao/servico"
 import { buscarRelatorioTrier, CONFIG_TRIER_PADRAO, statusTrier, testarLoginTrier, TrierErro, type ConfigTrier } from "@/lib/conciliacao/trier-robo";
 import { obterConfig } from "@/lib/data/conciliacao";
 import { ehUuid } from "@/lib/data/filiais";
-import { credenciaisTrier } from "@/lib/integracoes/segredos";
+import { credenciaisTrier, motivoSemTrier } from "@/lib/integracoes/segredos";
 import { createClient } from "@/lib/supabase/server";
-
-const SEM_CREDENCIAIS = "O robô ainda não tem usuário e senha do Trier: o administrador cadastra em Administração → Integrações.";
 
 export type EstadoTrier = { erro?: string; ok?: string; resultado?: ResultadoUpload; periodo?: string };
 export type EstadoAgente = { erro?: string; token?: string; nome?: string };
 export type EstadoAutomatica = { erro?: string; resultado?: ResultadoAutomatica };
+export type EstadoConfigTrier = { erro?: string; ok?: string };
 
 function inteiro(fd: FormData, nome: string, padrao: number, min: number, max: number) {
   const n = Number.parseInt(String(fd.get(nome) ?? ""), 10);
@@ -36,10 +36,10 @@ export async function buscarTrier(_prev: EstadoTrier, fd: FormData): Promise<Est
   if (!podeConciliar(sessao.papel)) return { erro: "Só Administrador e Financeiro buscam do Trier." };
   const supabase = await createClient();
   const cred = await credenciaisTrier(supabase);
-  if (!statusTrier(cred).configurado) return { erro: SEM_CREDENCIAIS };
-  const padrao = await obterConfig<ConfigTrier>("trier", CONFIG_TRIER_PADRAO);
-  const cfg: ConfigTrier = { diasAntes: inteiro(fd, "diasAntes", padrao.diasAntes, 0, 90), diasDepois: inteiro(fd, "diasDepois", padrao.diasDepois, 1, 180) };
+  if (!statusTrier(cred).configurado) return { erro: motivoSemTrier(cred) };
   try {
+    const padrao = await obterConfig<ConfigTrier>("trier", CONFIG_TRIER_PADRAO);
+    const cfg: ConfigTrier = { diasAntes: inteiro(fd, "diasAntes", padrao.diasAntes, 0, 90), diasDepois: inteiro(fd, "diasDepois", padrao.diasDepois, 1, 180) };
     const r = await buscarRelatorioTrier(cred, cfg);
     await guardarRastroTrier(supabase, { ok: true, periodo: r.periodo, rastro: r.rastro });
     const copia = new Uint8Array(r.conteudo);
@@ -55,7 +55,7 @@ export async function buscarTrier(_prev: EstadoTrier, fd: FormData): Promise<Est
 }
 
 /** Roda já a conciliação automática (relatório do Trier + retornos do banco → uma conciliação por faixa), mesmo sem arquivo novo. */
-export async function rodarAutomaticaAgora(_prev: EstadoAutomatica, _fd: FormData): Promise<EstadoAutomatica> {
+export async function rodarAutomaticaAgora(): Promise<EstadoAutomatica> {
   const sessao = await getSessao();
   if (!podeConciliar(sessao.papel)) return { erro: "Só Administrador e Financeiro rodam a conciliação." };
   const supabase = await createClient();
@@ -71,11 +71,11 @@ export async function rodarAutomaticaAgora(_prev: EstadoAutomatica, _fd: FormDat
 }
 
 /** Só testa usuário e senha do robô. */
-export async function testarTrier(_prev: EstadoTrier, _fd: FormData): Promise<EstadoTrier> {
+export async function testarTrier(): Promise<EstadoTrier> {
   const sessao = await getSessao();
   if (!podeConciliar(sessao.papel)) return { erro: "Sem permissão." };
   const cred = await credenciaisTrier(await createClient());
-  if (!statusTrier(cred).configurado) return { erro: SEM_CREDENCIAIS };
+  if (!statusTrier(cred).configurado) return { erro: motivoSemTrier(cred) };
   try {
     await testarLoginTrier(cred);
     return { ok: "Login no Trier OK: usuário e senha do robô funcionam." };
@@ -85,15 +85,16 @@ export async function testarTrier(_prev: EstadoTrier, _fd: FormData): Promise<Es
 }
 
 /** Período padrão da busca (dias antes/depois de hoje). Só admin. */
-export async function salvarConfigTrier(fd: FormData) {
+export async function salvarConfigTrier(_prev: EstadoConfigTrier, fd: FormData): Promise<EstadoConfigTrier> {
   const sessao = await getSessao();
-  if (!podeConfigurarConciliacao(sessao.papel)) return;
+  if (!podeConfigurarConciliacao(sessao.papel)) return { erro: "Só o administrador muda o período padrão." };
   const valor: ConfigTrier = { diasAntes: inteiro(fd, "diasAntes", CONFIG_TRIER_PADRAO.diasAntes, 0, 90), diasDepois: inteiro(fd, "diasDepois", CONFIG_TRIER_PADRAO.diasDepois, 1, 180) };
   const supabase = await createClient();
   const { error } = await supabase.from("conc_config").upsert({ chave: "trier", valor, atualizado_em: new Date().toISOString(), atualizado_por: sessao.id }, { onConflict: "chave" });
-  if (error) throw new Error(error.message);
+  if (error) return { erro: `Não consegui salvar o período padrão: ${error.message}` };
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "conc_config", registroId: null, novo: { chave: "trier", ...valor } });
   revalidatePath("/conciliacao/robos");
+  return { ok: "Período padrão salvo." };
 }
 
 /** Gera a chave de um agente (aparece uma vez; o banco guarda só o hash). Só admin. */
@@ -112,14 +113,15 @@ export async function criarAgente(_prev: EstadoAgente, fd: FormData): Promise<Es
 }
 
 /** Revoga a chave (o agente para de conseguir enviar). Só admin. */
-export async function revogarAgente(fd: FormData) {
+export async function revogarAgente(fd: FormData): Promise<ResultadoAcao> {
   const sessao = await getSessao();
-  if (!podeConfigurarConciliacao(sessao.papel)) return;
+  if (!podeConfigurarConciliacao(sessao.papel)) return { erro: "Só o administrador revoga chaves de agente." };
   const id = String(fd.get("id") ?? "");
-  if (!ehUuid(id)) return;
+  if (!ehUuid(id)) return { erro: "Chave inválida. Atualize a página." };
   const supabase = await createClient();
   const { data, error } = await supabase.from("conc_agentes").update({ revogado_em: new Date().toISOString() }).eq("id", id).is("revogado_em", null).select("nome").maybeSingle();
-  if (error) throw new Error(error.message);
-  if (data) await registrarAuditoria(supabase, { userId: sessao.id, acao: "inativar", entidade: "conc_agentes", registroId: id, novo: { nome: data.nome, revogado: true } });
+  if (error) return { erro: `Não consegui revogar: a chave continua valendo. ${error.message}` };
+  if (!data) return { erro: "Essa chave já estava revogada ou não existe mais. Atualize a página." };
+  await registrarAuditoria(supabase, { userId: sessao.id, acao: "inativar", entidade: "conc_agentes", registroId: id, novo: { nome: data.nome, revogado: true } });
   revalidatePath("/conciliacao/robos");
 }

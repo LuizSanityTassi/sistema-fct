@@ -8,7 +8,7 @@ import { podeEscreverCompras } from "@/lib/compras/permissao";
 import { lerPrePedido, type PedidoLido } from "@/lib/compras/pre-pedido";
 import { caminhoDeEspelho, ehPedidoDoDia } from "@/lib/compras/rotulos";
 import { buscarEspelhoNotasTrier } from "@/lib/conciliacao/trier-robo";
-import { credenciaisTrier, credenciaisTrierServico } from "@/lib/integracoes/segredos";
+import { credenciaisTrier, credenciaisTrierServico, motivoSemTrier } from "@/lib/integracoes/segredos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { ehData, hojeBrasil } from "@/lib/validacao/datas";
@@ -198,7 +198,7 @@ export async function buscarEspelhoNoTrier(_prev: EstadoImportacao, fd: FormData
   // a senha do robô é lida com a chave de serviço (o Compras não lê os segredos); nunca sai do servidor
   const admin = createAdminClient();
   const cred = admin ? await credenciaisTrierServico(admin) : await credenciaisTrier(supabase);
-  if (!cred.usuario || !cred.senha) return { erro: "O robô do Trier não tem usuário e senha: o administrador configura em Administração → Integrações." };
+  if (!cred.usuario || !cred.senha) return { erro: motivoSemTrier(cred) };
   let gerado: Awaited<ReturnType<typeof buscarEspelhoNotasTrier>>;
   try {
     gerado = await buscarEspelhoNotasTrier(cred, de, ate, 200_000);
