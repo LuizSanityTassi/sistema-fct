@@ -714,6 +714,61 @@ export type Database = {
         }
         Relationships: []
       }
+      conc_avisos_liberados: {
+        Row: {
+          chave: string | null
+          conciliacao_id: string | null
+          desfeito_em: string | null
+          desfeito_por: string | null
+          id: string
+          liberado_em: string
+          liberado_por: string | null
+          observacao: string | null
+          raiz: string
+          tipo: string
+          valor: string
+        }
+        Insert: {
+          chave?: string | null
+          conciliacao_id?: string | null
+          desfeito_em?: string | null
+          desfeito_por?: string | null
+          id?: string
+          liberado_em?: string
+          liberado_por?: string | null
+          observacao?: string | null
+          raiz: string
+          tipo: string
+          valor: string
+        }
+        Update: {
+          desfeito_em?: string | null
+          desfeito_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conc_avisos_liberados_conciliacao_id_fkey"
+            columns: ["conciliacao_id"]
+            isOneToOne: false
+            referencedRelation: "conc_conciliacoes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conc_avisos_liberados_desfeito_por_fkey"
+            columns: ["desfeito_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conc_avisos_liberados_liberado_por_fkey"
+            columns: ["liberado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       conc_arquivos: {
         Row: {
           arquivado_em: string | null
@@ -3367,9 +3422,11 @@ export type Database = {
           momento: string
           nsr: number
           origem: string
+          pelo_portal: boolean | null
           precisao_m: number | null
           registrado_por: string | null
           relogio_branch_id: string | null
+          sessao_relogio: string | null
           tipo: string
         }
         Insert: {
@@ -3390,9 +3447,11 @@ export type Database = {
           momento: string
           nsr?: never
           origem?: string
+          pelo_portal?: boolean | null
           precisao_m?: number | null
           registrado_por?: string | null
           relogio_branch_id?: string | null
+          sessao_relogio?: string | null
           tipo: string
         }
         Update: {
@@ -3413,9 +3472,11 @@ export type Database = {
           momento?: string
           nsr?: never
           origem?: string
+          pelo_portal?: boolean | null
           precisao_m?: number | null
           registrado_por?: string | null
           relogio_branch_id?: string | null
+          sessao_relogio?: string | null
           tipo?: string
         }
         Relationships: [
@@ -9370,6 +9431,10 @@ export type Database = {
         Args: { p_ids: string[]; p_qtds: number[] }
         Returns: undefined
       }
+      conc_fornecedor_habitos: {
+        Args: { p_gi?: boolean; p_raizes: string[] }
+        Returns: { habitos: Json; raiz: string; valores: Json }[]
+      }
       conc_fornecedor_historico: {
         Args: { p_raizes: string[] }
         Returns: {
@@ -9762,8 +9827,11 @@ export type Database = {
       recursos_ligados: { Args: never; Returns: string[] }
       robo_execucao_abrir: { Args: { p_rotina: string }; Returns: string }
       robo_saude: { Args: never; Returns: { rotina: string; ultima_em: string; ultima_situacao: string; ultimo_resumo: string | null; ultimo_sucesso_em: string | null; falhas_seguidas: number; rodadas_7d: number; falhas_7d: number }[] }
+      sangrias_totais: { Args: { p_de: string; p_ate: string; p_filial?: string; p_conta?: string }; Returns: { situacao: string; qtd: number; valor: number }[] }
       rh_socio_da_empresa: { Args: { p_empresa: string }; Returns: { nome: string | null; cpf: string | null }[] }
       ponto_registrar_digital: { Args: { p_desafio: string; p_dedo: number; p_assinatura: string; p_tipo: string | null; p_dispositivo: string | null; p_ip: string | null }; Returns: Json }
+      ponto_registrar_digital_servidor: { Args: { p_usuario: string; p_desafio: string; p_dedo: number; p_assinatura: string; p_tipo: string | null; p_dispositivo: string | null; p_ip: string | null }; Returns: Json }
+      ponto_registrar_servidor: { Args: { p_usuario: string; p_employee: string; p_tipo: string | null; p_pin: string; p_dispositivo: string | null; p_ip: string | null; p_branch: string | null }; Returns: Json }
       rh_documento_devolver_assinado: { Args: { p_documento: string; p_caminho: string }; Returns: undefined }
       ponto_remover_digital: { Args: { p_employee: string; p_dedo: number }; Returns: undefined }
       ponto_tem_pin: { Args: { p_employees: string[] }; Returns: string[] }

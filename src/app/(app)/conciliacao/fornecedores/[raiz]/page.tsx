@@ -1,16 +1,22 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { TriangleAlert } from "lucide-react";
 import { AvisoFalhas } from "@/components/layout/aviso";
+import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { Indisponivel } from "@/components/layout/indisponivel";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
+import { avisosDoBoleto, type Liberacao, SEM_DECISOES } from "@/lib/conciliacao/anomalias";
+import { decisoesDeAviso } from "@/lib/conciliacao/historico";
+import { podeConciliar } from "@/lib/conciliacao/permissoes";
 import { PROBLEMA_LABEL, type Problema } from "@/lib/conciliacao/rotulos";
 import { criarLeitor } from "@/lib/data/consulta";
 import { aprendizadoDaRaiz, boletosFornecedor, ehRaiz, fichaFornecedor, formatarCnpj, formatarRaiz, LIMITE_LISTA, LIMITE_PENDENCIAS, nomeBanco, pendenciasDaRaiz } from "@/lib/data/fornecedores";
 import { formatarData, formatarDataHora, formatarMoeda, pluralizar } from "@/lib/formatos";
+import { createClient } from "@/lib/supabase/server";
+import { desfazerLiberacao } from "../../actions";
+import { AvisosBoleto } from "../../avisos-boleto";
 import { BadgeCategoria, BadgeStatusPendencia, Filial } from "../../badges-conc";
 
 export const metadata = { title: "Ficha do fornecedor" };
@@ -25,16 +31,19 @@ function Kpi({ rotulo, valor, nota, tom }: { rotulo: string; valor: string; nota
   );
 }
 
+const liberado = (l: Liberacao) => (l.tipo === "banco" ? `Banco ${nomeBanco(l.valor)}` : l.tipo === "cnpj" ? `CNPJ ${formatarCnpj(l.valor)}` : "Fornecedor");
+
 export default async function FichaFornecedorPage({ params }: PageProps<"/conciliacao/fornecedores/[raiz]">) {
-  const [, { raiz }] = await Promise.all([exigirAcesso("/conciliacao/fornecedores"), params]);
+  const [sessao, { raiz }] = await Promise.all([exigirAcesso("/conciliacao/fornecedores"), params]);
   if (!ehRaiz(raiz)) notFound();
   const { falhas, ler } = criarLeitor("conciliacao/fornecedores/[raiz]");
   const RESUMO = "o resumo do fornecedor";
-  const [ficha, boletos, aprendido, pendencias] = await Promise.all([
+  const [ficha, boletos, aprendido, pendencias, decisoes] = await Promise.all([
     ler(RESUMO, () => fichaFornecedor(raiz)),
     ler("os boletos", () => boletosFornecedor(raiz)),
     ler("as correspondências aprendidas", () => aprendizadoDaRaiz(raiz)),
     ler("as pendências abertas", () => pendenciasDaRaiz(raiz)),
+    ler("os avisos já liberados", async () => decisoesDeAviso(await createClient(), raiz)),
   ]);
 
   if (!ficha) {
@@ -55,6 +64,8 @@ export default async function FichaFornecedorPage({ params }: PageProps<"/concil
       </>
     );
   }
+  const podeLiberar = !!decisoes && podeConciliar(sessao.papel);
+  const liberacoes = [...(decisoes?.liberados.values() ?? [])];
   const pctAuto = ficha.boletos ? Math.round((ficha.exatos / ficha.boletos) * 100) : 0;
 
   return (
@@ -114,7 +125,38 @@ export default async function FichaFornecedorPage({ params }: PageProps<"/concil
               <li key={b}>{nomeBanco(b)}</li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-muted-foreground">Boleto de banco ou CNPJ novo para este fornecedor gera aviso (banco diferente bloqueia o envio ao Omie).</p>
+          <p className="mt-2 text-xs text-muted-foreground">Boleto de banco ou CNPJ novo para este fornecedor gera aviso{decisoes ? " até alguém conferir e liberar" : ""} (banco diferente bloqueia o envio ao Omie).</p>
+          {liberacoes.length > 0 && (
+            <>
+              <p className="mt-3 mb-1 sobrescrito">Conferidos e liberados</p>
+              <ul className="space-y-1 text-xs">
+                {liberacoes.map((l) => (
+                  <li key={l.id} className="flex flex-wrap items-center gap-x-2">
+                    <span className="min-w-0 flex-1 basis-40">
+                      {liberado(l)}{" "}
+                      <span className="text-muted-foreground">
+                        por {l.quem ?? "—"} em {formatarDataHora(l.liberado_em)}
+                        {l.observacao ? `: ${l.observacao}` : ""}
+                      </span>
+                    </span>
+                    {podeLiberar && (
+                      <ConfirmarAcao
+                        titulo="Desfazer esta liberação?"
+                        descricao={`${liberado(l)}: o aviso volta a valer na hora para os boletos deste fornecedor, até alguém liberar de novo.${l.tipo === "banco" ? " O envio ao Omie volta a travar." : ""}`}
+                        rotuloBotao="Desfazer"
+                        rotuloAcessivel={`Desfazer a liberação: ${liberado(l)}`}
+                        rotuloConfirmar="Desfazer"
+                        variant="ghost"
+                        tamanho="xs"
+                        action={desfazerLiberacao}
+                        campos={{ id: l.id }}
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </section>
         <section className="rounded-xl border bg-card p-4 text-sm">
           <h2 className="mb-2 text-sm font-semibold">No Trier e de-para aprendido</h2>
@@ -208,35 +250,29 @@ export default async function FichaFornecedorPage({ params }: PageProps<"/concil
             </TableRow>
           </TableHeader>
           <TableBody>
-            {boletos.map((b) => {
-              const anom = Array.isArray(b.anomalias) ? (b.anomalias as string[]) : [];
-              return (
-                <TableRow key={b.chave}>
-                  <TableCell className="tabular-nums">
-                    <Link href={`/conciliacao/${b.conciliacao_id}?aba=${b.grupo}&q=${encodeURIComponent((b.cnpj_num ?? "").slice(-6))}`} className="hover:underline">
-                      {formatarData(b.vencimento)}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    <Filial filial={b.filial} />
-                  </TableCell>
-                  <TableCell>
-                    <p className="font-medium">{b.beneficiario}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {b.fornecedor && b.fornecedor !== b.beneficiario ? `Trier: ${b.fornecedor}` : ""}
-                      {b.fornecedor_real ? ` · fornecedor real: ${b.fornecedor_real}` : ""}
-                    </p>
-                    {anom.length > 0 && <p className="text-xs font-semibold text-orange-700">
-                        <TriangleAlert className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />
-                        {anom.join(" • ")}
-                      </p>}
-                  </TableCell>
-                  <TableCell className={`text-right tabular-nums ${b.fora_padrao ? "font-semibold text-orange-700" : ""}`}>{formatarMoeda(b.valor)}</TableCell>
-                  <TableCell className="hidden text-xs text-muted-foreground md:table-cell">{nomeBanco(b.banco)}</TableCell>
-                  <TableCell className="hidden md:table-cell">{b.categoria && <BadgeCategoria categoria={b.categoria} />}</TableCell>
-                </TableRow>
-              );
-            })}
+            {boletos.map((b) => (
+              <TableRow key={b.chave}>
+                <TableCell className="tabular-nums">
+                  <Link href={`/conciliacao/${b.conciliacao_id}?aba=${b.grupo}&q=${encodeURIComponent((b.cnpj_num ?? "").slice(-6))}`} className="hover:underline">
+                    {formatarData(b.vencimento)}
+                  </Link>
+                </TableCell>
+                <TableCell>
+                  <Filial filial={b.filial} />
+                </TableCell>
+                <TableCell>
+                  <p className="font-medium">{b.beneficiario}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {b.fornecedor && b.fornecedor !== b.beneficiario ? `Trier: ${b.fornecedor}` : ""}
+                    {b.fornecedor_real ? ` · fornecedor real: ${b.fornecedor_real}` : ""}
+                  </p>
+                  <AvisosBoleto avisos={avisosDoBoleto(b.anomalias, { barra: b.banco, cnpj: b.cnpj_num }, decisoes ?? SEM_DECISOES)} conciliacao={b.conciliacao_id} chave={b.chave} fornecedor={b.beneficiario} podeLiberar={podeLiberar} />
+                </TableCell>
+                <TableCell className={`text-right tabular-nums ${b.fora_padrao ? "font-semibold text-orange-700" : ""}`}>{formatarMoeda(b.valor)}</TableCell>
+                <TableCell className="hidden text-xs text-muted-foreground md:table-cell">{nomeBanco(b.banco)}</TableCell>
+                <TableCell className="hidden md:table-cell">{b.categoria && <BadgeCategoria categoria={b.categoria} />}</TableCell>
+              </TableRow>
+            ))}
           </TableBody>
         </Table>
         )}

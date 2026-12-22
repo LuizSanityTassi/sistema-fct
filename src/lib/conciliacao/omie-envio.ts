@@ -13,7 +13,9 @@ import { Omie, type ConfigOmie, type ItemOmie, type LinhaOmie } from "./omie";
 import { mapaFiliais, obterConfig } from "@/lib/data/conciliacao";
 import { hojeBrasil } from "@/lib/validacao/datas";
 import { chavesOmieServico } from "@/lib/integracoes/segredos";
+import { anomaliaGrave, avisosAbertos, type DecisoesDeAviso, SEM_DECISOES } from "./anomalias";
 import { conferirDuplicidade, normalizarBarra, type Bloqueio, type ContaConferir } from "./duplicidade";
+import { decisoesDeAviso } from "./historico";
 import { LIMITE_LANCAMENTO_API, proximoLote } from "./rotulos";
 import { buscarCadastros, chavesOmie, EMPRESAS_OMIE, lancarContas, todosTitulosOmie, type CacheOmie, type Chaves, type ContaApi, type EmpresaOmie, type ResultadoLancamento } from "./omie-api";
 import { OMIE_MODELO_B64 } from "./omie-modelo";
@@ -124,21 +126,20 @@ export type ContaEnvio = {
   enviadoEm: string | null;
   enviadoVia: string | null;
   pendencia: { status: string; motivo: string | null } | null;
-  /** Avisos da detecção de anomalias (histórico do fornecedor). */
+  /** Avisos da comparação com o histórico do fornecedor, sem os que alguém já conferiu e liberou. */
   anomalias: string[];
   /** Regras automáticas que valem para a conta (categoria e/ou departamento da Omie). */
   regras: { nomes: string; categoria: string | null; departamento: string | null } | null;
 };
 
-export function contaDeLinha(l: ItemConciliacao, enviado: { enviado_em: string; via: string } | undefined, pendencia: { status: string; motivo: string | null } | undefined, regras: Regra[] = []): ContaEnvio {
+export function contaDeLinha(l: ItemConciliacao, enviado: { enviado_em: string; via: string } | undefined, pendencia: { status: string; motivo: string | null } | undefined, regras: Regra[] = [], decisoes: DecisoesDeAviso = SEM_DECISOES): ContaEnvio {
   const it = itemDeLinha(l);
   const dep = Omie.departamento(Omie.filialDe(it), it.d ? it.d.pagadorCnpj || it.d.pagador : null);
-  const anomalias = Array.isArray((l.dados as DadosItem | null)?.anomalias) ? ((l.dados as DadosItem).anomalias as string[]) : [];
   const rr = regrasDaConta(regras, alvoDeLinha(l));
   const usadas = regrasUsadas(rr);
   return {
     regras: usadas.length ? { nomes: usadas.map((r) => r.nome).join(", "), categoria: rr.categoria?.categoria_omie ?? null, departamento: rr.departamento?.departamento_omie ?? null } : null,
-    anomalias,
+    anomalias: avisosAbertos((l.dados as DadosItem | null)?.anomalias, l, decisoes),
     chave: l.chave,
     grupo: l.grupo,
     categoria: l.categoria,
@@ -193,8 +194,8 @@ export async function contasAEnviar(supabase: Cliente, conciliacaoId: string, gr
     if (error) throw new Error(error.message);
     for (const p of data) pendencias.set(p.chave, { status: p.status, motivo: p.motivo });
   }
-  const regras = await regrasAtivas(supabase);
-  return unicos.map((l) => contaDeLinha(l, undefined, pendencias.get(l.chave), regras));
+  const [regras, decisoes] = await Promise.all([regrasAtivas(supabase), decisoesDeAviso(supabase)]);
+  return unicos.map((l) => contaDeLinha(l, undefined, pendencias.get(l.chave), regras, decisoes ?? SEM_DECISOES));
 }
 
 /** As contas selecionadas, para validar e enviar. */
@@ -215,8 +216,8 @@ export async function contasDaConciliacao(supabase: Cliente, conciliacaoId: stri
     for (const e of env.data) enviados.set(e.chave, { enviado_em: e.enviado_em, via: e.via });
     for (const p of pend.data) pendencias.set(p.chave, { status: p.status, motivo: p.motivo });
   }
-  const regras = await regrasAtivas(supabase);
-  return unicos.map((l) => contaDeLinha(l, enviados.get(l.chave), pendencias.get(l.chave), regras));
+  const [regras, decisoes] = await Promise.all([regrasAtivas(supabase), decisoesDeAviso(supabase)]);
+  return unicos.map((l) => contaDeLinha(l, enviados.get(l.chave), pendencias.get(l.chave), regras, decisoes ?? SEM_DECISOES));
 }
 
 // ---------- validação ----------
@@ -242,7 +243,7 @@ export function validarEnvio(contas: ContaEnvio[], verbo: "planilha" | "api"): V
     }
     if (c.alerta) add(grave, c, `alerta: ${c.alerta}`);
     // anomalias graves (valor EXTREMAMENTE acima, banco diferente) bloqueiam; as outras só avisam
-    for (const a of c.anomalias) add(/EXTREMAMENTE|banco diferente/.test(a) ? grave : atencao, c, `fora do padrão: ${a}`);
+    for (const a of c.anomalias) add(anomaliaGrave(a) ? grave : atencao, c, `fora do padrão: ${a}`);
     if (c.pendencia?.status === "justificado") add(grave, c, `pendência justificada: ${c.pendencia.motivo ?? ""}`);
     if (c.barra) porBarra.set(c.barra, [...(porBarra.get(c.barra) ?? []), c]);
     const k3 = `${c.raiz}|${Math.round(c.valor * 100)}|${c.vencimento ?? ""}`;

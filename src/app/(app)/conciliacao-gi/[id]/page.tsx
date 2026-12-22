@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import { CATEGORIA_LABEL, GRUPO_LABEL, type GrupoItem } from "@/lib/conciliacao/rotulos";
-import { anomaliaGrave, type ResumoAnomalia } from "@/lib/conciliacao-gi/servico";
+import { anomaliaGrave, type ResumoAnomalia } from "@/lib/conciliacao/anomalias";
 import { chavesEnviadas, lerFiltrosItens, listarItens, mapaFiliais, obterConciliacao, TAMANHO_PAGINA_ITENS } from "@/lib/data/conciliacao-gi";
 import { formatarData, formatarDataHora, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";

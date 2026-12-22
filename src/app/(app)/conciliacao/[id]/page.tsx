@@ -2,8 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2, Search, TriangleAlert, Workflow } from "lucide-react";
 import { AvisoSucesso, SelectNativo } from "@/components/form/campo";
+import { AvisoFalhas } from "@/components/layout/aviso";
 import { PageHeader } from "@/components/layout/page-header";
-import { Ponto } from "@/components/layout/status";
 import { Paginacao } from "@/components/layout/paginacao";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,15 +14,17 @@ import { statusChaves, type CacheOmie, type EmpresaOmie } from "@/lib/conciliaca
 import { CONFIG_OMIE_PADRAO, contasAEnviar } from "@/lib/conciliacao/omie-envio";
 import { podeConciliar } from "@/lib/conciliacao/permissoes";
 import { CATEGORIA_LABEL, GRUPO_LABEL, type GrupoItem } from "@/lib/conciliacao/rotulos";
-import { anomaliaGrave, type ResumoAnomalia } from "@/lib/conciliacao/servico";
+import { anomaliaGrave, avisosDoBoleto, type ResumoAnomalia, SEM_DECISOES } from "@/lib/conciliacao/anomalias";
+import { decisoesDeAviso } from "@/lib/conciliacao/historico";
 import { chavesDoFiltro, contagemAbas, resumoDoPeriodo, lerFiltrosItens, listarItens, mapaFiliais, obterConciliacao, obterConfig, TAMANHO_PAGINA_ITENS } from "@/lib/data/conciliacao";
-import { dados } from "@/lib/data/consulta";
+import { criarLeitor, dados } from "@/lib/data/consulta";
 import { formatarData, formatarDataHora, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { COOKIE_VENC, comDatasGuardadas } from "@/lib/conciliacao/datas-filtro";
 import { INICIO_OPERACAO } from "@/lib/operacao";
 import { cookies } from "next/headers";
 import { GuardarDatas } from "../guardar-datas";
 import { createClient } from "@/lib/supabase/server";
+import { AvisosBoleto } from "../avisos-boleto";
 import { BadgeCategoria, BadgeStatusPendencia, Filial } from "../badges-conc";
 import { enviarPlanilhaOmie, validarEnvioOmie } from "../omie-actions";
 import { EnvioOmie } from "./envio-omie";
@@ -81,17 +83,20 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
   const filtros = lerFiltrosItens(sp);
   const comDatas = !!(filtros.vencDe || filtros.vencAte);
   // contagem: o total (a aba do Omie trabalha sem datas); contagemAbas: o que cada aba mostra no período filtrado
-  const [filiais, resultado, contagem, contagemPeriodo, periodo] = await Promise.all([
+  const { falhas, ler } = criarLeitor("conciliacao/[id]");
+  const [filiais, resultado, contagem, contagemPeriodo, periodo, decisoes] = await Promise.all([
     mapaFiliais(),
     aba === "filiais" || aba === "omie" ? null : listarItens(c.id, filtros),
     contagemAbas(c.id),
     comDatas ? contagemAbas(c.id, { vencDe: filtros.vencDe, vencAte: filtros.vencAte }) : null,
     resumoDoPeriodo(c.id),
+    ler("os avisos já liberados", async () => decisoesDeAviso(await createClient())),
   ]);
   const contagemNasAbas = contagemPeriodo ?? contagem;
   // a lista de boletos fora do padrão é a foto da conciliação: tira o que já venceu
-  const anomaliasLista = (r.anomaliasLista ?? []).filter((a) => (a.vencimento ?? "") >= INICIO_OPERACAO);
-  const anomaliasGraves = anomaliasLista.filter((a) => a.avisos.some(anomaliaGrave)).length;
+  const anomaliasLista = (r.anomaliasLista ?? []).filter((a) => (a.vencimento ?? "") >= INICIO_OPERACAO).map((a) => ({ ...a, situacao: avisosDoBoleto(a.avisos, a, decisoes ?? SEM_DECISOES) }));
+  const anomaliasGraves = anomaliasLista.filter((a) => a.situacao.some((v) => !v.liberacao && anomaliaGrave(v.texto))).length;
+  const podeLiberar = !!decisoes && podeConciliar(sessao.papel);
   const itens = resultado?.itens ?? [];
   // quando cada arquivo do DDA chegou no sistema (o item guarda o nome do arquivo de origem)
   const chegadaDda = await (async () => {
@@ -171,6 +176,7 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
         }
       />
 
+      <AvisoFalhas falhas={falhas} className="mb-4" />
       {typeof sp.planilha === "string" && (
         <div role="status" className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
           <span>Planilha do Omie gerada com {sp.qtd ?? "?"} conta(s) e registrada como enviada.{Number(sp.fora) > 0 ? ` ${sp.fora} ficaram de fora porque já estão no Omie, já foram enviadas ou podem ser duplicidade.` : ""}</span>
@@ -235,19 +241,15 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
                 <Filial filial={a.filial} />
                 <span className="min-w-0 flex-1">
                   <span className="font-medium">{a.beneficiario ?? "—"}</span> · {formatarMoeda(a.valor)}
-                  <ul className="mt-0.5 text-xs">
-                    {a.avisos.map((v) => (
-                      <li key={v} className={anomaliaGrave(v) ? "font-semibold text-red-700" : "text-orange-800"}>
-                        <Ponto tom={anomaliaGrave(v) ? "perigo" : "alerta"} className="mr-1.5" />
-                        {v}
-                      </li>
-                    ))}
-                  </ul>
+                  <AvisosBoleto avisos={a.situacao} conciliacao={c.id} chave={a.chave} fornecedor={a.beneficiario} podeLiberar={podeLiberar} />
                 </span>
               </li>
             ))}
           </ul>
-          <p className="px-4 py-2 text-xs text-orange-900">Anomalias graves (valor EXTREMAMENTE acima, banco diferente) bloqueiam o envio ao Omie; as outras só avisam. A ficha de cada fornecedor está em DDA x Trier → Fornecedores.</p>
+          <p className="px-4 py-2 text-xs text-orange-900">
+            Anomalias graves (valor EXTREMAMENTE acima, banco diferente) bloqueiam o envio ao Omie; as outras só avisam.
+            {decisoes ? " Banco, CNPJ e fornecedor novo avisam em todas as conciliações até alguém conferir e liberar." : ""} A ficha de cada fornecedor está em DDA x Trier → Fornecedores.
+          </p>
         </details>
       )}
 
@@ -409,7 +411,6 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
                     const env = it.enviado_em;
                     const desc = it.desconto as { valor: number; ate: string | null; noVencimento: boolean | null } | null;
                     const dados = it.dados as { filTrier?: number | null; anomalias?: string[] } | null;
-                    const anomalias = Array.isArray(dados?.anomalias) ? dados!.anomalias! : [];
                     return (
                       <TableRow key={it.id}>
                         {marcavel && (
@@ -447,12 +448,7 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
                             {it.fornecedor_real ? ` · fornecedor real: ${it.fornecedor_real}` : ""}
                           </p>
                           {it.alerta && <p className="text-xs font-semibold text-red-700">ALERTA: {it.alerta}</p>}
-                          {anomalias.length > 0 && (
-                            <p className={`text-xs font-semibold ${anomalias.some(anomaliaGrave) ? "text-red-700" : "text-orange-700"}`}>
-                              <TriangleAlert className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />
-                              {anomalias.join(" • ")}
-                            </p>
-                          )}
+                          <AvisosBoleto avisos={avisosDoBoleto(dados?.anomalias, it, decisoes ?? SEM_DECISOES)} conciliacao={c.id} chave={it.chave} fornecedor={it.beneficiario} podeLiberar={podeLiberar} />
                           {desc && (
                             <p className="text-xs text-emerald-700">
                               Desconto {formatarMoeda(desc.valor)} {desc.noVencimento === true ? `pagando até ${formatarData(desc.ate)}` : desc.noVencimento === false ? "(só antecipado)" : "(conferir data)"}
