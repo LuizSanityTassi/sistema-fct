@@ -9,11 +9,14 @@
 -- continua vendo exatamente o mesmo. `profiles` fica de fora de propósito: é lendo o próprio cadastro que o portal diz que a conta
 -- foi desativada. Serviço (service_role) não passa por aqui.
 --
+-- Não confundir com private.conta_ativa(), da 0224: aquela é só dos chamados e também deixa de fora o login do relógio de ponto, que
+-- precisa ler filiais e jornadas. Nos chamados valem as duas.
+--
 -- Funciona com o código antigo e com o novo. Pode rodar de novo.
--- Para desfazer: `drop policy conta_ativa on …` nas tabelas da lista e em storage.objects; recriar private.proteger_campos_perfil()
--- como na migração 0209; drop function private.conta_ativa().
+-- Para desfazer: `drop policy login_ativo on …` nas tabelas da lista e em storage.objects; recriar private.proteger_campos_perfil()
+-- como na migração 0209; drop function private.login_ativo().
 
-create or replace function private.conta_ativa()
+create or replace function private.login_ativo()
 returns boolean
 language sql
 stable
@@ -22,9 +25,9 @@ set search_path = ''
 as $$
   select coalesce((select p.ativo from public.profiles p where p.id = (select auth.uid())), false)
 $$;
-comment on function private.conta_ativa() is 'Quem está chamando tem conta ativa no portal? Sem cadastro, responde não.';
-revoke all on function private.conta_ativa() from public, anon;
-grant execute on function private.conta_ativa() to authenticated, service_role;
+comment on function private.login_ativo() is 'Quem está chamando tem conta ativa no portal? Sem cadastro, responde não.';
+revoke all on function private.login_ativo() from public, anon;
+grant execute on function private.login_ativo() to authenticated, service_role;
 
 do $$
 declare
@@ -45,17 +48,17 @@ begin
        and p.roles && '{authenticated,public}'::name[] and (p.qual = 'true' or p.with_check = 'true')
   loop
     if to_regclass(format('public.%I', t)) is not null then
-      execute format('drop policy if exists conta_ativa on public.%I', t);
+      execute format('drop policy if exists login_ativo on public.%I', t);
       execute format(
-        'create policy conta_ativa on public.%I as restrictive for all to authenticated using ((select private.conta_ativa())) with check ((select private.conta_ativa()))', t);
+        'create policy login_ativo on public.%I as restrictive for all to authenticated using ((select private.login_ativo())) with check ((select private.login_ativo()))', t);
     end if;
   end loop;
 end $$;
 
 -- arquivos: o documento da filial abria para qualquer login, e o anexo do chamado para quem abriu
-drop policy if exists conta_ativa on storage.objects;
-create policy conta_ativa on storage.objects as restrictive for all to authenticated
-  using ((select private.conta_ativa())) with check ((select private.conta_ativa()));
+drop policy if exists login_ativo on storage.objects;
+create policy login_ativo on storage.objects as restrictive for all to authenticated
+  using ((select private.login_ativo())) with check ((select private.login_ativo()));
 
 create or replace function private.proteger_campos_perfil()
 returns trigger

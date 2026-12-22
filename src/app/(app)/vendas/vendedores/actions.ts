@@ -69,7 +69,8 @@ export async function ligarVendedor(fd: FormData) {
   const linha = { vendedor_codigo: codigo, employee_id: profileId ? null : employeeId, profile_id: profileId, vendedor_nome: nomeTrier, criado_por: sessao.id };
   const { error } = await supabase.from("vendas_vendedor_vinculo").insert(linha);
   if (error) voltar(fd, `Não liguei: ${error.message}`);
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "criar", entidade: "vendas_vendedor_vinculo", registroId: String(codigo), novo: linha });
+  // o registro é a pessoa: a coluna da auditoria só aceita uuid, e com o código do Trier nada era gravado
+  await registrarAuditoria(supabase, { userId: sessao.id, acao: "criar", entidade: "vendas_vendedor_vinculo", registroId: linha.profile_id ?? linha.employee_id, novo: linha });
   voltar(fd, `${nomeTrier} (${codigo}) ligado.`);
 }
 
@@ -88,9 +89,10 @@ export async function ligarSugestoes(fd: FormData) {
     .filter((l): l is typeof l & { vendedor_codigo: number } => !!l.vendedor_codigo && ehUuid(l.employee_id) && !!l.vendedor_nome);
   if (!linhas.length) voltar(fd, "Nenhuma sugestão para ligar.");
   const supabase = await createClient();
-  const { data, error } = await supabase.from("vendas_vendedor_vinculo").upsert(linhas, { onConflict: "vendedor_codigo", ignoreDuplicates: true }).select("vendedor_codigo");
+  const { data, error } = await supabase.from("vendas_vendedor_vinculo").upsert(linhas, { onConflict: "vendedor_codigo", ignoreDuplicates: true }).select("vendedor_codigo, employee_id, vendedor_nome");
   if (error) voltar(fd, `Não liguei: ${error.message}`);
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "criar", entidade: "vendas_vendedor_vinculo", novo: { ligados: data?.length ?? 0, codigos: (data ?? []).map((d) => d.vendedor_codigo) } });
+  // um registro por pessoa, como ao ligar um a um: aparece no histórico de cada funcionário
+  await Promise.all((data ?? []).map((d) => registrarAuditoria(supabase, { userId: sessao.id, acao: "criar", entidade: "vendas_vendedor_vinculo", registroId: d.employee_id, novo: d })));
   const pulados = linhas.length - (data?.length ?? 0);
   voltar(fd, `${data?.length ?? 0} vendedores ligados${pulados ? `; ${pulados} já estavam ligados e ficaram como estavam` : ""}.`);
 }
@@ -104,6 +106,6 @@ export async function desligarVendedor(fd: FormData) {
   const supabase = await createClient();
   const { data, error } = await supabase.from("vendas_vendedor_vinculo").delete().eq("vendedor_codigo", codigo).select("vendedor_codigo, employee_id, profile_id, vendedor_nome");
   if (error) voltar(fd, `Não desliguei: ${error.message}`);
-  if (data?.length) await registrarAuditoria(supabase, { userId: sessao.id, acao: "excluir", entidade: "vendas_vendedor_vinculo", registroId: String(codigo), anterior: data[0] });
+  if (data?.length) await registrarAuditoria(supabase, { userId: sessao.id, acao: "excluir", entidade: "vendas_vendedor_vinculo", registroId: data[0].profile_id ?? data[0].employee_id, anterior: data[0] });
   voltar(fd, data?.length ? `${data[0].vendedor_nome} (${codigo}) desligado.` : "Esse código já não estava ligado.");
 }

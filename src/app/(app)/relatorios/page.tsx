@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import { listarUnidadesParaSelecao } from "@/lib/data/funcionarios";
-import { gerarRelatorio, lerFiltrosRelatorio, TIPOS_RELATORIO, type TipoRelatorio } from "@/lib/data/relatorios";
+import { gerarRelatorio, lerFiltrosRelatorio, podeVerRelatorio, TIPOS_RELATORIO, type TipoRelatorio } from "@/lib/data/relatorios";
 import { formatarData, formatarMoeda } from "@/lib/formatos";
 import { ORDEM_ASO, SITUACAO_ASO } from "@/lib/rh/aso";
 import { competenciaAtual, rotuloCompetencia, somarMeses } from "@/lib/rh/competencia";
@@ -35,11 +35,10 @@ const alinhamento = (c: Coluna) => (c.tipo === "inteiro" || c.tipo === "numero" 
 export default async function RelatoriosPage({ searchParams }: PageProps<"/relatorios">) {
   const [sessao, sp] = await Promise.all([exigirAcesso("/relatorios"), searchParams]);
   const filtros = lerFiltrosRelatorio(sp);
-  const podeFolha = sessao.papel === "admin" || sessao.papel === "rh";
-  if (filtros.tipo === "folha" && !podeFolha) filtros.tipo = "funcionarios";
+  const tipos = (Object.keys(TIPOS_RELATORIO) as TipoRelatorio[]).filter((t) => podeVerRelatorio(sessao, t));
+  if (!tipos.includes(filtros.tipo)) filtros.tipo = tipos[0];
   const [unidades, relatorios] = await Promise.all([listarUnidadesParaSelecao(), gerarRelatorio(sessao, filtros)]);
 
-  const tipos = (Object.keys(TIPOS_RELATORIO) as TipoRelatorio[]).filter((t) => t !== "folha" || podeFolha);
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries({ filial: filtros.filial, situacao: filtros.situacao, de: filtros.de, ate: filtros.ate, competencia: filtros.competencia })) {
     if (v) query.set(k, v);
@@ -123,7 +122,7 @@ export default async function RelatoriosPage({ searchParams }: PageProps<"/relat
         </Aviso>
       )}
 
-      {relatorios.map((r) => (
+      {relatorios?.map((r) => (
         <section key={r.titulo} className="mb-6 rounded-xl border bg-card">
           <div className="flex items-center justify-between px-5 py-4">
             <h2 className="text-sm font-semibold">{r.titulo}</h2>

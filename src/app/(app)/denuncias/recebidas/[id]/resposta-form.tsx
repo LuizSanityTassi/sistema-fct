@@ -10,19 +10,22 @@ import type { EstadoResposta } from "../../actions";
 
 export function RespostaForm({ action, status }: { action: (prev: EstadoResposta, fd: FormData) => Promise<EstadoResposta>; status: StatusDenuncia }) {
   const [estado, enviar, pendente] = useActionState(action, {});
-  const formRef = React.useRef<HTMLFormElement>(null);
+  const textoRef = React.useRef<HTMLTextAreaElement>(null);
   const [interna, setInterna] = React.useState(false);
 
+  // salvou: limpa só o texto e deixa a marca de anotação interna como está. O reset() do formulário desmarcava a caixa
+  // sem a tela saber: ela continuava dizendo "Só o comitê vê" e a anotação seguinte ia para quem denunciou.
   React.useEffect(() => {
-    if (estado.ok) formRef.current?.reset();
+    if (estado.ok && textoRef.current) textoRef.current.value = "";
   }, [estado]);
 
   return (
     <form
-      ref={formRef}
       onSubmit={(e) => {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
+        // a tela diz "Só o comitê vê": vai como interna, esteja a caixa como estiver
+        if (interna) fd.set("interna", "on");
         React.startTransition(() => enviar(fd));
       }}
       className="space-y-4"
@@ -40,6 +43,7 @@ export function RespostaForm({ action, status }: { action: (prev: EstadoResposta
       </Campo>
       <Campo id="mensagem" label={interna ? "Anotação interna" : "Mensagem para quem denunciou"} dica={interna ? "Só o comitê vê." : "Quem denunciou vê ao consultar com o protocolo e a chave."}>
         <textarea
+          ref={textoRef}
           id="mensagem"
           name="mensagem"
           rows={5}

@@ -55,6 +55,8 @@ export type LinhaChamado = {
   responsavel: string | null;
   prioridade: PrioridadeChamado;
   created_at: string;
+  /** Abertura ou última reabertura: é daqui que o prazo conta. */
+  prazo_desde: string;
   resolved_at: string | null;
   primeira_resposta_em: string | null;
 };
@@ -95,13 +97,22 @@ export function filtrarSituacao<Q extends Consulta<Q>>(consulta: Q, f: FiltroSit
 export const PRIORIDADES_URGENTES: PrioridadeChamado[] = ["alta", "critica"];
 export const ehUrgente = (p: PrioridadeChamado) => PRIORIDADES_URGENTES.includes(p);
 
-/** Endereço da lista de chamados já filtrada. */
-export function linkChamados(f: { situacao?: FiltroSituacao; categoria?: string; tipo?: string; prioridade?: PrioridadeChamado[]; filial?: string; visao?: "meus" | "atendo" }) {
+/** As situações que a lista recebe com outro parâmetro (lerFiltrosChamados, em src/lib/data/chamados.ts). O resto vai em `status`. */
+const NO_ENDERECO: Partial<Record<FiltroSituacao, Record<string, string>>> = {
+  abertos: {},
+  sem_responsavel: { responsavel: "sem" },
+  em_andamento: { status: "andamento" },
+  sla_estourado: { sla: "estourado" },
+  resolvidos_30: { status: "resolvido", dias: String(DIAS_RESOLVIDOS) },
+};
+
+/** Endereço da lista de chamados já filtrada. Prioridade "urgente" = alta ou crítica. */
+export function linkChamados(f: { situacao?: FiltroSituacao; categoria?: string; tipo?: string; prioridade?: PrioridadeChamado | "urgente"; filial?: string; visao?: "meus" | "atendo" }) {
   const q = new URLSearchParams();
   if (f.categoria) q.set("categoria", f.categoria);
   if (f.tipo) q.set("tipo", f.tipo);
-  if (f.situacao && f.situacao !== "abertos") q.set("status", f.situacao);
-  if (f.prioridade?.length) q.set("prioridade", f.prioridade.join(","));
+  for (const [nome, valor] of Object.entries(NO_ENDERECO[f.situacao ?? "abertos"] ?? { status: f.situacao! })) q.set(nome, valor);
+  if (f.prioridade) q.set("prioridade", f.prioridade);
   if (f.filial) q.set("filial", f.filial);
   if (f.visao) q.set("visao", f.visao);
   const s = q.toString();

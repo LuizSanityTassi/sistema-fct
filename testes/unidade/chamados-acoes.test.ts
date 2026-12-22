@@ -12,12 +12,11 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-import { abrirChamado, alterarStatusChamado, assumirChamado, atribuirChamado, comentarChamado } from "@/app/(app)/chamados/actions";
-import { adicionarGasto, aprovarGasto, editarGasto, removerGasto } from "@/app/(app)/chamados/gastos-actions";
+import { abrirChamado, alterarPrioridade, alterarStatusChamado, assumirChamado, atribuirChamado, comentarChamado } from "@/app/(app)/chamados/actions";
+import { adicionarGasto, aprovarGasto, aprovarGastosEmLote, editarGasto, removerGasto } from "@/app/(app)/chamados/gastos-actions";
 import { gerarChaveAgenteWpp, salvarDestinosWpp, testarGrupoWpp } from "@/app/(app)/chamados/whatsapp/actions";
 import { solicitarAcesso } from "@/app/(app)/ti/acessos/actions";
 import { SEM_PERMISSAO } from "@/lib/auth/session";
-import { campoDaEntrada, escreverReferencia } from "@/lib/arquivos/entrada";
 
 const EU = "00000000-0000-4000-8000-000000000001";
 const ANA = "00000000-0000-4000-8000-000000000002";
@@ -32,6 +31,8 @@ function entrar(eu: Linha = {}, o: Opcoes = {}) {
   const falso = supabaseFalso({
     ...o,
     unicos: { tickets: [["id"]], ...o.unicos },
+    // quem atende é o banco que diz (migração 0224): aqui, só a Ana
+    rpc: { chamados_atendentes: () => [{ id: ANA, nome: "Ana", papel: "ti" }], ...o.rpc },
     tabelas: {
       profiles: [pessoa(eu), pessoa({ id: ANA, nome: "Ana", papel: "ti" })],
       branches: [{ id: LOJA, codigo: "F001", nome: "Centro" }],
@@ -68,11 +69,11 @@ describe("módulo bloqueado e papel errado não gravam", () => {
   const acoes: Record<string, () => Promise<unknown>> = {
     "abrir chamado": () => abrirChamado({}, campos(ABERTURA)),
     comentar: () => comentarChamado(CHAMADO, {}, campos({ comentario: "Oi" })),
-    assumir: () => assumirChamado(campos({ id: CHAMADO })),
+    assumir: () => assumirChamado(CHAMADO, null, {}, campos({})),
     atribuir: () => atribuirChamado(CHAMADO, {}, campos({ responsavel: ANA })),
     "mudar a situação": () => alterarStatusChamado(CHAMADO, {}, campos({ status: "em_analise" })),
+    "mudar a prioridade": () => alterarPrioridade(CHAMADO, {}, campos({ prioridade: "alta" })),
     "lançar gasto": () => adicionarGasto(CHAMADO, {}, campos(GASTO_NOVO)),
-    "aprovar gasto": () => aprovarGasto(campos(VISTO)),
     "trocar a chave do WhatsApp": () => gerarChaveAgenteWpp(),
     "ligar os grupos do WhatsApp": () => salvarDestinosWpp({}, campos({ grupo_ti: "1@g.us", ativo_ti: "on" })),
     "testar o grupo do WhatsApp": () => testarGrupoWpp(campos({ categoria: "ti" })),
@@ -85,16 +86,23 @@ describe("módulo bloqueado e papel errado não gravam", () => {
   });
 
   it.each(Object.keys(acoes))("%s: sem o bloqueio, continua gravando", async (nome) => {
-    const banco = entrar(nome === "aprovar gasto" ? { papel: "compras", equipe_manutencao: true } : {});
+    const banco = entrar();
     expect(await rodar(acoes[nome])).not.toMatchObject({ erro: expect.anything() });
     expect(banco.gravacoes.length).toBeGreaterThan(0);
   });
 
-  it.each(["editar", "excluir"])("%s gasto: vale para quem abre a ficha do chamado ou a lista de gastos", async (qual) => {
-    const agir = () => (qual === "editar" ? editarGasto(GASTO, {}, campos(GASTO_NOVO)) : removerGasto(campos({ id: GASTO, ticket_id: CHAMADO })));
+  const comGasto: Record<string, () => Promise<unknown>> = {
+    editar: () => editarGasto(GASTO, {}, campos(GASTO_NOVO)),
+    excluir: () => removerGasto(campos({ id: GASTO, ticket_id: CHAMADO })),
+    aprovar: () => aprovarGasto({}, campos(VISTO)),
+    "aprovar marcados": () => aprovarGastosEmLote({}, campos({ gasto: JSON.stringify(VISTO) })),
+  };
+
+  it.each(Object.keys(comGasto))("%s gasto: vale para quem abre a ficha do chamado ou a lista de gastos", async (qual) => {
+    const agir = comGasto[qual];
     const eu = { papel: "manutencao", equipe_manutencao: true };
-    // o papel Manutenção não leva a marcação da equipe: excluir pede a marcação em outro cargo
-    const quem = qual === "excluir" ? { ...eu, papel: "compras" } : eu;
+    // o papel Manutenção não leva a marcação da equipe: aprovar e excluir pedem a marcação em outro cargo
+    const quem = qual === "editar" ? eu : { ...eu, papel: "compras" };
     for (const bloqueio of [["Operações"], ["Manutenção"]]) {
       const banco = entrar({ ...quem, modulos_bloqueados: bloqueio });
       expect(await rodar(agir), bloqueio[0]).toMatchObject({ ok: expect.any(String) });
@@ -117,8 +125,8 @@ describe("módulo bloqueado e papel errado não gravam", () => {
   it("os papéis continuam os mesmos: WhatsApp só do administrador, aprovar e excluir só da equipe de manutenção", async () => {
     for (const papel of ["ti", "rh", "gerente", "manutencao"]) {
       const banco = entrar({ papel });
-      for (const nome of ["trocar a chave do WhatsApp", "ligar os grupos do WhatsApp", "testar o grupo do WhatsApp", "aprovar gasto"]) expect(await rodar(acoes[nome]), `${papel}: ${nome}`).toMatchObject({ erro: expect.any(String) });
-      expect(await rodar(() => removerGasto(campos({ id: GASTO, ticket_id: CHAMADO }))), papel).toMatchObject({ erro: expect.any(String) });
+      for (const nome of ["trocar a chave do WhatsApp", "ligar os grupos do WhatsApp", "testar o grupo do WhatsApp"]) expect(await rodar(acoes[nome]), `${papel}: ${nome}`).toMatchObject({ erro: expect.any(String) });
+      for (const nome of ["excluir", "aprovar", "aprovar marcados"]) expect(await rodar(comGasto[nome]), `${papel}: ${nome}`).toMatchObject({ erro: expect.any(String) });
       expect(banco.gravacoes).toEqual([]);
     }
   });
@@ -159,6 +167,19 @@ describe("abrir chamado", () => {
     expect(abertos(banco)).toHaveLength(2);
   });
 
+  it("banco que ainda não aceita o código da tela (antes da migração 0290): o chamado abre do mesmo jeito", async () => {
+    const recusa = { message: "permission denied for table tickets", code: "42501" };
+    let tentativas = 0;
+    const banco = entrar({ papel: "gerente" }, { falhar: (c) => (c.tabela === "tickets" && c.operacao === "inserir" && ++tentativas === 1 ? recusa : undefined) });
+    expect(await rodar(() => abrirChamado({}, campos(ABERTURA)))).toMatchObject({ foi: expect.stringMatching(/^\/chamados\/.+aberto=1$/) });
+    expect(abertos(banco)).toHaveLength(1);
+    expect(abertos(banco)[0].valores[0]).not.toHaveProperty("id", PEDIDO);
+    // sem permissão de verdade: tenta uma vez sem o código e desiste
+    const outro = entrar({ papel: "gerente" }, { falhar: (c) => (c.tabela === "tickets" && c.operacao === "inserir" ? recusa : undefined) });
+    expect(await rodar(() => abrirChamado({}, campos(ABERTURA)))).toMatchObject({ erro: expect.stringContaining("Não foi possível abrir o chamado") });
+    expect(outro.gravacoes).toEqual([]);
+  });
+
   it("falha do banco explica o que fazer, sem texto técnico", async () => {
     const banco = entrar({}, { falhar: (c) => (c.tabela === "tickets" && c.operacao === "inserir" ? "canceling statement due to statement timeout" : undefined) });
     const r = await rodar(() => abrirChamado({}, campos(ABERTURA)));
@@ -169,96 +190,92 @@ describe("abrir chamado", () => {
 });
 
 describe("anexo do chamado", () => {
-  const caminho = `pessoa/${EU}/00000000-0000-4000-9000-000000000001`;
-  const guardado = `entrada/${caminho}`;
-  const comArquivo = (c: Record<string, string>, nome = "foto da geladeira.pdf") => {
+  const foto = (nome = "foto da geladeira.jpg", type = "image/jpeg", mb = 1) => new File([new Uint8Array(mb * 1024 * 1024)], nome, { type });
+  const com = (c: Record<string, string>, ...arquivos: File[]) => {
     const fd = campos(c);
-    fd.set(campoDaEntrada("arquivo"), escreverReferencia({ caminho, nome }));
+    for (const a of arquivos) fd.append("arquivo", a);
     return fd;
   };
-  const grande = (tipo = "application/pdf") => ({ [guardado]: new Blob([new Uint8Array(6 * 1024 * 1024)], { type: tipo }) });
   const naPasta = (b: ReturnType<typeof entrar>, id: string) => Object.keys(b.arquivos).filter((a) => a.startsWith(`documentos/chamados/${id}/`));
+  const foraDoAr: Opcoes = { falharArquivo: (op) => (op === "upload" ? "bucket fora do ar" : undefined) };
 
-  it("arquivo acima de 4,5 MB chega ao chamado e sai da entrada", async () => {
-    const banco = entrar({}, { arquivos: grande() });
-    expect(await rodar(() => abrirChamado({}, comArquivo(ABERTURA)))).toEqual({ foi: `/chamados/${PEDIDO}?aberto=1` });
+  it("as fotos entram no chamado, e reenviar o mesmo formulário não repete nenhuma", async () => {
+    const banco = entrar();
+    for (let vez = 0; vez < 2; vez++) expect(await rodar(() => abrirChamado({}, com(ABERTURA, foto(), foto("etiqueta.png", "image/png"))))).toEqual({ foi: `/chamados/${PEDIDO}?aberto=1` });
+    expect(naPasta(banco, PEDIDO)).toHaveLength(2);
+    expect(banco.gravacoes.filter((g) => g.tabela === "ticket_attachments").map((g) => g.valores[0])).toMatchObject([{ ticket_id: PEDIDO, nome: "foto da geladeira.jpg", uploaded_by: EU }, { nome: "etiqueta.png" }]);
+  });
+
+  it("se da primeira vez a foto não foi, o reenvio manda", async () => {
+    const banco = entrar({}, { falharArquivo: (op) => (op === "upload" && primeira ? "bucket fora do ar" : undefined) });
+    let primeira = true;
+    expect(await rodar(() => abrirChamado({}, com(ABERTURA, foto())))).toEqual({ foi: `/chamados/${PEDIDO}?aberto=1&faltou=1` });
+    primeira = false;
+    expect(await rodar(() => abrirChamado({}, com(ABERTURA, foto())))).toEqual({ foi: `/chamados/${PEDIDO}?aberto=1` });
     expect(naPasta(banco, PEDIDO)).toHaveLength(1);
-    expect(banco.gravacoes.find((g) => g.tabela === "ticket_attachments")?.valores[0]).toMatchObject({ ticket_id: PEDIDO, nome: "foto da geladeira.pdf", uploaded_by: EU });
-    expect(guardado in banco.arquivos).toBe(false);
-    // a resposta se perdeu e o mesmo formulário foi enviado de novo: o arquivo já não está na entrada
-    expect(await rodar(() => abrirChamado({}, comArquivo(ABERTURA)))).toEqual({ foi: `/chamados/${PEDIDO}?aberto=1` });
-    expect(naPasta(banco, PEDIDO)).toHaveLength(1);
   });
 
-  it("formato que não vale é recusado antes de abrir o chamado", async () => {
-    const banco = entrar({}, { arquivos: grande("application/zip") });
-    expect(await rodar(() => abrirChamado({}, comArquivo(ABERTURA, "fotos.zip")))).toMatchObject({ erros: { arquivo: expect.stringContaining("Formato não aceito") } });
+  it("formato que não vale e envio grande demais são recusados antes de abrir o chamado", async () => {
+    const banco = entrar();
+    expect(await rodar(() => abrirChamado({}, com(ABERTURA, foto("fotos.zip", "application/zip"))))).toMatchObject({ erros: { arquivo: expect.stringContaining("Formato não aceito") } });
+    expect(await rodar(() => abrirChamado({}, com(ABERTURA, foto("laudo.pdf", "application/pdf", 5))))).toMatchObject({ erros: { arquivo: expect.stringContaining("4 MB") } });
     expect(banco.gravacoes).toEqual([]);
-    expect(guardado in banco.arquivos).toBe(true);
   });
 
-  it("se o arquivo não gravar, o chamado abre e a ficha avisa que o anexo ficou de fora", async () => {
-    entrar({}, { arquivos: grande(), falharArquivo: (op, alvo) => (op === "upload" && alvo.startsWith("documentos/") ? "bucket fora do ar" : undefined) });
-    expect(await rodar(() => abrirChamado({}, comArquivo(ABERTURA)))).toEqual({ foi: `/chamados/${PEDIDO}?aberto=1&anexo=falhou` });
-  });
-
-  it("no comentário, o arquivo que falhou não deixa o texto gravado pela metade", async () => {
-    const banco = entrar({}, { arquivos: grande(), falharArquivo: (op, alvo) => (op === "upload" && alvo.startsWith("documentos/") ? "bucket fora do ar" : undefined) });
-    const r = await rodar(() => comentarChamado(CHAMADO, {}, comArquivo({ comentario: "Segue a foto" })));
-    expect(r).toMatchObject({ erro: expect.stringContaining("Não foi possível anexar") });
-    expect(JSON.stringify(r)).not.toContain("bucket");
+  it("no comentário, a foto que falhou não deixa o texto gravado pela metade", async () => {
+    const banco = entrar({}, foraDoAr);
+    expect(await rodar(() => comentarChamado(CHAMADO, {}, com({ comentario: "Segue a foto" }, foto())))).toMatchObject({ erro: expect.stringContaining("anexo") });
     expect(banco.gravacoes).toEqual([]);
-    expect(guardado in banco.arquivos).toBe(true);
-  });
-
-  it("no comentário, o arquivo grande entra com o texto", async () => {
-    const banco = entrar({}, { arquivos: grande() });
-    expect(await rodar(() => comentarChamado(CHAMADO, {}, comArquivo({ comentario: "Segue a foto" })))).toMatchObject({ ok: expect.any(String) });
-    expect(naPasta(banco, CHAMADO)).toHaveLength(1);
-    expect(banco.gravacoes.map((g) => g.tabela)).toEqual(["ticket_attachments", "ticket_comments"]);
-    expect(guardado in banco.arquivos).toBe(false);
+    const certo = entrar();
+    expect(await rodar(() => comentarChamado(CHAMADO, {}, com({ comentario: "Segue a foto" }, foto())))).toMatchObject({ ok: expect.any(String) });
+    expect(certo.gravacoes.map((g) => g.tabela).slice(0, 2)).toEqual(["ticket_attachments", "ticket_comments"]);
   });
 });
 
 describe("a ação que não deu certo diz por quê", () => {
   it("assumir: falha do banco e chamado que a pessoa não pode mexer", async () => {
+    const assumir = (visto: string | null = null) => rodar(() => assumirChamado(CHAMADO, visto, {}, campos({})));
     entrar({}, { falhar: (c) => (c.tabela === "tickets" && c.operacao === "alterar" ? "timeout" : undefined) });
-    expect(await rodar(() => assumirChamado(campos({ id: CHAMADO })))).toMatchObject({ erro: expect.stringContaining("Não foi possível assumir") });
+    expect(await assumir()).toMatchObject({ erro: expect.stringContaining("Não foi possível assumir") });
+    entrar({}, { falhar: (c) => (c.tabela === "tickets" && c.operacao === "ler" ? "timeout" : undefined) });
+    expect(await assumir()).toEqual({ erro: "Não consegui abrir o chamado agora. Tente de novo." });
     const banco = entrar({}, { escondida: () => true });
-    expect(await rodar(() => assumirChamado(campos({ id: CHAMADO })))).toMatchObject({ erro: expect.any(String) });
+    expect(await assumir()).toMatchObject({ erro: expect.any(String) });
     expect(banco.gravacoes.filter((g) => g.linhas > 0)).toEqual([]);
+    // a página mostrava outra pessoa como responsável
+    expect(await assumir(ANA)).toMatchObject({ erro: expect.stringContaining("mudou") });
     entrar({ papel: "gerente" });
-    expect(await rodar(() => assumirChamado(campos({ id: CHAMADO })))).toMatchObject({ erro: "Você não atende este setor." });
+    expect(await assumir()).toMatchObject({ erro: "Você não atende esta categoria." });
   });
 
   it("assumir com sucesso grava o responsável e a triagem", async () => {
     const banco = entrar();
-    expect(await rodar(() => assumirChamado(campos({ id: CHAMADO })))).toMatchObject({ ok: expect.any(String) });
+    expect(await rodar(() => assumirChamado(CHAMADO, null, {}, campos({})))).toMatchObject({ ok: expect.any(String) });
     expect(banco.gravacoes[0]).toMatchObject({ tabela: "tickets", valores: [{ responsavel: EU, status: "em_analise" }], linhas: 1 });
   });
 
-  it("mudar a situação: o comentário que não gravou não deixa o chamado mudar pela metade", async () => {
+  it("mudar a situação: diz o que valeu e o que não valeu", async () => {
     const mudar = () => rodar(() => alterarStatusChamado(CHAMADO, {}, campos({ status: "em_analise", comentario: "Vou ver hoje" })));
     const banco = entrar({}, { falhar: (c) => (c.tabela === "ticket_comments" ? "timeout" : undefined) });
-    expect(await mudar()).toMatchObject({ erro: expect.stringContaining("a situação não mudou") });
-    expect(banco.gravacoes).toEqual([]);
+    expect(await mudar()).toMatchObject({ erro: expect.stringContaining("mas o comentário não foi gravado") });
+    expect(banco.gravacoes[0]).toMatchObject({ tabela: "tickets", linhas: 1 });
 
     const outro = entrar({}, { falhar: (c) => (c.tabela === "tickets" && c.operacao === "alterar" ? "timeout" : undefined) });
-    expect(await mudar()).toMatchObject({ erro: expect.stringContaining("O comentário já foi gravado") });
-    expect(outro.gravacoes.map((g) => g.tabela)).toEqual(["ticket_comments"]);
+    expect(await mudar()).toMatchObject({ erro: expect.stringContaining("Não foi possível alterar") });
+    expect(outro.gravacoes).toEqual([]);
 
     const certo = entrar();
     expect(await mudar()).toMatchObject({ ok: "Chamado triagem." });
-    expect(certo.gravacoes.map((g) => g.tabela)).toEqual(["ticket_comments", "tickets", "ticket_history", "audit_logs"]);
+    expect(certo.gravacoes.map((g) => g.tabela).slice(0, 4)).toEqual(["tickets", "ticket_comments", "ticket_history", "audit_logs"]);
   });
 
   it("aprovar e excluir gasto: falha do banco e gasto que mudou desde que a tela abriu", async () => {
     const equipe = { papel: "compras", equipe_manutencao: true };
     entrar(equipe, { falhar: (c) => (c.tabela === "ticket_gastos" ? "timeout" : undefined) });
-    expect(await rodar(() => aprovarGasto(campos(VISTO)))).toMatchObject({ erro: expect.stringContaining("Não foi possível aprovar") });
+    expect(await rodar(() => aprovarGasto({}, campos(VISTO)))).toMatchObject({ erro: expect.stringContaining("Não foi possível aprovar") });
     expect(await rodar(() => removerGasto(campos({ id: GASTO, ticket_id: CHAMADO })))).toMatchObject({ erro: expect.stringContaining("Não foi possível excluir") });
     const banco = entrar(equipe);
-    expect(await rodar(() => aprovarGasto(campos({ ...VISTO, valor: "90" })))).toMatchObject({ erro: expect.stringContaining("mudou") });
+    expect(await rodar(() => aprovarGasto({}, campos({ ...VISTO, valor: "90" })))).toMatchObject({ erro: expect.stringContaining("mudou") });
     expect(await rodar(() => removerGasto(campos({ id: PEDIDO, ticket_id: CHAMADO })))).toMatchObject({ erro: expect.any(String) });
     expect(banco.gravacoes.filter((g) => g.linhas > 0)).toEqual([]);
   });
@@ -280,27 +297,20 @@ describe("a ação que não deu certo diz por quê", () => {
 });
 
 describe("atribuir chamado", () => {
-  const atribuir = (alvo: Linha, eu: Linha = {}) => {
-    const banco = entrar(eu, { tabelas: { profiles: [pessoa(eu), pessoa({ id: ANA, nome: "Ana", ...alvo })] } });
-    return rodar(() => atribuirChamado(CHAMADO, {}, campos({ responsavel: ANA }))).then((r) => ({ r, banco }));
-  };
+  const atribuir = () => rodar(() => atribuirChamado(CHAMADO, {}, campos({ responsavel: ANA })));
 
-  it.each([
-    ["desativada", { papel: "ti", ativo: false }],
-    ["que não atende chamado", { papel: "gerente" }],
-  ])("recusa pessoa %s", async (_, alvo) => {
-    const { r, banco } = await atribuir(alvo);
-    expect(r).toMatchObject({ erro: expect.stringContaining("não atende") });
+  it("só aceita quem o banco diz que atende o setor", async () => {
+    const banco = entrar({}, { rpc: { chamados_atendentes: () => [] } });
+    expect(await atribuir()).toMatchObject({ erro: expect.stringContaining("não atende") });
     expect(banco.gravacoes).toEqual([]);
+    const certo = entrar();
+    expect(await atribuir()).toMatchObject({ ok: "Atribuído a Ana." });
+    expect(certo.gravacoes[0]).toMatchObject({ tabela: "tickets", valores: [{ responsavel: ANA }] });
   });
 
-  it.each([
-    ["da TI", { papel: "ti" }],
-    ["com a marcação de administrador", { papel: "gerente", admin_sistema: true }],
-    ["da equipe de manutenção", { papel: "gerente", equipe_manutencao: true }],
-  ])("aceita pessoa ativa %s", async (_, alvo) => {
-    const { r, banco } = await atribuir(alvo);
-    expect(r).toMatchObject({ ok: "Atribuído a Ana." });
-    expect(banco.gravacoes[0]).toMatchObject({ tabela: "tickets", valores: [{ responsavel: ANA }] });
+  it("sem conseguir conferir a pessoa, não atribui nem diz que ela não atende", async () => {
+    const banco = entrar({}, { falhar: (c) => (c.tabela === "rpc:chamados_atendentes" ? "timeout" : undefined) });
+    expect(await atribuir()).toMatchObject({ erro: expect.stringContaining("Não consegui conferir") });
+    expect(banco.gravacoes).toEqual([]);
   });
 });

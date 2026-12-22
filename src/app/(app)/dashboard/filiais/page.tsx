@@ -3,7 +3,7 @@ import { ArrowLeft, Store, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio } from "@/components/layout/painel";
-import { getSessao } from "@/lib/auth/session";
+import { exigirAcesso } from "@/lib/auth/session";
 import { carregarFiliaisOperacao, ehStatusFilial, ORDEM_STATUS, REGRA_STATUS, ROTULO_STATUS } from "@/lib/data/dashboard-filiais";
 import { podeAcessar } from "@/lib/nav";
 import { BarraSituacao, contarStatus, moedaInteira, TabelaFiliais } from "../desempenho-filiais";
@@ -11,7 +11,7 @@ import { BarraSituacao, contarStatus, moedaInteira, TabelaFiliais } from "../des
 export const metadata = { title: "Desempenho por filial" };
 
 export default async function DesempenhoFiliaisPage({ searchParams }: PageProps<"/dashboard/filiais">) {
-  const [sessao, sp] = await Promise.all([getSessao(), searchParams]);
+  const [sessao, sp] = await Promise.all([exigirAcesso("/dashboard"), searchParams]);
   const operacao = await carregarFiliaisOperacao(sessao);
   const pode = (rota: string) => podeAcessar(sessao.papel, rota, sessao.telasExtras, sessao.bloqueios);
   const status = ehStatusFilial(sp.status) ? sp.status : "";
@@ -81,7 +81,7 @@ export default async function DesempenhoFiliaisPage({ searchParams }: PageProps<
 
           <section className="rounded-xl border bg-card">
             {linhas.length ? (
-              <TabelaFiliais linhas={linhas} veConciliacao={pode("/conciliacao")} abreFicha={pode("/filiais")} />
+              <TabelaFiliais linhas={linhas} veQuebras={operacao.ve.quebras} veConciliacao={pode("/conciliacao")} abreFicha={pode("/filiais")} />
             ) : (
               <EstadoVazio icone={Store} titulo="Nenhuma filial nesse filtro" descricao={operacao.linhas.length ? "Tire o filtro para ver as outras filiais." : "Você ainda não tem filiais com dados para acompanhar."} />
             )}
@@ -102,6 +102,7 @@ export default async function DesempenhoFiliaisPage({ searchParams }: PageProps<
             </ul>
             <p className="mt-2">Pendência de conciliação aparece na tabela, mas não muda a situação da filial. São contadas só as que vencem de hoje em diante, como na tela de Pendências.</p>
             <p className="mt-2">O % de conciliação só existe na matriz de cada empresa (F001 e F301), onde ficam os títulos do Trier; nas outras lojas aparecem só as pendências ligadas a elas.</p>
+            {sessao.bloqueios.length > 0 && <p className="mt-2">Módulo bloqueado para você não entra nessa conta.</p>}
           </section>
         </>
       )}

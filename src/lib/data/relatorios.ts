@@ -6,6 +6,7 @@ import { ehUuid } from "@/lib/data/filiais";
 import { formatarData } from "@/lib/formatos";
 import { asoDoFuncionario, ORDEM_ASO, type SituacaoAso } from "@/lib/rh/aso";
 import { competenciaAtual, competenciaValida } from "@/lib/rh/competencia";
+import { moduloBloqueado } from "@/lib/nav";
 import { ASO_TIPO_LABEL, STATUS_LABEL, type TipoAso } from "@/lib/rh/rotulos";
 import type { Linha, Relatorio } from "@/lib/relatorios/csv";
 import { createClient } from "@/lib/supabase/server";
@@ -50,7 +51,13 @@ export function lerFiltrosRelatorio(sp: Parametros): FiltrosRelatorio {
   };
 }
 
-const podeVerSalario = (s: Sessao) => s.papel === "admin" || s.papel === "rh";
+/** Tela do módulo de onde sai cada relatório: com o módulo bloqueado, o relatório some junto. */
+const TELA_DO_RELATORIO: Record<TipoRelatorio, string> = { funcionarios: "/rh/funcionarios", aso: "/rh/aso", chamados: "/chamados", folha: "/rh/folha" };
+
+/** Folha é só do administrador e do RH, e ninguém vê relatório de módulo bloqueado. */
+export const podeVerRelatorio = (s: Sessao, tipo: TipoRelatorio) => (tipo !== "folha" || s.papel === "admin" || s.papel === "rh") && !moduloBloqueado(TELA_DO_RELATORIO[tipo], s.bloqueios);
+
+const podeVerSalario = (s: Sessao) => podeVerRelatorio(s, "folha");
 
 // ---------- 1. quadro de funcionários por unidade ----------
 
@@ -192,7 +199,7 @@ export async function relatorioChamados(_sessao: Sessao, f: FiltrosRelatorio): P
   const chamadosDe = () => {
     const q = supabase
       .from("tickets")
-      .select("categoria, status, prioridade, responsavel, primeira_resposta_em, created_at, resolved_at, branch_id, branches(codigo, nome)")
+      .select("categoria, status, prioridade, responsavel, primeira_resposta_em, prazo_desde, created_at, resolved_at, branch_id, branches(codigo, nome)")
       .or(`created_at.gte.${inicio},resolved_at.gte.${inicio},status.in.(${STATUS_EM_ABERTO.join(",")})`);
     return f.filial ? q.eq("branch_id", f.filial) : q;
   };
@@ -329,7 +336,9 @@ export async function relatorioFolha(sessao: Sessao, f: FiltrosRelatorio): Promi
   ];
 }
 
-export async function gerarRelatorio(sessao: Sessao, f: FiltrosRelatorio): Promise<Relatorio[]> {
+/** null = a pessoa não pode ver este relatório. */
+export async function gerarRelatorio(sessao: Sessao, f: FiltrosRelatorio): Promise<Relatorio[] | null> {
+  if (!podeVerRelatorio(sessao, f.tipo)) return null;
   switch (f.tipo) {
     case "funcionarios":
       return relatorioFuncionarios(sessao, f);

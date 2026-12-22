@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 
 type StatusFuncionario = "ativo" | "afastado" | "ferias" | "desligado";
 
-export async function carregarDashboard({ incluirRh, incluirFolha }: { incluirRh: boolean; incluirFolha: boolean }) {
+export async function carregarDashboard({ incluirRh, incluirFolha, incluirChamados }: { incluirRh: boolean; incluirFolha: boolean; incluirChamados: boolean }) {
   const supabase = await createClient();
   const { ler } = criarLeitor("dashboard");
   const competencia = competenciaAtual();
@@ -31,23 +31,27 @@ export async function carregarDashboard({ incluirRh, incluirFolha }: { incluirRh
         })
       : null,
     ler("unidades", () => contar(supabase.from("branches").select("id", { count: "exact", head: true }).eq("ativo", true))),
-    ler("chamados", async () => {
-      const [abertos, semResponsavel, urgentes] = await Promise.all([
-        contar(filtrarSituacao(tickets(), "abertos")),
-        contar(filtrarSituacao(tickets(), "sem_responsavel")),
-        contar(filtrarSituacao(tickets(), "abertos").in("prioridade", PRIORIDADES_URGENTES)),
-      ]);
-      return { abertos, semResponsavel, urgentes };
-    }),
-    ler("chamados urgentes", () =>
-      dados(
-        filtrarSituacao(supabase.from("tickets").select("id, numero, titulo, prioridade, status, created_at, unidade:branches(codigo)"), "abertos")
-          .in("prioridade", PRIORIDADES_URGENTES)
-          .order("created_at")
-          .order("id")
-          .limit(6),
-      ),
-    ),
+    incluirChamados
+      ? ler("chamados", async () => {
+          const [abertos, semResponsavel, urgentes] = await Promise.all([
+            contar(filtrarSituacao(tickets(), "abertos")),
+            contar(filtrarSituacao(tickets(), "sem_responsavel")),
+            contar(filtrarSituacao(tickets(), "abertos").in("prioridade", PRIORIDADES_URGENTES)),
+          ]);
+          return { abertos, semResponsavel, urgentes };
+        })
+      : null,
+    incluirChamados
+      ? ler("chamados urgentes", () =>
+          dados(
+            filtrarSituacao(supabase.from("tickets").select("id, numero, titulo, prioridade, status, created_at, unidade:branches(codigo)"), "abertos")
+              .in("prioridade", PRIORIDADES_URGENTES)
+              .order("created_at")
+              .order("id")
+              .limit(6),
+          ),
+        )
+      : null,
     incluirRh ? ler("ASO", () => painelAso()) : null,
     incluirFolha
       ? ler("folha", async () => {

@@ -12,9 +12,6 @@ export async function GET(req: Request, ctx: RouteContext<"/api/relatorios/[tipo
 
   const sessao = await getSessao();
   if (!podeAcessar(sessao.papel, "/relatorios", sessao.telasExtras, sessao.bloqueios)) semAcesso("/relatorios");
-  if (tipo === "folha" && sessao.papel !== "admin" && sessao.papel !== "rh") {
-    return new NextResponse("Sem permissão", { status: 403 });
-  }
 
   const url = new URL(req.url);
   const sp: Record<string, string> = { tipo };
@@ -23,6 +20,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/relatorios/[tipo
   });
   const filtros = lerFiltrosRelatorio(sp);
   const relatorios = await gerarRelatorio(sessao, filtros);
+  if (!relatorios) return new NextResponse("Sem permissão", { status: 403 });
   const csv = gerarCsv(relatorios);
 
   return new NextResponse(csv, {

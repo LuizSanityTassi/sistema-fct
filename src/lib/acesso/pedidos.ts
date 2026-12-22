@@ -84,6 +84,6 @@ export async function avisarSolicitante(admin: Admin, para: { nome: string; emai
         : `O administrador analisou o seu pedido de acesso a ${p.tela} e não aprovou desta vez.`,
     ],
     detalhes: p.resposta ? [["Recado", p.resposta]] : undefined,
-    botao: atendida ? { texto: `Abrir ${p.tela}`, href: `${SITE}${p.rota}` } : { texto: "Ir para o Sistema FCT", href: `${SITE}/dashboard` },
+    botao: atendida ? { texto: `Abrir ${p.tela}`, href: `${SITE}${p.rota}` } : { texto: "Ir para o Sistema FCT", href: `${SITE}/portal` },
   });
 }

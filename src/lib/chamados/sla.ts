@@ -17,15 +17,19 @@ export function duracao(min: number) {
   return h ? `${d}d ${h}h` : `${d}d`;
 }
 
+/** Há quanto tempo, com a mesma escrita do prazo: "47 min", "1h32", "2d 3h". */
+export const tempoDesde = (iso: string) => duracao((Date.now() - Date.parse(iso)) / 60_000);
+
 export type EstadoSla = "no_prazo" | "perto" | "estourado" | "respondido" | "respondido_atrasado" | "encerrado";
 export type SituacaoSla = { estado: EstadoSla; texto: string; prazoMin: number };
 
-type ChamadoSla = { prioridade: PrioridadeChamado; status: StatusChamado; created_at: string; primeira_resposta_em: string | null };
+/** `prazo_desde`: a abertura ou a última reabertura (reabrir recomeça o prazo). */
+type ChamadoSla = { prioridade: PrioridadeChamado; status: StatusChamado; prazo_desde: string; primeira_resposta_em: string | null };
 
 /** Situação do SLA de primeira resposta agora. "Perto" = faltando um quarto do prazo ou menos. */
 export function situacaoSla(c: ChamadoSla, agora = Date.now()): SituacaoSla {
   const prazoMin = SLA_PRIMEIRA_RESPOSTA_MIN[c.prioridade];
-  const aberto = Date.parse(c.created_at);
+  const aberto = Date.parse(c.prazo_desde);
   if (c.primeira_resposta_em) {
     const levou = (Date.parse(c.primeira_resposta_em) - aberto) / 60_000;
     return levou <= prazoMin ? { estado: "respondido", texto: `respondido em ${duracao(levou)}`, prazoMin } : { estado: "respondido_atrasado", texto: `respondido em ${duracao(levou)} (prazo ${duracao(prazoMin)})`, prazoMin };
@@ -49,6 +53,6 @@ export const COR_SLA: Record<EstadoSla, string> = {
 /** Filtro PostgREST: abertos, sem resposta e com o prazo vencido (para a lista e a central de pendências). */
 export function filtroSlaEstourado(agora = Date.now()) {
   return (Object.entries(SLA_PRIMEIRA_RESPOSTA_MIN) as [PrioridadeChamado, number][])
-    .map(([p, min]) => `and(prioridade.eq.${p},created_at.lt.${new Date(agora - min * 60_000).toISOString()})`)
+    .map(([p, min]) => `and(prioridade.eq.${p},prazo_desde.lt.${new Date(agora - min * 60_000).toISOString()})`)
     .join(",");
 }

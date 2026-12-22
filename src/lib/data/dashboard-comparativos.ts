@@ -132,7 +132,7 @@ async function vendas(): Promise<Comparativo[]> {
 async function chamados(supabase: Cliente, p: Periodos): Promise<Comparativo[]> {
   const [linhas, resolvidos] = await Promise.all([
     lerTudo<LinhaChamado>((de, ate) =>
-      supabase.from("tickets").select("created_at, resolved_at, prioridade, status, responsavel, primeira_resposta_em").gte("created_at", instanteBrasil(p.inicioAnt)).order("id").range(de, ate),
+      supabase.from("tickets").select("created_at, resolved_at, prioridade, status, responsavel, primeira_resposta_em, prazo_desde").gte("created_at", instanteBrasil(p.inicioAnt)).order("id").range(de, ate),
     ),
     // consulta própria: o chamado pode ter sido aberto muito antes do período lido acima
     contar(supabase.from("tickets").select("id", { count: "exact", head: true }).eq("status", "resolvido").gte("resolved_at", instanteBrasil(p.inicio))),
@@ -336,7 +336,7 @@ export async function carregarComparativos(sessao: Sessao): Promise<{ cartoes: C
   const fontes: Promise<Comparativo[] | null>[] = [];
   if (pode("/vendas")) fontes.push(ler("venda do mês", vendas));
   if (pode("/financeiro/diferenca-caixa")) fontes.push(ler("quebras de caixa", () => quebrasDeCaixa(supabase, p, "/financeiro/diferenca-caixa")));
-  else if (sessao.papel === "gerente" || sessao.papel === "coordenador") fontes.push(ler("quebras de caixa", () => quebrasDeCaixa(supabase, p, "/caixa")));
+  else if ((sessao.papel === "gerente" || sessao.papel === "coordenador") && pode("/caixa")) fontes.push(ler("quebras de caixa", () => quebrasDeCaixa(supabase, p, "/caixa")));
   if (pode("/conciliacao")) fontes.push(ler("conciliação", () => conciliacao(supabase, p)));
   if (pode("/financeiro")) fontes.push(ler("resultado do mês", () => financeiro(supabase)));
   if (pode("/rh/folha")) fontes.push(ler("folha", () => folha(supabase, p)));

@@ -5,6 +5,7 @@ import { filtrarSituacao } from "@/lib/chamados/situacoes";
 import { criarLeitor, dados, lerTudo } from "@/lib/data/consulta";
 import { equipamentosDaFilial } from "@/lib/data/ti";
 import { desdeOInicio, vencimentoMinimoPendencias } from "@/lib/operacao";
+import { moduloBloqueado } from "@/lib/nav";
 import { asoDoFuncionario, type ExameAso, type SituacaoAso } from "@/lib/rh/aso";
 import type { AppRole } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
@@ -13,16 +14,19 @@ import { hojeBrasil, somarDias, somarMeses } from "@/lib/validacao/datas";
 const MESES_FINANCEIRO = 6;
 type Resumo = { competencia: string | null; tipo: "receber" | "pagar" | null; total: number | null };
 
-export async function carregarFicha360Filial(branchId: string, papel: AppRole) {
+export async function carregarFicha360Filial(branchId: string, papel: AppRole, bloqueios: readonly string[]) {
   const supabase = await createClient();
   const { falhas, ler } = criarLeitor("filial 360");
+  const aberto = (rota: string) => !moduloBloqueado(rota, bloqueios);
+  const doFinanceiro = papel === "admin" || papel === "financeiro";
   const ve = {
-    pessoas: ["admin", "rh", "gerente"].includes(papel),
-    financeiro: ["admin", "financeiro", "contador"].includes(papel),
-    conciliacao: ["admin", "financeiro", "contador"].includes(papel),
-    caixa: ["admin", "financeiro", "rh", "coordenador", "gerente"].includes(papel),
-    caixaTudo: papel === "admin" || papel === "financeiro",
-    folha: papel === "admin" || papel === "rh",
+    pessoas: ["admin", "rh", "gerente"].includes(papel) && aberto("/rh/funcionarios"),
+    financeiro: ["admin", "financeiro", "contador"].includes(papel) && aberto("/financeiro"),
+    conciliacao: ["admin", "financeiro", "contador"].includes(papel) && aberto("/conciliacao"),
+    // administrador e financeiro veem as quebras pela Diferença de caixa; os outros, pela tela Quebras de caixa
+    caixa: ["admin", "financeiro", "rh", "coordenador", "gerente"].includes(papel) && aberto(doFinanceiro ? "/financeiro/diferenca-caixa" : "/caixa"),
+    caixaTudo: doFinanceiro,
+    folha: (papel === "admin" || papel === "rh") && aberto("/rh/folha"),
   };
   const hoje = hojeBrasil();
   const ha30 = somarDias(hoje, -30);

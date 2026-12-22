@@ -6,7 +6,7 @@ import { ehUrgente, filtrarSituacao, naSituacao, type LinhaChamado } from "@/lib
 import { lerTudo } from "@/lib/data/consulta";
 import { createClient } from "@/lib/supabase/server";
 
-const COLUNAS = "id, status, prioridade, responsavel, subcategoria, created_at, resolved_at, primeira_resposta_em, unidade:branches(id, codigo, nome)";
+const COLUNAS = "id, status, prioridade, responsavel, subcategoria, created_at, resolved_at, primeira_resposta_em, prazo_desde, unidade:branches(id, codigo, nome)";
 type LinhaFila = LinhaChamado & { id: string; subcategoria: string | null; unidade: { id: string; codigo: string; nome: string } | null };
 
 export async function resumoFilaSetor(categoria: CategoriaChamado) {

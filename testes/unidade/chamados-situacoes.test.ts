@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PRIORIDADE_LABEL, STATUS_CHAMADO_LABEL, type PrioridadeChamado, type StatusChamado } from "@/lib/chamados/rotulos";
-import { ehFiltroSituacao, filtrarSituacao, linkChamados, naSituacao, PRIORIDADES_URGENTES, SITUACOES, type FiltroSituacao } from "@/lib/chamados/situacoes";
-import { CARTOES_CHAMADOS, lerFiltrosChamados, listarChamados, resumoChamados } from "@/lib/data/chamados";
+import { ehFiltroSituacao, filtrarSituacao, linkChamados, naSituacao, SITUACOES, type FiltroSituacao } from "@/lib/chamados/situacoes";
+import { CARTOES_CHAMADOS, GRUPOS_STATUS, lerFiltrosChamados, listarChamados, resumoChamados } from "@/lib/data/chamados";
 import { resumoFilaSetor } from "@/lib/data/fila-setor";
 import { supabaseFalso, type Linha } from "../apoio/supabase-falso";
 
@@ -14,7 +14,7 @@ const haHoras = (h: number) => new Date(AGORA - h * 3_600_000).toISOString();
 const STATUS = Object.keys(STATUS_CHAMADO_LABEL) as StatusChamado[];
 const PRIORIDADES = Object.keys(PRIORIDADE_LABEL) as PrioridadeChamado[];
 
-type Ticket = Linha & { id: string; status: StatusChamado; prioridade: PrioridadeChamado; responsavel: string | null; created_at: string; resolved_at: string | null; primeira_resposta_em: string | null };
+type Ticket = Linha & { id: string; status: StatusChamado; prioridade: PrioridadeChamado; responsavel: string | null; created_at: string; prazo_desde: string; resolved_at: string | null; primeira_resposta_em: string | null };
 
 /** Todas as combinações que mudam a conta: situação × responsável × prioridade × idade × respondido × quando foi resolvido. */
 function todosOsCasos(): Ticket[] {
@@ -38,6 +38,8 @@ function todosOsCasos(): Ticket[] {
                 branch_id: FILIAL,
                 unidade: { id: FILIAL, codigo: "F001", nome: "Centro" },
                 created_at: haHoras(Math.max(idade, resolvidoHa ?? 0) + 1),
+                // um em cada três foi reaberto: o prazo dele conta da reabertura, não da abertura
+                prazo_desde: haHoras(out.length % 3 ? Math.max(idade, resolvidoHa ?? 0) + 1 : 0.1),
                 updated_at: haHoras(1),
                 resolved_at: resolvidoHa === null ? null : haHoras(resolvidoHa),
                 primeira_resposta_em: respondido ? haHoras(0.5) : null,
@@ -77,12 +79,15 @@ describe("situações de chamado", () => {
 describe("cartão × lista de chamados", () => {
   it("cada cartão mostra exatamente o total da lista que ele abre", async () => {
     const resumo = await resumoChamados();
-    for (const situacao of CARTOES_CHAMADOS) {
-      const url = new URL(linkChamados({ situacao }), "https://portal.test");
-      const filtros = lerFiltrosChamados(Object.fromEntries(url.searchParams));
-      const lista = await listarChamados(filtros, "beto");
-      expect(lista.total, situacao).toBe(resumo[situacao]);
-      expect(resumo[situacao], situacao).toBeGreaterThan(0);
+    // o que os painéis e a central de pendências usam para o mesmo cartão
+    const situacaoDe = { slaEstourado: "sla_estourado", semResponsavel: "sem_responsavel", emAndamento: "em_andamento", aguardando: "aguardando", resolvidos30: "resolvidos_30" } as const;
+    for (const [cartao, { href }] of Object.entries(CARTOES_CHAMADOS) as [keyof typeof CARTOES_CHAMADOS, { href: string }][]) {
+      expect(linkChamados({ situacao: situacaoDe[cartao] }), cartao).toBe(href);
+      const url = new URL(href, "https://portal.test");
+      const lista = await listarChamados(lerFiltrosChamados(Object.fromEntries(url.searchParams)), "beto");
+      expect(lista.total, cartao).toBe(resumo[cartao]);
+      expect(resumo[cartao], cartao).toBeGreaterThan(0);
+      expect(todosOsCasos().filter((t) => naSituacao(situacaoDe[cartao], t, AGORA)), cartao).toHaveLength(resumo[cartao]);
     }
   });
 
@@ -100,7 +105,7 @@ describe("cartão × lista de chamados", () => {
     expect(painel.semResponsavel).toBe(await totalDe({ situacao: "sem_responsavel" }));
     expect(painel.aguardando).toBe(await totalDe({ situacao: "aguardando" }));
     expect(painel.resolvidos30).toBe(await totalDe({ situacao: "resolvidos_30" }));
-    expect(painel.urgentes).toBe(await totalDe({ prioridade: PRIORIDADES_URGENTES }));
+    expect(painel.urgentes).toBe(await totalDe({ prioridade: "urgente" }));
     expect(painel.acessosPendentes).toBe(await totalDe({ tipo: "acesso" }));
     expect(painel.porLoja[0].abertos).toBe(await totalDe({ filial: FILIAL }));
   });
@@ -112,13 +117,18 @@ describe("cartão × lista de chamados", () => {
 });
 
 describe("filtros da lista de chamados", () => {
-  it("o endereço antigo do SLA continua valendo", () => {
-    expect(lerFiltrosChamados({ sla: "estourado" }).status).toBe("sla_estourado");
+  it("a lista entende o endereço de todas as situações que os painéis usam", async () => {
+    for (const situacao of [...(Object.keys(SITUACOES) as (keyof typeof SITUACOES)[]), ...STATUS]) {
+      const f = lerFiltrosChamados(Object.fromEntries(new URL(linkChamados({ situacao }), "https://portal.test").searchParams));
+      expect((await listarChamados(f, "beto")).total, situacao).toBe(todosOsCasos().filter((t) => naSituacao(situacao, t, AGORA)).length);
+    }
+    expect(Object.keys(GRUPOS_STATUS)).toEqual(expect.arrayContaining(["abertos", "andamento", "aguardando", "encerrados"]));
   });
 
   it("ignora prioridade, situação e página que não existem", () => {
-    const f = lerFiltrosChamados({ prioridade: "urgentissima,alta,toString", status: "toString", pagina: "-3" });
-    expect(f).toMatchObject({ prioridade: ["alta"], status: "abertos", pagina: 1 });
+    const f = lerFiltrosChamados({ prioridade: "toString", status: "toString", pagina: "-3" });
+    expect(f).toMatchObject({ prioridade: undefined, status: "abertos", pagina: 1 });
+    expect(lerFiltrosChamados({ prioridade: "urgente" }).prioridade).toBe("urgente");
   });
 
   it("acha pelo número com ou sem #", async () => {

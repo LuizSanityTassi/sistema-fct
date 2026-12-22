@@ -13,8 +13,8 @@ type Resposta = { data: unknown; count: number | null; error: { message: string;
 
 export type Opcoes = {
   tabelas?: Record<string, Linha[]>;
-  /** Mensagem de erro para a consulta (ou undefined para responder normalmente). */
-  falhar?: (c: Consulta) => string | undefined;
+  /** Erro para a consulta: só a mensagem (vira tempo esgotado) ou a mensagem e o código do banco. undefined = responde normalmente. */
+  falhar?: (c: Consulta) => string | { message: string; code: string } | undefined;
   /** Contagem que volta sem número e sem erro: é o que a biblioteca faz quando o HEAD dá 404 sem corpo. */
   semNumero?: (c: Consulta) => boolean;
   rpc?: Record<string, (args: Linha) => unknown>;
@@ -32,6 +32,7 @@ export type Opcoes = {
 
 const ler = (l: Linha, coluna: string): unknown => coluna.split(/->>|->|\./).reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Linha)[k] : undefined), l);
 const nulo = (v: unknown) => v === null || v === undefined;
+const comoErro = (falha: string | { message: string; code: string }) => (typeof falha === "string" ? { message: falha, code: "57014" } : falha);
 const comparar = (a: unknown, b: unknown) => {
   if (typeof a === "number" || typeof b === "number") return Number(a) - Number(b);
   // instantes em formatos diferentes ("…Z" e "…-03:00") comparam pelo momento
@@ -222,7 +223,7 @@ class ConsultaFalsa implements PromiseLike<Resposta> {
   }
   private responder(): Resposta {
     const falha = this.o.falhar?.(this.registro);
-    if (falha) return { data: null, count: null, error: { message: falha, code: "57014" } };
+    if (falha) return { data: null, count: null, error: comoErro(falha) };
     let r: Linha[];
     if (this.registro.operacao === "ler") r = this.linhas.filter((l) => this.condicoes.every((c) => c(l)));
     else {
@@ -301,7 +302,7 @@ export function supabaseFalso(o: Opcoes) {
       const linhas = Array.isArray(r) ? (r as Linha[]) : [];
       const c = new ConsultaFalsa(`rpc:${nome}`, linhas, o);
       if (Array.isArray(r)) return c;
-      return Promise.resolve(o.falhar?.({ tabela: `rpc:${nome}`, colunas: "*", contagem: false, filtros: [], operacao: "ler" })).then((m) => (m ? { data: null, count: null, error: { message: m, code: "57014" } } : { data: r ?? null, count: null, error: null }));
+      return Promise.resolve(o.falhar?.({ tabela: `rpc:${nome}`, colunas: "*", contagem: false, filtros: [], operacao: "ler" })).then((m) => (m ? { data: null, count: null, error: comoErro(m) } : { data: r ?? null, count: null, error: null }));
     },
   };
 }

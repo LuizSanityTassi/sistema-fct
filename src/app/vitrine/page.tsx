@@ -187,7 +187,7 @@ export default function VitrinePage() {
         <Indicador href="#t-botoes" rotulo="Admissões" valor="7" comparadoCom="sem base para comparar ainda" detalhe="2 desligamento(s)" />
       </div>
       <Painel id="v-desempenho" titulo={<span className="text-base">Desempenho por filial</span>} descricao="As 4 que mais pedem atenção agora" acao={<LinkPainel href="#t-botoes">Ver todas as filiais (44)</LinkPainel>} className="mb-8">
-        <TabelaFiliais linhas={FILIAIS_VITRINE} veConciliacao abreFicha />
+        <TabelaFiliais linhas={FILIAIS_VITRINE} veQuebras veConciliacao abreFicha />
       </Painel>
       <PageHeader
         eyebrow="Vitrine"

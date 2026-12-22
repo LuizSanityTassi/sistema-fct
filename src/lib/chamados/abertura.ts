@@ -21,6 +21,7 @@ export type NovoChamado = {
 type Aberto = { id: string; numero: number };
 
 const CHAVE_REPETIDA = "23505";
+const COLUNA_NAO_LIBERADA = "42501";
 const NAO_ABRIU = "Não foi possível abrir o chamado. Tente de novo daqui a pouco.";
 
 /** O chamado que este mesmo formulário já abriu, se o conteúdo for o mesmo. */
@@ -35,15 +36,17 @@ export async function chamadoDoPedido(supabase: Cliente, sessao: Sessao, pedido:
  * Grava o chamado, o primeiro registro da linha do tempo e a auditoria. `pedido` é o código que a tela gerou junto com o
  * formulário e vira o id do chamado: se a resposta se perder no caminho e a pessoa enviar de novo, ela vai para o chamado que já
  * existe (`repetido`) em vez de abrir outro. Quem volta ao formulário e escreve outra coisa abre um chamado novo.
+ * Antes da migração 0290 o banco não aceita esse código: o chamado abre do mesmo jeito, só sem a proteção do reenvio.
  */
 export async function abrirTicket(supabase: Cliente, sessao: Sessao, pedido: string | undefined, novo: NovoChamado): Promise<(Aberto & { repetido: boolean }) | { erro: string }> {
-  const gravar = (id: string) =>
+  const gravar = (id?: string) =>
     supabase
       .from("tickets")
-      .insert({ ...novo, id, solicitante: sessao.id, status: "aberto" })
+      .insert({ ...novo, ...(id && { id }), solicitante: sessao.id, status: "aberto" })
       .select("id, numero")
       .single();
-  let r = await gravar(pedido ?? crypto.randomUUID());
+  let r = await gravar(pedido);
+  if (pedido && r.error?.code === COLUNA_NAO_LIBERADA) r = await gravar();
   if (pedido && r.error?.code === CHAVE_REPETIDA) {
     try {
       const anterior = await chamadoDoPedido(supabase, sessao, pedido, novo);
@@ -52,7 +55,7 @@ export async function abrirTicket(supabase: Cliente, sessao: Sessao, pedido: str
       console.error("[chamados] conferir o reenvio:", mensagemDoErro(e));
       return { erro: "Não consegui conferir se este chamado já foi aberto. Veja na lista de chamados antes de enviar de novo." };
     }
-    r = await gravar(crypto.randomUUID());
+    r = await gravar();
   }
   if (r.error) {
     console.error("[chamados] abrir:", mensagemDoErro(r.error));

@@ -46,6 +46,13 @@ describe("quem vê um chamado", () => {
       expect([await ve(quem.gerenteA, chamado), await ve(quem.lider, chamado), await ve(quem.gerenteB, chamado), await ve(quem.relogio, chamado), await ve(quem.desativado, chamado)]).toEqual(["1+1", "1+1", "0+0", "0+0", "0+0"]);
     }));
 
+  it("de manutenção: RH e Financeiro não veem o da loja, só o que abriram", () =>
+    emTransacao(async (db) => {
+      const { a, quem, abrir, ve } = await preparar(db);
+      const chamado = await abrir("manutencao", a);
+      expect([await ve(quem.rh, chamado), await ve(quem.financeiro, chamado), await ve(quem.gerenteA, chamado), await ve(quem.ti, chamado)]).toEqual(["0+0", "0+0", "1+1", "1+1"]);
+    }));
+
   it("chamado de RH não aparece para a loja nem para a TI", () =>
     emTransacao(async (db) => {
       const { a, quem, abrir, ve } = await preparar(db);

@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, Download, History, MessageSquare, Paperclip } from "lucide-react";
-import { AvisoSucesso } from "@/components/form/campo";
+import { AvisoAtencao, AvisoSucesso } from "@/components/form/campo";
 import { Aviso } from "@/components/layout/aviso";
-import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
-import { TentarDeNovo } from "@/components/layout/tentar-de-novo";
 import { PageHeader } from "@/components/layout/page-header";
+import { TentarDeNovo } from "@/components/layout/tentar-de-novo";
 import { exigirAcesso, podeAbrir } from "@/lib/auth/session";
 import { ETAPAS_CHAMADO, papelAtende, STATUS_CHAMADO_LABEL, STATUS_ENCERRADOS, TRANSICOES, TRANSICOES_SOLICITANTE } from "@/lib/chamados/rotulos";
 import { COR_SLA, duracao, situacaoSla } from "@/lib/chamados/sla";
+import { ehImagem } from "@/lib/chamados/anexos";
 import { dataHoje, podeAprovarGastos, podeVerGastos } from "@/lib/chamados/gastos";
 import { linhaDoTempo, listarAtendentes, obterChamado } from "@/lib/data/chamados";
 import { criarLeitor } from "@/lib/data/consulta";
@@ -18,11 +18,12 @@ import { equipamentoDoChamado } from "@/lib/data/ti";
 import { formatarDataHora } from "@/lib/formatos";
 import { garantiaDoAtivo, nomeDoEquipamento } from "@/lib/ti/rotulos";
 import { hojeBrasil } from "@/lib/validacao/datas";
-import { alterarStatusChamado, assumirChamado, atribuirChamado, comentarChamado } from "../actions";
-import { AlterarStatusChamado, AtribuirChamado, ComentarioForm } from "../acoes-chamado";
+import { alterarPrioridade, alterarStatusChamado, assumirChamado, atribuirChamado, comentarChamado } from "../actions";
+import { AlterarPrioridade, AlterarStatusChamado, AssumirChamado, AtribuirChamado, ComentarioForm } from "../acoes-chamado";
 import { adicionarGasto, aprovarGasto, editarGasto, removerGasto } from "../gastos-actions";
+import { FotoAnexo } from "../foto-anexo";
 import { GastosChamado } from "../gastos-chamado";
-import { BadgeStatusChamado, BadgeTipo } from "../badges-chamado";
+import { BadgePrioridade, BadgeStatusChamado, BadgeTipo } from "../badges-chamado";
 
 export async function generateMetadata({ params }: PageProps<"/chamados/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -52,13 +53,18 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
   const podeAtribuir = atendente && !encerrado;
   // a lista de atendentes e o equipamento não podem derrubar a ficha: se falharem, só o lugar deles avisa
   const { falhas, ler } = criarLeitor("chamado");
-  const [itens, atendentes, equipamento] = await Promise.all([linhaDoTempo(id), podeAtribuir ? ler("quem pode atender", listarAtendentes) : [], ler("equipamento", () => equipamentoDoChamado(id))]);
+  const [itens, atendentes, equipamento] = await Promise.all([
+    linhaDoTempo(id),
+    podeAtribuir ? ler("quem pode atender", () => listarAtendentes(t.categoria)) : [],
+    ler("equipamento", () => equipamentoDoChamado(id)),
+  ]);
   const garantia = equipamento && garantiaDoAtivo(equipamento.garantia_ate, hojeBrasil());
   // gasto: manutenção, admin e Equipe de manutenção em qualquer chamado de manutenção; coordenador só nos da regional dele (e só lança)
   const gestaoGastos = podeVerGastos(sessao);
   const verGastos = t.categoria === "manutencao" && (gestaoGastos || (await coordenaFilialDoChamado(sessao, t.branch_id)));
   const gastos = verGastos ? await listarGastos(id) : [];
   const sla = situacaoSla(t);
+  const fotos = itens.flatMap((i) => (i.anexo && ehImagem(i.anexo.nome) ? [i.anexo] : []));
   // trilho: as duas esperas ficam na etapa "Em atendimento"; cancelado mostra o trilho apagado
   const etapaAtual = t.status === "aguardando_usuario" || t.status === "aguardando_terceiro" ? "em_atendimento" : t.status;
   const indiceAtual = ETAPAS_CHAMADO.indexOf(etapaAtual);
@@ -73,26 +79,20 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
           <>
             <BadgeStatusChamado status={t.status} />
             {podeAssumir && (
-              <ConfirmarAcao
-                titulo="Assumir este chamado?"
-                descricao="Você passa a ser o responsável e o solicitante vê o seu nome."
-                rotuloBotao="Assumir"
-                action={assumirChamado}
-                campos={{ id: t.id }}
-              />
+              <AssumirChamado action={assumirChamado.bind(null, t.id, t.responsavel)} atendidoPor={t.quem_atende?.nome ?? null} />
             )}
-            <AlterarStatusChamado action={alterarStatusChamado.bind(null, t.id)} statusAtual={t.status} opcoes={transicoes} />
+            <AlterarStatusChamado action={alterarStatusChamado.bind(null, t.id)} statusAtual={t.status} opcoes={transicoes.filter((s) => s !== "resolvido")} />
+            {/* sempre montado: se o relato não gravar, o diálogo aberto continua com o texto e o aviso */}
+            <AlterarStatusChamado action={alterarStatusChamado.bind(null, t.id)} statusAtual={t.status} opcoes={transicoes.filter((s) => s === "resolvido")} exigeRelato={t.categoria === "manutencao"} />
           </>
         }
       />
 
       {sp.aberto === "1" && (
-        <div className="mb-6 space-y-3">
-          <AvisoSucesso mensagem={`Chamado #${t.numero} aberto. Você será avisado por aqui a cada atualização.`} />
-          {sp.anexo === "falhou" && (
-            <Aviso tom="atencao" titulo="O arquivo não foi anexado">
-              O chamado foi aberto normalmente. Envie o arquivo de novo no comentário, no fim da linha do tempo.
-            </Aviso>
+        <div className="mb-6 space-y-2">
+          <AvisoSucesso mensagem={`Chamado #${t.numero} aberto. ${t.categoria === "manutencao" ? "Cada atualização aparece aqui e no sino, no alto da tela." : "Acompanhe as atualizações por aqui."}`} />
+          {typeof sp.faltou === "string" && /^[1-9]$/.test(sp.faltou) && (
+            <AvisoAtencao mensagem={`${sp.faltou === "1" ? "Um arquivo não foi enviado" : `${sp.faltou} arquivos não foram enviados`}. Confira na linha do tempo e envie de novo na caixa de comentário.`} />
           )}
         </div>
       )}
@@ -120,17 +120,17 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
       </nav>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
+        <div className="min-w-0 space-y-4 lg:col-span-2">
           <section className="rounded-xl border bg-card p-5">
             <h2 className="mb-2 text-sm font-semibold">Descrição</h2>
             {t.descricao ? (
-              <p className="text-sm whitespace-pre-line">{t.descricao}</p>
+              <p className="text-sm break-words whitespace-pre-line">{t.descricao}</p>
             ) : (
               <p className="text-sm text-muted-foreground">Sem descrição.</p>
             )}
           </section>
 
-          {verGastos && <GastosChamado ticketId={t.id} gastos={gastos} hoje={dataHoje()} adicionar={adicionarGasto.bind(null, t.id)} editar={editarGasto} remover={removerGasto} podeEditar={gestaoGastos} podeAprovar={podeAprovarGastos(sessao)} aprovar={aprovarGasto} />}
+          {verGastos && <GastosChamado ticketId={t.id} gastos={gastos} hoje={dataHoje()} cancelado={t.status === "cancelado"} adicionar={adicionarGasto.bind(null, t.id)} editar={editarGasto} remover={removerGasto} podeEditar={gestaoGastos} podeAprovar={podeAprovarGastos(sessao)} aprovar={aprovarGasto} />}
 
           <section className="rounded-xl border bg-card p-5">
             <h2 className="mb-4 text-sm font-semibold">Linha do tempo</h2>
@@ -150,18 +150,26 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
                     <p className="text-xs text-muted-foreground">
                       <span className="font-medium text-foreground">{item.autor ?? "Sistema"}</span> · {formatarDataHora(item.quando)}
                     </p>
-                    {item.tipo === "comentario" && <p className="mt-1 text-sm whitespace-pre-line">{item.texto}</p>}
-                    {item.tipo === "anexo" && item.anexo && (
-                      <a href={`/api/arquivos/anexo/${item.anexo.id}`} className="mt-1 inline-flex items-center gap-1 text-sm text-fct-tinta underline">
-                        <Download className="size-3.5" aria-hidden /> {item.anexo.nome}
-                      </a>
-                    )}
+                    {item.tipo === "comentario" && <p className="mt-1 text-sm break-words whitespace-pre-line">{item.texto}</p>}
+                    {item.anexo &&
+                      (ehImagem(item.anexo.nome) ? (
+                        <FotoAnexo foto={item.anexo} fotos={fotos} />
+                      ) : (
+                        <a href={`/api/arquivos/anexo/${item.anexo.id}`} className="mt-1 inline-flex max-w-full items-center gap-1 text-sm text-fct-tinta underline">
+                          <Download className="size-3.5 shrink-0" aria-hidden /> <span className="truncate">{item.anexo.nome}</span>
+                        </a>
+                      ))}
                     {item.tipo === "historico" && (
                       <p className="mt-1 text-sm">
                         {item.acao === "aberto" && "Abriu o chamado"}
                         {item.acao === "status" && (
                           <>
                             Situação: {item.de ?? "—"} <ArrowRight className="inline size-3" aria-hidden /> <strong>{item.para}</strong>
+                          </>
+                        )}
+                        {item.acao === "prioridade" && (
+                          <>
+                            Prioridade: {item.de ?? "—"} <ArrowRight className="inline size-3" aria-hidden /> <strong>{item.para}</strong>
                           </>
                         )}
                         {item.acao === "responsavel" && (
@@ -200,6 +208,9 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
               <Dado rotulo="Categoria">
                 <BadgeTipo subcategoria={t.subcategoria} categoria={t.categoria} />
               </Dado>
+              <Dado rotulo="Prioridade">
+                <BadgePrioridade prioridade={t.prioridade} />
+              </Dado>
               <Dado rotulo="Unidade">
                 {t.unidade ? (
                   <Link href={`/filiais/${t.unidade.id}`} className="hover:underline">
@@ -233,14 +244,16 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
               {t.resolved_at && <Dado rotulo="Resolvido em">{formatarDataHora(t.resolved_at)}</Dado>}
             </dl>
           </section>
-          {podeAtribuir && !atendentes && (
-            <Aviso tom="atencao" acao={<TentarDeNovo />}>
-              Não consegui carregar a lista de quem pode atender este chamado.
-            </Aviso>
-          )}
-          {podeAtribuir && !!atendentes?.length && (
-            <section className="rounded-xl border bg-card p-5">
-              <AtribuirChamado action={atribuirChamado.bind(null, t.id)} atendentes={atendentes} responsavelAtual={t.responsavel} />
+          {podeAtribuir && (
+            <section className="space-y-4 rounded-xl border bg-card p-5">
+              <AlterarPrioridade action={alterarPrioridade.bind(null, t.id)} atual={t.prioridade} />
+              {atendentes ? (
+                <AtribuirChamado action={atribuirChamado.bind(null, t.id)} atendentes={atendentes} responsavelAtual={t.responsavel} />
+              ) : (
+                <Aviso tom="atencao" acao={<TentarDeNovo />}>
+                  Não consegui carregar a lista de quem pode atender este chamado.
+                </Aviso>
+              )}
             </section>
           )}
         </aside>

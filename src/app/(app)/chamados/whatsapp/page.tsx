@@ -105,7 +105,7 @@ export default async function WhatsappSetoresPage() {
                   <TableCell className="pr-5 text-sm">
                     {f.enviado_em ? (
                       <span className="text-emerald-700">Enviado {formatarDataHora(f.enviado_em)}</span>
-                    ) : f.tentativas >= 5 ? (
+                    ) : f.tentativas >= 8 ? (
                       <span className="text-red-700">Não enviado{f.erro ? `: ${f.erro}` : ""}</span>
                     ) : (
                       <span className="text-amber-700">Na fila{f.erro ? ` (tentou ${f.tentativas}×: ${f.erro})` : ""}</span>

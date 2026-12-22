@@ -37,22 +37,26 @@ export async function mensagemDoChamado(admin: Admin, ticketId: string): Promise
   return linhas.filter((l) => l !== null).join("\n");
 }
 
-/** Pendências da fila para o agente (até 20, as mais antigas primeiro; desiste depois de 5 tentativas ou 2 dias). */
+/** Tentativas antes de desistir (a mesma conta está em wpp_reservar_fila, no banco). */
+const MAX_TENTATIVAS = 8;
+
+/** Marca a falha e espera cada vez mais para tentar de novo: 1, 2, 4… minutos, até 1 hora. */
+export async function registrarFalha(admin: Admin, id: number, erro: string) {
+  const { data: f } = await admin.from("wpp_fila").select("tentativas").eq("id", id).maybeSingle();
+  const tentativas = (f?.tentativas ?? 0) + 1;
+  const esperaMin = Math.min(60, 2 ** (tentativas - 1));
+  await admin.from("wpp_fila").update({ tentativas, erro: erro.slice(0, 300), reservado_ate: new Date(Date.now() + esperaMin * 60_000).toISOString() }).eq("id", id);
+}
+
+/** O que o agente manda agora (até 20). O banco já reserva cada item, para não sair duas vezes, e pula chamado encerrado. */
 export async function pendentesDaFila(admin: Admin): Promise<ItemFila[]> {
-  const limite = new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString();
-  const { data } = await admin
-    .from("wpp_fila")
-    .select("id, ticket_id, grupo_jid, mensagem")
-    .is("enviado_em", null)
-    .lt("tentativas", 5)
-    .gte("criado_em", limite)
-    .order("criado_em")
-    .limit(20);
+  const { data, error } = await admin.rpc("wpp_reservar_fila", { p_limite: 20 });
+  if (error) console.error("[whatsapp] fila:", error.message);
   const out: ItemFila[] = [];
   for (const f of data ?? []) {
     const mensagem = f.mensagem ?? (f.ticket_id ? await mensagemDoChamado(admin, f.ticket_id) : null);
     if (mensagem) out.push({ id: f.id, grupo: f.grupo_jid, mensagem });
-    else await admin.from("wpp_fila").update({ tentativas: 5, erro: "chamado não encontrado" }).eq("id", f.id);
+    else await admin.from("wpp_fila").update({ tentativas: MAX_TENTATIVAS, erro: "chamado não encontrado" }).eq("id", f.id);
   }
   return out;
 }

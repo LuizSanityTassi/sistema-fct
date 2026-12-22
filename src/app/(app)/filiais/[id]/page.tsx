@@ -57,7 +57,7 @@ export default async function FilialPage({ params, searchParams }: PageProps<"/f
   const [sessao, { id }, sp] = await Promise.all([exigirAcesso("/filiais"), params, searchParams]);
   const filial = await obterFilial(id);
   if (!filial) notFound();
-  const [d, documentos] = await Promise.all([carregarFicha360Filial(id, sessao.papel), listarDocumentosDaFilial(id)]);
+  const [d, documentos] = await Promise.all([carregarFicha360Filial(id, sessao.papel, sessao.bloqueios), listarDocumentosDaFilial(id)]);
   const admin = sessao.papel === "admin";
 
   const abas: { chave: Aba; rotulo: string }[] = [
@@ -103,7 +103,7 @@ export default async function FilialPage({ params, searchParams }: PageProps<"/f
       ? [{ rotulo: `Resultado · ${rotuloCompetencia(ultimo.competencia)}`, valor: formatarMoeda(ultimo.resultado), nota: variacao(ultimo.resultado, anterior?.resultado) ? `${variacao(ultimo.resultado, anterior?.resultado)} vs mês anterior` : undefined, href: linkAba("financeiro"), icone: Wallet, tom: ultimo.resultado < 0 ? "text-red-700" : "text-emerald-700" }]
       : []),
     ...(d.ve.caixa ? [{ rotulo: "Quebras (30 dias)", valor: caixa ? String(caixa.quebras) : "—", nota: !caixa ? undefined : caixa.abertas ? `${caixa.abertas} em aberto` : "nenhuma em aberto", href: linkAba("caixa"), icone: Coins, tom: caixa?.abertas ? "text-orange-700" : "" }] : []),
-    ...(d.ve.conciliacao ? [{ rotulo: "DDA x Trier", valor: conciliacao ? pluralizar(conciliacao.abertas, "pendência", "pendências") : "—", href: linkAba("financeiro"), icone: Scale }] : []),
+    ...(d.ve.conciliacao ? [{ rotulo: "DDA x Trier", valor: conciliacao ? pluralizar(conciliacao.abertas, "pendência", "pendências") : "—", href: d.ve.financeiro ? linkAba("financeiro") : "/conciliacao/pendencias", icone: Scale }] : []),
     { rotulo: "Equipamentos", valor: ativos ? String(ativos.length) : "—", href: linkAba("ti"), icone: Laptop, tom: ativos?.length ? "" : "text-muted-foreground" },
     { rotulo: "Chamados abertos", valor: chamados ? String(chamados.length) : "—", nota: temCritico ? "tem chamado crítico" : undefined, href: linkAba("ti"), icone: LifeBuoy, tom: temCritico ? "text-red-700" : "" },
   ];
@@ -205,7 +205,7 @@ export default async function FilialPage({ params, searchParams }: PageProps<"/f
                   </dd>
                 </div>
                 {d.leGestao && <Dado rotulo="Gerentes e líderes com acesso" valor={!gestao ? null : gestao.gerentes.length ? gestao.gerentes.join(", ") : "nenhum usuário gerente ou líder nesta loja"} />}
-                {d.ve.caixaTudo && (
+                {d.ve.caixaTudo && d.ve.caixa && (
                   <div>
                     <dt className="sobrescrito">Gestor das quebras de caixa</dt>
                     <dd className="mt-0.5 text-sm">

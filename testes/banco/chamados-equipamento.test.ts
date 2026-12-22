@@ -71,27 +71,33 @@ describe("chamado de um equipamento", () => {
       expect(await historico(ativo)).toEqual([]);
       await situacao(quem.ti, resolvido, "resolvido");
       await situacao(quem.ti, cancelado, "cancelado");
+      await situacao(quem.ti, semEquipamento, "em_atendimento");
       await situacao(quem.ti, semEquipamento, "resolvido");
       expect(await historico(ativo)).toEqual([{ tipo: "manutencao", descricao: `Chamado #${numero} resolvido: Tela piscando`, autor_nome: "Teste ti" }]);
       // gravar de novo a mesma situação não repete; reabrir e resolver outra vez é outro conserto
       await situacao(quem.ti, resolvido, "resolvido");
       expect(await historico(ativo)).toHaveLength(1);
       await situacao(quem.gerente, resolvido, "aberto");
+      await situacao(quem.ti, resolvido, "em_atendimento");
       await situacao(quem.ti, resolvido, "resolvido");
       expect(await historico(ativo)).toHaveLength(2);
     }));
 
   it("o equipamento tem de ser da unidade do chamado, e chamado do RH não leva equipamento", () =>
     emTransacao(async (db) => {
-      const { loja, outra, equipamento, quem, abrir } = await preparar(db);
+      const { loja, outra, equipamento, quem, abrir, situacao } = await preparar(db);
       const [ativo, daOutra] = [await equipamento(loja), await equipamento(outra)];
       await expect(abrir(quem.gerente, daOutra)).rejects.toMatchObject({ code: "23514" });
       await expect(abrir(quem.gerente, ativo, loja, "rh")).rejects.toMatchObject({ code: "23514" });
       const chamado = await abrir(quem.gerente, ativo);
-      await expect(db.como(quem.gerente, (c) => c.atingiu("update public.tickets set asset_id = $2 where id = $1", [chamado, daOutra]))).rejects.toMatchObject({ code: "23514" });
+      const trocar = "update public.tickets set asset_id = $2 where id = $1";
+      await expect(db.como("servico", (c) => c.atingiu(trocar, [chamado, daOutra]))).rejects.toMatchObject({ code: "23514" });
+      // pela API ninguém troca o equipamento de um chamado aberto
+      await expect(db.como(quem.ti, (c) => c.atingiu(trocar, [chamado, ativo]))).rejects.toMatchObject({ code: "42501" });
       // o equipamento muda de loja ou sai do cadastro: o chamado antigo continua valendo
       await db.linhas("update public.it_assets set branch_id = $2 where id = $1", [ativo, outra]);
-      expect(await db.como(quem.gerente, (c) => c.atingiu("update public.tickets set titulo = 'Tela piscando muito' where id = $1", [chamado]))).toBe(1);
+      await situacao(quem.ti, chamado, "em_atendimento");
+      expect(await db.valor("select status from public.tickets where id = $1", [chamado])).toBe("em_atendimento");
       await db.linhas("delete from public.it_assets where id = $1", [ativo]);
       expect(await db.linhas("select asset_id from public.tickets where id = $1", [chamado])).toEqual([{ asset_id: null }]);
     }));

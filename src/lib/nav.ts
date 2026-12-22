@@ -970,6 +970,12 @@ export function grupoDaRota(pathname: string): NavGrupo | undefined {
   return item && NAV.find((g) => g.itens.includes(item));
 }
 
+/**
+ * O módulo desta tela está bloqueado para a pessoa? Para as telas que juntam dados de vários módulos (Painel geral,
+ * Relatórios, ficha da filial): o bloqueio fecha a tela do módulo e também tira os dados dele das outras.
+ */
+export const moduloBloqueado = (pathname: string, bloqueios: readonly string[]) => bloqueios.includes(grupoDaRota(pathname)?.titulo ?? "");
+
 /** Primeira tela do grupo que a pessoa pode abrir; sem nenhuma, undefined (não vira link). */
 export function inicioDoGrupo(titulo: string | undefined, papel: AppRole, extras: readonly string[] = [], bloqueios: readonly string[] = []): string | undefined {
   if (!titulo) return undefined;

@@ -17,14 +17,17 @@ type Linha = {
   created_at: string;
   resolved_at: string | null;
   primeira_resposta_em: string | null;
+  prazo_desde: string;
   unidade: { id: string; codigo: string; nome: string } | null;
 };
 
 const media = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
 const minutos = (de: string, ate: string) => (Date.parse(ate) - Date.parse(de)) / 60_000;
 
-/** Assunto do chamado para achar repetição: o tipo (Câmeras, Férias…) ou, sem tipo, as 3 primeiras palavras do título. */
-const assunto = (t: Linha) => (t.subcategoria?.trim() ? normalizarNome(t.subcategoria) : normalizarNome(t.titulo).split(" ").filter((p) => p.length > 2).slice(0, 3).join(" "));
+/** Tipo que não diz qual é o problema: "outros reparos" junta porta, piso e pintura. */
+const tipoGenerico = (t: Linha) => !t.subcategoria?.trim() || t.subcategoria === "manutencoes";
+/** Assunto do chamado para achar repetição: o tipo (Câmeras, Férias…) ou, com tipo genérico, as 3 primeiras palavras do título. */
+const assunto = (t: Linha) => (t.subcategoria && !tipoGenerico(t) ? normalizarNome(t.subcategoria) : normalizarNome(t.titulo).split(" ").filter((p) => p.length > 2).slice(0, 3).join(" "));
 
 export async function carregarIndicadoresChamados(dias: number) {
   const supabase = await createClient();
@@ -33,7 +36,7 @@ export async function carregarIndicadoresChamados(dias: number) {
   for (let de = 0; ; de += 1000) {
     const { data, error } = await supabase
       .from("tickets")
-      .select("id, numero, titulo, categoria, subcategoria, prioridade, status, created_at, resolved_at, primeira_resposta_em, unidade:branches(id, codigo, nome)")
+      .select("id, numero, titulo, categoria, subcategoria, prioridade, status, created_at, resolved_at, primeira_resposta_em, prazo_desde, unidade:branches(id, codigo, nome)")
       .gte("created_at", desde)
       .order("created_at")
       .order("id")
@@ -44,7 +47,7 @@ export async function carregarIndicadoresChamados(dias: number) {
   }
 
   const resumir = (lista: Linha[]) => {
-    const respostas = lista.filter((t) => t.primeira_resposta_em).map((t) => minutos(t.created_at, t.primeira_resposta_em!));
+    const respostas = lista.filter((t) => t.primeira_resposta_em).map((t) => minutos(t.prazo_desde, t.primeira_resposta_em!));
     const resolucoes = lista.filter((t) => t.status === "resolvido" && t.resolved_at).map((t) => minutos(t.created_at, t.resolved_at!));
     const avaliados = lista.map((t) => situacaoSla(t).estado).filter((e) => e === "respondido" || e === "respondido_atrasado" || e === "estourado");
     const noPrazo = avaliados.filter((e) => e === "respondido").length;
@@ -59,19 +62,23 @@ export async function carregarIndicadoresChamados(dias: number) {
     };
   };
 
-  const agrupar = <K extends string>(chave: (t: Linha) => K) => {
+  const agrupar = <K extends string>(chave: (t: Linha) => K, lista = linhas) => {
     const m = new Map<K, Linha[]>();
-    for (const t of linhas) m.set(chave(t), [...(m.get(chave(t)) ?? []), t]);
+    for (const t of lista) m.set(chave(t), [...(m.get(chave(t)) ?? []), t]);
     return m;
   };
   const porLoja = [...agrupar((t) => t.unidade?.codigo ?? "Sem unidade").entries()]
     .map(([loja, lista]) => ({ loja, nome: lista[0].unidade?.nome ?? "", id: lista[0].unidade?.id ?? null, ...resumir(lista) }))
     .sort((a, b) => b.total - a.total);
   const porCategoria = [...agrupar((t) => t.categoria).entries()].map(([categoria, lista]) => ({ categoria, ...resumir(lista) })).sort((a, b) => b.total - a.total);
-  // o mesmo assunto, na mesma loja, 3 vezes ou mais no período
-  const recorrentes = [...agrupar((t) => `${t.unidade?.codigo ?? "-"}|${t.categoria}|${assunto(t)}`).entries()]
+  // o mesmo assunto, na mesma loja, 3 vezes ou mais no período (cancelado não conta)
+  const valem = linhas.filter((t) => t.status !== "cancelado");
+  const recorrentes = [...agrupar((t) => `${t.unidade?.codigo ?? "-"}|${t.categoria}|${assunto(t)}`, valem).entries()]
     .filter(([, lista]) => lista.length >= 3)
-    .map(([, lista]) => ({ loja: lista[0].unidade?.codigo ?? "Sem unidade", categoria: lista[0].categoria, assunto: rotuloTipo(lista[lista.length - 1].subcategoria) || lista[lista.length - 1].titulo, total: lista.length, ultimos: lista.slice(-3).reverse() }))
+    .map(([, lista]) => {
+      const ultimo = lista[lista.length - 1];
+      return { loja: lista[0].unidade?.codigo ?? "Sem unidade", categoria: lista[0].categoria, assunto: (!tipoGenerico(ultimo) && rotuloTipo(ultimo.subcategoria)) || ultimo.titulo, total: lista.length, ultimos: lista.slice(-3).reverse() };
+    })
     .sort((a, b) => b.total - a.total)
     .slice(0, 15);
 

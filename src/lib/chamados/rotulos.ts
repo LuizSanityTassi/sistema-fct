@@ -68,5 +68,10 @@ export function papelAtende(papel: string, categoria: CategoriaChamado, equipeMa
   return papel === "ti";
 }
 
+/** Setores cujos chamados a pessoa atende. */
+export function categoriasQueAtende(sessao: { papel: string; equipeManutencao: boolean }) {
+  return (Object.keys(CATEGORIA_CHAMADO_LABEL) as CategoriaChamado[]).filter((c) => papelAtende(sessao.papel, c, sessao.equipeManutencao));
+}
+
 /** Trilho do chamado (as duas esperas são etapas laterais de "Em atendimento"). */
 export const ETAPAS_CHAMADO: StatusChamado[] = ["aberto", "em_analise", "em_atendimento", "resolvido"];

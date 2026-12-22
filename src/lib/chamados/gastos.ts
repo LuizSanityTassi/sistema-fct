@@ -34,8 +34,23 @@ export function podeExcluirGastos(sessao: { equipeManutencao: boolean }) {
 export const AVISO_APROVACAO_RETIRADA = "A aprovação foi retirada e ele voltou a aguardar aprovação.";
 
 export function ehSecaoGasto(v: unknown): v is SecaoGasto {
-  return typeof v === "string" && v in SECAO_GASTO_LABEL;
+  return typeof v === "string" && Object.hasOwn(SECAO_GASTO_LABEL, v);
 }
+
+/**
+ * Regra única dos totais (painel, Gastos e chamado): só soma gasto aprovado de chamado que não foi cancelado.
+ * Pedido do dono em 22/12/2026.
+ */
+export function situacaoGasto(g: { aprovado_em: string | null }, statusChamado: string | null | undefined): SituacaoGasto {
+  if (statusChamado === "cancelado") return "cancelados";
+  return g.aprovado_em ? "aprovados" : "pendentes";
+}
+
+/** Abas da tela de gastos. Só "aprovados" entra nos totais. */
+export type SituacaoGasto = "aprovados" | "pendentes" | "cancelados";
+
+/** Primeira data aceita num gasto (barra ano digitado errado, como 0026). A última é hoje. */
+export const DATA_MINIMA_GASTO = "2020-01-01";
 
 /** Mês corrente (fuso de Brasília) no formato AAAA-MM. */
 export function mesAtual() {

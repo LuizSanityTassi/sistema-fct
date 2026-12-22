@@ -140,7 +140,7 @@ describe("carregarPendencias", () => {
           { ...base, id: "4", numero: 4, status: "em_atendimento", prioridade: "alta", created_at: ha(1), responsavel: s.id },
           { ...base, id: "5", numero: 5, status: "resolvido", prioridade: "critica", created_at: ha(90), resolved_at: ha(1) },
           { ...base, id: "6", numero: 6, status: "cancelado", prioridade: "critica", created_at: ha(90) },
-        ],
+        ].map((t) => ({ ...t, prazo_desde: t.created_at })),
       },
     });
     const itens = (await carregarPendencias(s)).itens.filter((p) => p.area === "Chamados");

@@ -10,14 +10,18 @@
 --   gatilhos                     o equipamento tem de ser da unidade do chamado, e chamado do RH não leva equipamento (o histórico
 --                                do equipamento é lido pela TI). Ao resolver, esse histórico ganha "Chamado #12 resolvido: …".
 --
+-- Desde a 0224 a pessoa só grava no chamado as colunas liberadas uma a uma. Aqui entram mais duas: asset_id, e id, que recebe o
+-- código que a tela gera com o formulário (enviar o mesmo formulário de novo não abre outro chamado).
+--
 -- Funciona com o código antigo, que não usa nada disto. Pode rodar de novo. Nenhum dado é alterado.
--- Para desfazer: drop trigger t_tickets_equipamento on public.tickets; drop trigger t_tickets_equipamento_resolvido on public.tickets;
+-- Para desfazer: revoke insert (id, asset_id) on public.tickets from authenticated; drop trigger t_tickets_equipamento on public.tickets; drop trigger t_tickets_equipamento_resolvido on public.tickets;
 -- drop function private.t_ticket_equipamento(), private.t_ticket_equipamento_resolvido(), public.chamado_equipamento(uuid),
 -- public.equipamentos_resumo(uuid, uuid, uuid); alter table public.tickets drop column asset_id;
 
 alter table public.tickets add column if not exists asset_id uuid references public.it_assets (id) on delete set null;
 comment on column public.tickets.asset_id is 'Equipamento do inventário de TI a que o chamado se refere (opcional).';
 create index if not exists tickets_asset_idx on public.tickets (asset_id) where asset_id is not null;
+grant insert (id, asset_id) on public.tickets to authenticated;
 
 create or replace function public.equipamentos_resumo(p_filial uuid default null, p_funcionario uuid default null, p_id uuid default null)
 returns table (

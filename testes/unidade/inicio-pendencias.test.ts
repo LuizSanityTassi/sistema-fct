@@ -28,7 +28,7 @@ afterEach(() => void vi.useRealTimers());
 describe("chamados: só avisa quem atende", () => {
   const ha = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
   const chamado = (numero: number, categoria: string, extra: Linha = {}): Linha => ({
-    id: String(numero), numero, categoria, tipo: "outros", titulo: "x", branch_id: null, solicitante: "outra", responsavel: null, primeira_resposta_em: null, resolved_at: null, status: "aberto", prioridade: "critica", created_at: ha(200), ...extra,
+    id: String(numero), numero, categoria, tipo: "outros", titulo: "x", branch_id: null, solicitante: "outra", responsavel: null, primeira_resposta_em: null, resolved_at: null, status: "aberto", prioridade: "critica", created_at: ha(200), prazo_desde: ha(200), ...extra,
   });
   const CATEGORIAS = ["ti", "rh", "financeiro", "manutencao", "compras", "marketing", "outros"];
   const doSetor = async (quem: Partial<Sessao>, tickets: Linha[]) => {
@@ -42,17 +42,15 @@ describe("chamados: só avisa quem atende", () => {
     return Object.fromEntries(itens.map((p) => [p.id, p.quantidade]));
   };
 
-  it("chamado da TI estourado não cobra o RH nem o Financeiro com o setor vazio", async () => {
-    expect(await doSetor({ papel: "rh", cargo: "rh" }, [chamado(1, "ti")])).toEqual({});
+  it("chamado da TI estourado não cobra quem só atende manutenção", async () => {
     expect(await doSetor({ papel: "manutencao", cargo: "manutencao" }, [chamado(1, "ti")])).toEqual({});
     expect(await doSetor({ papel: "ti", cargo: "ti" }, [chamado(1, "ti")])).toEqual({ "chamados-sla": 1, "chamados-sem-responsavel": 1 });
   });
 
   it.each<[string, Partial<Sessao>, number]>([
-    ["RH: só os de RH", { papel: "rh", cargo: "rh" }, 1],
-    ["Financeiro: só os do Financeiro", { papel: "financeiro", cargo: "financeiro" }, 1],
-    ["Compras: só os de Compras", { papel: "compras", cargo: "compras" }, 1],
-    ["TI: todos menos os de RH", { papel: "ti", cargo: "ti" }, 6],
+    ["Manutenção: só os de Manutenção", { papel: "manutencao", cargo: "manutencao" }, 1],
+    // os outros setores contam o que enxergam: quem corta é a regra de acesso do banco (aqui não há)
+    ["TI: todos os que enxerga", { papel: "ti", cargo: "ti" }, 7],
     ["gerente da equipe de manutenção: só os de Manutenção", { papel: "gerente", cargo: "gerente", equipeManutencao: true }, 1],
     ["administrador: todos", { papel: "admin", cargo: "admin" }, 7],
   ])("%s, e o link abre a mesma quantidade", async (_, quem, n) => {

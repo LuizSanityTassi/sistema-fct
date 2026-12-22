@@ -8858,6 +8858,7 @@ export type Database = {
       tickets: {
         Row: {
           asset_id: string | null
+          prazo_desde: string
           primeira_resposta_em: string | null
           branch_id: string | null
           categoria: Database["public"]["Enums"]["ticket_category"]
@@ -8876,6 +8877,7 @@ export type Database = {
         }
         Insert: {
           asset_id?: string | null
+          prazo_desde?: string
           primeira_resposta_em?: string | null
           branch_id?: string | null
           categoria?: Database["public"]["Enums"]["ticket_category"]
@@ -8894,6 +8896,7 @@ export type Database = {
         }
         Update: {
           asset_id?: string | null
+          prazo_desde?: string
           primeira_resposta_em?: string | null
           branch_id?: string | null
           categoria?: Database["public"]["Enums"]["ticket_category"]
@@ -9056,6 +9059,7 @@ export type Database = {
           grupo_jid: string
           id: number
           mensagem: string | null
+          reservado_ate: string | null
           tentativas: number
           ticket_id: string | null
         }
@@ -9067,6 +9071,7 @@ export type Database = {
           grupo_jid: string
           id?: number
           mensagem?: string | null
+          reservado_ate?: string | null
           tentativas?: number
           ticket_id?: string | null
         }
@@ -9078,6 +9083,7 @@ export type Database = {
           grupo_jid?: string
           id?: number
           mensagem?: string | null
+          reservado_ate?: string | null
           tentativas?: number
           ticket_id?: string | null
         }
@@ -9371,6 +9377,14 @@ export type Database = {
         Returns: number
       }
       conc_reservar_envio: { Args: { p_ids: string[] }; Returns: string[] }
+      chamados_atendentes: {
+        Args: { p_categoria: Database["public"]["Enums"]["ticket_category"] }
+        Returns: { id: string; nome: string; papel: Database["public"]["Enums"]["app_role"] }[]
+      }
+      wpp_reservar_fila: {
+        Args: { p_limite?: number }
+        Returns: { id: number; ticket_id: string | null; grupo_jid: string; mensagem: string | null }[]
+      }
       conc_liberar_envio: { Args: { p_ids: string[] }; Returns: undefined }
       conc_fornecedor_ficha: {
         Args: { p_raiz: string }

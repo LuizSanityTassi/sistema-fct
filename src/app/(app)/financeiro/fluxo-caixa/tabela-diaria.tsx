@@ -48,13 +48,16 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
   const comBalanco = linhas.map((l) => ({ ...l, balanco: (l.receber ?? 0) - l.pagar }));
 
   const focar = (col: Coluna, i: number) => document.querySelector<HTMLInputElement>(`[data-fluxo="${col}-${i}"]`)?.focus();
+  // a empresa faz parte da célula: sem ela, ao trocar de empresa o campo levava o texto digitado para a outra
+  const idCelula = (col: Coluna, l: LinhaDia) => `${empresa}-${l.data}-${col}`;
 
+  // os avisos dizem a empresa porque podem chegar depois de a pessoa já ter trocado para a outra
   const salvar = async (col: Coluna, l: LinhaDia, texto: string, original: string) => {
     if (!empresa || texto.trim() === original.trim()) return;
-    setSalvando(`${col}-${l.data}`);
+    setSalvando(idCelula(col, l));
     const r = col === "motivo" ? await salvarMotivo({ empresa, data: l.data, texto }) : await salvarPrevisao({ empresa, data: l.data, campo: col, valor: texto });
     setSalvando(null);
-    if (r.erro) setAviso({ tipo: "erro", texto: `${l.rotulo}: ${r.erro}` });
+    if (r.erro) setAviso({ tipo: "erro", texto: `${empresa}, ${l.rotulo}: ${r.erro}` });
     else router.refresh();
   };
 
@@ -63,11 +66,11 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
     const partes = texto.replace(/\r/g, "").replace(/\n+$/, "").split("\n");
     if (partes.length < 2 || !empresa) return; // um valor só: cola normal na célula
     e.preventDefault();
-    setSalvando(`${col}-${l.data}`);
+    setSalvando(idCelula(col, l));
     // da planilha vem uma coluna (ou várias: fica a primeira)
     const r = await colarPrevisoes({ empresa, inicio: l.data, campo: col, linhas: partes.map((p) => p.split("\t")[0]) });
     setSalvando(null);
-    setAviso(r.erro ? { tipo: "erro", texto: r.erro } : { tipo: "ok", texto: `${r.mensagem} A partir de ${l.rotulo}.` });
+    setAviso(r.erro ? { tipo: "erro", texto: `${empresa}: ${r.erro}` } : { tipo: "ok", texto: `${r.mensagem} ${empresa}, a partir de ${l.rotulo}.` });
     if (!r.erro) router.refresh();
   };
 
@@ -79,7 +82,7 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
     if (!editavel) return col === "motivo" ? <span className="text-xs">{l.motivo || <span className="italic text-muted-foreground">{sugestao}</span>}</span> : <span>{moeda(valor as number | null)}</span>;
     return (
       <input
-        key={`${l.data}-${col}-${original}`}
+        key={`${idCelula(col, l)}-${original}`}
         data-fluxo={`${col}-${i}`}
         defaultValue={original}
         aria-label={`${col === "receber" ? "A receber" : col === "cartao" ? "Previsão de cartão" : "Motivos"} de ${l.rotulo}`}
@@ -98,7 +101,7 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
           }
         }}
         onPaste={col === "motivo" ? undefined : (e) => colar(col, l, e)}
-        className={`w-full rounded border border-transparent bg-transparent px-1.5 py-0.5 hover:border-input focus:border-primary focus:bg-background focus:outline-none ${col === "motivo" ? "text-left text-xs" : "text-right tabular-nums"} ${salvando === `${col}-${l.data}` ? "opacity-50" : ""}`}
+        className={`w-full rounded border border-transparent bg-transparent px-1.5 py-0.5 hover:border-input focus:border-primary focus:bg-background focus:outline-none ${col === "motivo" ? "text-left text-xs" : "text-right tabular-nums"} ${salvando === idCelula(col, l) ? "opacity-50" : ""}`}
       />
     );
   };

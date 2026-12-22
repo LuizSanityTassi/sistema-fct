@@ -60,7 +60,7 @@ describe("conta desativada com o login ainda aberto", () => {
       const sem = await db.linhas(
         `select p.tablename from pg_policies p
           where p.schemaname = 'public' and p.permissive = 'PERMISSIVE' and p.roles && '{authenticated,public}'::name[] and (p.qual = 'true' or p.with_check = 'true')
-            and not exists (select 1 from pg_policies r where r.schemaname = 'public' and r.tablename = p.tablename and r.policyname = 'conta_ativa' and r.permissive = 'RESTRICTIVE')`,
+            and not exists (select 1 from pg_policies r where r.schemaname = 'public' and r.tablename = p.tablename and r.policyname = 'login_ativo' and r.permissive = 'RESTRICTIVE')`,
       );
       expect(sem).toEqual([]);
     }));

@@ -1,6 +1,6 @@
 // Gastos dos chamados de manutenção. Tudo pela RLS: só admin, Manutenção e Equipe de manutenção leem.
 import { ehUuid } from "@/lib/data/filiais";
-import { ehSecaoGasto, limitesDoMes, mesAtual, SECAO_GASTO_LABEL, type SecaoGasto } from "@/lib/chamados/gastos";
+import { ehSecaoGasto, limitesDoMes, mesAtual, SECAO_GASTO_LABEL, situacaoGasto, type SecaoGasto, type SituacaoGasto } from "@/lib/chamados/gastos";
 import { createClient } from "@/lib/supabase/server";
 import { ehMes } from "@/lib/validacao/datas";
 
@@ -25,7 +25,11 @@ export function lerFiltrosGastos(sp: Record<string, string | string[] | undefine
 
 export const TAMANHO_PAGINA_GASTOS = 25;
 
-export type FiltrosListaGastos = FiltrosGastos & {
+export type FiltrosListaGastos = Omit<FiltrosGastos, "mes"> & {
+  /** aba: aprovados (os que somam), pendentes (não aprovados) ou cancelados (de chamado cancelado) */
+  aba: SituacaoGasto;
+  /** vazio = todos os meses (só nas abas que não somam: um gasto parado de meses atrás não pode sumir da lista) */
+  mes?: string;
   /** busca livre: descrição, nº ou título do chamado, loja, quem lançou */
   q?: string;
   secao?: SecaoGasto;
@@ -38,13 +42,23 @@ export function lerFiltrosListaGastos(sp: Record<string, string | string[] | und
   const { s, base } = lerMesRegionalFilial(sp);
   const pagina = Number.parseInt(s("pagina"), 10);
   const secao = s("secao");
+  const aba: SituacaoGasto = s("aba") === "pendentes" ? "pendentes" : s("aba") === "cancelados" ? "cancelados" : "aprovados";
   return {
     ...base,
+    aba,
+    mes: aba === "aprovados" || base.mes === s("mes") ? base.mes : undefined,
     q: s("q").slice(0, 80) || undefined,
     secao: ehSecaoGasto(secao) ? secao : undefined,
     autor: ehUuid(s("autor")) ? s("autor") : undefined,
     pagina: Number.isFinite(pagina) && pagina > 0 ? pagina : 1,
   };
+}
+
+/** Tira do filtro a filial que não é da regional escolhida (e a regional que não existe): senão a tela mostra R$ 0,00 sem explicar. */
+export function ajustarLoja<F extends { regional?: string; filial?: string }>(f: F, lojas: { id: string; regional: string | null }[]): F {
+  const regional = f.regional && lojas.some((l) => l.regional === f.regional) ? f.regional : undefined;
+  const filial = f.filial && lojas.some((l) => l.id === f.filial && (!regional || l.regional === regional)) ? f.filial : undefined;
+  return { ...f, regional, filial };
 }
 
 export async function listarGastos(ticketId: string) {
@@ -84,7 +98,7 @@ export async function coordenaFilialDoChamado(sessao: { papel: string; regional:
   return data?.regional === sessao.regional;
 }
 
-export type GastoChamado =Awaited<ReturnType<typeof listarGastos>>[number];
+export type GastoChamado = Awaited<ReturnType<typeof listarGastos>>[number];
 
 /** Lojas com a regional, para os filtros do painel. */
 export async function listarLojasComRegional() {
@@ -106,29 +120,36 @@ export type GastoDoMes = {
   autorId: string | null;
   autor: string | null;
   atualizadoEm: string | null;
+  situacao: SituacaoGasto;
+  aprovado: boolean;
   unidade: { id: string; codigo: string; nome: string; regional: string | null } | null;
 };
 
-/** Todos os gastos do mês (pela data do gasto). Lê em lotes: o PostgREST devolve no máximo 1000 linhas por chamada. */
-async function carregarGastosMes(mes: string): Promise<GastoDoMes[]> {
-  const { de, ate } = limitesDoMes(mes);
+/** Gastos de uma situação, do mês (pela data do gasto) ou de todos. Lê em lotes: o banco devolve no máximo 1000 linhas por vez. */
+async function carregarGastos(situacao: SituacaoGasto, mes?: string): Promise<GastoDoMes[]> {
   const supabase = await createClient();
   const LOTE = 1000;
   const saida: GastoDoMes[] = [];
   for (let inicio = 0; ; inicio += LOTE) {
-    const { data: lote, error } = await supabase
+    let consulta = supabase
       .from("ticket_gastos")
       .select(
-        "id, valor, secao, descricao, data_gasto, created_by, updated_at, autor:profiles!ticket_gastos_created_by_fkey(nome), ticket:tickets(id, numero, titulo, branch_id, unidade:branches(id, codigo, nome, regional))",
-      )
-      .gte("data_gasto", de)
-      .lt("data_gasto", ate)
+        "id, valor, secao, descricao, data_gasto, created_by, updated_at, aprovado_em, autor:profiles!ticket_gastos_created_by_fkey(nome), ticket:tickets(id, numero, titulo, status, branch_id, unidade:branches(id, codigo, nome, regional))",
+      );
+    if (mes) {
+      const { de, ate } = limitesDoMes(mes);
+      consulta = consulta.gte("data_gasto", de).lt("data_gasto", ate);
+    }
+    if (situacao === "aprovados") consulta = consulta.not("aprovado_em", "is", null);
+    if (situacao === "pendentes") consulta = consulta.is("aprovado_em", null);
+    const { data: lote, error } = await consulta
       .order("data_gasto", { ascending: false })
       .order("created_at", { ascending: false })
       .order("id")
       .range(inicio, inicio + LOTE - 1);
     if (error) throw error;
     for (const g of lote) {
+      if (situacaoGasto(g, g.ticket?.status) !== situacao) continue;
       saida.push({
         id: g.id,
         ticketId: g.ticket?.id ?? "",
@@ -141,6 +162,8 @@ async function carregarGastosMes(mes: string): Promise<GastoDoMes[]> {
         autorId: g.created_by,
         autor: g.autor?.nome ?? null,
         atualizadoEm: g.updated_at,
+        situacao,
+        aprovado: !!g.aprovado_em,
         unidade: g.ticket?.unidade ?? null,
       });
     }
@@ -149,7 +172,7 @@ async function carregarGastosMes(mes: string): Promise<GastoDoMes[]> {
   return saida;
 }
 
-function passaRegionalFilial(g: GastoDoMes, f: FiltrosGastos) {
+function passaRegionalFilial(g: GastoDoMes, f: Pick<FiltrosGastos, "regional" | "filial">) {
   if (f.filial && g.unidade?.id !== f.filial) return false;
   if (f.regional && g.unidade?.regional !== f.regional) return false;
   return true;
@@ -178,19 +201,20 @@ function somar(gastos: GastoDoMes[]) {
   };
 }
 
-/** Total gasto no mês (pela data do gasto), com corte por regional e filial. */
+/** Painel: total aprovado no mês (pela data do gasto) e, à parte, o que ainda espera aprovação em qualquer mês. */
 export async function resumoGastosMes(f: FiltrosGastos) {
-  const todos = await carregarGastosMes(f.mes);
-  return somar(todos.filter((g) => passaRegionalFilial(g, f)));
+  const [aprovados, pendentes] = await Promise.all([carregarGastos("aprovados", f.mes), carregarGastos("pendentes")]);
+  const p = somar(pendentes.filter((g) => passaRegionalFilial(g, f)));
+  return { ...somar(aprovados.filter((g) => passaRegionalFilial(g, f))), pendentes: { total: p.total, quantidade: p.quantidade } };
 }
 
 function normalizar(t: string) {
   return t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
-/** Lista da aba "Gastos do mês": filtros, busca, totais do que está filtrado e página. */
-export async function listarGastosDoMes(f: FiltrosListaGastos) {
-  const todos = await carregarGastosMes(f.mes);
+/** Lista de uma aba da tela de gastos: filtros, busca, totais do que está filtrado e página. */
+export async function listarGastosDaAba(f: FiltrosListaGastos) {
+  const todos = await carregarGastos(f.aba, f.mes);
   const doCorte = todos.filter((g) => passaRegionalFilial(g, f));
   // quem lançou: as opções vêm do corte de loja, sem o filtro de quem lançou, para dar para trocar de pessoa
   const autores = [...new Map(doCorte.filter((g) => g.autorId).map((g) => [g.autorId as string, g.autor ?? "—"])).entries()]

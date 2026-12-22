@@ -4,7 +4,7 @@
 import { NextResponse } from "next/server";
 import { hashToken, mesmoHash, tokenDoPedido } from "@/lib/conciliacao/agentes";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { pendentesDaFila } from "@/lib/whatsapp/chamados";
+import { pendentesDaFila, registrarFalha } from "@/lib/whatsapp/chamados";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -61,13 +61,7 @@ export async function POST(req: Request) {
     for (const r of p.resultados.slice(0, 50) as { id?: unknown; ok?: unknown; erro?: unknown }[]) {
       if (typeof r?.id !== "number") continue;
       if (r.ok === true) await admin.from("wpp_fila").update({ enviado_em: agora, erro: null }).eq("id", r.id).is("enviado_em", null);
-      else {
-        const { data: f } = await admin.from("wpp_fila").select("tentativas").eq("id", r.id).maybeSingle();
-        await admin
-          .from("wpp_fila")
-          .update({ tentativas: (f?.tentativas ?? 0) + 1, erro: typeof r.erro === "string" ? r.erro.slice(0, 300) : "falhou" })
-          .eq("id", r.id);
-      }
+      else await registrarFalha(admin, r.id, typeof r.erro === "string" ? r.erro : "falhou");
     }
   }
 

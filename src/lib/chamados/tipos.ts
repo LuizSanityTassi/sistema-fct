@@ -14,7 +14,14 @@ const LISTA: TipoChamado[] = [
   { valor: "boletos_pagar", rotulo: "Boletos a Pagar", categoria: "financeiro", dica: "Boleto recebido na loja, vencimento, segunda via." },
   { valor: "cartao_tef_pos", rotulo: "Cartão TEF e POS", categoria: "ti", dica: "Maquininha, TEF no caixa, POS da tele-entrega." },
   { valor: "cameras", rotulo: "Câmeras", categoria: "ti", dica: "Câmera parada, gravador, acesso às imagens." },
-  { valor: "manutencoes", rotulo: "Manutenções", categoria: "manutencao", dica: "Elétrica, ar-condicionado, geladeira, fachada, reparos." },
+  { valor: "manutencao_ar", rotulo: "Manutenção: ar-condicionado", categoria: "manutencao", dica: "Não gela, pinga, faz barulho, limpeza." },
+  { valor: "manutencao_eletrica", rotulo: "Manutenção: elétrica", categoria: "manutencao", dica: "Lâmpada, tomada, disjuntor, falta de energia em parte da loja." },
+  { valor: "manutencao_fachada", rotulo: "Manutenção: fachada e portas", categoria: "manutencao", dica: "Letreiro, vidro, porta de aço, porta automática." },
+  { valor: "manutencao_hidraulica", rotulo: "Manutenção: hidráulica", categoria: "manutencao", dica: "Vazamento, torneira, vaso, ralo entupido, goteira." },
+  { valor: "manutencao_moveis", rotulo: "Manutenção: móveis e gôndolas", categoria: "manutencao", dica: "Balcão, gôndola, prateleira, cadeira." },
+  { valor: "manutencao_geladeira", rotulo: "Manutenção: refrigeração", categoria: "manutencao", dica: "Geladeira de medicamentos, freezer, expositor." },
+  // valor antigo: é o tipo dos chamados abertos antes da divisão acima
+  { valor: "manutencoes", rotulo: "Manutenção: outros reparos", categoria: "manutencao", dica: "Pintura, piso, forro e o que não estiver nos outros tipos de manutenção." },
   { valor: "convenios", rotulo: "Convênios", categoria: "financeiro", dica: "Cadastro e cobrança de empresas conveniadas." },
   { valor: "divergencia_notas", rotulo: "Divergência de notas (produtos)", categoria: "compras", dica: "Produto da nota não bate com o que chegou." },
   { valor: "ferias", rotulo: "Férias", categoria: "rh", dica: "Programação e dúvidas de férias." },
@@ -50,4 +57,4 @@ export function rotuloTipo(subcategoria: string | null | undefined): string | nu
 }
 
 /** Tipo sugerido quando o chamado vem de outra tela com só a categoria (ex.: equipamento de TI). */
-export const TIPO_PADRAO_DA_CATEGORIA: Partial<Record<CategoriaChamado, string>> = { ti: "informatica", rh: "rh_dp", manutencao: "manutencoes" };
+export const TIPO_PADRAO_DA_CATEGORIA: Partial<Record<CategoriaChamado, string>> = { ti: "informatica", rh: "rh_dp" };

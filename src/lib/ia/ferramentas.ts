@@ -588,7 +588,7 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
       descricao: `Situação de cada filial agora, da pior para a melhor: crítica, atenção ou em dia, com os motivos, quebras em aberto, pendências de conciliação (as que vencem de hoje em diante) e chamados. Regra: crítica com quebras em aberto a partir de R$ ${REGRA_STATUS.quebrasValor}, ${REGRA_STATUS.quebrasParadas}+ quebras paradas ou venda abaixo de ${REGRA_STATUS.ritmoCritico}% do ritmo da meta.`,
       esquema: z.object({}),
       executar: async () => {
-        const { linhas, erro } = await carregarFiliaisOperacao(sessao);
+        const { linhas, ve, erro } = await carregarFiliaisOperacao(sessao);
         if (erro) throw new Error("Não consegui ler a situação das filiais agora.");
         return linhas.map((l) => ({
           filial: l.codigo,
@@ -596,11 +596,10 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
           regional: l.regional,
           situacao: ROTULO_STATUS[l.status],
           motivos: l.pendencias,
-          quebras_abertas: l.quebrasAbertas,
-          quebras_paradas: l.quebrasParadas,
-          quebras_valor: r2(l.quebrasValor),
-          pendencias_conciliacao: l.concAbertas,
-          chamados_abertos: l.chamados,
+          // módulo bloqueado fica de fora da resposta (zero pareceria "nenhuma quebra")
+          ...(ve.quebras && { quebras_abertas: l.quebrasAbertas, quebras_paradas: l.quebrasParadas, quebras_valor: r2(l.quebrasValor) }),
+          ...(ve.conciliacao && { pendencias_conciliacao: l.concAbertas }),
+          ...(ve.chamados && { chamados_abertos: l.chamados }),
           ritmo_da_meta_pct: r2(l.pctRitmo),
         }));
       },

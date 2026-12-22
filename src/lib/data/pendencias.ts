@@ -4,8 +4,8 @@
 //
 // Verificação que falha não vira zero: fica anotada (area + o que não deu para ver) e o módulo não aparece "em dia".
 import type { Sessao } from "@/lib/auth/session";
-import { CATEGORIA_CHAMADO_LABEL, papelAtende, type CategoriaChamado } from "@/lib/chamados/rotulos";
-import { filtrarSituacao, linkChamados } from "@/lib/chamados/situacoes";
+import { categoriasQueAtende } from "@/lib/chamados/rotulos";
+import { filtrarSituacao, linkChamados, type Situacao } from "@/lib/chamados/situacoes";
 import { resumoAso } from "@/lib/data/aso";
 import { contar, dados, FUNCAO_NAO_EXISTE, mensagemDoErro } from "@/lib/data/consulta";
 import { CHAVE_LEMBRETE_DRE, lerLembreteDre, mesesAtrasadosDre } from "@/lib/financeiro/dre-lembrete";
@@ -421,19 +421,17 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
     tarefas.push(
       (async () => {
         const tickets = () => supabase.from("tickets").select("id", { count: "exact", head: true });
-        const abertos = () => filtrarSituacao(tickets(), "abertos", agora);
-        // SLA e "sem responsável" cobram quem atende: só as categorias do setor da pessoa, e o link leva as mesmas
-        const categorias = Object.keys(CATEGORIA_CHAMADO_LABEL) as CategoriaChamado[];
-        const atende = categorias.filter((c) => papelAtende(sessao.papel, c, sessao.equipeManutencao));
-        const todas = atende.length === categorias.length;
-        const doSetor = () => (todas ? tickets() : tickets().in("categoria", atende));
-        const categoria = todas ? undefined : atende.join(",");
+        // quem só atende manutenção é cobrado só dela; os outros setores contam todos os chamados que a pessoa vê
+        const setores = categoriasQueAtende(sessao);
+        const atende = setores.length > 0;
+        const categoria = setores.length === 1 && setores[0] === "manutencao" ? "manutencao" : undefined;
+        const daFila = (situacao: Situacao) => filtrarSituacao(categoria ? tickets().eq("categoria", categoria) : tickets(), situacao, agora);
         const [slaEstourado, criticos, semResponsavel, aguardandoMim, meusAtendimentos] = await Promise.all([
-          atende.length ? quantos("Chamados", "SLA estourado", () => filtrarSituacao(doSetor(), "sla_estourado", agora)) : 0,
-          quantos("Chamados", "chamados críticos", () => abertos().eq("prioridade", "critica")),
-          atende.length ? quantos("Chamados", "chamados sem responsável", () => filtrarSituacao(doSetor(), "sem_responsavel", agora)) : 0,
+          atende ? quantos("Chamados", "SLA estourado", () => daFila("sla_estourado")) : 0,
+          quantos("Chamados", "chamados críticos", () => daFila("abertos").eq("prioridade", "critica")),
+          atende ? quantos("Chamados", "chamados sem responsável", () => daFila("sem_responsavel")) : 0,
           quantos("Chamados", "chamados esperando a sua resposta", () => tickets().eq("status", "aguardando_usuario").eq("solicitante", sessao.id)),
-          quantos("Chamados", "chamados com você", () => abertos().eq("responsavel", sessao.id)),
+          quantos("Chamados", "chamados com você", () => filtrarSituacao(tickets(), "abertos", agora).eq("responsavel", sessao.id)),
         ]);
         if (slaEstourado)
           out.push({
@@ -452,7 +450,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             severidade: "critico",
             area: "Chamados",
             quantidade: criticos,
-            href: linkChamados({ prioridade: ["critica"] }),
+            href: linkChamados({ prioridade: "critica", categoria }),
             titulo: `${criticos} ${plural(criticos, "chamado crítico", "chamados críticos")} em aberto`,
           });
         if (aguardandoMim)
