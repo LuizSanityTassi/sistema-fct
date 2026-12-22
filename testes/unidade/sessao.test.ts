@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-import { exigirAcesso, getSessao } from "@/lib/auth/session";
+import { exigirAcesso, getSessao, sessaoPara } from "@/lib/auth/session";
 
 const EU = "00000000-0000-4000-8000-000000000001";
 const perfil = { id: EU, nome: "Pessoa de teste", papel: "admin", branch_id: null, employee_id: null, ativo: true, ultimo_acesso: new Date().toISOString(), regional: null, admin_sistema: false, equipe_manutencao: false, modulos_bloqueados: ["Financeiro"] };
@@ -48,5 +48,14 @@ describe("sessão", () => {
     usar({ tabelas: { profiles: [{ ...perfil, papel: "usuario", modulos_bloqueados: [] }] }, falhar: (c) => (c.tabela === "vendas_vendedor_vinculo" ? "timeout" : undefined) });
     await expect(exigirAcesso("/vendas/minhas")).rejects.toThrow("Não consegui conferir o acesso");
     await expect(exigirAcesso("/financeiro")).rejects.toThrow("foi para /sem-acesso?rota=%2Ffinanceiro");
+  });
+
+  it("para agir valem o papel e o módulo bloqueado juntos, mesmo para administrador", async () => {
+    usar();
+    expect(await sessaoPara("/financeiro/dre")).toBeNull();
+    expect((await sessaoPara("/rh/folha"))?.papel).toBe("admin");
+    usar({ tabelas: { profiles: [{ ...perfil, papel: "contador", modulos_bloqueados: [] }] } });
+    expect((await sessaoPara("/financeiro/dre"))?.papel).toBe("contador");
+    expect(await sessaoPara("/financeiro/dre", ["admin", "financeiro"])).toBeNull();
   });
 });

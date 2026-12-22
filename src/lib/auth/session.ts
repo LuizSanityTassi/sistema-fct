@@ -99,10 +99,25 @@ export function semAcesso(rota: string): never {
   redirect(`/sem-acesso?rota=${encodeURIComponent(rota)}`);
 }
 
+type Acesso = Pick<Sessao, "papel" | "telasExtras" | "bloqueios">;
+/** A pessoa abre esta tela? Papel, telas liberadas e módulos bloqueados, como no menu. */
+export const podeAbrir = (s: Acesso, rota: string) => podeAcessar(s.papel, rota, s.telasExtras, s.bloqueios);
+
+export const SEM_PERMISSAO = "Você não tem permissão para fazer isso.";
+
+/**
+ * Sessão de quem pode agir a partir de uma tela, para Server Actions e rotas de API: esconder a tela não fecha a ação. Volta null
+ * para quem não abre a tela (papel ou módulo bloqueado) ou não está em `papeis`, quando gravar é para menos gente do que ver.
+ */
+export async function sessaoPara(rota: string, papeis?: readonly AppRole[]): Promise<Sessao | null> {
+  const sessao = await getSessao();
+  return podeAbrir(sessao, rota) && (!papeis || papeis.includes(sessao.papel)) ? sessao : null;
+}
+
 /** Bloqueia a página para papéis sem acesso (a mesma regra do menu). Devolve a sessão quando liberado. */
 export async function exigirAcesso(rota: string): Promise<Sessao> {
   const sessao = await getSessao();
-  if (!podeAcessar(sessao.papel, rota, sessao.telasExtras, sessao.bloqueios)) {
+  if (!podeAbrir(sessao, rota)) {
     // sem a resposta do banco não dá para dizer "você não tem acesso": melhor a tela de erro, que deixa tentar de novo
     if (sessao.acessoIncompleto && TELAS_POR_VINCULO.some((t) => rota === t || rota.startsWith(`${t}/`))) throw new Error(`Não consegui conferir o acesso a ${rota}`);
     semAcesso(rota);
