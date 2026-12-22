@@ -79,7 +79,8 @@ export async function empresaComVisitas(id: string) {
   const caminhos = visitas.map((v) => v.foto_path).filter((c): c is string => !!c);
   const urls = new Map<string, string>();
   if (caminhos.length) {
-    const { data } = await supabase.storage.from(BUCKET).createSignedUrls(caminhos, 3600);
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrls(caminhos, 3600);
+    if (error) console.error("[micromarketing] fotos das visitas:", error.message); // a visita fica com foto_path e sem fotoUrl: a tela diz que a foto não abriu
     for (const u of data ?? []) if (u.path && u.signedUrl) urls.set(u.path, u.signedUrl);
   }
   return { empresa, visitas: visitas.map((v) => ({ ...v, fotoUrl: v.foto_path ? (urls.get(v.foto_path) ?? null) : null })) as VisitaMkt[] };
