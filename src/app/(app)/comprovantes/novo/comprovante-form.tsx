@@ -8,6 +8,7 @@ import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MAX_PARCELAS, TIPOS_VENDA, type TipoVenda } from "@/lib/comprovantes/rotulos";
+import { CampoValor } from "../../sangrias/campo-valor";
 import { EscolherComprovantes } from "../../sangrias/comprovantes";
 import { cadastrarComprovante, registrarAnexos } from "../actions";
 import { enviarAnexos } from "../anexos";
@@ -128,12 +129,7 @@ export function ComprovanteForm({ lojas, hoje }: Props) {
           <Campo id="cliente" label="Nome do cliente" obrigatorio erro={erroDe("cliente")}>
             <Input id="cliente" name="cliente" maxLength={160} autoComplete="off" aria-invalid={!!erroDe("cliente")} />
           </Campo>
-          <Campo id="valor" label="Total da venda" obrigatorio erro={erroDe("valor")}>
-            <div className="relative">
-              <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground">R$</span>
-              <Input id="valor" name="valor" inputMode="decimal" placeholder="0,00" autoComplete="off" className="pl-9 tabular-nums" aria-invalid={!!erroDe("valor")} />
-            </div>
-          </Campo>
+          <CampoValor label="Total da venda" erro={erroDe("valor")} />
           <Campo id="parcelas" label="Nº de parcelas" obrigatorio erro={erroDe("parcelas")}>
             <Input id="parcelas" name="parcelas" type="number" min={1} max={MAX_PARCELAS} step={1} defaultValue={1} inputMode="numeric" className="tabular-nums" aria-invalid={!!erroDe("parcelas")} />
           </Campo>

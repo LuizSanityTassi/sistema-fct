@@ -116,6 +116,22 @@ describe("comprovante da sangria", () => {
   });
 });
 
+describe("valor digitado", () => {
+  const cadastrar = (valor: string) => cadastrarSangria({}, formulario({ branch_id: LOJA, conta_id: CONTA, data_retirada: hojeBrasil(), data_deposito: hojeBrasil(), valor }));
+
+  it.each(["48,210", "1.25,00", "10,5,0", "0", "-10"])("“%s” não é gravado: a pessoa corrige", async (valor) => {
+    const banco = usar([]);
+    expect((await cadastrar(valor)).erros).toHaveProperty("valor");
+    expect(banco.gravou()).toEqual([]);
+  });
+
+  it.each([["48,21", 48.21], ["2.500", 2500], ["2.500,5", 2500.5]])("“%s” é gravado como %s", async (digitado, valor) => {
+    const banco = usar([]);
+    await cadastrar(digitado);
+    expect(banco.gravacoes.find((g) => g.tabela === "caixa_sangrias")?.valores).toMatchObject([{ valor }]);
+  });
+});
+
 describe("mensagem quando o banco recusa", () => {
   const hoje = hojeBrasil();
   it.each([
