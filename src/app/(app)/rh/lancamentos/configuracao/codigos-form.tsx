@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { CircleCheckBig, TriangleAlert } from "lucide-react";
 import { ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import type { EstadoCodigos } from "./actions";
 
@@ -16,7 +17,7 @@ export function CodigosContabilidadeForm({ action }: { action: (prev: EstadoCodi
   const [qtd, setQtd] = React.useState(0);
   return (
     <div className="space-y-3">
-      <form action={enviar} className="flex flex-wrap items-end gap-3">
+      <Formulario estado={estado} action={enviar} className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">Planilhas da contabilidade (.xls / .xlsx, uma por CNPJ)</span>
           <input
@@ -31,7 +32,7 @@ export function CodigosContabilidadeForm({ action }: { action: (prev: EstadoCodi
         <Button type="submit" disabled={pendente || qtd === 0}>
           {pendente ? "Lendo…" : qtd ? `Atualizar códigos (${qtd})` : "Atualizar códigos"}
         </Button>
-      </form>
+      </Formulario>
       <ErroFormulario mensagem={estado.erro} />
       {estado.resultados && (
         <ul className="divide-y rounded-lg border text-sm">

@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { Search, Upload } from "lucide-react";
 import { AvisoSucesso, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatarMoeda } from "@/lib/formatos";
@@ -13,7 +14,7 @@ import { buscarPreco, importarPrecos } from "../actions";
 export function ImportarPrecos() {
   const [estado, enviar, pendente] = useActionState(importarPrecos, {});
   return (
-    <form action={enviar} className="space-y-3 rounded-xl border bg-card p-5">
+    <Formulario estado={estado} action={enviar} className="space-y-3 rounded-xl border bg-card p-5">
       <h2 className="text-sm font-semibold">Atualizar a base com a planilha do Trier</h2>
       <p className="text-xs text-muted-foreground">
         No Trier: <strong>Cadastros → Produtos e Fornecedores → Produtos</strong>, informe os códigos dos itens e exporte a lista com <strong>código reduzido</strong>,{" "}
@@ -29,7 +30,7 @@ export function ImportarPrecos() {
           {pendente ? "Importando…" : "Importar"}
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }
 

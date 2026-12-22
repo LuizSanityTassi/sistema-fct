@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,13 +26,8 @@ type Acao = (prev: EstadoChamado, fd: FormData) => Promise<EstadoChamado>;
 /** Caixa de comentário (com anexo opcional) no fim da linha do tempo. */
 export function ComentarioForm({ action }: { action: Acao }) {
   const [estado, formAction] = useActionState(action, {});
-  const ref = React.useRef<HTMLFormElement>(null);
-  React.useEffect(() => {
-    if (estado.ok) ref.current?.reset();
-  }, [estado]);
-
   return (
-    <form ref={ref} action={formAction} noValidate className="space-y-3">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-3">
       <ErroFormulario mensagem={estado.erro} />
       <textarea
         name="comentario"
@@ -49,7 +45,7 @@ export function ComentarioForm({ action }: { action: Acao }) {
         </div>
         <BotaoSalvar rotuloPendente="Enviando…">Comentar</BotaoSalvar>
       </div>
-    </form>
+    </Formulario>
   );
 }
 
@@ -85,7 +81,7 @@ export function AlterarStatusChamado({
             <DialogTitle>{rotulo}</DialogTitle>
             <DialogDescription>Situação atual: {STATUS_CHAMADO_LABEL[statusAtual]}.</DialogDescription>
           </DialogHeader>
-          <form action={formAction} noValidate className="space-y-4">
+          <Formulario estado={estado} action={formAction} noValidate className="space-y-4">
             <ErroFormulario mensagem={estado.erro} />
             <Campo id="status-chamado" label="Nova situação" obrigatorio>
               <SelectNativo id="status-chamado" name="status" defaultValue={opcoes[0]}>
@@ -109,7 +105,7 @@ export function AlterarStatusChamado({
               <DialogClose render={<Button type="button" variant="outline" />}>Voltar</DialogClose>
               <BotaoSalvar rotuloPendente="Salvando…">Confirmar</BotaoSalvar>
             </DialogFooter>
-          </form>
+          </Formulario>
         </DialogContent>
       </Dialog>
     </>
@@ -129,7 +125,7 @@ export function AtribuirChamado({
   const [estado, formAction] = useActionState(action, {});
   if (atendentes.length === 0) return null;
   return (
-    <form action={formAction} noValidate className="space-y-2">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-2">
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={estado.ok} />
       <Campo id="responsavel" label="Atribuir a">
@@ -147,6 +143,6 @@ export function AtribuirChamado({
           </BotaoSalvar>
         </div>
       </Campo>
-    </form>
+    </Formulario>
   );
 }

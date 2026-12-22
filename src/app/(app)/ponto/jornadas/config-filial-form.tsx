@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Input } from "@/components/ui/input";
 import type { EstadoPonto } from "@/lib/ponto/form";
 
@@ -18,7 +19,7 @@ type Props = {
 export function ConfigFilialForm({ action, filial, jornadas, atual, hoje }: Props) {
   const [estado, formAction] = useActionState(action, {});
   return (
-    <form action={formAction} className="grid items-center gap-2 border-b px-5 py-2.5 last:border-0 sm:grid-cols-[minmax(10rem,1fr)_minmax(12rem,16rem)_10rem_auto_auto]">
+    <Formulario estado={estado} action={formAction} className="grid items-center gap-2 border-b px-5 py-2.5 last:border-0 sm:grid-cols-[minmax(10rem,1fr)_minmax(12rem,16rem)_10rem_auto_auto]">
       <input type="hidden" name="branch_id" value={filial.id} />
       <p className="text-sm">
         <span className="font-mono text-xs text-fct-tinta">{filial.codigo}</span> {filial.nome}
@@ -37,6 +38,6 @@ export function ConfigFilialForm({ action, filial, jornadas, atual, hoje }: Prop
       <BotaoSalvar size="sm" variant="outline" rotuloPendente="…">
         Salvar
       </BotaoSalvar>
-    </form>
+    </Formulario>
   );
 }

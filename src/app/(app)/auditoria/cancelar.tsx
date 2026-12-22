@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { Ban } from "lucide-react";
 import { AvisoSucesso, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EstadoAud } from "./actions";
@@ -21,7 +22,7 @@ export function CancelarAuditoria({ action, rotulo = "Cancelar" }: { action: (pr
       </Button>
     );
   return (
-    <form action={enviar} className="space-y-2 rounded-lg border border-red-200 bg-red-50/50 p-3">
+    <Formulario estado={estado} action={enviar} className="space-y-2 rounded-lg border border-red-200 bg-red-50/50 p-3">
       <ErroFormulario mensagem={estado.erro} />
       <label htmlFor="motivo-cancelar" className="text-sm font-medium">
         Motivo do cancelamento
@@ -35,6 +36,6 @@ export function CancelarAuditoria({ action, rotulo = "Cancelar" }: { action: (pr
           Voltar
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }

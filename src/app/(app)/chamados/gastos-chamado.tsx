@@ -1,9 +1,9 @@
 "use client";
 
-import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { Input } from "@/components/ui/input";
 import { SECAO_GASTO_LABEL, SECOES_GASTO, type SecaoGasto } from "@/lib/chamados/gastos";
@@ -47,10 +47,6 @@ export function GastosChamado({
   aprovar: (fd: FormData) => Promise<void>;
 }) {
   const [estado, formAction] = useActionState(adicionar, {});
-  const ref = React.useRef<HTMLFormElement>(null);
-  React.useEffect(() => {
-    if (estado.ok) ref.current?.reset();
-  }, [estado]);
 
   const total = gastos.reduce((s, g) => s + g.valor, 0);
   const porSecao = SECOES_GASTO.map((s) => ({ ...s, total: gastos.filter((g) => g.secao === s.valor).reduce((a, g) => a + g.valor, 0) })).filter((s) => s.total > 0);
@@ -117,7 +113,7 @@ export function GastosChamado({
         </ul>
       )}
 
-      <form ref={ref} action={formAction} noValidate className="space-y-3 rounded-lg border bg-muted/30 p-3">
+      <Formulario estado={estado} action={formAction} noValidate className="space-y-3 rounded-lg border bg-muted/30 p-3">
         <ErroFormulario mensagem={estado.erro} />
         <AvisoSucesso mensagem={estado.ok} />
         <div className="grid gap-3 sm:grid-cols-3">
@@ -146,7 +142,7 @@ export function GastosChamado({
         <div className="flex justify-end">
           <BotaoSalvar rotuloPendente="Salvando…">Adicionar gasto</BotaoSalvar>
         </div>
-      </form>
+      </Formulario>
 
       <div className="mt-4 flex items-baseline justify-between border-t pt-3">
         <div className="text-xs text-muted-foreground">

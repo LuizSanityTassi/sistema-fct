@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Input } from "@/components/ui/input";
 import { MOTIVO_AJUSTE_LABEL, TIPO_MARCACAO_LABEL, TIPOS_MARCACAO, TIPOS_NORMAIS, type TipoMarcacao } from "@/lib/ponto/calculo";
 import type { EstadoPonto } from "@/lib/ponto/form";
@@ -33,7 +34,7 @@ export function NovoAjusteForm({ action, employeeId, data, marcacoes, sugestaoTi
   const [acao, setAcao] = useState<"incluir" | "alterar" | "anular">("incluir");
   const erro = (c: string) => estado.erros?.[c];
   return (
-    <form action={formAction} noValidate className="space-y-4 border-t p-5">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-4 border-t p-5">
       <input type="hidden" name="employee_id" value={employeeId} />
       <input type="hidden" name="data" value={data} />
       <ErroFormulario mensagem={estado.erro} />
@@ -114,6 +115,6 @@ export function NovoAjusteForm({ action, employeeId, data, marcacoes, sugestaoTi
         </Campo>
       )}
       <BotaoSalvar rotuloPendente={direto ? "Salvando…" : "Enviando…"}>{direto ? "Salvar ajuste" : "Enviar pedido"}</BotaoSalvar>
-    </form>
+    </Formulario>
   );
 }

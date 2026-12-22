@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ANDAMENTOS, ROTULO_ANDAMENTO } from "@/lib/filiais/documentos";
@@ -23,7 +24,7 @@ export function DocumentoForm({ branchId, tipo, valores, anexo, voltarPara }: Pr
   const erro = (c: string) => estado.erros?.[c];
 
   return (
-    <form action={action} noValidate className="space-y-6">
+    <Formulario estado={estado} action={action} noValidate className="space-y-6">
       <input type="hidden" name="branch_id" value={branchId} />
       <input type="hidden" name="tipo" value={tipo} />
       <ErroFormulario mensagem={estado.erro} />
@@ -73,6 +74,6 @@ export function DocumentoForm({ branchId, tipo, valores, anexo, voltarPara }: Pr
         </Button>
         <BotaoSalvar />
       </div>
-    </form>
+    </Formulario>
   );
 }

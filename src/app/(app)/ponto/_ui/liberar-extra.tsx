@@ -5,6 +5,7 @@ import Link from "next/link";
 import { TimerReset } from "lucide-react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoAtencao, AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -74,7 +75,7 @@ export function LiberarExtra({ action, cancelar, nome, hoje, chamados, liberadas
               </Link>
             </div>
           ) : (
-            <form action={formAction} noValidate className="space-y-3">
+            <Formulario estado={estado} action={formAction} noValidate className="space-y-3">
               <ErroFormulario mensagem={estado.erro} />
               <AvisoSucesso mensagem={estado.ok} />
               <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
@@ -92,7 +93,7 @@ export function LiberarExtra({ action, cancelar, nome, hoje, chamados, liberadas
                 </Campo>
               </div>
               <BotaoSalvar>Liberar</BotaoSalvar>
-            </form>
+            </Formulario>
           )}
         </DialogContent>
       </Dialog>

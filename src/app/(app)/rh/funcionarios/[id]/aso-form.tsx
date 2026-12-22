@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Input } from "@/components/ui/input";
 import { ACCEPT_ARQUIVO } from "@/lib/rh/arquivos";
 import { ASO_TIPO_LABEL } from "@/lib/rh/rotulos";
@@ -17,7 +18,7 @@ export function AsoForm({ action }: Props) {
   return (
     <details className="group rounded-lg border border-dashed">
       <summary className="cursor-pointer px-4 py-2.5 text-sm font-medium select-none">Registrar ASO</summary>
-      <form action={formAction} noValidate className="space-y-4 border-t p-4">
+      <Formulario estado={estado} action={formAction} noValidate className="space-y-4 border-t p-4">
         <ErroFormulario mensagem={estado.erro} />
         <AvisoSucesso mensagem={estado.ok} />
         <div className="grid gap-4 sm:grid-cols-2">
@@ -44,7 +45,7 @@ export function AsoForm({ action }: Props) {
           </Campo>
         </div>
         <BotaoSalvar rotuloPendente="Salvando…">Registrar</BotaoSalvar>
-      </form>
+      </Formulario>
     </details>
   );
 }

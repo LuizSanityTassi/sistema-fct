@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BANCOS, TIPOS_CONTA, type ContaBancaria } from "@/lib/financeiro/carteira";
@@ -17,7 +18,7 @@ export function ContaForm({ action, conta }: { action: (prev: EstadoConta, fd: F
   const bancoForaDaLista = conta?.banco && !BANCOS.some((b) => b.codigo === conta.banco) ? conta.banco : null;
 
   return (
-    <form action={formAction} noValidate className="space-y-6">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-6">
       <ErroFormulario mensagem={estado.erro} />
       <section className="rounded-xl border bg-card p-5">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -87,6 +88,6 @@ export function ContaForm({ action, conta }: { action: (prev: EstadoConta, fd: F
           Cancelar
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }

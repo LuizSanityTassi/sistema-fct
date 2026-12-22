@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Link2, Send } from "lucide-react";
 import { AvisoSucesso, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import type { EstadoAcao } from "../../../sangrias/actions";
 
@@ -22,15 +23,15 @@ export function AcoesOmie({ enviar, vincular, situacao, sugerido }: { enviar: Ac
       <AvisoSucesso mensagem={estadoEnvio.ok ?? estadoVinculo.ok} />
       <div className="flex flex-wrap gap-2">
         {situacao !== "barrada" && situacao !== "parecida" && (
-          <form action={acaoEnviar}>
+          <Formulario estado={estadoEnvio} action={acaoEnviar}>
             <Button type="submit" size="sm" disabled={ocupado}>
               <Send data-icon="inline-start" />
               {enviando ? "Enviando…" : "Enviar ao Omie"}
             </Button>
-          </form>
+          </Formulario>
         )}
         {situacao === "parecida" && (
-          <form
+          <Formulario estado={estadoEnvio}
             action={acaoEnviar}
             onSubmit={(e) => {
               if (!window.confirm("Esta sangria parece com outra que já está no Omie. Confirma que é outro depósito e quer lançar mesmo assim?")) e.preventDefault();
@@ -41,15 +42,15 @@ export function AcoesOmie({ enviar, vincular, situacao, sugerido }: { enviar: Ac
               <Send data-icon="inline-start" />
               {enviando ? "Enviando…" : "É outro depósito: lançar mesmo assim"}
             </Button>
-          </form>
+          </Formulario>
         )}
         {(situacao === "barrada" || situacao === "parecida") && sugerido && (
-          <form action={acaoVincular}>
+          <Formulario estado={estadoVinculo} action={acaoVincular}>
             <Button type="submit" size="sm" variant={situacao === "barrada" ? "default" : "outline"} disabled={ocupado}>
               <Link2 data-icon="inline-start" />
               {vinculando ? "Ligando…" : `É a mesma: ligar ao lançamento ${sugerido}`}
             </Button>
-          </form>
+          </Formulario>
         )}
       </div>
     </div>
@@ -60,13 +61,13 @@ export function AcoesOmie({ enviar, vincular, situacao, sugerido }: { enviar: Ac
 export function EnviarPendentes({ action, quantidade }: { action: Acao; quantidade: number }) {
   const [estado, acao, enviando] = useActionState(action, {});
   return (
-    <form action={acao} className="space-y-2">
+    <Formulario estado={estado} action={acao} className="space-y-2">
       <Button type="submit" size="sm" disabled={enviando || quantidade === 0}>
         <Send data-icon="inline-start" />
         {enviando ? "Enviando…" : "Enviar ao Omie"}
       </Button>
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={estado.ok} />
-    </form>
+    </Formulario>
   );
 }

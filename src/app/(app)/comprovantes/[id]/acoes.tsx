@@ -5,6 +5,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { Ban, Upload } from "lucide-react";
 import { AvisoSucesso, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EscolherComprovantes } from "../../sangrias/comprovantes";
@@ -27,7 +28,7 @@ export function CancelarComprovante({ action }: { action: (prev: EstadoAcao, fd:
           Cancelar comprovante
         </Button>
       ) : (
-        <form action={enviar} className="space-y-2 rounded-lg border border-red-200 bg-red-50/50 p-3">
+        <Formulario estado={estado} action={enviar} className="space-y-2 rounded-lg border border-red-200 bg-red-50/50 p-3">
           <label htmlFor={idMotivo} className="text-sm font-medium">
             Por que cancelar? <span className="font-normal text-muted-foreground">(ex.: valor errado, cadastrei duas vezes)</span>
           </label>
@@ -40,7 +41,7 @@ export function CancelarComprovante({ action }: { action: (prev: EstadoAcao, fd:
               Voltar
             </Button>
           </div>
-        </form>
+        </Formulario>
       )}
     </div>
   );

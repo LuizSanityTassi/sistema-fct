@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { Lock, TriangleAlert } from "lucide-react";
 import { CampoSenha } from "@/components/form/campo-senha";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -75,7 +76,7 @@ export function SairDoRelogio({ acao, doRelogio, conta }: Props) {
               )}
             </DialogDescription>
           </DialogHeader>
-          <form action={enviar} className="space-y-3">
+          <Formulario estado={estado} action={enviar} className="space-y-3">
             {doRelogio && (
               <Input name="email" type="email" autoComplete="off" required autoFocus placeholder="E-mail do gestor" aria-label="E-mail do gestor" className="h-10" />
             )}
@@ -104,7 +105,7 @@ export function SairDoRelogio({ acao, doRelogio, conta }: Props) {
                 {pendente ? "Conferindo…" : "Sair"}
               </Button>
             </DialogFooter>
-          </form>
+          </Formulario>
         </DialogContent>
       </Dialog>
     </>

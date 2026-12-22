@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -54,7 +55,7 @@ export function EditarGasto({ gasto, action }: { gasto: GastoEditavel; action: A
             <DialogTitle>Editar gasto</DialogTitle>
             <DialogDescription>Mude a seção, o valor, a data ou a descrição. A alteração fica registrada na auditoria.</DialogDescription>
           </DialogHeader>
-          <form action={formAction} noValidate className="space-y-4">
+          <Formulario estado={estado} action={formAction} noValidate className="space-y-4">
             <ErroFormulario mensagem={estado.erro} />
             <AvisoSucesso mensagem={aviso} />
             <div className="grid gap-3 sm:grid-cols-3">
@@ -81,7 +82,7 @@ export function EditarGasto({ gasto, action }: { gasto: GastoEditavel; action: A
               <DialogClose render={<Button type="button" variant="outline" />}>Voltar</DialogClose>
               <BotaoSalvar rotuloPendente="Salvando…">Salvar</BotaoSalvar>
             </DialogFooter>
-          </form>
+          </Formulario>
         </DialogContent>
       </Dialog>
     </>

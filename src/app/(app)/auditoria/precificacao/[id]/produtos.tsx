@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { CheckCircle2, Loader2, Plus, Trash2 } from "lucide-react";
 import { Campo, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -154,7 +155,7 @@ export function ProdutosPrecificacao({ id, filial, itens }: Props) {
         </div>
       </section>
 
-      <form action={adicionar} className="rounded-xl border bg-card p-5" noValidate>
+      <Formulario estado={estado} action={adicionar} className="rounded-xl border bg-card p-5" noValidate>
         <h2 className="mb-3 text-sm font-semibold">Produtos auditados</h2>
         <ErroFormulario mensagem={estado.erro} />
         {estado.ok && !estado.erro && (
@@ -231,7 +232,7 @@ export function ProdutosPrecificacao({ id, filial, itens }: Props) {
             {adicionando ? "Adicionando…" : "Adicionar"}
           </Button>
         </div>
-      </form>
+      </Formulario>
 
       <section className="rounded-xl border bg-card">
         <header className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3">
@@ -276,7 +277,7 @@ export function ProdutosPrecificacao({ id, filial, itens }: Props) {
         )}
       </section>
 
-      <form action={finalizar} className="flex flex-wrap items-center gap-3">
+      <Formulario estado={fim} action={finalizar} className="flex flex-wrap items-center gap-3">
         <input type="hidden" name="qtd_verificada" value={qtd} />
         <input type="hidden" name="observacao" value={observacao} />
         <Button type="submit" disabled={finalizando}>
@@ -288,7 +289,7 @@ export function ProdutosPrecificacao({ id, filial, itens }: Props) {
             {fim.erro}
           </span>
         )}
-      </form>
+      </Formulario>
     </div>
   );
 }

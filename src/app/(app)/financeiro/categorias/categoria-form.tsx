@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DRE_SINAL_LABEL, TIPO_FIN_LABEL, TIPOS_FIN, type FinTipo } from "@/lib/financeiro/rotulos";
@@ -46,7 +47,7 @@ export function CategoriaForm({ action, opcoes, valores = {}, modo }: Props) {
   const v = (c: keyof ValoresCategoria) => (valores[c] === null || valores[c] === undefined ? "" : String(valores[c]));
 
   return (
-    <form action={formAction} noValidate className="space-y-6">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-6">
       <ErroFormulario mensagem={estado.erro} />
       <section className="rounded-xl border bg-card p-5">
         <h2 className="mb-4 text-sm font-semibold">Categoria</h2>
@@ -122,6 +123,6 @@ export function CategoriaForm({ action, opcoes, valores = {}, modo }: Props) {
           Cancelar
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }

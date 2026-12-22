@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { CloudDownload } from "lucide-react";
 import { AvisoAtencao, AvisoSucesso, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { buscarCrmBunker } from "./actions";
@@ -11,7 +12,7 @@ import { buscarCrmBunker } from "./actions";
 export function BuscarBunker({ inicio, ontem }: { inicio: string; ontem: string }) {
   const [estado, enviar, pendente] = useActionState(buscarCrmBunker, {});
   return (
-    <form action={enviar} className="space-y-3">
+    <Formulario estado={estado} aoSalvar="manter" action={enviar} className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm">
           <span className="font-medium">De</span>
@@ -31,6 +32,6 @@ export function BuscarBunker({ inicio, ontem }: { inicio: string; ontem: string 
       {estado.avisos?.map((a, i) => (
         <AvisoAtencao key={i} mensagem={a} />
       ))}
-    </form>
+    </Formulario>
   );
 }

@@ -5,6 +5,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { STATUS_ATIVO_LABEL, TIPOS_ATIVO } from "@/lib/ti/rotulos";
@@ -66,7 +67,7 @@ export function AtivoForm({ action, unidades, funcionarios, valores = {}, voltar
   for (const f of funcionarios) gruposFunc.set(f.unidade ?? "Sem unidade", [...(gruposFunc.get(f.unidade ?? "Sem unidade") ?? []), f]);
 
   return (
-    <form action={formAction} noValidate className="space-y-6">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-6">
       <ErroFormulario mensagem={estado.erro} />
       <section className="rounded-xl border bg-card p-5">
         <h2 className="mb-4 text-sm font-semibold">Equipamento</h2>
@@ -182,6 +183,6 @@ export function AtivoForm({ action, unidades, funcionarios, valores = {}, voltar
           Cancelar
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }

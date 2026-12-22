@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { lerConta } from "@/lib/financeiro/conta";
 import { sinalManual, valorDaDigitacao, type LinhaDre } from "@/lib/financeiro/dre-contabil";
 import type { EstadoManual } from "./actions";
@@ -32,7 +33,7 @@ export function LancarForm({ action, empresa, mes, rotuloMes, filiais, contas, i
   const [valores, setValores] = React.useState(iniciais);
   const total = (linha: LinhaDre) => filiais.reduce((t, f) => t + numero(linha, valores[`${f.chave}:${linha}`] ?? ""), 0);
   return (
-    <form action={enviar} className="space-y-3">
+    <Formulario estado={estado} action={enviar} className="space-y-3">
       <input type="hidden" name="empresa" value={empresa} />
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={estado.ok} />
@@ -91,6 +92,6 @@ export function LancarForm({ action, empresa, mes, rotuloMes, filiais, contas, i
           Salvar {rotuloMes} da {empresa}
         </BotaoSalvar>
       </div>
-    </form>
+    </Formulario>
   );
 }

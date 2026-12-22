@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
+import { Formulario } from "@/components/form/formulario";
 import { CAMPOS_CONTRATACAO, DOCUMENTOS_CONTRATACAO } from "@/lib/rh/contratacao";
 import type { EstadoEnvio } from "./actions";
 
@@ -38,7 +39,7 @@ export function FormularioContratacao({ action, nomePrevisto }: Props) {
   }
 
   return (
-    <form action={formAction} className="space-y-6 rounded-lg border bg-white p-5" noValidate>
+    <Formulario estado={estado} action={formAction} className="space-y-6 rounded-lg border bg-white p-5" noValidate>
       <div>
         <h1 className="text-xl font-semibold">Formulário de admissão</h1>
         <p className="mt-1 text-sm text-neutral-600">
@@ -105,6 +106,6 @@ export function FormularioContratacao({ action, nomePrevisto }: Props) {
       </p>
 
       <Enviar />
-    </form>
+    </Formulario>
   );
 }

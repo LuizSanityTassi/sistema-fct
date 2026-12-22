@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { Check, CheckCircle2, X } from "lucide-react";
 import { ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import type { EstadoResposta } from "./actions";
 
@@ -19,7 +20,7 @@ export function ResponderPedidoForm({ action, id }: { action: (prev: EstadoRespo
     );
   }
   return (
-    <form action={enviar} className="space-y-2">
+    <Formulario estado={estado} action={enviar} className="space-y-2">
       <input type="hidden" name="id" value={id} />
       <label htmlFor={idRecado} className="sr-only">
         Recado para quem pediu (opcional)
@@ -42,6 +43,6 @@ export function ResponderPedidoForm({ action, id }: { action: (prev: EstadoRespo
           Recusar
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }

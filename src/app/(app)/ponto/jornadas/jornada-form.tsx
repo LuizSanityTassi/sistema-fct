@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cargaSemanal, DIAS_SEMANA, duracao, minutosPrevistos, type DiaModelo } from "@/lib/ponto/calculo";
@@ -72,7 +73,7 @@ export function JornadaForm({ action, inicial, filiais }: Props) {
   }
 
   return (
-    <form action={formAction} noValidate className="space-y-5">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-5">
       <ErroFormulario mensagem={estado.erro} />
       <section className="grid gap-4 rounded-xl border bg-card p-5 sm:grid-cols-2 lg:grid-cols-4">
         <Campo id="j-nome" label="Nome" obrigatorio erro={erro("nome")} className="sm:col-span-2">
@@ -186,6 +187,6 @@ export function JornadaForm({ action, inicial, filiais }: Props) {
         Mudar um modelo muda o cálculo dos meses ainda abertos de quem usa esta jornada. Para mudar a partir de uma data, crie outro modelo e troque a jornada do funcionário em “Equipe e jornadas”.
       </p>
       <BotaoSalvar>Salvar jornada</BotaoSalvar>
-    </form>
+    </Formulario>
   );
 }

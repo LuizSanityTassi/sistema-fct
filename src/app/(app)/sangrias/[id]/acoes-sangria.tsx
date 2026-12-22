@@ -5,6 +5,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { Ban, CheckCircle2, RotateCcw, Upload } from "lucide-react";
 import { AvisoSucesso, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EstadoAcao } from "../actions";
@@ -24,7 +25,7 @@ export function AcoesSangria({ action, situacao, podeConferir, podeCancelar }: {
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={estado.ok} />
       {situacao === "pendente" && podeConferir && !cancelando && (
-        <form action={enviar} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <Formulario estado={estado} action={enviar} className="flex flex-col gap-2 sm:flex-row sm:items-end">
           <input type="hidden" name="acao" value="conferir" />
           <label className="grid flex-1 gap-1 text-sm">
             <span className="font-medium">Observação da conferência (opcional)</span>
@@ -34,16 +35,16 @@ export function AcoesSangria({ action, situacao, podeConferir, podeCancelar }: {
             <CheckCircle2 data-icon="inline-start" />
             {pendente ? "Gravando…" : "Conferida"}
           </Button>
-        </form>
+        </Formulario>
       )}
       {situacao === "conferida" && podeConferir && (
-        <form action={enviar}>
+        <Formulario estado={estado} action={enviar}>
           <input type="hidden" name="acao" value="desfazer" />
           <Button type="submit" variant="outline" size="sm" disabled={pendente}>
             <RotateCcw data-icon="inline-start" />
             Desfazer conferência
           </Button>
-        </form>
+        </Formulario>
       )}
       {situacao !== "cancelada" && podeCancelar && (
         <>
@@ -53,7 +54,7 @@ export function AcoesSangria({ action, situacao, podeConferir, podeCancelar }: {
               Cancelar cadastro
             </Button>
           ) : (
-            <form action={enviar} className="space-y-2 rounded-lg border border-red-200 bg-red-50/50 p-3">
+            <Formulario estado={estado} action={enviar} className="space-y-2 rounded-lg border border-red-200 bg-red-50/50 p-3">
               <input type="hidden" name="acao" value="cancelar" />
               <label htmlFor={idNota} className="text-sm font-medium">
                 Por que cancelar? <span className="font-normal text-muted-foreground">(ex.: valor errado, cadastrei duas vezes)</span>
@@ -67,7 +68,7 @@ export function AcoesSangria({ action, situacao, podeConferir, podeCancelar }: {
                   Voltar
                 </Button>
               </div>
-            </form>
+            </Formulario>
           )}
         </>
       )}

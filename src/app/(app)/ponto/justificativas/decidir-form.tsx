@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { Check, CheckCheck, X } from "lucide-react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -63,7 +64,7 @@ export function DecidirJustificativa({ action, id, resumo, mesFechado }: Props) 
           {estado.ok ? (
             <AvisoSucesso mensagem={estado.ok} />
           ) : (
-            <form action={formAction} className="space-y-3">
+            <Formulario estado={estado} action={formAction} className="space-y-3">
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="decisao" value={decisao ?? ""} />
               {decisao && <p className="text-sm text-muted-foreground">{TEXTO[decisao].explica}</p>}
@@ -79,7 +80,7 @@ export function DecidirJustificativa({ action, id, resumo, mesFechado }: Props) 
               <BotaoSalvar variant={decisao === "recusar" ? "destructive" : "default"} rotuloPendente="Salvando…">
                 {decisao ? TEXTO[decisao].botao : ""}
               </BotaoSalvar>
-            </form>
+            </Formulario>
           )}
         </DialogContent>
       </Dialog>

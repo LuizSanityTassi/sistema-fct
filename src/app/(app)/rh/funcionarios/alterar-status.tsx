@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -58,7 +59,7 @@ export function AlterarStatusFuncionario({ id, statusAtual, dataDesligamento, fe
               Afastamento, férias ou desligamento. O funcionário nunca é apagado: o histórico continua na unidade.
             </DialogDescription>
           </DialogHeader>
-          <form action={formAction} noValidate className="space-y-4">
+          <Formulario estado={estado} action={formAction} noValidate className="space-y-4">
             <input type="hidden" name="id" value={id} />
             <ErroFormulario mensagem={estado.erro} />
             <Campo id="status" label="Situação" obrigatorio erro={estado.erros?.status}>
@@ -122,7 +123,7 @@ export function AlterarStatusFuncionario({ id, statusAtual, dataDesligamento, fe
               <DialogClose render={<Button type="button" variant="outline" />}>Cancelar</DialogClose>
               <BotaoSalvar rotuloPendente="Salvando…">Confirmar</BotaoSalvar>
             </DialogFooter>
-          </form>
+          </Formulario>
         </DialogContent>
       </Dialog>
     </>

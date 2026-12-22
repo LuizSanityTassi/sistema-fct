@@ -1,9 +1,9 @@
 "use client";
 
-import * as React from "react";
 import { useActionState } from "react";
 import { FileUp } from "lucide-react";
 import { AvisoSucesso, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { importarCrm } from "./actions";
@@ -11,12 +11,8 @@ import { importarCrm } from "./actions";
 /** Envio do CSV do Bunker (um dia por arquivo). */
 export function ImportarCrm({ ontem, hoje }: { ontem: string; hoje: string }) {
   const [estado, enviar, pendente] = useActionState(importarCrm, {});
-  const form = React.useRef<HTMLFormElement>(null);
-  React.useEffect(() => {
-    if (estado.ok) form.current?.reset();
-  }, [estado]);
   return (
-    <form ref={form} action={enviar} className="space-y-3">
+    <Formulario estado={estado} action={enviar} className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm">
           <span className="font-medium">Dia das vendas</span>
@@ -40,6 +36,6 @@ export function ImportarCrm({ ontem, hoje }: { ontem: string; hoje: string }) {
           ))}
         </ul>
       )}
-    </form>
+    </Formulario>
   );
 }

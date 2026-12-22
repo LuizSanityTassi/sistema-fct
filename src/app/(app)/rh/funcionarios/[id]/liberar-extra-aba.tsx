@@ -3,6 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Status } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -65,7 +66,7 @@ export function LiberarExtraAba({ nome, hoje, podeLiberar, liberacoes, action, c
             No fim do turno a pessoa bate a saída normal. Nos dias liberados aqui, o relógio mostra a <strong>Entrada extra</strong> e depois a <strong>Saída extra</strong>. Cada dia liberado vale uma
             entrada extra.
           </p>
-          <form action={formAction} noValidate className="space-y-3">
+          <Formulario estado={estado} action={formAction} noValidate className="space-y-3">
             <ErroFormulario mensagem={estado.erro} />
             <AvisoSucesso mensagem={estado.ok} />
             <div className="grid gap-3 sm:grid-cols-[11rem_11rem_1fr]">
@@ -80,7 +81,7 @@ export function LiberarExtraAba({ nome, hoje, podeLiberar, liberacoes, action, c
               </Campo>
             </div>
             <BotaoSalvar rotuloPendente="Liberando…">Liberar extra</BotaoSalvar>
-          </form>
+          </Formulario>
         </section>
       )}
 

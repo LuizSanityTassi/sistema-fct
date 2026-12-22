@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { entrarAuditoriaEstoque } from "./actions";
@@ -12,7 +13,7 @@ export function EntrarComCodigo({ codigoInicial = "" }: { codigoInicial?: string
   const [estado, enviar, pendente] = useActionState(entrarAuditoriaEstoque, {});
   const [codigo, setCodigo] = useState(codigoInicial);
   return (
-    <form action={enviar} className="space-y-3 rounded-xl border bg-card p-5">
+    <Formulario estado={estado} action={enviar} className="space-y-3 rounded-xl border bg-card p-5">
       <div>
         <h2 className="text-sm font-semibold">Entrar numa contagem</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">Para quem vai contar: digite o código que o auditor passou.</p>
@@ -35,6 +36,6 @@ export function EntrarComCodigo({ codigoInicial = "" }: { codigoInicial?: string
         {pendente ? "Entrando…" : "Entrar e começar a contar"}
         <ArrowRight data-icon="inline-end" />
       </Button>
-    </form>
+    </Formulario>
   );
 }

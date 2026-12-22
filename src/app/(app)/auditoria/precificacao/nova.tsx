@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { ArrowRight } from "lucide-react";
 import { ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { abrirPrecificacao } from "../actions";
 
@@ -10,7 +11,7 @@ import { abrirPrecificacao } from "../actions";
 export function NovaPrecificacao({ lojas }: { lojas: { id: string; codigo: string; nome: string }[] }) {
   const [estado, enviar, pendente] = useActionState(abrirPrecificacao, {});
   return (
-    <form action={enviar} className="space-y-3 rounded-xl border bg-card p-5">
+    <Formulario estado={estado} action={enviar} className="space-y-3 rounded-xl border bg-card p-5">
       <h2 className="text-sm font-semibold">Cadastro de auditoria de precificação</h2>
       <ErroFormulario mensagem={estado.erro} />
       <label className="grid gap-1 text-sm">
@@ -30,6 +31,6 @@ export function NovaPrecificacao({ lojas }: { lojas: { id: string; codigo: strin
           <ArrowRight data-icon="inline-end" />
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }

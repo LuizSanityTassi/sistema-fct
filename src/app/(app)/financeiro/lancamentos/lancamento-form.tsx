@@ -5,6 +5,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { naSelecaoUnidade } from "@/lib/financeiro/terceiras";
@@ -57,7 +58,7 @@ export function LancamentoForm({ action, unidades, categorias, valores = {}, vol
   }
 
   return (
-    <form action={formAction} noValidate className="space-y-6">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-6">
       <ErroFormulario mensagem={estado.erro} />
       <fieldset disabled={somenteLeitura} className="space-y-6 disabled:opacity-70">
         <section className="rounded-xl border bg-card p-5">
@@ -135,6 +136,6 @@ export function LancamentoForm({ action, unidades, categorias, valores = {}, vol
           {somenteLeitura ? "Voltar" : "Cancelar"}
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }

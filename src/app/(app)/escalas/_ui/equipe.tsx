@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import Link from "next/link";
 import { Pencil, Plus, Search } from "lucide-react";
 import { ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { Status } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
@@ -41,7 +42,7 @@ function FormPessoa({ branchId, pessoa, funcionarios, aoSalvar }: { branchId: st
     if (f && nomeRef.current && !nomeRef.current.value.trim()) nomeRef.current.value = f.nome;
   };
   return (
-    <form action={enviar} className="grid gap-3">
+    <Formulario estado={estado} action={enviar} className="grid gap-3">
       <input type="hidden" name="branch_id" value={branchId} />
       {pessoa && <input type="hidden" name="id" value={pessoa.id} />}
       <ErroFormulario mensagem={estado.erro} />
@@ -134,7 +135,7 @@ function FormPessoa({ branchId, pessoa, funcionarios, aoSalvar }: { branchId: st
           {pendente ? "Salvando…" : "Salvar"}
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }
 

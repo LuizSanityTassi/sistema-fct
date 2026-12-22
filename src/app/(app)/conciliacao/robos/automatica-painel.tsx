@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { Play } from "lucide-react";
 import { ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import type { ResultadoAutomatica } from "@/lib/conciliacao/automatica";
 import { situacaoDaRodada } from "@/lib/conciliacao/rodada";
@@ -59,12 +60,12 @@ export function AutomaticaPainel({ rodar, ultima, podeRodar }: Props) {
   const mostrar = estado.resultado ?? ultima;
   return (
     <div className="space-y-3">
-      <form action={acao}>
+      <Formulario estado={estado} action={acao}>
         <Button type="submit" disabled={!podeRodar || rodando}>
           <Play data-icon="inline-start" className={rodando ? "animate-pulse" : ""} />
           {rodando ? "Buscando o Trier e conciliando… (pode levar até 4 min)" : "Rodar agora"}
         </Button>
-      </form>
+      </Formulario>
       <ErroFormulario mensagem={estado.erro} />
       {mostrar ? <Rodada r={mostrar} /> : <p className="text-sm text-muted-foreground">{mostrar === null ? "Ainda não rodou nenhuma vez." : "Não consegui consultar a última rodada."}</p>}
     </div>

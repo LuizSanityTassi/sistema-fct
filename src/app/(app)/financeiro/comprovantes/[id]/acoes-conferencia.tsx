@@ -5,6 +5,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { CheckCircle2, RotateCcw, TriangleAlert } from "lucide-react";
 import { AvisoSucesso, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EstadoAcao } from "../../../comprovantes/actions";
@@ -31,13 +32,13 @@ export function AcoesConferencia({ action, conferencia, temAnexo, proximo }: { a
       <div className="space-y-2">
         <ErroFormulario mensagem={estado.erro} />
         <AvisoSucesso mensagem={estado.ok} />
-        <form action={enviar}>
+        <Formulario estado={estado} action={enviar}>
           <input type="hidden" name="acao" value="desfazer" />
           <Button type="submit" variant="outline" size="sm" disabled={pendente}>
             <RotateCcw data-icon="inline-start" />
             {pendente ? "Desfazendo…" : "Desfazer conferência"}
           </Button>
-        </form>
+        </Formulario>
       </div>
     );
   }
@@ -60,7 +61,7 @@ export function AcoesConferencia({ action, conferencia, temAnexo, proximo }: { a
         </button>
       </div>
       {modo === "conferir" ? (
-        <form action={enviar} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <Formulario estado={estado} action={enviar} className="flex flex-col gap-2 sm:flex-row sm:items-end">
           <input type="hidden" name="acao" value="conferir" />
           <label className="grid flex-1 gap-1 text-sm">
             <span className="font-medium">Observação (opcional)</span>
@@ -70,9 +71,9 @@ export function AcoesConferencia({ action, conferencia, temAnexo, proximo }: { a
             <CheckCircle2 data-icon="inline-start" />
             {pendente ? "Gravando…" : "Conferido"}
           </Button>
-        </form>
+        </Formulario>
       ) : (
-        <form action={enviar} className="space-y-2 rounded-lg border border-red-200 bg-red-50/50 p-3">
+        <Formulario estado={estado} action={enviar} className="space-y-2 rounded-lg border border-red-200 bg-red-50/50 p-3">
           <input type="hidden" name="acao" value="problema" />
           <label className="grid gap-1 text-sm">
             <span className="font-medium">O que a loja precisa corrigir?</span>
@@ -81,7 +82,7 @@ export function AcoesConferencia({ action, conferencia, temAnexo, proximo }: { a
           <Button type="submit" variant="destructive" size="sm" disabled={pendente}>
             {pendente ? "Gravando…" : "Apontar problema para a loja"}
           </Button>
-        </form>
+        </Formulario>
       )}
       {proximo && (
         <label className="flex items-center gap-2 text-xs text-muted-foreground">

@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
+import { Formulario } from "@/components/form/formulario";
 import type { EstadoContratacao } from "./actions";
 
 function Gerar() {
@@ -18,13 +19,13 @@ export function FormularioNovoLink({ action }: { action: (estado: EstadoContrata
   const [copiado, setCopiado] = useState(false);
   return (
     <div className="rounded-lg border bg-white p-4">
-      <form action={formAction} className="flex flex-wrap items-end gap-3">
+      <Formulario estado={estado} action={formAction} className="flex flex-wrap items-end gap-3">
         <label className="flex-1 min-w-60 text-sm">
           <span className="font-medium">Nome da pessoa (opcional)</span>
           <input name="nome_previsto" maxLength={120} className="mt-1 w-full rounded-md border px-3 py-2" placeholder="Ex.: Alessandra" />
         </label>
         <Gerar />
-      </form>
+      </Formulario>
       {estado.erro && <p className="mt-3 text-sm text-red-700">{estado.erro}</p>}
       {estado.link && (
         <div className="mt-3 rounded-md bg-emerald-50 p-3 text-sm">

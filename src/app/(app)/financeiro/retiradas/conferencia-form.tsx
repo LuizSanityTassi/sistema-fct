@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { AvisoSucesso, ErroFormulario } from "@/components/form/campo";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
+import { Formulario } from "@/components/form/formulario";
 import { Input } from "@/components/ui/input";
 import type { EstadoConferenciaRetirada } from "./actions";
 
@@ -16,7 +17,7 @@ export function ConferenciaRetiradaForm({
 }) {
   const [estado, enviar] = useActionState(action, {});
   return (
-    <form action={enviar} className="space-y-3">
+    <Formulario estado={estado} action={enviar} className="space-y-3">
       {Object.entries(filtros).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={estado.ok} />
@@ -28,6 +29,6 @@ export function ConferenciaRetiradaForm({
         </label>
         <BotaoSalvar rotuloPendente="Salvando…">Salvar</BotaoSalvar>
       </div>
-    </form>
+    </Formulario>
   );
 }

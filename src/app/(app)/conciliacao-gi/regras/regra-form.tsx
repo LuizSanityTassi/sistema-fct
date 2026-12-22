@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PROBLEMA_LABEL, PROBLEMAS } from "@/lib/conciliacao/rotulos";
@@ -38,7 +39,7 @@ export function RegraForm({ action, valores = {}, modo, opcoes }: Props) {
   const [estado, formAction] = useActionState(action, {});
   const erro = (c: string) => estado.erros?.[c];
   return (
-    <form action={formAction} noValidate className="space-y-6">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-6">
       <ErroFormulario mensagem={estado.erro} />
 
       <section className="rounded-xl border bg-card p-5">
@@ -136,6 +137,6 @@ export function RegraForm({ action, valores = {}, modo, opcoes }: Props) {
           Cancelar
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }

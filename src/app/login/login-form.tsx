@@ -5,6 +5,7 @@ import Link from "next/link";
 import { LogIn } from "lucide-react";
 import { AvisoAtencao, Campo, ErroFormulario } from "@/components/form/campo";
 import { CampoSenha } from "@/components/form/campo-senha";
+import { Formulario } from "@/components/form/formulario";
 import { TelaAcesso } from "@/components/layout/tela-acesso";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,7 +23,7 @@ export function LoginForm({ aviso, voltar }: { aviso?: string; voltar?: string }
         </Link>
       }
     >
-      <form action={formAction} className="space-y-4">
+      <Formulario estado={state} action={formAction} className="space-y-4">
         {voltar && <input type="hidden" name="voltar" value={voltar} />}
         <AvisoAtencao mensagem={aviso} />
         <Campo id="email" label="E-mail">
@@ -36,7 +37,7 @@ export function LoginForm({ aviso, voltar }: { aviso?: string; voltar?: string }
           <LogIn data-icon="inline-start" />
           {pending ? "Entrando…" : "Entrar"}
         </Button>
-      </form>
+      </Formulario>
     </TelaAcesso>
   );
 }

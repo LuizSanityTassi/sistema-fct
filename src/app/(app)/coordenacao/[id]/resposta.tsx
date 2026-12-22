@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { Ban, CheckCircle2, MessageSquareWarning, Printer } from "lucide-react";
 import { AvisoSucesso, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DECLARACAO_GERENTE } from "@/lib/coordenacao/checklist";
@@ -20,7 +21,7 @@ export function RespostaGerente({ action }: { action: Acao }) {
     <div className="space-y-3">
       <ErroFormulario mensagem={estado.erro} />
       {!contestando ? (
-        <form action={enviar} className="space-y-2">
+        <Formulario estado={estado} action={enviar} className="space-y-2">
           <input type="hidden" name="acao" value="confirmar" />
           <p className="text-sm font-medium">{DECLARACAO_GERENTE}</p>
           <p className="text-xs text-muted-foreground">Ao confirmar, você declara que recebeu esta avaliação, os indicadores, os direcionamentos e o que ficou acordado.</p>
@@ -35,9 +36,9 @@ export function RespostaGerente({ action }: { action: Acao }) {
               Não concordo
             </Button>
           </div>
-        </form>
+        </Formulario>
       ) : (
-        <form action={enviar} className="space-y-2 rounded-lg border border-red-200 bg-red-50/50 p-3">
+        <Formulario estado={estado} action={enviar} className="space-y-2 rounded-lg border border-red-200 bg-red-50/50 p-3">
           <input type="hidden" name="acao" value="contestar" />
           <label htmlFor="motivo-contestar" className="text-sm font-medium">
             Com o que você não concorda?
@@ -51,7 +52,7 @@ export function RespostaGerente({ action }: { action: Acao }) {
               Voltar
             </Button>
           </div>
-        </form>
+        </Formulario>
       )}
     </div>
   );
@@ -71,7 +72,7 @@ export function CancelarChecklist({ action }: { action: Acao }) {
           Cancelar checklist
         </Button>
       ) : (
-        <form action={enviar} className="space-y-2 rounded-lg border border-red-200 bg-red-50/50 p-3">
+        <Formulario estado={estado} action={enviar} className="space-y-2 rounded-lg border border-red-200 bg-red-50/50 p-3">
           <input type="hidden" name="acao" value="cancelar" />
           <label htmlFor="motivo-cancelar" className="text-sm font-medium">
             Por que cancelar? <span className="font-normal text-muted-foreground">(ex.: gerente errado, nota errada)</span>
@@ -85,7 +86,7 @@ export function CancelarChecklist({ action }: { action: Acao }) {
               Voltar
             </Button>
           </div>
-        </form>
+        </Formulario>
       )}
     </div>
   );

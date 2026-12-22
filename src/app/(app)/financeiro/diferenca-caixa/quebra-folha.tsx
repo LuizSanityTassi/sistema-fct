@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { AvisoSucesso, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import type { EstadoQuebraFolha } from "./actions";
 
@@ -12,7 +13,7 @@ export function QuebraNaFolha({ ligado, action }: { ligado: boolean; action: (pr
     <section
       className={`mb-4 rounded-xl border px-4 py-3 text-sm ${ligado ? "bg-card" : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"}`}
     >
-      <form
+      <Formulario estado={estado}
         action={enviar}
         onSubmit={(e) => {
           const msg = ligado
@@ -32,7 +33,7 @@ export function QuebraNaFolha({ ligado, action }: { ligado: boolean; action: (pr
         <Button type="submit" size="sm" variant={ligado ? "outline" : "default"} disabled={enviando}>
           {enviando ? "Aguarde…" : ligado ? "Desligar" : "Ligar"}
         </Button>
-      </form>
+      </Formulario>
       {(estado.erro || estado.ok) && (
         <div className="mt-2">
           <ErroFormulario mensagem={estado.erro} />
