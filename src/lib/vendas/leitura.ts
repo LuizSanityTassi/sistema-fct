@@ -14,7 +14,8 @@ type Cliente = SupabaseClient<Database>;
 export const LABORATORIOS_ACOMPANHADOS = /FORTVIGOR/i;
 
 export type ColetaParaLer = { id: string; relatorio: string; de: string; ate: string; arquivo_b64: string | null };
-export type ResultadoLeitura = { linhas: number; filiaisDesconhecidas: number[] };
+/** `avisos`: o que quem usa precisa saber mesmo com a leitura certa (valor da DRE que foi trocado). */
+export type ResultadoLeitura = { linhas: number; filiaisDesconhecidas: number[]; avisos: string[] };
 
 /** Número da filial no Trier → branch_id (F002 → 2). */
 export async function mapaFiliaisTrier(client: Cliente) {
@@ -61,6 +62,15 @@ const checar = ({ error }: { error: { message: string } | null }) => {
 /** Filiais que ficam fora da receita da DRE em um mês (mesma regra das outras contas daquele mês). */
 const FORA_DA_DRE: Record<string, (filial: number) => boolean> = { "2026-09": (f) => (f >= 200 && f < 300) || (f >= 500 && f < 600) };
 
+/** O que a gravação do mês na DRE fez com os valores que não eram do Trier. O banco só conta isso a partir da migração 0330. */
+function avisosDaDre(oque: string, competencia: string, resultado: Json): string[] {
+  const { trocados = 0, mantidos = 0 } = (resultado ?? {}) as { trocados?: number; mantidos?: number };
+  const mes = `${oque} de ${competencia.slice(5, 7)}/${competencia.slice(0, 4)} na DRE`;
+  const troca = trocados === 1 ? "1 valor que já estava lançado (digitado, do Omie ou da planilha) foi trocado pelo do Trier; o de antes está em Auditoria" : `${trocados} valores que já estavam lançados (digitados, do Omie ou da planilha) foram trocados pelos do Trier; os de antes estão em Auditoria`;
+  const mantido = mantidos === 1 ? "1 valor digitado ficou como estava" : `${mantidos} valores digitados ficaram como estavam`;
+  return [...(trocados ? [`${mes}: ${troca}.`] : []), ...(mantidos ? [`${mes}: ${mantido}.`] : [])];
+}
+
 const DIARIOS: RelatorioVendas[] = ["filiais", "grupos", "laboratorios", "atendimentos", "tele_entrega", "ecommerce", "tele_filial"];
 
 /** Lê uma coleta e grava os números. Lança LeituraErro quando o Excel não tem o formato esperado. */
@@ -78,6 +88,7 @@ export async function lerColeta(client: Cliente, coleta: ColetaParaLer, filiais:
   const data = coleta.de;
   const doDia = { data, coleta_id: coleta.id };
   let linhas = 0;
+  let avisos: string[] = [];
   const marcarLida = async (n: number) => checar(await client.from("vendas_coletas").update({ lido_em: new Date().toISOString(), linhas: n, erro: null }).eq("id", coleta.id));
   /**
    * Troca os números do período. vendas_trocar (migração 0310) apaga, grava e marca a busca como lida numa transação só: se algo falhar,
@@ -201,8 +212,9 @@ export async function lerColeta(client: Cliente, coleta: ColetaParaLer, filiais:
     // custo = "Total Vlr. Custo" (custo gerencial) da filial → "Custo das mercadorias" da DRE (pedido do Luiz, 10/11/2026)
     const valores = lidas.filter((f) => !fora?.(f.filial)).map((f) => ({ branch_id: filiais.get(f.filial)!, valor: f.venda, custo: f.custo }));
     if (valores.some((v) => v.valor > 0) && !valores.some((v) => v.custo > 0)) throw new LeituraErro("o relatório veio sem custo em todas as filiais; nada foi gravado na DRE");
-    const { error } = await client.rpc("dre_receita_trier_gravar", { p_competencia: coleta.de, p_valores: valores, p_arquivo: `Trier: Vendas Produtos ${coleta.de.slice(0, 7)} (robô, total ${totalGeral.toFixed(2)})` });
+    const { data: gravado, error } = await client.rpc("dre_receita_trier_gravar", { p_competencia: coleta.de, p_valores: valores, p_arquivo: `Trier: Vendas Produtos ${coleta.de.slice(0, 7)} (robô, total ${totalGeral.toFixed(2)})` });
     if (error) throw new LeituraErro(`DRE: ${error.message}`);
+    avisos = avisosDaDre("Venda e custo", coleta.de, gravado);
     linhas = valores.length;
     await marcarLida(linhas);
   } else if (rel === "devolucoes") {
@@ -218,13 +230,14 @@ export async function lerColeta(client: Cliente, coleta: ColetaParaLer, filiais:
     // custo das devoluções = "Total Vlr. Custo" da filial → soma no "Crédito CMV" da DRE (pedido do Luiz, 10/11/2026)
     const valores = lidas.filter((f) => !fora?.(f.filial)).map((f) => ({ branch_id: filiais.get(f.filial)!, valor: Math.abs(f.venda), custo: Math.abs(f.custo) }));
     if (valores.some((v) => v.valor > 0) && !valores.some((v) => v.custo > 0)) throw new LeituraErro("o relatório de devoluções veio sem custo em todas as filiais; nada foi gravado na DRE");
-    const { error } = await client.rpc("dre_devolucoes_trier_gravar", { p_competencia: coleta.de, p_valores: valores, p_arquivo: `Trier: Vendas Produtos (devoluções) ${coleta.de.slice(0, 7)} (robô, total ${totalGeral.toFixed(2)})` });
+    const { data: gravado, error } = await client.rpc("dre_devolucoes_trier_gravar", { p_competencia: coleta.de, p_valores: valores, p_arquivo: `Trier: Vendas Produtos (devoluções) ${coleta.de.slice(0, 7)} (robô, total ${totalGeral.toFixed(2)})` });
     if (error) throw new LeituraErro(`DRE: ${error.message}`);
+    avisos = avisosDaDre("Devoluções", coleta.de, gravado);
     linhas = valores.length;
     await marcarLida(linhas);
   } else throw new LeituraErro(`relatório desconhecido: ${coleta.relatorio}`);
 
-  return { linhas, filiaisDesconhecidas: [...desconhecidas].sort((a, b) => a - b) };
+  return { linhas, filiaisDesconhecidas: [...desconhecidas].sort((a, b) => a - b), avisos };
 }
 
 /**
@@ -238,7 +251,7 @@ export async function lerColetaAnotando(client: Cliente, coleta: ColetaParaLer, 
     const erro = `leitura: ${mensagemDoErro(e)}`;
     const { error } = await client.from("vendas_coletas").update({ erro }).eq("id", coleta.id);
     if (error) console.error("[vendas] não consegui anotar o erro de leitura:", mensagemDoErro(error));
-    return { linhas: 0, filiaisDesconhecidas: [], erro };
+    return { linhas: 0, filiaisDesconhecidas: [], avisos: [], erro };
   }
 }
 
@@ -284,6 +297,7 @@ export async function excelGuardados(client: Cliente, o: { soNaoLidos: boolean; 
 export async function lerGuardados(client: Cliente, guardados: ExcelGuardado[], prazoMs: number) {
   const fim = Date.now() + prazoMs;
   const erros: string[] = [];
+  const avisos: string[] = [];
   let lidas = 0;
   let feitos = 0;
   if (guardados.length) {
@@ -294,11 +308,12 @@ export async function lerGuardados(client: Cliente, guardados: ExcelGuardado[], 
       const r = await lerColetaAnotando(client, { id: c.id, relatorio: c.relatorio, de: c.de, ate: c.ate, arquivo_b64 }, filiais);
       if (r.erro) erros.push(`${c.relatorio} ${c.de}: ${r.erro}`);
       else lidas++;
+      avisos.push(...r.avisos);
       feitos++;
     }
   }
   const faltam = guardados.length - feitos;
-  return { lidas, erros, faltam, parou: faltam ? { coletado_em: guardados[feitos - 1].coletado_em, id: guardados[feitos - 1].id } : null };
+  return { lidas, erros, avisos, faltam, parou: faltam ? { coletado_em: guardados[feitos - 1].coletado_em, id: guardados[feitos - 1].id } : null };
 }
 
 /**

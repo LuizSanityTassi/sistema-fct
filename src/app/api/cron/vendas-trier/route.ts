@@ -41,14 +41,15 @@ export async function GET(req: Request) {
       if (error) console.error("[cron vendas-trier] não consegui apagar os Excel antigos:", mensagemDoErro(error)); // sai na próxima madrugada
 
     const vieram = r.ok + r.vazios;
+    const trocas = [...relidas.avisos, ...r.avisos]; // valor da DRE que não era do Trier e foi trocado
     // o que falta do histórico é normal (vai aos poucos); dia da última semana sem buscar, não
     const recentes = r.restantes.filter((p) => p.ate >= diasAtras(DIAS_CONFERIDOS)).length;
     const primeirosErros = r.erros.slice(0, 5).map((e) => `${e.relatorio} ${e.de}: ${e.erro}`);
     const numeros = { pedidos: pedidos.length, ok: r.ok, vazios: r.vazios, erros: r.erros.length, faltam: r.restantes.length, ms: r.ms, primeirosErros };
     return {
       situacao: !vieram ? "erro" : r.erros.length || recentes ? "parcial" : "ok",
-      resumo: `${r.ok} relatório(s) lido(s)${r.vazios ? `, ${r.vazios} sem movimento` : ""}${recentes ? `; faltaram ${recentes} da última semana` : ""}${r.erros.length ? `; ${r.erros.length} com erro (${primeirosErros[0]})` : ""}.`,
-      detalhes: { ...numeros, relidas: relidas.lidas, ainda_sem_ler: relidas.erros.slice(0, 5) },
+      resumo: `${r.ok} relatório(s) lido(s)${r.vazios ? `, ${r.vazios} sem movimento` : ""}${recentes ? `; faltaram ${recentes} da última semana` : ""}${r.erros.length ? `; ${r.erros.length} com erro (${primeirosErros[0]})` : ""}.${trocas.map((x) => ` ${x}`).join("")}`,
+      detalhes: { ...numeros, trocas, relidas: relidas.lidas, ainda_sem_ler: relidas.erros.slice(0, 5) },
       corpo: numeros,
     };
   };
