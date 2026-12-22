@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { cronAutorizado } from "@/lib/seguranca/cron";
 import { credenciaisTrierServico, motivoSemTrier } from "@/lib/integracoes/segredos";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { entrarRobo } from "@/lib/seguranca/cron";
 import { diasAtras } from "@/lib/validacao/datas";
 import { coletarVendas, diasDivergentes, pedidosDoRoboVendas } from "@/lib/vendas/coleta";
 
@@ -12,12 +11,8 @@ export const maxDuration = 300;
 const semCache = { "Cache-Control": "no-store" };
 
 export async function GET(req: Request) {
-  const segredo = process.env.CRON_SECRET;
-  if (!segredo) return NextResponse.json({ erro: "CRON_SECRET não configurado no servidor." }, { status: 503, headers: semCache });
-  if (!cronAutorizado(req)) return NextResponse.json({ erro: "Não autorizado." }, { status: 401, headers: semCache });
-
-  const admin = createAdminClient();
-  if (!admin) return NextResponse.json({ erro: "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor." }, { status: 503, headers: semCache });
+  const { admin, recusa } = await entrarRobo(req);
+  if (recusa) return recusa;
 
   try {
     const cred = await credenciaisTrierServico(admin);

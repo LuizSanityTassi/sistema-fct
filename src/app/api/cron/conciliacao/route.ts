@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { rodarConciliacaoAutomatica } from "@/lib/conciliacao/automatica";
 import { credenciaisTrierServico } from "@/lib/integracoes/segredos";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { entrarRobo } from "@/lib/seguranca/cron";
 
 // Conciliação automática (vercel.json → crons, de manhã e no começo da tarde, depois que os retornos do Itaú chegam):
 // robô do Trier + retornos de DDA do sistema → uma conciliação por faixa de filiais. Só a Vercel chama: ela manda
@@ -10,12 +10,8 @@ export const maxDuration = 300;
 const semCache = { "Cache-Control": "no-store" };
 
 export async function GET(req: Request) {
-  const segredo = process.env.CRON_SECRET;
-  if (!segredo) return NextResponse.json({ erro: "CRON_SECRET não configurado no servidor." }, { status: 503, headers: semCache });
-  if (req.headers.get("authorization") !== `Bearer ${segredo}`) return NextResponse.json({ erro: "Não autorizado." }, { status: 401, headers: semCache });
-
-  const admin = createAdminClient();
-  if (!admin) return NextResponse.json({ erro: "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor." }, { status: 503, headers: semCache });
+  const { admin, recusa } = await entrarRobo(req);
+  if (recusa) return recusa;
 
   try {
     const r = await rodarConciliacaoAutomatica(admin, await credenciaisTrierServico(admin), { userId: null });

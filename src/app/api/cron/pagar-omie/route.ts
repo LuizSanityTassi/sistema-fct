@@ -1,7 +1,6 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { after, NextResponse } from "next/server";
 import { sincronizarPagarOmie } from "@/lib/fluxo-caixa/sincronizar-pagar";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { entrarRobo } from "@/lib/seguranca/cron";
 import { ehData } from "@/lib/validacao/datas";
 
 // Robô do a pagar do fluxo de caixa (migração 0219): lê no Omie as contas a pagar em aberto por data de previsão e
@@ -11,18 +10,9 @@ import { ehData } from "@/lib/validacao/datas";
 export const maxDuration = 300;
 const semCache = { "Cache-Control": "no-store" };
 
-const igual = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-
 export async function GET(req: Request) {
-  const admin = createAdminClient();
-  if (!admin) return NextResponse.json({ erro: "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor." }, { status: 503, headers: semCache });
-
-  const token = /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1] ?? "";
-  const { data: cfg } = await admin.from("sistema_config").select("valor").eq("chave", "vendas_hoje_token").maybeSingle();
-  const hash = (cfg?.valor as { hash?: string } | null)?.hash;
-  const segredo = process.env.CRON_SECRET;
-  const confere = token.length >= 32 && ((!!hash && igual(createHash("sha256").update(token).digest("hex"), hash)) || (!!segredo && igual(token, segredo)));
-  if (!confere) return NextResponse.json({ erro: "Não autorizado." }, { status: 401, headers: semCache });
+  const { admin, recusa } = await entrarRobo(req, { peloBanco: true });
+  if (recusa) return recusa;
 
   const url = new URL(req.url);
   const modo = url.searchParams.get("modo") === "completo" ? "completo" : "proximos";

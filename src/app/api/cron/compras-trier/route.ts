@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { importarEspelhoPdf } from "@/lib/compras/importar-espelho";
 import { buscarEspelhoNotasTrier } from "@/lib/conciliacao/trier-robo";
 import { credenciaisTrierServico, motivoSemTrier } from "@/lib/integracoes/segredos";
-import { cronAutorizado } from "@/lib/seguranca/cron";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { entrarRobo } from "@/lib/seguranca/cron";
 import { diasAtras, hojeBrasil } from "@/lib/validacao/datas";
 
 // Robô das notas de entrada (vercel.json → crons): gera no Trier o "Espelho Nota Fiscal Entrada" (Rel_0005) de todas
@@ -13,10 +12,8 @@ export const maxDuration = 300;
 const semCache = { "Cache-Control": "no-store" };
 
 export async function GET(req: Request) {
-  if (!process.env.CRON_SECRET) return NextResponse.json({ erro: "CRON_SECRET não configurado no servidor." }, { status: 503, headers: semCache });
-  if (!cronAutorizado(req)) return NextResponse.json({ erro: "Não autorizado." }, { status: 401, headers: semCache });
-  const admin = createAdminClient();
-  if (!admin) return NextResponse.json({ erro: "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor." }, { status: 503, headers: semCache });
+  const { admin, recusa } = await entrarRobo(req);
+  if (recusa) return recusa;
 
   const hoje = hojeBrasil();
   // de manhã (antes das 12h de Brasília) inclui ontem; à tarde, só hoje
