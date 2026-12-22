@@ -23,6 +23,13 @@ export const RECURSOS = {
     desligado: "Qualquer computador com o relógio aberto ativa o leitor sozinho. O administrador confere depois, na tela do relógio.",
     antes: "Combinar com o RH e a TI quem atende a loja quando um computador é trocado.",
   },
+  retiradas_banco_so_depositos: {
+    area: "Financeiro",
+    nome: "Retiradas de caixa: com um banco escolhido, só os depósitos",
+    ligado: "Com um banco escolhido, a tela mostra os depósitos daquele banco, sem a diferença, e não aceita conferência. Para conferir a loja, é preciso escolher “Todos”.",
+    desligado: "Com um banco escolhido, a diferença compara todas as retiradas da loja com os depósitos só daquele banco, e a conferência grava esse valor. A tela avisa.",
+    antes: "Confirmar com o financeiro se alguém confere as lojas com um banco escolhido.",
+  },
 } as const satisfies Record<string, DefinicaoRecurso>;
 
 export type Recurso = keyof typeof RECURSOS;

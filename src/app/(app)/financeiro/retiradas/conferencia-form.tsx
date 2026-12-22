@@ -11,9 +11,12 @@ import type { EstadoConferenciaRetirada } from "./actions";
 export function ConferenciaRetiradaForm({
   action,
   filtros,
+  conferido,
 }: {
   action: (prev: EstadoConferenciaRetirada, fd: FormData) => Promise<EstadoConferenciaRetirada>;
   filtros: Record<string, string | undefined>;
+  /** A loja está conferida: a caixa já vem marcada, para um comentário novo não desfazer a conferência. */
+  conferido: boolean;
 }) {
   const [estado, enviar] = useActionState(action, {});
   return (
@@ -24,11 +27,12 @@ export function ConferenciaRetiradaForm({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <Input name="comentario" placeholder="Comentário (opcional)" maxLength={1000} aria-label="Comentário" className="sm:flex-1" />
         <label className="flex items-center gap-2 text-sm font-medium">
-          <input type="checkbox" name="conferido" className="size-4" />
+          <input type="checkbox" name="conferido" defaultChecked={conferido} className="size-4" />
           Conferido
         </label>
         <BotaoSalvar rotuloPendente="Salvando…">Salvar</BotaoSalvar>
       </div>
+      {conferido && <p className="text-xs text-muted-foreground">Para desfazer a conferência, desmarque “Conferido” e salve.</p>}
     </Formulario>
   );
 }

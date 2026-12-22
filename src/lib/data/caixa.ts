@@ -1,4 +1,5 @@
 import { listarCategorias, listarUnidadesFinanceiro } from "@/lib/data/financeiro";
+import { lerTudo } from "@/lib/data/consulta";
 import { movimentoDiario, rpcPaginado } from "@/lib/data/dre";
 import { familiaFinanceira, ordemFamiliaFin } from "@/lib/financeiro/dre";
 import { EMPRESAS_CAIXA, type FinTipo } from "@/lib/financeiro/rotulos";
@@ -31,8 +32,7 @@ export async function fluxoDiario(data: string): Promise<DiarioEmpresa[]> {
     let pagoAuto = 0;
     let recebidoLancado = 0;
     if (ids.length) {
-      const { data: lanc, error: eL } = await supabase.from("fin_lancamentos").select("tipo, valor").eq("data", data).in("branch_id", ids).limit(5000);
-      if (eL) throw eL;
+      const lanc = await lerTudo((de, ate) => supabase.from("fin_lancamentos").select("tipo, valor").eq("data", data).in("branch_id", ids).order("id").range(de, ate));
       for (const l of lanc) {
         if (l.tipo === "pagar") pagoAuto += Number(l.valor);
         else recebidoLancado += Number(l.valor);
