@@ -8,7 +8,7 @@ import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MODULOS_BLOQUEAVEIS, PAPEL_TELAS_ESCOLHIDAS, TELAS_ESCOLHIVEIS } from "@/lib/nav";
-import { cuidaDaLoja, PAPEIS, PAPEL_LABEL, type AppRole } from "@/lib/roles";
+import { cuidaDaLoja, ehDiretor, PAPEIS, PAPEL_LABEL, type AppRole } from "@/lib/roles";
 import type { FichaParaVinculo } from "@/lib/data/usuarios";
 import type { EstadoUsuario } from "./actions";
 
@@ -45,6 +45,8 @@ type Props = {
 
 const DESCRICAO_PAPEL: Record<AppRole, string> = {
   admin: "Tudo: cadastros, usuários, permissões, auditoria.",
+  diretor_geral: "Os mesmos poderes do Administrador. As anotações do fluxo de caixa chegam para ele nas pendências.",
+  diretor_comercial: "Os mesmos poderes do Administrador, com o cargo de Diretor Comercial.",
   rh: "Funcionários, documentos, ASO, folha e salários de todas as unidades.",
   ti: "Chamados (menos os de RH), unidades e módulo de TI.",
   financeiro: "Financeiro completo (lançamentos, categorias, fechamento), chamados de financeiro e relatórios.",
@@ -170,9 +172,9 @@ export function UsuarioForm({ action, unidades, regionais = [], modo, valores, e
   const [estado, formAction] = useActionState(action, {});
   const erro = (c: string) => estado.erros?.[c];
   const [papel, setPapel] = React.useState<AppRole>(valores.papel ?? "usuario");
-  const [adminSistema, setAdminSistema] = React.useState(valores.adminSistema ?? false);
+  const [adminSistema, setAdminSistema] = React.useState(!ehDiretor(valores.papel) && (valores.adminSistema ?? false));
   // no próprio usuário, trocar de cargo mantém os poderes de administrador (senão a pessoa se trancaria para fora)
-  const travarAdminSistema = !!ehProprioUsuario && papel !== "admin";
+  const travarAdminSistema = !!ehProprioUsuario && papel !== "admin" && !ehDiretor(papel);
   const grupos = new Map<string, OpcaoUnidade[]>();
   for (const u of unidades) grupos.set(u.grupo, [...(grupos.get(u.grupo) ?? []), u]);
   const porFilial = cuidaDaLoja(papel) || papel === "usuario";
@@ -218,7 +220,7 @@ export function UsuarioForm({ action, unidades, regionais = [], modo, valores, e
               ))}
             </SelectNativo>
           </Campo>
-          {papel !== "admin" && (
+          {papel !== "admin" && !ehDiretor(papel) && (
             <label className="flex items-start gap-2.5 rounded-lg border bg-muted/30 p-3 text-sm sm:col-span-2">
               <input
                 type="checkbox"

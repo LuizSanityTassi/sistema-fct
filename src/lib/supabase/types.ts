@@ -10274,6 +10274,8 @@ export type Database = {
         | "manutencao"
         | "compras"
         | "diretor_compras"
+        | "diretor_geral"
+        | "diretor_comercial"
         | "marketing"
         | "relogio"
       aso_type:
@@ -10462,6 +10464,8 @@ export const Constants = {
         "manutencao",
         "compras",
         "diretor_compras",
+        "diretor_geral",
+        "diretor_comercial",
         "marketing",
         "relogio",
       ],

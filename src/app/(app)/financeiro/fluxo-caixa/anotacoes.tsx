@@ -18,7 +18,7 @@ type Props = {
 const quando = (iso: string) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
-/** Quadro de anotações para a diretoria: o que precisa de atenção no caixa, quem escreveu e se já foi resolvido. */
+/** Quadro de anotações para o Diretor Geral: o que precisa de atenção no caixa, quem escreveu e se já foi resolvido. */
 export function Anotacoes({ notas, empresa, meuId, souAdmin, podeEditar }: Props) {
   const router = useRouter();
   const [texto, setTexto] = React.useState("");
@@ -79,8 +79,8 @@ export function Anotacoes({ notas, empresa, meuId, souAdmin, podeEditar }: Props
 
   return (
     <section className="rounded-xl border bg-card p-4">
-      <h2 className="text-base font-semibold">Anotações para a diretoria</h2>
-      <p className="mb-3 text-xs text-muted-foreground">O que a diretoria precisa saber do caixa: dias apertados, pagamentos grandes, combinados com banco ou fornecedor.</p>
+      <h2 className="text-base font-semibold">Anotações para o Diretor Geral</h2>
+      <p className="mb-3 text-xs text-muted-foreground">O que o Diretor Geral precisa saber do caixa: dias apertados, pagamentos grandes, combinados com banco ou fornecedor.</p>
       <form onSubmit={enviar} className="space-y-2">
         <textarea
           value={texto}

@@ -166,7 +166,7 @@ export async function listarAtendentes() {
   const { data, error } = await supabase
     .from("profiles")
     .select("id, nome, papel")
-    .or("papel.in.(admin,ti,rh,financeiro,manutencao,compras,marketing),equipe_manutencao.eq.true")
+    .or("papel.in.(admin,diretor_geral,diretor_comercial,ti,rh,financeiro,manutencao,compras,marketing),equipe_manutencao.eq.true")
     .eq("ativo", true)
     .order("nome");
   if (error) return [];

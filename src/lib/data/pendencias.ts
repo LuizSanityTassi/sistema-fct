@@ -10,7 +10,7 @@ import { competenciaAtual, rotuloCompetencia } from "@/lib/rh/competencia";
 import { createClient } from "@/lib/supabase/server";
 
 export type Severidade = "critico" | "alto" | "atencao" | "info";
-export type AreaPendencia = "Caixa" | "DDA x Trier" | "DRE" | "Folha" | "RH" | "Ponto" | "Chamados" | "Denúncias" | "Acessos" | "Coordenação" | "Alvarás";
+export type AreaPendencia = "Caixa" | "DDA x Trier" | "DRE" | "Folha" | "RH" | "Ponto" | "Chamados" | "Denúncias" | "Acessos" | "Coordenação" | "Alvarás" | "Fluxo de caixa";
 
 export type Pendencia = {
   id: string;
@@ -49,6 +49,7 @@ export function modulosMonitorados(sessao: Sessao): { area: AreaPendencia; href:
     { area: "Coordenação", href: "/coordenacao", ve: pode("/coordenacao") },
     { area: "Acessos", href: "/configuracoes/acessos", ve: sessao.papel === "admin" },
     { area: "Alvarás", href: "/filiais/alvaras", ve: sessao.papel === "admin" },
+    { area: "Fluxo de caixa", href: "/financeiro/fluxo-caixa", ve: sessao.cargo === "diretor_geral" && pode("/financeiro/fluxo-caixa") },
   ];
   return modulos.filter((m) => m.ve).map(({ area, href }) => ({ area, href }));
 }
@@ -657,6 +658,27 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
             minha: true,
             href: "/coordenacao?situacao=contestado",
             titulo: `${contestados} ${plural(contestados, "gerente não concordou", "gerentes não concordaram")} com o seu checklist (últimos 7 dias)`,
+          });
+      })(),
+    );
+  }
+
+  // ---------- Fluxo de caixa: anotações em aberto (são para o Diretor Geral) ----------
+  if (sessao.cargo === "diretor_geral" && pode("/financeiro/fluxo-caixa")) {
+    tarefas.push(
+      (async () => {
+        const abertas = () => supabase.from("fin_fluxo_notas").select("id", { count: "exact", head: true }).is("resolvida_em", null);
+        const [total, importantes] = await Promise.all([contar(abertas()), contar(abertas().eq("importante", true))]);
+        if (total)
+          out.push({
+            id: "fluxo-anotacoes",
+            severidade: importantes ? "alto" : "atencao",
+            area: "Fluxo de caixa",
+            quantidade: total,
+            minha: true,
+            href: "/financeiro/fluxo-caixa",
+            titulo: `${total} ${plural(total, "anotação do fluxo de caixa para você", "anotações do fluxo de caixa para você")}`,
+            detalhe: importantes ? `${importantes} ${plural(importantes, "marcada", "marcadas")} como importante` : undefined,
           });
       })(),
     );
