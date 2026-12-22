@@ -32,7 +32,7 @@ import { carregarFiliaisOperacao } from "@/lib/data/dashboard-filiais";
 import { carregarPendencias, modulosMonitorados } from "@/lib/data/pendencias";
 import { horaNoBrasil, MESES as MESES_NOME } from "@/lib/data/vendas";
 import { formatarData, formatarMoeda, pluralizar } from "@/lib/formatos";
-import { podeAcessar } from "@/lib/nav";
+import { moduloBloqueado, podeAcessar } from "@/lib/nav";
 import type { AppRole } from "@/lib/roles";
 import { rotuloCargo } from "@/lib/roles";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
@@ -114,8 +114,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const [sessao, params] = await Promise.all([exigirAcesso("/dashboard"), searchParams]);
   const erro = typeof params.erro === "string" ? params.erro : undefined;
   const primeiroNome = sessao.nome.split(" ")[0];
-  const veRh = sessao.papel === "admin" || sessao.papel === "rh" || sessao.papel === "gerente";
-  const veFolha = sessao.papel === "admin" || sessao.papel === "rh";
+  // módulo bloqueado para a pessoa também não aparece aqui
+  const aberto = (rota: string) => !moduloBloqueado(rota, sessao.bloqueios);
+  const veRh = (sessao.papel === "admin" || sessao.papel === "rh" || sessao.papel === "gerente") && aberto("/rh/aso");
+  const veFolha = (sessao.papel === "admin" || sessao.papel === "rh") && aberto("/rh/folha");
+  const veChamados = aberto("/chamados");
   const [d, pendencias, comparativos, operacao] = await Promise.all([carregarDashboard({ incluirFolha: veFolha }), carregarPendencias(sessao), carregarComparativos(sessao), carregarFiliaisOperacao(sessao)]);
   const pode = (rota: string) => podeAcessar(sessao.papel, rota, sessao.telasExtras, sessao.bloqueios);
   const quantasEsperando = (ids?: string[]) => (ids ?? []).reduce((s, id) => s + (pendencias.find((p) => p.id === id)?.quantidade ?? 0), 0);
@@ -321,7 +324,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
               />
             </div>
           ) : (
-            <TabelaFiliais linhas={operacao.linhas.slice(0, 8)} veConciliacao={pode("/conciliacao")} abreFicha={pode("/filiais")} />
+            <TabelaFiliais linhas={operacao.linhas.slice(0, 8)} veQuebras={operacao.ve.quebras} veConciliacao={pode("/conciliacao")} abreFicha={pode("/filiais")} />
           )}
         </Painel>
       )}
@@ -359,14 +362,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
               />
             )}
             <LinhaAgora icone={Building2} rotulo="Unidades ativas" valor={d.unidadesAtivas} href="/filiais" />
-            <LinhaAgora
-              icone={LifeBuoy}
-              rotulo="Chamados em aberto"
-              valor={d.chamados.abertos}
-              nota={d.chamados.abertos > 0 ? `${d.chamados.semResponsavel} sem responsável · ${d.chamados.urgentes} alta/crítica` : "nenhum pendente"}
-              href="/chamados"
-              tom={d.chamados.urgentes > 0 ? "text-amber-700" : undefined}
-            />
+            {veChamados && (
+              <LinhaAgora
+                icone={LifeBuoy}
+                rotulo="Chamados em aberto"
+                valor={d.chamados.abertos}
+                nota={d.chamados.abertos > 0 ? `${d.chamados.semResponsavel} sem responsável · ${d.chamados.urgentes} alta/crítica` : "nenhum pendente"}
+                href="/chamados"
+                tom={d.chamados.urgentes > 0 ? "text-amber-700" : undefined}
+              />
+            )}
             {veRh && (
               <LinhaAgora
                 icone={Stethoscope}
@@ -429,29 +434,31 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           </Painel>
         )}
 
-        <Painel id="urgentes" titulo="Chamados urgentes" descricao="Prioridade alta ou crítica, mais antigos primeiro" acao={<LinkPainel href="/chamados?prioridade=urgente">Ver fila</LinkPainel>}>
-          {d.chamadosUrgentes.length === 0 ? (
-            <EstadoVazio compacto icone={LifeBuoy} titulo="Nenhum chamado urgente" descricao="Nada de prioridade alta ou crítica em aberto." />
-          ) : (
-            <ul className="divide-y border-t">
-              {d.chamadosUrgentes.map((c) => (
-                <li key={c.id}>
-                  <Link href={`/chamados/${c.id}`} className="block px-5 py-2.5 text-sm transition-colors hover:bg-muted/50">
-                    <span className="flex items-center gap-2">
-                      <span className="font-mono text-xs text-muted-foreground">#{c.numero}</span>
-                      <span className="min-w-0 flex-1 truncate font-medium">{c.titulo}</span>
-                      <Status tom={c.prioridade === "critica" ? "perigo" : "alerta"}>{PRIORIDADE_LABEL[c.prioridade]}</Status>
-                    </span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">
-                      {STATUS_CHAMADO_LABEL[c.status]}
-                      {c.unidade ? ` · ${c.unidade.codigo}` : ""} · aberto em {formatarData(c.created_at)}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Painel>
+        {veChamados && (
+          <Painel id="urgentes" titulo="Chamados urgentes" descricao="Prioridade alta ou crítica, mais antigos primeiro" acao={<LinkPainel href="/chamados?prioridade=urgente">Ver fila</LinkPainel>}>
+            {d.chamadosUrgentes.length === 0 ? (
+              <EstadoVazio compacto icone={LifeBuoy} titulo="Nenhum chamado urgente" descricao="Nada de prioridade alta ou crítica em aberto." />
+            ) : (
+              <ul className="divide-y border-t">
+                {d.chamadosUrgentes.map((c) => (
+                  <li key={c.id}>
+                    <Link href={`/chamados/${c.id}`} className="block px-5 py-2.5 text-sm transition-colors hover:bg-muted/50">
+                      <span className="flex items-center gap-2">
+                        <span className="font-mono text-xs text-muted-foreground">#{c.numero}</span>
+                        <span className="min-w-0 flex-1 truncate font-medium">{c.titulo}</span>
+                        <Status tom={c.prioridade === "critica" ? "perigo" : "alerta"}>{PRIORIDADE_LABEL[c.prioridade]}</Status>
+                      </span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        {STATUS_CHAMADO_LABEL[c.status]}
+                        {c.unidade ? ` · ${c.unidade.codigo}` : ""} · aberto em {formatarData(c.created_at)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Painel>
+        )}
 
         {veRh && d.regionais.length > 0 && (
           <Painel id="regionais" titulo="Funcionários por regional" descricao={`${emAtividade} em atividade`}>

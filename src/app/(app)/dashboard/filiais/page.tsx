@@ -81,7 +81,7 @@ export default async function DesempenhoFiliaisPage({ searchParams }: PageProps<
 
           <section className="rounded-xl border bg-card">
             {linhas.length ? (
-              <TabelaFiliais linhas={linhas} veConciliacao={pode("/conciliacao")} abreFicha={pode("/filiais")} />
+              <TabelaFiliais linhas={linhas} veQuebras={operacao.ve.quebras} veConciliacao={pode("/conciliacao")} abreFicha={pode("/filiais")} />
             ) : (
               <EstadoVazio icone={Store} titulo="Nenhuma filial nesse filtro" descricao={operacao.linhas.length ? "Tire o filtro para ver as outras filiais." : "Você ainda não tem filiais com dados para acompanhar."} />
             )}
@@ -101,6 +101,7 @@ export default async function DesempenhoFiliaisPage({ searchParams }: PageProps<
               </li>
             </ul>
             <p className="mt-2">O % de conciliação só existe na matriz de cada empresa (F001 e F301), onde ficam os títulos do Trier; nas outras lojas aparecem só as pendências ligadas a elas.</p>
+            {sessao.bloqueios.length > 0 && <p className="mt-2">Módulo bloqueado para você não entra nessa conta.</p>}
           </section>
         </>
       )}

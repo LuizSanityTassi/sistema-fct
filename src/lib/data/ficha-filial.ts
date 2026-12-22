@@ -1,6 +1,7 @@
 // Filial 360° (servidor): o que cada módulo sabe da loja — pessoas, financeiro, caixa, folha, conciliação e TI.
 // Cada parte só é consultada para quem pode abrir o módulo e passa pela RLS (gerente vê a própria loja).
 import { desdeOInicio, vencimentoMinimoPendencias } from "@/lib/operacao";
+import { moduloBloqueado } from "@/lib/nav";
 import type { AppRole } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,15 +14,18 @@ export function competenciaAnterior(c: string) {
   return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
 }
 
-export async function carregarFicha360Filial(branchId: string, papel: AppRole) {
+export async function carregarFicha360Filial(branchId: string, papel: AppRole, bloqueios: readonly string[]) {
   const supabase = await createClient();
+  const aberto = (rota: string) => !moduloBloqueado(rota, bloqueios);
+  const doFinanceiro = papel === "admin" || papel === "financeiro";
   const ve = {
-    pessoas: ["admin", "rh", "gerente"].includes(papel),
-    financeiro: ["admin", "financeiro", "contador"].includes(papel),
-    conciliacao: ["admin", "financeiro", "contador"].includes(papel),
-    caixa: ["admin", "financeiro", "rh", "coordenador", "gerente"].includes(papel),
-    caixaTudo: papel === "admin" || papel === "financeiro",
-    folha: papel === "admin" || papel === "rh",
+    pessoas: ["admin", "rh", "gerente"].includes(papel) && aberto("/rh/funcionarios"),
+    financeiro: ["admin", "financeiro", "contador"].includes(papel) && aberto("/financeiro"),
+    conciliacao: ["admin", "financeiro", "contador"].includes(papel) && aberto("/conciliacao"),
+    // administrador e financeiro veem as quebras pela Diferença de caixa; os outros, pela tela Quebras de caixa
+    caixa: ["admin", "financeiro", "rh", "coordenador", "gerente"].includes(papel) && aberto(doFinanceiro ? "/financeiro/diferenca-caixa" : "/caixa"),
+    caixaTudo: doFinanceiro,
+    folha: (papel === "admin" || papel === "rh") && aberto("/rh/folha"),
   };
   const agora = Date.now();
   const hoje = isoBrasil(agora);

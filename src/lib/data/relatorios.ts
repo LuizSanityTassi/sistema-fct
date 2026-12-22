@@ -4,6 +4,7 @@ import { ehUuid } from "@/lib/data/filiais";
 import { hojeIso } from "@/lib/formatos";
 import { competenciaAtual, competenciaValida } from "@/lib/rh/competencia";
 import { ASO_TIPO_LABEL, situacaoAso, STATUS_LABEL } from "@/lib/rh/rotulos";
+import { moduloBloqueado } from "@/lib/nav";
 import type { Linha, Relatorio } from "@/lib/relatorios/csv";
 import { createClient } from "@/lib/supabase/server";
 
@@ -50,7 +51,13 @@ export function lerFiltrosRelatorio(sp: Record<string, string | string[] | undef
   };
 }
 
-const podeVerSalario = (s: Sessao) => s.papel === "admin" || s.papel === "rh";
+/** Tela do módulo de onde sai cada relatório: com o módulo bloqueado, o relatório some junto. */
+const TELA_DO_RELATORIO: Record<TipoRelatorio, string> = { funcionarios: "/rh/funcionarios", aso: "/rh/aso", chamados: "/chamados", folha: "/rh/folha" };
+
+/** Folha é só do administrador e do RH, e ninguém vê relatório de módulo bloqueado. */
+export const podeVerRelatorio = (s: Sessao, tipo: TipoRelatorio) => (tipo !== "folha" || s.papel === "admin" || s.papel === "rh") && !moduloBloqueado(TELA_DO_RELATORIO[tipo], s.bloqueios);
+
+const podeVerSalario = (s: Sessao) => podeVerRelatorio(s, "folha");
 
 // ---------- 1. quadro de funcionários por unidade ----------
 
@@ -345,7 +352,9 @@ export async function relatorioFolha(sessao: Sessao, f: FiltrosRelatorio): Promi
   ];
 }
 
-export async function gerarRelatorio(sessao: Sessao, f: FiltrosRelatorio): Promise<Relatorio[]> {
+/** null = a pessoa não pode ver este relatório. */
+export async function gerarRelatorio(sessao: Sessao, f: FiltrosRelatorio): Promise<Relatorio[] | null> {
+  if (!podeVerRelatorio(sessao, f.tipo)) return null;
   switch (f.tipo) {
     case "funcionarios":
       return relatorioFuncionarios(sessao, f);
