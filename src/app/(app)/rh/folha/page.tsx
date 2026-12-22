@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Download, TriangleAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { AvisoSucesso, SelectNativo } from "@/components/form/campo";
 import { BarraFiltros, BuscaFiltro } from "@/components/form/filtros";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
@@ -44,11 +44,6 @@ export default async function FolhaPage({ searchParams }: PageProps<"/rh/folha">
   const statusGeral: StatusFolha | "vazia" =
     resumo.total === 0 ? "vazia" : resumo.paga === resumo.total ? "paga" : resumo.rascunho === 0 ? "fechada" : "rascunho";
   const opcoesCompetencia = [...new Set([competenciaAtual(), somarMeses(competenciaAtual(), 1), ...competencias, competencia])].sort().reverse();
-
-  const gerados = typeof sp.gerados === "string" ? Number(sp.gerados) : null;
-  const semSalario = typeof sp.sem_salario === "string" ? Number(sp.sem_salario) : 0;
-  const erro = typeof sp.erro === "string" ? sp.erro : null;
-  const statusMsg = typeof sp.status === "string" ? sp.status : null;
 
   return (
     <>
@@ -127,27 +122,9 @@ export default async function FolhaPage({ searchParams }: PageProps<"/rh/folha">
         )}
       </section>
 
-      {gerados !== null && (
-        <div className="mb-4">
-          <AvisoSucesso
-            mensagem={`Folha gerada para ${pluralizar(gerados, "funcionário", "funcionários")}.${semSalario > 0 ? ` ${semSalario} sem salário cadastrado ficaram de fora.` : ""}`}
-          />
-        </div>
-      )}
       {sp.salvo === "1" && (
         <div className="mb-4">
           <AvisoSucesso mensagem="Registro salvo e recalculado." />
-        </div>
-      )}
-      {statusMsg && (
-        <div className="mb-4">
-          <AvisoSucesso mensagem={`Competência ${statusMsg === "rascunho" ? "reaberta" : statusMsg === "paga" ? "marcada como paga" : "fechada"}.`} />
-        </div>
-      )}
-      {erro && (
-        <div role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <p>{erro}</p>
         </div>
       )}
 

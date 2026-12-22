@@ -4,8 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
+import type { ResultadoAcao } from "@/components/layout/confirmar-acao";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO } from "@/lib/auth/session";
+import { mensagemDoErro } from "@/lib/data/consulta";
+import { sessaoDoRh } from "@/lib/rh/acesso";
 import { lerNumero } from "@/lib/validacao/numeros";
 import { diasEntre, hojeLocal, somarDias } from "@/lib/ponto/calculo";
 import { createClient } from "@/lib/supabase/server";
@@ -18,7 +21,6 @@ export type EstadoFormulario = {
   erros?: Record<string, string>;
 };
 
-const PAPEIS_RH = ["admin", "rh"] as const;
 function texto(fd: FormData, nome: string) {
   const v = fd.get(nome);
   if (typeof v !== "string") return undefined;
@@ -176,10 +178,8 @@ export async function salvarFuncionario(
   _prev: EstadoFormulario,
   fd: FormData,
 ): Promise<EstadoFormulario> {
-  const sessao = await getSessao();
-  if (!PAPEIS_RH.includes(sessao.papel as (typeof PAPEIS_RH)[number])) {
-    return { erro: "Só Administrador e RH podem cadastrar ou alterar funcionários." };
-  }
+  const sessao = await sessaoDoRh("/rh/funcionarios");
+  if (!sessao) return { erro: SEM_PERMISSAO };
 
   const r = esquema.safeParse(Object.fromEntries(CAMPOS.map((c) => [c, texto(fd, c)])));
   if (!r.success) return { erro: "Confira os campos destacados.", erros: errosDoZod(r.error) };
@@ -376,10 +376,8 @@ async function anteciparRetorno(supabase: Awaited<ReturnType<typeof createClient
 
 /** Muda a situação (ativo/afastado/férias/desligado). Só admin/RH. */
 export async function alterarStatusFuncionario(_prev: EstadoFormulario, fd: FormData): Promise<EstadoFormulario> {
-  const sessao = await getSessao();
-  if (!PAPEIS_RH.includes(sessao.papel as (typeof PAPEIS_RH)[number])) {
-    return { erro: "Só Administrador e RH podem alterar a situação." };
-  }
+  const sessao = await sessaoDoRh("/rh/funcionarios");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const r = esquemaStatus.safeParse({
     id: texto(fd, "id"),
     status: texto(fd, "status"),
@@ -437,8 +435,8 @@ const ITENS_CHECKLIST = ["equipamentos", "acessos", "documentos", "folha", "gest
 
 /** Marca ou desmarca um item do checklist de desligamento (os itens automáticos o sistema confere sozinho). */
 export async function marcarItemDesligamento(employeeId: string, item: string, feito: boolean): Promise<{ erro?: string }> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin" && sessao.papel !== "rh") return { erro: "Só o RH e o administrador mexem no desligamento." };
+  const sessao = await sessaoDoRh("/rh/funcionarios");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   if (!/^[0-9a-f-]{36}$/i.test(employeeId) || !(ITENS_CHECKLIST as readonly string[]).includes(item)) return { erro: "Item inválido." };
   const supabase = await createClient();
   const { error } = feito
@@ -451,14 +449,21 @@ export async function marcarItemDesligamento(employeeId: string, item: string, f
 }
 
 /** Cancela férias agendadas que ainda não começaram (as em andamento se encerram mudando a situação). Só admin/RH. */
-export async function cancelarFeriasAgendadas(fd: FormData) {
-  const sessao = await getSessao();
-  if (!PAPEIS_RH.includes(sessao.papel as (typeof PAPEIS_RH)[number])) return;
+export async function cancelarFeriasAgendadas(fd: FormData): Promise<ResultadoAcao> {
+  if (!(await sessaoDoRh("/rh/funcionarios"))) return { erro: SEM_PERMISSAO };
   const ausencia = z.uuid().safeParse(texto(fd, "ausencia_id"));
   const employee = z.uuid().safeParse(texto(fd, "employee_id"));
-  if (!ausencia.success || !employee.success) return;
+  if (!ausencia.success || !employee.success) return { erro: "Estas férias não foram encontradas. Atualize a página." };
   const supabase = await createClient();
-  await supabase.from("ponto_ausencias").delete().eq("id", ausencia.data).eq("employee_id", employee.data).eq("tipo", "ferias").gt("inicio", hojeLocal());
+  const { data, error } = await supabase.from("ponto_ausencias").delete().eq("id", ausencia.data).eq("employee_id", employee.data).eq("tipo", "ferias").gt("inicio", hojeLocal()).select("id");
+  // P0001: a trava do ponto recusou e já explica o motivo (mês fechado)
+  if (error) {
+    if (error.code === "P0001") return { erro: error.message };
+    console.error("[rh/funcionarios] cancelar férias:", mensagemDoErro(error));
+    return { erro: "Não foi possível cancelar as férias. Elas continuam agendadas; tente de novo." };
+  }
   revalidatePath(`/rh/funcionarios/${employee.data}`);
   revalidatePath("/ponto", "layout");
+  if (!data.length) return { erro: "Estas férias já começaram ou já foram canceladas. Atualize a página." };
+  return { ok: "Férias canceladas." };
 }

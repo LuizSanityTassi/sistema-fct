@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO } from "@/lib/auth/session";
 import { rpcPaginado } from "@/lib/data/dre";
 import { empresaDasFiliais } from "@/lib/data/filiais";
 import { carregarEventos } from "@/lib/data/lancamentos-folha";
+import { sessaoDoRh } from "@/lib/rh/acesso";
 import { competenciaValida, rotuloCompetencia } from "@/lib/rh/competencia";
 import { lerPlanilhaRh, type AbaLida } from "@/lib/rh/importacao-rh";
 import { ativoNaCompetencia, competenciaParaData, distanciaNomes, eventoNaoSeAplica, formatarValorGrade, normalizarNome } from "@/lib/rh/lancamentos";
@@ -50,8 +51,8 @@ function pedacos<T>(lista: T[], tamanho: number) {
 }
 
 export async function importarPlanilhaRh(_prev: EstadoImportacaoRh, fd: FormData): Promise<EstadoImportacaoRh> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin" && sessao.papel !== "rh") return { erro: "Sem permissão para importar." };
+  const sessao = await sessaoDoRh("/rh/lancamentos");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const competencia = String(fd.get("competencia") ?? "");
   if (!competenciaValida(competencia)) return { erro: "Escolha a competência (mês) da planilha." };
   const arquivo = fd.get("arquivo");

@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO } from "@/lib/auth/session";
+import { sessaoDoRh } from "@/lib/rh/acesso";
 import { competenciaValida } from "@/lib/rh/competencia";
 import { empresaDasFiliais } from "@/lib/data/filiais";
 import { CHAVE_QUEBRA_CAIXA, competenciaParaData, semQuebraDeCaixa } from "@/lib/rh/lancamentos";
@@ -23,8 +24,8 @@ function pedacos<T>(lista: T[], tamanho: number) {
 
 /** Grava as células alteradas na grade (valor > 0 grava, vazio apaga) e as observações do mês. */
 export async function salvarLancamentos(competencia: string, valores: AlteracaoValor[], observacoes: AlteracaoObs[]): Promise<ResultadoSalvar> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin" && sessao.papel !== "rh") return { ok: false, erro: "Sem permissão para lançar." };
+  const sessao = await sessaoDoRh("/rh/lancamentos");
+  if (!sessao) return { ok: false, erro: SEM_PERMISSAO };
   if (!competenciaValida(competencia)) return { ok: false, erro: "Competência inválida." };
   if (!Array.isArray(valores) || !Array.isArray(observacoes)) return { ok: false, erro: "Dados inválidos." };
   if (valores.length > 20_000 || observacoes.length > 5_000) return { ok: false, erro: "Alterações demais de uma vez: salve em partes." };

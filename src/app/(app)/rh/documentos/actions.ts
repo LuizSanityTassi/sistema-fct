@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ResultadoAcao } from "@/components/layout/confirmar-acao";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
+import { sessaoDoRh } from "@/lib/rh/acesso";
 import { BUCKET_DOCUMENTOS, caminhoArquivo, validarArquivo } from "@/lib/rh/arquivos";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
@@ -32,11 +33,6 @@ function errosDoZod(e: z.ZodError) {
   return erros;
 }
 
-async function exigirRh() {
-  const sessao = await getSessao();
-  return sessao.papel === "admin" || sessao.papel === "rh" ? sessao : null;
-}
-
 const esquemaDocumento = z.object({
   categoria: z.enum(Constants.public.Enums.document_category, { error: "Escolha a categoria." }),
   nome: z.string().trim().max(120, "Máximo de 120 caracteres.").optional(),
@@ -46,8 +42,8 @@ const esquemaDocumento = z.object({
 
 /** Envia um documento para o Storage privado e registra na ficha. Só admin/RH. */
 export async function enviarDocumento(employeeId: string, _prev: EstadoArquivo, fd: FormData): Promise<EstadoArquivo> {
-  const sessao = await exigirRh();
-  if (!sessao) return { erro: "Só Administrador e RH podem enviar documentos." };
+  const sessao = await sessaoDoRh("/rh/documentos");
+  if (!sessao) return { erro: SEM_PERMISSAO };
 
   const r = esquemaDocumento.safeParse({
     categoria: texto(fd, "categoria"),
@@ -98,6 +94,7 @@ export async function enviarDocumento(employeeId: string, _prev: EstadoArquivo, 
 
 /** O gerente (ou RH) devolve o documento assinado: o arquivo vai para a pasta do funcionário e aparece na ficha. */
 export async function devolverAssinado(documentoId: string, employeeId: string, _prev: EstadoArquivo, fd: FormData): Promise<EstadoArquivo> {
+  if (!(await sessaoPara("/rh/assinaturas"))) return { erro: SEM_PERMISSAO };
   const arq = validarArquivo(fd.get("arquivo"), true);
   if (!arq.arquivo) return { erro: arq.erro };
   const supabase = await createClient();
@@ -117,8 +114,8 @@ export async function devolverAssinado(documentoId: string, employeeId: string, 
 
 /** Exclusão lógica do documento (o arquivo fica guardado). Só admin/RH. */
 export async function removerDocumento(fd: FormData): Promise<ResultadoAcao> {
-  const sessao = await exigirRh();
-  if (!sessao) return { erro: "Só Administrador e RH removem documentos." };
+  const sessao = await sessaoDoRh("/rh/documentos");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const id = String(fd.get("id") ?? "");
   const supabase = await createClient();
   const { data: doc, error: erroLeitura } = await supabase

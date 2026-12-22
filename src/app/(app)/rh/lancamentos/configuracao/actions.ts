@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import * as XLSX from "xlsx";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO } from "@/lib/auth/session";
 import { carregarEventos } from "@/lib/data/lancamentos-folha";
+import { sessaoDoRh } from "@/lib/rh/acesso";
 import { normalizarNome } from "@/lib/rh/lancamentos";
 import { lerPlanilhaContabilidade } from "@/lib/rh/planilha-contabilidade";
 import { createClient } from "@/lib/supabase/server";
@@ -21,15 +22,10 @@ function inteiro(v: string, max: number): number | null | "invalido" {
   return n > 0 && n <= max ? n : "invalido";
 }
 
-async function exigirRh() {
-  const sessao = await getSessao();
-  return sessao.papel === "admin" || sessao.papel === "rh" ? sessao : null;
-}
-
 /** Códigos, nomes, ordem e uso na planilha dos eventos; também cria um evento novo. */
 export async function salvarEventos(_prev: EstadoConfig, fd: FormData): Promise<EstadoConfig> {
-  const sessao = await exigirRh();
-  if (!sessao) return { erro: "Sem permissão." };
+  const sessao = await sessaoDoRh("/rh/lancamentos");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const supabase = await createClient();
   const atuais = await carregarEventos(supabase);
 
@@ -103,8 +99,8 @@ export async function salvarEventos(_prev: EstadoConfig, fd: FormData): Promise<
 
 /** Código da empresa na Domínio e razão social da planilha, por CNPJ. */
 export async function salvarEmpresasDominio(_prev: EstadoConfig, fd: FormData): Promise<EstadoConfig> {
-  const sessao = await exigirRh();
-  if (!sessao) return { erro: "Sem permissão." };
+  const sessao = await sessaoDoRh("/rh/lancamentos");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const ids = fd.getAll("branch").map(String);
   if (ids.length > 500) return { erro: "Dados inválidos." };
   const supabase = await createClient();
@@ -161,8 +157,8 @@ const MAX_TAMANHO = 2 * 1024 * 1024;
  * está (movimentação já feita) e quem não está no cadastro só é listado.
  */
 export async function atualizarCodigosDaContabilidade(_prev: EstadoCodigos, fd: FormData): Promise<EstadoCodigos> {
-  const sessao = await exigirRh();
-  if (!sessao) return { erro: "Sem permissão." };
+  const sessao = await sessaoDoRh("/rh/lancamentos");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const arquivos = fd.getAll("planilhas").filter((f): f is File => f instanceof File && f.size > 0);
   if (!arquivos.length) return { erro: "Escolha as planilhas da contabilidade (.xls ou .xlsx)." };
   if (arquivos.length > MAX_PLANILHAS) return { erro: `Envie até ${MAX_PLANILHAS} planilhas por vez.` };

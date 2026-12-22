@@ -5,6 +5,7 @@ import { Coins, FileText, Laptop, Pencil, ReceiptText, Stethoscope, UserRound } 
 import { AvisoSucesso } from "@/components/form/campo";
 import { AvisoFalhas } from "@/components/layout/aviso";
 import { BadgeStatusFuncionario } from "@/components/layout/badge-status";
+import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { Indisponivel } from "@/components/layout/indisponivel";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
@@ -218,13 +219,17 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
                   )}
                 </span>
                 {!emAndamento && podeEditar && (
-                  <form action={cancelarFeriasAgendadas} className="ml-auto">
-                    <input type="hidden" name="ausencia_id" value={x.id} />
-                    <input type="hidden" name="employee_id" value={f.id} />
-                    <Button type="submit" size="sm" variant="ghost">
-                      Cancelar
-                    </Button>
-                  </form>
+                  <span className="ml-auto">
+                    <ConfirmarAcao
+                      titulo="Cancelar as férias agendadas?"
+                      descricao={`De ${formatarData(x.inicio)} a ${formatarData(x.fim)}. O período também sai das ausências do ponto.`}
+                      rotuloBotao="Cancelar férias"
+                      variant="ghost"
+                      tamanho="sm"
+                      action={cancelarFeriasAgendadas}
+                      campos={{ ausencia_id: x.id, employee_id: f.id }}
+                    />
+                  </span>
                 )}
               </li>
             );

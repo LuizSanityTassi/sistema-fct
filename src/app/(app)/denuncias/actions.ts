@@ -7,7 +7,7 @@ import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { ehCategoria, ehStatusDenuncia, type CategoriaDenuncia, type StatusDenuncia } from "@/lib/denuncias/rotulos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -131,7 +131,8 @@ export async function acompanharDenuncia(_prev: EstadoAcompanhar, fd: FormData):
 export type EstadoResposta = { erro?: string; ok?: string };
 
 export async function responderDenuncia(id: string, _prev: EstadoResposta, fd: FormData): Promise<EstadoResposta> {
-  const sessao = await getSessao();
+  const sessao = await sessaoPara("/denuncias");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const supabase = await createClient();
   const { data: atual } = await supabase.from("denuncias").select("id, status").eq("id", id).maybeSingle();
   if (!atual) return { erro: "Sem acesso a esta denúncia." };

@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ResultadoAcao } from "@/components/layout/confirmar-acao";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO } from "@/lib/auth/session";
+import { sessaoDoRh } from "@/lib/rh/acesso";
 import { BUCKET_DOCUMENTOS, caminhoArquivo, validarArquivo } from "@/lib/rh/arquivos";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
@@ -27,11 +28,6 @@ function errosDoZod(e: z.ZodError) {
   return erros;
 }
 
-async function exigirRh() {
-  const sessao = await getSessao();
-  return sessao.papel === "admin" || sessao.papel === "rh" ? sessao : null;
-}
-
 const esquemaAso = z
   .object({
     tipo: z.enum(Constants.public.Enums.aso_type, { error: "Escolha o tipo de exame." }),
@@ -46,8 +42,8 @@ const esquemaAso = z
 
 /** Registra um ASO (com laudo opcional). Só admin/RH. */
 export async function salvarAso(employeeId: string, _prev: EstadoArquivo, fd: FormData): Promise<EstadoArquivo> {
-  const sessao = await exigirRh();
-  if (!sessao) return { erro: "Só Administrador e RH podem registrar ASO." };
+  const sessao = await sessaoDoRh("/rh/aso");
+  if (!sessao) return { erro: SEM_PERMISSAO };
 
   const r = esquemaAso.safeParse({
     tipo: texto(fd, "tipo"),
@@ -98,8 +94,8 @@ export async function salvarAso(employeeId: string, _prev: EstadoArquivo, fd: Fo
 
 /** Exclusão lógica do ASO. Só admin/RH. */
 export async function removerAso(fd: FormData): Promise<ResultadoAcao> {
-  const sessao = await exigirRh();
-  if (!sessao) return { erro: "Só Administrador e RH podem remover ASO." };
+  const sessao = await sessaoDoRh("/rh/aso");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const id = String(fd.get("id") ?? "");
   const supabase = await createClient();
   const { data: aso, error: erroLeitura } = await supabase
