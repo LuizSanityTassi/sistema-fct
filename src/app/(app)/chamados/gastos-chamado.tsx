@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import type { AcaoDeBotao } from "@/components/form/usar-acao";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
 import { Formulario } from "@/components/form/formulario";
@@ -39,12 +40,12 @@ export function GastosChamado({
   hoje: string;
   adicionar: Acao;
   editar: (gastoId: string, prev: EstadoChamado, fd: FormData) => Promise<EstadoChamado>;
-  remover: (fd: FormData) => Promise<void>;
+  remover: AcaoDeBotao;
   /** coordenador de vendas só lança gasto: o botão de editar fica para manutenção, admin e Equipe de manutenção */
   podeEditar: boolean;
   /** só o subcargo Equipe de manutenção vê os botões de aprovar e de excluir */
   podeAprovar: boolean;
-  aprovar: (fd: FormData) => Promise<void>;
+  aprovar: AcaoDeBotao;
 }) {
   const [estado, formAction] = useActionState(adicionar, {});
 

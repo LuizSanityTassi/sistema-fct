@@ -1,4 +1,4 @@
-import { contar } from "@/lib/data/consulta";
+import { contar, dados } from "@/lib/data/consulta";
 import { ehUuid } from "@/lib/data/filiais";
 import { createClient } from "@/lib/supabase/server";
 import { PRIORIDADE_LABEL, type CategoriaChamado, type PrioridadeChamado } from "@/lib/chamados/rotulos";
@@ -146,22 +146,16 @@ export async function linhaDoTempo(ticketId: string): Promise<ItemLinhaDoTempo[]
   return itens.sort((x, y) => x.quando.localeCompare(y.quando));
 }
 
-/** Pessoas que podem atender (admin, inclusive pela marcação, TI e os setores). Vazio para quem não enxerga os perfis. */
-export async function listarAtendentes() {
-  const supabase = await createClient();
-  const { data, error } = await supabase
+/** Quem pode receber um chamado: conta ativa de administrador (inclusive pela marcação), da TI, dos setores ou da Equipe de manutenção. */
+const atendentes = (supabase: Awaited<ReturnType<typeof createClient>>) =>
+  supabase
     .from("profiles")
     .select("id, nome, papel")
     .or("papel.in.(admin,ti,rh,financeiro,manutencao,compras,marketing),admin_sistema.eq.true,equipe_manutencao.eq.true")
-    .eq("ativo", true)
-    .order("nome");
-  if (error) return [];
-  return data;
-}
+    .eq("ativo", true);
 
-export async function obterAnexo(id: string) {
-  if (!ehUuid(id)) return null;
-  const supabase = await createClient();
-  const { data } = await supabase.from("ticket_attachments").select("id, nome, storage_path").eq("id", id).maybeSingle();
-  return data ? { nome: data.nome, storage_path: data.storage_path } : null;
-}
+/** Pessoas para "Atribuir a". Vazio para quem não enxerga os perfis; falha de leitura é exceção. */
+export const listarAtendentes = async () => dados(atendentes(await createClient()).order("nome"));
+
+/** A pessoa escolhida, se ainda puder receber chamado (a mesma regra da lista: a tela pode estar aberta há horas). */
+export const obterAtendente = async (id: string) => dados(atendentes(await createClient()).eq("id", id).maybeSingle());

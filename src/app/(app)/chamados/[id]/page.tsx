@@ -3,13 +3,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, Download, History, MessageSquare, Paperclip } from "lucide-react";
 import { AvisoSucesso } from "@/components/form/campo";
+import { Aviso } from "@/components/layout/aviso";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
+import { TentarDeNovo } from "@/components/layout/tentar-de-novo";
 import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
 import { ETAPAS_CHAMADO, papelAtende, STATUS_CHAMADO_LABEL, STATUS_ENCERRADOS, TRANSICOES, TRANSICOES_SOLICITANTE } from "@/lib/chamados/rotulos";
 import { COR_SLA, duracao, situacaoSla } from "@/lib/chamados/sla";
 import { dataHoje, podeAprovarGastos, podeVerGastos } from "@/lib/chamados/gastos";
 import { linhaDoTempo, listarAtendentes, obterChamado } from "@/lib/data/chamados";
+import { criarLeitor } from "@/lib/data/consulta";
 import { coordenaFilialDoChamado, listarGastos } from "@/lib/data/gastos";
 import { formatarDataHora } from "@/lib/formatos";
 import { alterarStatusChamado, assumirChamado, atribuirChamado, comentarChamado } from "../actions";
@@ -43,7 +46,10 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
   const encerrado = STATUS_ENCERRADOS.includes(t.status);
   const transicoes = atendente ? TRANSICOES[t.status] : solicitante ? TRANSICOES_SOLICITANTE[t.status] : [];
   const podeAssumir = !encerrado && papelAtende(sessao.papel, t.categoria, sessao.equipeManutencao) && t.responsavel !== sessao.id;
-  const [itens, atendentes] = await Promise.all([linhaDoTempo(id), atendente && !encerrado ? listarAtendentes() : Promise.resolve([])]);
+  const podeAtribuir = atendente && !encerrado;
+  // a lista de atendentes não pode derrubar a ficha: se falhar, só o bloco "Atribuir a" avisa
+  const { ler } = criarLeitor("chamado");
+  const [itens, atendentes] = await Promise.all([linhaDoTempo(id), podeAtribuir ? ler("quem pode atender", listarAtendentes) : []]);
   // gasto: manutenção, admin e Equipe de manutenção em qualquer chamado de manutenção; coordenador só nos da regional dele (e só lança)
   const gestaoGastos = podeVerGastos(sessao);
   const verGastos = t.categoria === "manutencao" && (gestaoGastos || (await coordenaFilialDoChamado(sessao, t.branch_id)));
@@ -77,8 +83,13 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
       />
 
       {sp.aberto === "1" && (
-        <div className="mb-6">
+        <div className="mb-6 space-y-3">
           <AvisoSucesso mensagem={`Chamado #${t.numero} aberto. Você será avisado por aqui a cada atualização.`} />
+          {sp.anexo === "falhou" && (
+            <Aviso tom="atencao" titulo="O arquivo não foi anexado">
+              O chamado foi aberto normalmente. Envie o arquivo de novo no comentário, no fim da linha do tempo.
+            </Aviso>
+          )}
         </div>
       )}
 
@@ -201,7 +212,12 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
               {t.resolved_at && <Dado rotulo="Resolvido em">{formatarDataHora(t.resolved_at)}</Dado>}
             </dl>
           </section>
-          {atendente && !encerrado && atendentes.length > 0 && (
+          {podeAtribuir && !atendentes && (
+            <Aviso tom="atencao" acao={<TentarDeNovo />}>
+              Não consegui carregar a lista de quem pode atender este chamado.
+            </Aviso>
+          )}
+          {podeAtribuir && !!atendentes?.length && (
             <section className="rounded-xl border bg-card p-5">
               <AtribuirChamado action={atribuirChamado.bind(null, t.id)} atendentes={atendentes} responsavelAtual={t.responsavel} />
             </section>

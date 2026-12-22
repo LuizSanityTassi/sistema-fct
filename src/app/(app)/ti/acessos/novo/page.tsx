@@ -22,6 +22,7 @@ export default async function SolicitarAcessoPage() {
         unidades={unidades.filter((u) => u.ativo || u.id === sessao.branchId)}
         unidadePadrao={sessao.branchId}
         nomePadrao={sessao.nome}
+        pedido={crypto.randomUUID()}
       />
     </>
   );

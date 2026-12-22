@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { Bot, MessageCircle, Send } from "lucide-react";
+import { BotaoAcao } from "@/components/form/botao-acao";
 import { PageHeader } from "@/components/layout/page-header";
 import { Painel } from "@/components/layout/painel";
-import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import type { CategoriaChamado } from "@/lib/chamados/rotulos";
@@ -76,13 +76,10 @@ export default async function WhatsappSetoresPage() {
             {categorias
               .filter((c) => porSetor.get(c)?.grupo_jid)
               .map((c) => (
-                <form key={c} action={testarGrupoWpp}>
-                  <input type="hidden" name="categoria" value={c} />
-                  <Button type="submit" size="xs" variant="outline">
-                    <Send aria-hidden />
-                    Testar {SETOR_WPP[c]}
-                  </Button>
-                </form>
+                <BotaoAcao key={c} size="xs" action={testarGrupoWpp} campos={{ categoria: c }}>
+                  <Send aria-hidden />
+                  Testar {SETOR_WPP[c]}
+                </BotaoAcao>
               ))}
           </div>
         </div>

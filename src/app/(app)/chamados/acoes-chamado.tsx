@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { CampoArquivo } from "@/components/form/campo-arquivo";
 import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,9 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { DOCUMENTO } from "@/lib/arquivos/regras";
 import { STATUS_CHAMADO_LABEL, type StatusChamado } from "@/lib/chamados/rotulos";
-import { ACCEPT_ARQUIVO } from "@/lib/rh/arquivos";
 import { PAPEL_LABEL, type AppRole } from "@/lib/roles";
 import type { EstadoChamado } from "./actions";
 
@@ -38,10 +38,14 @@ export function ComentarioForm({ action }: { action: Acao }) {
         aria-invalid={!!estado.erros?.comentario}
         className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
       />
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <Input name="arquivo" type="file" accept={ACCEPT_ARQUIVO} aria-label="Anexo" className="max-w-xs" aria-invalid={!!estado.erros?.arquivo} />
-          {estado.erros?.arquivo && <p className="mt-1 text-xs text-destructive">{estado.erros.arquivo}</p>}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 sm:max-w-sm sm:flex-1">
+          <CampoArquivo name="arquivo" regra={DOCUMENTO} aria-label="Anexo" aria-invalid={!!estado.erros?.arquivo} />
+          {estado.erros?.arquivo && (
+            <p role="alert" className="mt-1 text-xs font-medium text-destructive">
+              {estado.erros.arquivo}
+            </p>
+          )}
         </div>
         <BotaoSalvar rotuloPendente="Enviando…">Comentar</BotaoSalvar>
       </div>

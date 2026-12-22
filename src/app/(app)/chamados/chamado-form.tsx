@@ -5,12 +5,13 @@ import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { CampoArquivo } from "@/components/form/campo-arquivo";
 import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DOCUMENTO } from "@/lib/arquivos/regras";
 import { CATEGORIA_CHAMADO_LABEL, type CategoriaChamado } from "@/lib/chamados/rotulos";
 import { TIPO_PADRAO_DA_CATEGORIA, TIPOS_CHAMADO, tipoDoValor } from "@/lib/chamados/tipos";
-import { ACCEPT_ARQUIVO } from "@/lib/rh/arquivos";
 import type { EstadoChamado } from "./actions";
 
 type OpcaoUnidade = { id: string; codigo: string; nome: string; grupo: string };
@@ -19,6 +20,8 @@ type Props = {
   action: (prev: EstadoChamado, fd: FormData) => Promise<EstadoChamado>;
   unidades: OpcaoUnidade[];
   unidadePadrao: string | null;
+  /** Código deste formulário: enviar de novo (queda de internet, por exemplo) não abre outro chamado. */
+  pedido?: string;
   /** Valores pré-preenchidos (ex.: chamado aberto a partir de um ativo de TI). */
   inicial?: { titulo?: string; categoria?: string; tipo?: string };
 };
@@ -34,7 +37,7 @@ const QUEM_ATENDE: Record<CategoriaChamado, string> = {
   outros: "a TI encaminha",
 };
 
-export function ChamadoForm({ action, unidades, unidadePadrao, inicial = {} }: Props) {
+export function ChamadoForm({ action, unidades, unidadePadrao, pedido, inicial = {} }: Props) {
   const [estado, formAction] = useActionState(action, {});
   const erro = (c: string) => estado.erros?.[c];
   const grupos = new Map<string, OpcaoUnidade[]>();
@@ -45,6 +48,7 @@ export function ChamadoForm({ action, unidades, unidadePadrao, inicial = {} }: P
 
   return (
     <Formulario estado={estado} action={formAction} noValidate className="space-y-6">
+      {pedido && <input type="hidden" name="pedido" value={pedido} />}
       <ErroFormulario mensagem={estado.erro} />
       <section className="rounded-xl border bg-card p-5">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -83,8 +87,8 @@ export function ChamadoForm({ action, unidades, unidadePadrao, inicial = {} }: P
               ))}
             </SelectNativo>
           </Campo>
-          <Campo id="arquivo" label="Anexo (opcional)" erro={erro("arquivo")} dica="Foto ou PDF · até 20 MB">
-            <Input id="arquivo" name="arquivo" type="file" accept={ACCEPT_ARQUIVO} aria-invalid={!!erro("arquivo")} />
+          <Campo id="arquivo" label="Anexo (opcional)" erro={erro("arquivo")}>
+            <CampoArquivo id="arquivo" name="arquivo" regra={DOCUMENTO} aria-invalid={!!erro("arquivo")} />
           </Campo>
           <Campo id="descricao" label="Descrição" erro={erro("descricao")} className="sm:col-span-2" dica="O que aconteceu, desde quando, o que já tentou">
             <textarea

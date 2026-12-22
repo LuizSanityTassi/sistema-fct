@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { getSessao, podeAbrir, SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { avisarManutencao } from "@/lib/chamados/avisos-manutencao";
 import { AVISO_APROVACAO_RETIRADA, ehSecaoGasto, podeAprovarGastos, podeExcluirGastos, podeVerGastos, SECAO_GASTO_LABEL, type SecaoGasto } from "@/lib/chamados/gastos";
+import { mensagemDoErro } from "@/lib/data/consulta";
 import { coordenaFilialDoChamado } from "@/lib/data/gastos";
 import { createClient } from "@/lib/supabase/server";
 import { formatarMoeda } from "@/lib/formatos";
@@ -15,6 +16,24 @@ import type { EstadoChamado } from "./actions";
 function texto(fd: FormData, nome: string) {
   const v = fd.get(nome);
   return typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
+}
+
+/** O motivo técnico vai para o log; a pessoa lê só a frase. */
+function naoDeu(oque: string, erro: unknown, frase: string) {
+  console.error(`[gastos] ${oque}:`, mensagemDoErro(erro));
+  return { erro: frase };
+}
+
+/** Editar e excluir ficam na ficha do chamado e na lista de gastos: valem para quem abre uma das duas. */
+async function sessaoDosGastos() {
+  const sessao = await getSessao();
+  return podeAbrir(sessao, "/chamados") || podeAbrir(sessao, "/manutencao/gastos") ? sessao : null;
+}
+
+function atualizarTelas(ticketId: string) {
+  revalidatePath(`/chamados/${ticketId}`);
+  revalidatePath("/manutencao");
+  revalidatePath("/manutencao/gastos");
 }
 
 function lerCamposGasto(fd: FormData) {
@@ -32,17 +51,18 @@ function lerCamposGasto(fd: FormData) {
 }
 
 export async function editarGasto(gastoId: string, _prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
-  const sessao = await getSessao();
-  if (!podeVerGastos(sessao)) return { erro: "Sem permissão para editar gastos." };
+  const sessao = await sessaoDosGastos();
+  if (!sessao || !podeVerGastos(sessao)) return { erro: SEM_PERMISSAO };
   const { secao, valor, descricao, data, erros } = lerCamposGasto(fd);
   if (Object.keys(erros).length > 0) return { erro: "Confira os campos destacados.", erros };
 
   const supabase = await createClient();
-  const { data: antes } = await supabase
+  const { data: antes, error: erroLeitura } = await supabase
     .from("ticket_gastos")
     .select("ticket_id, secao, valor, descricao, data_gasto, aprovado_em")
     .eq("id", gastoId)
     .maybeSingle();
+  if (erroLeitura) return naoDeu("ler o gasto", erroLeitura, "Não consegui abrir o gasto agora. Tente de novo.");
   if (!antes) return { erro: "Gasto não encontrado." };
 
   const { data: feitos, error } = await supabase
@@ -50,7 +70,7 @@ export async function editarGasto(gastoId: string, _prev: EstadoChamado, fd: For
     .update({ secao: secao as string, valor: valor as number, descricao: descricao ?? null, data_gasto: data as string })
     .eq("id", gastoId)
     .select("id");
-  if (error) return { erro: `Não foi possível salvar o gasto: ${error.message}` };
+  if (error) return naoDeu("editar", error, "Não foi possível salvar o gasto. Tente de novo.");
   // RLS que nega o update não dá erro, só 0 linhas
   if (!feitos || feitos.length === 0) return { erro: "Sem permissão para editar este gasto." };
 
@@ -62,9 +82,7 @@ export async function editarGasto(gastoId: string, _prev: EstadoChamado, fd: For
     anterior: { secao: antes.secao, valor: antes.valor, descricao: antes.descricao, data_gasto: antes.data_gasto },
     novo: { secao, valor, descricao: descricao ?? null, data_gasto: data },
   });
-  revalidatePath(`/chamados/${antes.ticket_id}`);
-  revalidatePath("/manutencao");
-  revalidatePath("/manutencao/gastos");
+  atualizarTelas(antes.ticket_id);
   // o banco derruba a aprovação quando valor, seção, descrição ou data mudam: avisa quem editou
   const mudou =
     antes.secao !== secao || Number(antes.valor) !== valor || (antes.descricao ?? null) !== (descricao ?? null) || antes.data_gasto !== data;
@@ -72,19 +90,20 @@ export async function editarGasto(gastoId: string, _prev: EstadoChamado, fd: For
 }
 
 export async function adicionarGasto(ticketId: string, _prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
-  const sessao = await getSessao();
+  const sessao = await sessaoPara("/chamados");
   // manutenção, admin e Equipe de manutenção lançam em qualquer chamado de manutenção; coordenador, só nos da regional dele
-  if (!podeVerGastos(sessao) && sessao.papel !== "coordenador") return { erro: "Sem permissão para lançar gastos." };
+  if (!sessao || (!podeVerGastos(sessao) && sessao.papel !== "coordenador")) return { erro: SEM_PERMISSAO };
 
   const { secao, valor, descricao, data, erros } = lerCamposGasto(fd);
   if (Object.keys(erros).length > 0) return { erro: "Confira os campos destacados.", erros };
 
   const supabase = await createClient();
-  const { data: t } = await supabase
+  const { data: t, error: erroLeitura } = await supabase
     .from("tickets")
     .select("id, categoria, branch_id, numero, titulo, unidade:branches(codigo, nome)")
     .eq("id", ticketId)
     .maybeSingle();
+  if (erroLeitura) return naoDeu("ler o chamado", erroLeitura, "Não consegui abrir o chamado agora. Tente de novo.");
   if (!t || t.categoria !== "manutencao") return { erro: "Gastos só em chamados de manutenção." };
   if (!podeVerGastos(sessao) && !(await coordenaFilialDoChamado(sessao, t.branch_id))) {
     return { erro: "Sem permissão para lançar gastos neste chamado." };
@@ -95,7 +114,7 @@ export async function adicionarGasto(ticketId: string, _prev: EstadoChamado, fd:
     .insert({ ticket_id: ticketId, secao: secao as string, valor: valor as number, descricao: descricao ?? null, data_gasto: data as string, created_by: sessao.id })
     .select("id")
     .single();
-  if (error) return { erro: `Não foi possível salvar o gasto: ${error.message}` };
+  if (error) return naoDeu("lançar", error, "Não foi possível salvar o gasto. Tente de novo.");
 
   await registrarAuditoria(supabase, {
     userId: sessao.id,
@@ -118,16 +137,14 @@ export async function adicionarGasto(ticketId: string, _prev: EstadoChamado, fd:
       .join("\n"),
     href: `/chamados/${ticketId}`,
   });
-  revalidatePath(`/chamados/${ticketId}`);
-  revalidatePath("/manutencao");
-  revalidatePath("/manutencao/gastos");
+  atualizarTelas(ticketId);
   return { ok: "Gasto lançado." };
 }
 
 /** Aprova (ou desfaz a aprovação de) um gasto. Só o subcargo Equipe de manutenção; o banco confere de novo. */
-export async function aprovarGasto(fd: FormData) {
-  const sessao = await getSessao();
-  if (!podeAprovarGastos(sessao)) return;
+export async function aprovarGasto(fd: FormData): Promise<EstadoChamado> {
+  const sessao = await sessaoPara("/chamados");
+  if (!sessao || !podeAprovarGastos(sessao)) return { erro: SEM_PERMISSAO };
   const id = texto(fd, "id");
   const ticketId = texto(fd, "ticket_id");
   const desfazer = texto(fd, "desfazer") === "1";
@@ -136,7 +153,7 @@ export async function aprovarGasto(fd: FormData) {
   const secaoVista = texto(fd, "secao");
   const dataVista = texto(fd, "data_gasto");
   const descricaoVista = texto(fd, "descricao");
-  if (!id || !ticketId || !Number.isFinite(valorVisto) || !secaoVista || !dataVista) return;
+  if (!id || !ticketId || !Number.isFinite(valorVisto) || !secaoVista || !dataVista) return { erro: "Não consegui ler o gasto. Atualize a página e tente de novo." };
   const supabase = await createClient();
   // o trigger grava a hora e quem aprovou; aqui só se pede a mudança, e só sobre o estado que estava na tela
   let base = supabase
@@ -149,16 +166,9 @@ export async function aprovarGasto(fd: FormData) {
     .eq("data_gasto", dataVista);
   base = descricaoVista ? base.eq("descricao", descricaoVista) : base.is("descricao", null);
   const { data: feitos, error } = await (desfazer ? base.not("aprovado_em", "is", null) : base.is("aprovado_em", null)).select("id");
-  if (error) {
-    console.error("[gastos] aprovar:", error.message);
-    revalidatePath(`/chamados/${ticketId}`); // a tela volta a mostrar o estado real
-    return;
-  }
-  if (!feitos || feitos.length === 0) {
-    // o gasto mudou desde que a tela abriu (ou o banco recusou): nada foi alterado, só atualiza a tela
-    revalidatePath(`/chamados/${ticketId}`);
-    return;
-  }
+  if (error || !feitos?.length) revalidatePath(`/chamados/${ticketId}`); // a tela volta a mostrar o estado real
+  if (error) return naoDeu("aprovar", error, `Não foi possível ${desfazer ? "desfazer a aprovação" : "aprovar o gasto"}. Tente de novo.`);
+  if (!feitos.length) return { erro: "Este gasto mudou desde que a tela abriu e nada foi alterado. Confira de novo antes de continuar." };
   await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: "editar",
@@ -167,24 +177,22 @@ export async function aprovarGasto(fd: FormData) {
     anterior: { aprovado: desfazer },
     novo: { aprovado: !desfazer },
   });
-  revalidatePath(`/chamados/${ticketId}`);
-  revalidatePath("/manutencao/gastos");
+  atualizarTelas(ticketId);
+  return { ok: desfazer ? "Aprovação desfeita." : "Gasto aprovado." };
 }
 
-export async function removerGasto(fd: FormData) {
-  const sessao = await getSessao();
-  if (!podeExcluirGastos(sessao)) return;
+export async function removerGasto(fd: FormData): Promise<EstadoChamado> {
+  const sessao = await sessaoDosGastos();
+  if (!sessao || !podeExcluirGastos(sessao)) return { erro: SEM_PERMISSAO };
   const id = texto(fd, "id");
   const ticketId = texto(fd, "ticket_id");
-  if (!id || !ticketId) return;
+  if (!id || !ticketId) return { erro: "Não consegui ler o gasto. Atualize a página e tente de novo." };
   const supabase = await createClient();
   const { data: apagados, error } = await supabase.from("ticket_gastos").delete().eq("id", id).eq("ticket_id", ticketId).select("id");
-  if (error) {
-    console.error("[gastos] remover:", error.message);
-    return;
-  }
+  if (error) return naoDeu("excluir", error, "Não foi possível excluir o gasto. Tente de novo.");
+  atualizarTelas(ticketId);
   // RLS ou id inexistente não dá erro, só 0 linhas: nesse caso não há o que auditar
-  if (!apagados || apagados.length === 0) return;
+  if (!apagados.length) return { erro: "Este gasto não está mais no chamado ou você não pode excluir. Nada foi alterado." };
   await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: "excluir",
@@ -192,7 +200,5 @@ export async function removerGasto(fd: FormData) {
     registroId: id,
     anterior: { ticket_id: ticketId },
   });
-  revalidatePath(`/chamados/${ticketId}`);
-  revalidatePath("/manutencao");
-  revalidatePath("/manutencao/gastos");
+  return { ok: "Gasto excluído." };
 }

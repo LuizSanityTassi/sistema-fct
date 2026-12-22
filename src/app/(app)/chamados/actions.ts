@@ -3,9 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { receberArquivo } from "@/lib/arquivos/receber";
+import { DOCUMENTO, erroDoArquivo } from "@/lib/arquivos/regras";
 import { registrarAuditoria } from "@/lib/auditoria";
+import { SEM_PERMISSAO, sessaoPara, type Sessao } from "@/lib/auth/session";
+import { abrirTicket, chamadoDoPedido, type NovoChamado } from "@/lib/chamados/abertura";
 import { avisarManutencao } from "@/lib/chamados/avisos-manutencao";
-import { getSessao, type Sessao } from "@/lib/auth/session";
 import {
   papelAtende,
   STATUS_CHAMADO_LABEL,
@@ -14,7 +17,9 @@ import {
   type StatusChamado,
 } from "@/lib/chamados/rotulos";
 import { ehTipoChamado, tipoDoValor } from "@/lib/chamados/tipos";
-import { BUCKET_DOCUMENTOS, nomeSeguro, validarArquivo } from "@/lib/rh/arquivos";
+import { obterAtendente } from "@/lib/data/chamados";
+import { mensagemDoErro } from "@/lib/data/consulta";
+import { BUCKET_DOCUMENTOS, nomeSeguro } from "@/lib/rh/arquivos";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
 
@@ -25,6 +30,12 @@ export type EstadoChamado = {
 };
 
 type Cliente = Awaited<ReturnType<typeof createClient>>;
+
+/** O motivo técnico vai para o log; a pessoa lê só a frase. */
+function naoDeu(oque: string, erro: unknown, frase: string) {
+  console.error(`[chamados] ${oque}:`, mensagemDoErro(erro));
+  return { erro: frase };
+}
 
 function texto(fd: FormData, nome: string) {
   const v = fd.get(nome);
@@ -57,21 +68,34 @@ async function registrarHistorico(
   if (error) console.error("[chamados] histórico:", error.message);
 }
 
+/** Anexo do formulário (opcional), já conferido. `erro` é a frase para o campo. */
+async function lerAnexo(fd: FormData) {
+  const { arquivo, erro, descartar } = await receberArquivo(fd, "arquivo");
+  return { arquivo, erro: erro ?? (arquivo && erroDoArquivo(arquivo, DOCUMENTO)) ?? undefined, sumiu: !!erro, descartar };
+}
+
+/** Guarda o arquivo no chamado. Falso se não deu (o motivo fica no log). */
 async function anexarArquivo(supabase: Cliente, ticketId: string, autorId: string, arquivo: File) {
   const caminho = `chamados/${ticketId}/${crypto.randomUUID()}-${nomeSeguro(arquivo.name)}`;
   const { error: erroUpload } = await supabase.storage
     .from(BUCKET_DOCUMENTOS)
     .upload(caminho, await arquivo.arrayBuffer(), { contentType: arquivo.type, upsert: false });
-  if (erroUpload) return `Falha no envio do anexo: ${erroUpload.message}`;
+  if (erroUpload) {
+    console.error("[chamados] enviar o anexo:", erroUpload.message);
+    return false;
+  }
   const { error } = await supabase
     .from("ticket_attachments")
     .insert({ ticket_id: ticketId, nome: arquivo.name, storage_path: caminho, uploaded_by: autorId });
   if (error) {
+    console.error("[chamados] registrar o anexo:", error.message);
     await supabase.storage.from(BUCKET_DOCUMENTOS).remove([caminho]);
-    return `Não foi possível registrar o anexo: ${error.message}`;
+    return false;
   }
-  return null;
+  return true;
 }
+
+const NAO_LI = "Não consegui abrir o chamado agora. Tente de novo.";
 
 type TicketBase = { id: string; solicitante: string | null; responsavel: string | null; categoria: string; status: StatusChamado };
 
@@ -87,97 +111,94 @@ const esquemaAbertura = z.object({
   tipo: z.string({ error: "Escolha o tipo do chamado." }).refine(ehTipoChamado, "Escolha o tipo do chamado."),
   prioridade: z.enum(Constants.public.Enums.ticket_priority, { error: "Prioridade inválida." }),
   branch_id: z.uuid({ error: "Unidade inválida." }).optional(),
+  // código que a tela gerou para este formulário: reenviar não abre outro chamado
+  pedido: z.uuid().optional().catch(undefined),
 });
 
 export async function abrirChamado(_prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
-  const sessao = await getSessao();
+  const sessao = await sessaoPara("/chamados");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const r = esquemaAbertura.safeParse({
     titulo: texto(fd, "titulo"),
     descricao: texto(fd, "descricao"),
     tipo: texto(fd, "tipo"),
     prioridade: texto(fd, "prioridade") ?? "normal",
     branch_id: texto(fd, "branch_id"),
+    pedido: texto(fd, "pedido"),
   });
-  const erros = r.success ? {} : errosDoZod(r.error);
-  const arq = validarArquivo(fd.get("arquivo"), false);
-  if (arq.erro) erros.arquivo = arq.erro;
-  if (!r.success || Object.keys(erros).length > 0) return { erro: "Confira os campos destacados.", erros };
+  const anexo = await lerAnexo(fd);
+  if (!r.success) return { erro: "Confira os campos destacados.", erros: { ...errosDoZod(r.error), ...(anexo.erro ? { arquivo: anexo.erro } : {}) } };
 
-  // o tipo decide o setor (categoria), que decide quem atende e quem vê
-  const categoria = tipoDoValor(r.data.tipo)!.categoria;
   const supabase = await createClient();
-  const { data: criado, error } = await supabase
-    .from("tickets")
-    .insert({
-      titulo: r.data.titulo,
-      descricao: r.data.descricao ?? null,
-      categoria,
-      subcategoria: r.data.tipo,
-      prioridade: r.data.prioridade,
-      branch_id: r.data.branch_id ?? sessao.branchId ?? null,
-      solicitante: sessao.id,
-      status: "aberto",
-    })
-    .select("id, numero")
-    .single();
-  if (error) return { erro: `Não foi possível abrir o chamado: ${error.message}` };
-
-  await registrarHistorico(supabase, criado.id, sessao.id, "aberto", null, r.data.titulo);
-  if (arq.arquivo) {
-    const erroAnexo = await anexarArquivo(supabase, criado.id, sessao.id, arq.arquivo);
-    if (erroAnexo) console.error("[chamados]", erroAnexo);
+  const novo: NovoChamado = {
+    titulo: r.data.titulo,
+    descricao: r.data.descricao ?? null,
+    // o tipo decide o setor (categoria), que decide quem atende e quem vê
+    categoria: tipoDoValor(r.data.tipo)!.categoria,
+    subcategoria: r.data.tipo,
+    prioridade: r.data.prioridade,
+    branch_id: r.data.branch_id ?? sessao.branchId ?? null,
+  };
+  if (anexo.erro) {
+    // o arquivo sai da entrada quando o chamado abre: não achar pode ser só o mesmo formulário enviado de novo
+    const aberto = anexo.sumiu && r.data.pedido ? await chamadoDoPedido(supabase, sessao, r.data.pedido, novo).catch(() => null) : null;
+    if (aberto) redirect(`/chamados/${aberto.id}?aberto=1`);
+    return { erro: "Confira os campos destacados.", erros: { arquivo: anexo.erro } };
   }
-  await registrarAuditoria(supabase, {
-    userId: sessao.id,
-    acao: "criar",
-    entidade: "tickets",
-    registroId: criado.id,
-    novo: { numero: criado.numero, titulo: r.data.titulo, tipo: r.data.tipo, categoria, prioridade: r.data.prioridade },
-  });
-  if (categoria === "manutencao") {
+
+  const aberto = await abrirTicket(supabase, sessao, r.data.pedido, novo);
+  if ("erro" in aberto) return aberto;
+  const anexou = !anexo.arquivo || (await anexarArquivo(supabase, aberto.id, sessao.id, anexo.arquivo));
+  if (anexou) await anexo.descartar();
+  if (novo.categoria === "manutencao" && !aberto.repetido) {
     // avisa a manutenção no sino (quem abriu não recebe o próprio aviso; falha não derruba a abertura)
-    const filialId = r.data.branch_id ?? sessao.branchId ?? null;
-    const { data: filial } = filialId ? await supabase.from("branches").select("codigo, nome").eq("id", filialId).maybeSingle() : { data: null };
+    const { data: filial } = novo.branch_id ? await supabase.from("branches").select("codigo, nome").eq("id", novo.branch_id).maybeSingle() : { data: null };
     await avisarManutencao({
       autorId: sessao.id,
-      titulo: `Novo chamado de manutenção #${criado.numero}: ${r.data.titulo}`,
-      detalhe: [`Aberto por ${sessao.nome}.`, filial ? `Loja: ${filial.codigo} ${filial.nome}` : null, `Prioridade: ${r.data.prioridade}`]
+      titulo: `Novo chamado de manutenção #${aberto.numero}: ${novo.titulo}`,
+      detalhe: [`Aberto por ${sessao.nome}.`, filial ? `Loja: ${filial.codigo} ${filial.nome}` : null, `Prioridade: ${novo.prioridade}`]
         .filter(Boolean)
         .join("\n"),
-      href: `/chamados/${criado.id}`,
+      href: `/chamados/${aberto.id}`,
     });
   }
   revalidatePath("/chamados");
-  redirect(`/chamados/${criado.id}?aberto=1`);
+  redirect(`/chamados/${aberto.id}?aberto=1${anexou ? "" : "&anexo=falhou"}`);
 }
 
 // ---------- comentar ----------
 
 export async function comentarChamado(ticketId: string, _prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
-  const sessao = await getSessao();
+  const sessao = await sessaoPara("/chamados");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const comentario = texto(fd, "comentario");
-  const arq = validarArquivo(fd.get("arquivo"), false);
-  if (arq.erro) return { erro: "Confira o anexo.", erros: { arquivo: arq.erro } };
-  if (!comentario && !arq.arquivo) return { erro: "Escreva um comentário ou anexe um arquivo.", erros: { comentario: "Obrigatório." } };
+  const anexo = await lerAnexo(fd);
+  if (anexo.erro) return { erro: "Confira o anexo.", erros: { arquivo: anexo.erro } };
+  if (!comentario && !anexo.arquivo) return { erro: "Escreva um comentário ou anexe um arquivo.", erros: { comentario: "Obrigatório." } };
   if (comentario && comentario.length > 4000) return { erro: "Comentário muito longo.", erros: { comentario: "Máximo de 4000 caracteres." } };
 
   const supabase = await createClient();
-  const { data: t } = await supabase
+  const { data: t, error: erroLeitura } = await supabase
     .from("tickets")
     .select("id, solicitante, responsavel, categoria, status")
     .eq("id", ticketId)
     .maybeSingle();
+  if (erroLeitura) return naoDeu("ler o chamado", erroLeitura, NAO_LI);
   if (!t) return { erro: "Chamado não encontrado." };
 
+  // o arquivo vai primeiro: se ele falhar, nada foi gravado e a pessoa só envia de novo, sem repetir o comentário
+  if (anexo.arquivo) {
+    if (!(await anexarArquivo(supabase, ticketId, sessao.id, anexo.arquivo))) return { erro: "Não foi possível anexar o arquivo, e o comentário não foi enviado. Tente de novo." };
+    await anexo.descartar();
+  }
   if (comentario) {
     const { error } = await supabase
       .from("ticket_comments")
       .insert({ ticket_id: ticketId, author_id: sessao.id, comentario });
-    if (error) return { erro: `Não foi possível comentar: ${error.message}` };
-  }
-  if (arq.arquivo) {
-    const erroAnexo = await anexarArquivo(supabase, ticketId, sessao.id, arq.arquivo);
-    if (erroAnexo) return { erro: erroAnexo };
+    if (error) {
+      revalidatePath(`/chamados/${ticketId}`);
+      return naoDeu("comentar", error, anexo.arquivo ? "O arquivo entrou no chamado, mas o comentário não foi gravado. Tire o arquivo daqui e envie só o texto de novo." : "Não foi possível enviar o comentário. Tente de novo.");
+    }
   }
   // Resposta do solicitante tira o chamado de "aguardando solicitante".
   if (t.status === "aguardando_usuario" && t.solicitante === sessao.id) {
@@ -193,48 +214,62 @@ export async function comentarChamado(ticketId: string, _prev: EstadoChamado, fd
 
 // ---------- assumir / atribuir ----------
 
-export async function assumirChamado(fd: FormData) {
-  const sessao = await getSessao();
-  const id = String(fd.get("id") ?? "");
+export async function assumirChamado(fd: FormData): Promise<EstadoChamado> {
+  const sessao = await sessaoPara("/chamados");
+  if (!sessao) return { erro: SEM_PERMISSAO };
+  const id = texto(fd, "id") ?? "";
   const supabase = await createClient();
-  const { data: t } = await supabase
+  const { data: t, error: erroLeitura } = await supabase
     .from("tickets")
     .select("id, solicitante, responsavel, categoria, status, quem_atende:profiles!tickets_responsavel_fkey(nome)")
     .eq("id", id)
     .maybeSingle();
-  if (!t || !papelAtende(sessao.papel, t.categoria, sessao.equipeManutencao)) return;
+  if (erroLeitura) return naoDeu("ler o chamado", erroLeitura, NAO_LI);
+  if (!t) return { erro: "Chamado não encontrado." };
+  if (!papelAtende(sessao.papel, t.categoria, sessao.equipeManutencao)) return { erro: "Você não atende este setor." };
 
   const novoStatus: StatusChamado = t.status === "aberto" ? "em_analise" : t.status;
-  const { error } = await supabase.from("tickets").update({ responsavel: sessao.id, status: novoStatus }).eq("id", id);
-  if (error) return;
+  const { data: feitos, error } = await supabase.from("tickets").update({ responsavel: sessao.id, status: novoStatus }).eq("id", id).select("id");
+  if (error) return naoDeu("assumir", error, "Não foi possível assumir o chamado. Tente de novo.");
+  // alterar o que a pessoa não pode não dá erro no banco: só volta sem nenhuma linha
+  if (!feitos.length) return { erro: SEM_PERMISSAO };
   await registrarHistorico(supabase, id, sessao.id, "responsavel", t.quem_atende?.nome ?? null, sessao.nome);
   if (novoStatus !== t.status) {
     await registrarHistorico(supabase, id, sessao.id, "status", STATUS_CHAMADO_LABEL[t.status], STATUS_CHAMADO_LABEL[novoStatus]);
   }
   revalidatePath(`/chamados/${id}`);
   revalidatePath("/chamados");
+  return { ok: "O chamado agora é seu." };
 }
 
 export async function atribuirChamado(ticketId: string, _prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
-  const sessao = await getSessao();
+  const sessao = await sessaoPara("/chamados");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const responsavel = texto(fd, "responsavel");
   if (!responsavel || !z.uuid().safeParse(responsavel).success) return { erro: "Escolha o responsável." };
 
   const supabase = await createClient();
-  const { data: t } = await supabase
+  const { data: t, error: erroLeitura } = await supabase
     .from("tickets")
     .select("id, solicitante, responsavel, categoria, status, quem_atende:profiles!tickets_responsavel_fkey(nome)")
     .eq("id", ticketId)
     .maybeSingle();
+  if (erroLeitura) return naoDeu("ler o chamado", erroLeitura, NAO_LI);
   if (!t) return { erro: "Chamado não encontrado." };
   if (!podeAtender(sessao, t)) return { erro: "Você não atende esta categoria." };
 
-  const { data: novo } = await supabase.from("profiles").select("id, nome").eq("id", responsavel).maybeSingle();
-  if (!novo) return { erro: "Responsável não encontrado." };
+  let novo: Awaited<ReturnType<typeof obterAtendente>>;
+  try {
+    novo = await obterAtendente(responsavel);
+  } catch (e) {
+    return naoDeu("conferir o responsável", e, "Não consegui conferir essa pessoa agora. Tente de novo.");
+  }
+  if (!novo) return { erro: "Essa pessoa não atende chamados ou está com o acesso desativado. Escolha outra." };
 
   const novoStatus: StatusChamado = t.status === "aberto" ? "em_analise" : t.status;
-  const { error } = await supabase.from("tickets").update({ responsavel: novo.id, status: novoStatus }).eq("id", ticketId);
-  if (error) return { erro: `Não foi possível atribuir: ${error.message}` };
+  const { data: feitos, error } = await supabase.from("tickets").update({ responsavel: novo.id, status: novoStatus }).eq("id", ticketId).select("id");
+  if (error) return naoDeu("atribuir", error, "Não foi possível atribuir o chamado. Tente de novo.");
+  if (!feitos.length) return { erro: SEM_PERMISSAO };
   await registrarHistorico(supabase, ticketId, sessao.id, "responsavel", t.quem_atende?.nome ?? null, novo.nome);
   if (novoStatus !== t.status) {
     await registrarHistorico(supabase, ticketId, sessao.id, "status", STATUS_CHAMADO_LABEL[t.status], STATUS_CHAMADO_LABEL[novoStatus]);
@@ -247,7 +282,8 @@ export async function atribuirChamado(ticketId: string, _prev: EstadoChamado, fd
 // ---------- status ----------
 
 export async function alterarStatusChamado(ticketId: string, _prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
-  const sessao = await getSessao();
+  const sessao = await sessaoPara("/chamados");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const status = texto(fd, "status");
   const comentario = texto(fd, "comentario");
   const parse = z.enum(Constants.public.Enums.ticket_status).safeParse(status);
@@ -255,11 +291,12 @@ export async function alterarStatusChamado(ticketId: string, _prev: EstadoChamad
   const novo = parse.data;
 
   const supabase = await createClient();
-  const { data: t } = await supabase
+  const { data: t, error: erroLeitura } = await supabase
     .from("tickets")
     .select("id, solicitante, responsavel, categoria, status")
     .eq("id", ticketId)
     .maybeSingle();
+  if (erroLeitura) return naoDeu("ler o chamado", erroLeitura, NAO_LI);
   if (!t) return { erro: "Chamado não encontrado." };
 
   const atendente = podeAtender(sessao, t);
@@ -272,11 +309,17 @@ export async function alterarStatusChamado(ticketId: string, _prev: EstadoChamad
     status: novo,
     resolved_at: novo === "resolvido" ? new Date().toISOString() : novo === "aberto" ? null : undefined,
   };
-  const { error } = await supabase.from("tickets").update(patch).eq("id", ticketId);
-  if (error) return { erro: `Não foi possível alterar: ${error.message}` };
-
+  // o comentário vai antes: se ele falhar, a situação não muda e a pessoa só confirma de novo
   if (comentario) {
-    await supabase.from("ticket_comments").insert({ ticket_id: ticketId, author_id: sessao.id, comentario });
+    const { error } = await supabase.from("ticket_comments").insert({ ticket_id: ticketId, author_id: sessao.id, comentario });
+    if (error) return naoDeu("comentar na mudança de situação", error, "Não foi possível gravar o comentário, e a situação não mudou. Tente de novo.");
+  }
+  const { data: feitos, error } = await supabase.from("tickets").update(patch).eq("id", ticketId).select("id");
+  if (error || !feitos.length) {
+    if (comentario) revalidatePath(`/chamados/${ticketId}`);
+    const jaComentou = comentario ? " O comentário já foi gravado: apague o texto daqui antes de confirmar de novo." : "";
+    if (error) return naoDeu("mudar a situação", error, comentario ? `A situação não mudou.${jaComentou}` : "Não foi possível mudar a situação do chamado. Tente de novo.");
+    return { erro: `${SEM_PERMISSAO}${jaComentou}` };
   }
   await registrarHistorico(supabase, ticketId, sessao.id, "status", STATUS_CHAMADO_LABEL[t.status], STATUS_CHAMADO_LABEL[novo]);
   await registrarAuditoria(supabase, {
