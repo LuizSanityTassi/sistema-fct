@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { Banknote, Building2, ClipboardList, CornerDownLeft, LifeBuoy, Loader2, MessageCircleQuestion, MonitorCog, Search, Store, UserCog, Users, type LucideIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { buscaValida, type GrupoBusca, type TipoBusca } from "@/lib/busca";
-import { telasDaBusca } from "@/lib/nav";
-import { perguntasDoPapel } from "@/lib/perguntas/catalogo";
+import { podeAcessar, telasDaBusca } from "@/lib/nav";
+import { perguntasDaPessoa } from "@/lib/perguntas/catalogo";
 import type { AppRole } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
@@ -57,7 +57,10 @@ export function BuscaRapida({ papel, extras, bloqueios }: { papel: AppRole; extr
       .slice(0, 6);
   }, [termo, itens]);
   // perguntas prontas entram quando há termo (sem termo, a lista de telas já mostra "Perguntas prontas")
-  const todasPerguntas = React.useMemo(() => perguntasDoPapel(papel, bloqueios), [papel, bloqueios]);
+  const todasPerguntas = React.useMemo(
+    () => (podeAcessar(papel, "/perguntas", extras, bloqueios) ? perguntasDaPessoa({ papel, telasExtras: extras ?? [], bloqueios: bloqueios ?? [] }) : []),
+    [papel, extras, bloqueios],
+  );
   const perguntas = React.useMemo(() => {
     const t = normalizar(termo.trim());
     if (!t) return [];

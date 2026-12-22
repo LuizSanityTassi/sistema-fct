@@ -2,11 +2,10 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSessao } from "@/lib/auth/session";
+import { sessaoPara } from "@/lib/auth/session";
 import { conversar, type EventoIa, type FimConversa } from "@/lib/ia/agente";
 import { LIMITE_DIA_PESSOA_USD, LIMITE_MES_TOTAL_USD, MAX_CARACTERES_PERGUNTA, MAX_PERGUNTAS_CONVERSA, modeloDaIa, usoDaResposta, type UsoDaResposta } from "@/lib/ia/config";
 import { ferramentasDe, SISTEMA } from "@/lib/ia/ferramentas";
-import { podeAcessar } from "@/lib/nav";
 import { createClient } from "@/lib/supabase/server";
 
 // Uma pergunta ao assistente: responde em NDJSON (uma linha por evento: texto, status, fim ou erro). A chave da API fica
@@ -32,8 +31,8 @@ function mensagemDeErro(e: unknown) {
 const temTexto = (conteudo: string) => (JSON.parse(conteudo) as { type: string }[]).some((b) => b.type === "text");
 
 export async function POST(req: Request) {
-  const sessao = await getSessao();
-  if (!podeAcessar(sessao.papel, "/assistente", sessao.telasExtras, sessao.bloqueios)) return erro("Você não tem acesso ao assistente.", 403);
+  const sessao = await sessaoPara("/assistente");
+  if (!sessao) return erro("Você não tem acesso ao assistente.", 403);
   if (!process.env.ANTHROPIC_API_KEY) return erro("A IA ainda não foi ligada: falta cadastrar a chave da API.", 503);
   const pedido = PEDIDO.safeParse(await req.json().catch(() => null));
   if (!pedido.success) return erro(`Escreva uma pergunta de até ${MAX_CARACTERES_PERGUNTA} caracteres.`, 400);

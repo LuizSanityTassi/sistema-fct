@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Banknote, Building2, LifeBuoy, MonitorCog, Scale, Users, type LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
-import { AREAS_PERGUNTA, perguntasDoPapel, type AreaPergunta } from "@/lib/perguntas/catalogo";
+import { AREAS_PERGUNTA, perguntasDaPessoa, type AreaPergunta } from "@/lib/perguntas/catalogo";
 
 export const metadata = { title: "Perguntas prontas" };
 
@@ -17,7 +17,7 @@ const ICONE_AREA: Record<AreaPergunta, LucideIcon> = {
 
 export default async function PerguntasPage() {
   const sessao = await exigirAcesso("/perguntas");
-  const perguntas = perguntasDoPapel(sessao.papel, sessao.bloqueios);
+  const perguntas = perguntasDaPessoa(sessao);
   const areas = AREAS_PERGUNTA.filter((a) => perguntas.some((p) => p.area === a));
 
   return (

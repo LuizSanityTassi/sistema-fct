@@ -22,7 +22,7 @@ import { porPeriodo, serieVendas, somar as somarVendas, ultimoDiaVendas, vendasP
 import { LINHAS_DRE, ROTULO_LINHA, type ContasDre } from "@/lib/financeiro/dre-contabil";
 import { podeAcessar } from "@/lib/nav";
 import type { AreaPendencia } from "@/lib/pendencias/central";
-import { perguntasDoPapel } from "@/lib/perguntas/catalogo";
+import { perguntasDaPessoa } from "@/lib/perguntas/catalogo";
 import { AUSENCIA_LABEL } from "@/lib/ponto/calculo";
 import type { Relatorio } from "@/lib/relatorios/csv";
 import { somarMeses } from "@/lib/rh/competencia";
@@ -145,7 +145,7 @@ function mesesEntre(de: string, ate: string) {
 
 /** As consultas que esta pessoa pode pedir, em ordem fixa (a ordem faz parte do que a API guarda em cache). */
 export function ferramentasDe(sessao: Sessao): Ferramenta[] {
-  const relatorios = perguntasDoPapel(sessao.papel, sessao.bloqueios);
+  const relatorios = perguntasDaPessoa(sessao);
   const todas = [
     criar({
       nome: "aso",

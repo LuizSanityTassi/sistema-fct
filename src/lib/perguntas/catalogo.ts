@@ -1,6 +1,7 @@
 // Perguntas prontas: as consultas que o dia a dia mais pede, respondidas na hora com os dados do sistema (sem IA).
 // Módulo puro (tela, Ctrl+K e servidor). Cada pergunta vale para quem abre a tela da área dela (`rota`); o que cada
 // um enxerga nos dados continua sendo o RLS.
+import type { Sessao } from "@/lib/auth/session";
 import { podeAcessar } from "@/lib/nav";
 import type { AppRole } from "@/lib/roles";
 
@@ -140,6 +141,9 @@ export const PERGUNTAS: Pergunta[] = [
 
 export const perguntaPorId = (id: string) => PERGUNTAS.find((p) => p.id === id) ?? null;
 
-/** Perguntas que o papel pode fazer (tem acesso à tela da área). */
-export const podeFazerPergunta = (papel: AppRole, p: Pergunta, bloqueios: readonly string[] = []) => podeAcessar(papel, p.rota, [], bloqueios) && (!p.papeis || p.papeis.includes(papel));
-export const perguntasDoPapel = (papel: AppRole, bloqueios: readonly string[] = []) => PERGUNTAS.filter((p) => podeFazerPergunta(papel, p, bloqueios));
+/** Quem pergunta, com o que decide o acesso às telas: papel, telas liberadas para a pessoa e módulos bloqueados. */
+export type QuemPergunta = Pick<Sessao, "papel" | "telasExtras" | "bloqueios">;
+
+/** A pessoa pode fazer a pergunta? Vale para quem abre a tela da área, pelo papel ou por tela liberada. */
+export const podeFazerPergunta = (quem: QuemPergunta, p: Pergunta) => podeAcessar(quem.papel, p.rota, quem.telasExtras, quem.bloqueios) && (!p.papeis || p.papeis.includes(quem.papel));
+export const perguntasDaPessoa = (quem: QuemPergunta) => PERGUNTAS.filter((p) => podeFazerPergunta(quem, p));
