@@ -3,6 +3,8 @@
 // Pagar"). Na tabela dinâmica a célula só vem preenchida quando o valor muda — as de baixo herdam a de cima. Empresa
 // "fechada" na tabela dinâmica vem numa linha só, com o total e sem os dias: não dá para usar (avisa).
 // Roda no navegador (o arquivo passa de 10 MB; só a soma por dia × grupo × categoria vai para o servidor).
+import { pluralizar } from "@/lib/formatos";
+import { lerNumero } from "@/lib/validacao/numeros";
 
 export type EmpresaFluxo = "VARELA" | "NAZÁRIO";
 export const EMPRESAS_FLUXO: readonly EmpresaFluxo[] = ["VARELA", "NAZÁRIO"];
@@ -44,13 +46,9 @@ export function dataIso(v: unknown): string | null {
   return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : null;
 }
 
-const numero = (v: unknown): number | null => {
-  if (typeof v === "number") return Number.isFinite(v) ? v : null;
-  const t = String(v ?? "").replace(/[R$\s]/g, "");
-  if (!t) return null;
-  const n = Number(/,\d{1,2}$/.test(t) ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, ""));
-  return Number.isFinite(n) ? n : null;
-};
+/** Número do Excel ou texto em português. Célula vazia volta null; texto que não dá para ler volta NaN, para virar aviso. */
+const numero = (v: unknown): number | null => (typeof v === "number" ? v : vazio(v) ? null : (lerNumero(String(v), { casas: null }) ?? Number.NaN));
+const citar = (v: unknown) => `“${String(v).trim().slice(0, 30)}”`;
 
 /** `matriz` = linhas da primeira aba (sheet_to_json com header: 1). */
 export function lerRelatorioPagar(matriz: unknown[][]): RelatorioPagar {
@@ -75,6 +73,7 @@ export function lerRelatorioPagar(matriz: unknown[][]): RelatorioPagar {
   const fechadas: RelatorioPagar["fechadas"] = [];
   const avisos: string[] = [];
   const desconhecidas = new Set<string>();
+  const ilegiveis: string[] = [];
   let totalGeral: number | null = null;
 
   for (let i = iCab + 1; i < matriz.length; i++) {
@@ -82,15 +81,20 @@ export function lerRelatorioPagar(matriz: unknown[][]): RelatorioPagar {
     if (l.every(vazio)) continue;
     if (norm(l[0]).startsWith("TOTAL GERAL")) {
       totalGeral = numero(l[cPagar]);
+      if (Number.isNaN(totalGeral)) {
+        avisos.push(`Não entendi o “Total geral” do relatório (${citar(l[cPagar])}): a soma lida não foi conferida.`);
+        totalGeral = null;
+      }
       continue;
     }
+    const v = numero(l[cPagar]);
+    if (Number.isNaN(v)) ilegiveis.push(`linha ${i + 1} (${citar(l[cPagar])})`);
     // empresa numa linha só, sem data nem departamento: veio fechada (ou é subtotal) — guarda o total para avisar
     if (!vazio(l[cEmp]) && vazio(l[cData]) && (cDep < 0 || vazio(l[cDep]))) {
-      fechadas.push({ empresa: String(l[cEmp]).trim(), total: Math.abs(numero(l[cPagar]) ?? 0) });
+      fechadas.push({ empresa: String(l[cEmp]).trim(), total: Math.abs(v || 0) });
       continue;
     }
     for (let c = 0; c < nivel; c++) if (!vazio(l[c])) atual[c] = l[c];
-    const v = numero(l[cPagar]);
     if (!v) continue;
     const empresa = empresaDoNome(atual[cEmp]);
     if (!empresa) {
@@ -126,6 +130,10 @@ export function lerRelatorioPagar(matriz: unknown[][]): RelatorioPagar {
   });
   for (const f of soFechadas)
     avisos.push(`${empresaDoNome(f.empresa) ?? f.empresa} veio FECHADA no relatório (só o total, ${f.total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}, sem os dias). No Omie, abra o "+" dessa empresa na tabela dinâmica e exporte de novo.`);
+  if (ilegiveis.length) {
+    const lista = [...ilegiveis.slice(0, 5), ...(ilegiveis.length > 5 ? [`mais ${ilegiveis.length - 5}`] : [])];
+    avisos.push(`${pluralizar(ilegiveis.length, "conta ficou", "contas ficaram")} de fora porque não entendi o valor: ${new Intl.ListFormat("pt-BR").format(lista)}.`);
+  }
   if (desconhecidas.size) avisos.push(`Empresa(s) que não são Varela nem Nazário ficaram de fora: ${[...desconhecidas].join(", ")}.`);
   if (totalGeral != null) {
     const lido = empresas.reduce((t, e) => t + e.total, 0) + soFechadas.reduce((t, f) => t + f.total, 0);
