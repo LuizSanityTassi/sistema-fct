@@ -5,8 +5,10 @@ import { z } from "zod";
 import type { ResultadoAcao } from "@/components/layout/confirmar-acao";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
+import { mensagemDoErro } from "@/lib/data/consulta";
 import { sessaoDoRh } from "@/lib/rh/acesso";
-import { BUCKET_DOCUMENTOS, caminhoArquivo, validarArquivo } from "@/lib/rh/arquivos";
+import { caminhoArquivo } from "@/lib/rh/arquivos";
+import { apagarDocumento, guardarDocumento, lerDocumento } from "@/lib/rh/guardar-arquivo";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
 
@@ -52,21 +54,18 @@ export async function enviarDocumento(employeeId: string, _prev: EstadoArquivo, 
     data_documento: texto(fd, "data_documento"),
   });
   const erros = r.success ? {} : errosDoZod(r.error);
-  const arq = validarArquivo(fd.get("arquivo"), true);
-  if (arq.erro) erros.arquivo = arq.erro;
-  if (!r.success || !arq.arquivo) return { erro: "Confira os campos destacados.", erros };
+  const { arquivo, erro: erroArquivo, descartar } = await lerDocumento(fd, { obrigatorio: true });
+  if (erroArquivo) erros.arquivo = erroArquivo;
+  if (!r.success || !arquivo) return { erro: "Confira os campos destacados.", erros };
 
   const supabase = await createClient();
-  const caminho = caminhoArquivo(employeeId, arq.arquivo.name);
-  const { error: erroUpload } = await supabase.storage
-    .from(BUCKET_DOCUMENTOS)
-    .upload(caminho, await arq.arquivo.arrayBuffer(), { contentType: arq.arquivo.type, upsert: false });
-  if (erroUpload) return { erro: `Falha no envio do arquivo: ${erroUpload.message}` };
+  const caminho = caminhoArquivo(employeeId, arquivo.name);
+  if (!(await guardarDocumento(supabase, caminho, arquivo))) return { erro: "Não foi possível guardar o arquivo. Tente de novo." };
 
   const registro = {
     employee_id: employeeId,
     categoria: r.data.categoria,
-    nome: r.data.nome ?? arq.arquivo.name,
+    nome: r.data.nome ?? arquivo.name,
     descricao: r.data.descricao ?? null,
     data_documento: r.data.data_documento ?? null,
     storage_path: caminho,
@@ -75,9 +74,11 @@ export async function enviarDocumento(employeeId: string, _prev: EstadoArquivo, 
   };
   const { data: criado, error } = await supabase.from("employee_documents").insert(registro).select("id").single();
   if (error) {
-    await supabase.storage.from(BUCKET_DOCUMENTOS).remove([caminho]);
-    return { erro: `Não foi possível registrar o documento: ${error.message}` };
+    console.error("[rh/documentos] registrar:", mensagemDoErro(error));
+    await apagarDocumento(supabase, caminho);
+    return { erro: "Não foi possível registrar o documento. Tente de novo." };
   }
+  await descartar();
 
   await registrarAuditoria(supabase, {
     userId: sessao.id,
@@ -95,17 +96,19 @@ export async function enviarDocumento(employeeId: string, _prev: EstadoArquivo, 
 /** O gerente (ou RH) devolve o documento assinado: o arquivo vai para a pasta do funcionário e aparece na ficha. */
 export async function devolverAssinado(documentoId: string, employeeId: string, _prev: EstadoArquivo, fd: FormData): Promise<EstadoArquivo> {
   if (!(await sessaoPara("/rh/assinaturas"))) return { erro: SEM_PERMISSAO };
-  const arq = validarArquivo(fd.get("arquivo"), true);
-  if (!arq.arquivo) return { erro: arq.erro };
+  const { arquivo, erro: erroArquivo, descartar } = await lerDocumento(fd, { obrigatorio: true });
+  if (!arquivo) return { erro: erroArquivo };
   const supabase = await createClient();
-  const caminho = caminhoArquivo(employeeId, arq.arquivo.name, "assinados");
-  const { error: erroUpload } = await supabase.storage.from(BUCKET_DOCUMENTOS).upload(caminho, await arq.arquivo.arrayBuffer(), { contentType: arq.arquivo.type, upsert: false });
-  if (erroUpload) return { erro: "Não foi possível enviar o arquivo. Confira se o funcionário é da sua filial." };
+  const caminho = caminhoArquivo(employeeId, arquivo.name, "assinados");
+  if (!(await guardarDocumento(supabase, caminho, arquivo))) return { erro: "Não foi possível guardar o arquivo. Confira se o funcionário é da sua filial e tente de novo." };
   const { error } = await supabase.rpc("rh_documento_devolver_assinado", { p_documento: documentoId, p_caminho: caminho });
   if (error) {
-    await supabase.storage.from(BUCKET_DOCUMENTOS).remove([caminho]);
-    return { erro: error.code === "P0001" ? error.message : "Não foi possível registrar o documento assinado." };
+    await apagarDocumento(supabase, caminho);
+    if (error.code === "P0001") return { erro: error.message }; // já devolvido, removido ou de outra filial: a frase vem do banco
+    console.error("[rh/documentos] devolver assinado:", mensagemDoErro(error));
+    return { erro: "Não foi possível registrar o documento assinado. Tente de novo." };
   }
+  await descartar();
   revalidatePath(`/rh/funcionarios/${employeeId}`);
   revalidatePath("/rh/documentos");
   revalidatePath("/rh/assinaturas");

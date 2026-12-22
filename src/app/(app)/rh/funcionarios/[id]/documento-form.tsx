@@ -3,9 +3,10 @@
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { CampoArquivo } from "@/components/form/campo-arquivo";
 import { Formulario } from "@/components/form/formulario";
 import { Input } from "@/components/ui/input";
-import { ACCEPT_ARQUIVO } from "@/lib/rh/arquivos";
+import { DOCUMENTO } from "@/lib/arquivos/regras";
 import { CATEGORIA_DOC_LABEL } from "@/lib/rh/rotulos";
 import type { EstadoArquivo } from "../../documentos/actions";
 
@@ -22,8 +23,8 @@ export function DocumentoForm({ action }: Props) {
         <ErroFormulario mensagem={estado.erro} />
         <AvisoSucesso mensagem={estado.ok} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Campo id="doc-arquivo" label="Arquivo" obrigatorio erro={erro("arquivo")} dica="PDF, JPG, PNG ou WebP · até 20 MB">
-            <Input id="doc-arquivo" name="arquivo" type="file" accept={ACCEPT_ARQUIVO} aria-invalid={!!erro("arquivo")} />
+          <Campo id="doc-arquivo" label="Arquivo" obrigatorio erro={erro("arquivo")}>
+            <CampoArquivo id="doc-arquivo" name="arquivo" regra={DOCUMENTO} />
           </Campo>
           <Campo id="doc-categoria" label="Categoria" obrigatorio erro={erro("categoria")}>
             <SelectNativo id="doc-categoria" name="categoria" defaultValue="documento_pessoal" aria-invalid={!!erro("categoria")}>

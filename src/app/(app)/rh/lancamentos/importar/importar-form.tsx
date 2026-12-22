@@ -5,8 +5,10 @@ import { useActionState } from "react";
 import Link from "next/link";
 import { CheckCircle2, CircleAlert, FileSpreadsheet, Upload } from "lucide-react";
 import { Campo, ErroFormulario } from "@/components/form/campo";
+import { CampoArquivo } from "@/components/form/campo-arquivo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PLANILHA } from "@/lib/arquivos/regras";
 import type { EstadoImportacaoRh } from "./actions";
 
 type Props = { action: (prev: EstadoImportacaoRh, fd: FormData) => Promise<EstadoImportacaoRh>; competencia: string };
@@ -32,6 +34,16 @@ export function ImportarRhForm({ action, competencia }: Props) {
     React.startTransition(() => enviar(fd));
   };
   const [temArquivo, setTemArquivo] = React.useState(false);
+  // gravou: a planilha já foi usada e apagada da área de chegada, então o campo volta vazio
+  const [anterior, setAnterior] = React.useState(estado);
+  const [importacoes, setImportacoes] = React.useState(0);
+  if (estado !== anterior) {
+    setAnterior(estado);
+    if (estado.gravado) {
+      setImportacoes(importacoes + 1);
+      setTemArquivo(false);
+    }
+  }
   const a = estado.analise;
   const aGravar = a ? a.novos + a.alterados : 0;
 
@@ -44,15 +56,8 @@ export function ImportarRhForm({ action, competencia }: Props) {
         </p>
         <ErroFormulario mensagem={estado.erro} />
         <div className="mt-3 grid gap-4 sm:grid-cols-[1fr_auto]">
-          <Campo id="arquivo" label="Arquivo (.xlsx)" obrigatorio>
-            <input
-              id="arquivo"
-              name="arquivo"
-              type="file"
-              accept=".xlsx,.xls"
-              onChange={(e) => setTemArquivo((e.target.files?.length ?? 0) > 0)}
-              className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-sm file:text-primary-foreground hover:file:bg-primary/90"
-            />
+          <Campo id="arquivo" label="Arquivo" obrigatorio>
+            <CampoArquivo key={importacoes} id="arquivo" name="arquivo" regra={PLANILHA} aoMudar={(arquivos) => setTemArquivo(arquivos.length > 0)} />
           </Campo>
           <Campo id="competencia" label="Competência" obrigatorio>
             <Input id="competencia" name="competencia" type="month" defaultValue={competencia} className="w-44" />

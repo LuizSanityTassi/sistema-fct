@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { receberArquivo } from "@/lib/arquivos/receber";
+import { erroDoArquivo, PLANILHA } from "@/lib/arquivos/regras";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { SEM_PERMISSAO } from "@/lib/auth/session";
 import { rpcPaginado } from "@/lib/data/dre";
@@ -55,10 +57,11 @@ export async function importarPlanilhaRh(_prev: EstadoImportacaoRh, fd: FormData
   if (!sessao) return { erro: SEM_PERMISSAO };
   const competencia = String(fd.get("competencia") ?? "");
   if (!competenciaValida(competencia)) return { erro: "Escolha a competência (mês) da planilha." };
-  const arquivo = fd.get("arquivo");
-  if (!(arquivo instanceof File) || arquivo.size === 0) return { erro: "Escolha o arquivo da planilha do RH (.xlsx)." };
-  if (arquivo.size > 20 * 1024 * 1024) return { erro: "Arquivo grande demais (máx. 20 MB)." };
-  if (!/\.xlsx?$/i.test(arquivo.name)) return { erro: "Use a planilha em Excel (.xlsx). No Google Planilhas: Arquivo → Fazer download → Microsoft Excel." };
+  const { arquivo, erro: naoChegou, descartar } = await receberArquivo(fd, "arquivo");
+  if (naoChegou) return { erro: naoChegou };
+  if (!arquivo) return { erro: "Escolha o arquivo da planilha do RH (.xlsx)." };
+  const problema = erroDoArquivo(arquivo, PLANILHA);
+  if (problema) return { erro: problema };
   const gravar = fd.get("etapa") === "gravar";
 
   let leitura;
@@ -249,6 +252,7 @@ export async function importarPlanilhaRh(_prev: EstadoImportacaoRh, fd: FormData
     entidade: "folha_lancamentos",
     novo: { competencia, arquivo: arquivo.name, abas: leitura.abas.map((a) => a.nome), novos, alterados, iguais, observacoes: obsGravar.length, nao_encontrados: naoEncontrados.size },
   });
+  await descartar(); // a prévia deixa o arquivo na área de chegada: gravar lê o mesmo
   revalidatePath("/rh/lancamentos");
   return { analise, gravado: { valores: linhas.length, observacoes: obsGravar.length } };
 }

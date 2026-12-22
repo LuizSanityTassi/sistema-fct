@@ -3,9 +3,10 @@
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { CampoArquivo } from "@/components/form/campo-arquivo";
 import { Formulario } from "@/components/form/formulario";
 import { Input } from "@/components/ui/input";
-import { ACCEPT_ARQUIVO } from "@/lib/rh/arquivos";
+import { DOCUMENTO } from "@/lib/arquivos/regras";
 import { ASO_TIPO_LABEL } from "@/lib/rh/rotulos";
 import type { EstadoArquivo } from "../../documentos/actions";
 
@@ -31,8 +32,8 @@ export function AsoForm({ action }: Props) {
               ))}
             </SelectNativo>
           </Campo>
-          <Campo id="aso-arquivo" label="Laudo (opcional)" erro={erro("arquivo")} dica="PDF, JPG, PNG ou WebP · até 20 MB">
-            <Input id="aso-arquivo" name="arquivo" type="file" accept={ACCEPT_ARQUIVO} aria-invalid={!!erro("arquivo")} />
+          <Campo id="aso-arquivo" label="Laudo (opcional)" erro={erro("arquivo")}>
+            <CampoArquivo id="aso-arquivo" name="arquivo" regra={DOCUMENTO} />
           </Campo>
           <Campo id="aso-realizacao" label="Data do exame" obrigatorio erro={erro("data_realizacao")}>
             <Input id="aso-realizacao" name="data_realizacao" type="date" aria-invalid={!!erro("data_realizacao")} />

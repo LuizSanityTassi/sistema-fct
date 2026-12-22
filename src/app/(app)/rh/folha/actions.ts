@@ -9,9 +9,10 @@ import { SEM_PERMISSAO } from "@/lib/auth/session";
 import { emLotes, lerTudo, mensagemDoErro } from "@/lib/data/consulta";
 import { pluralizar } from "@/lib/formatos";
 import { sessaoDoRh } from "@/lib/rh/acesso";
-import { BUCKET_DOCUMENTOS, nomeSeguro, validarArquivo } from "@/lib/rh/arquivos";
+import { nomeSeguro } from "@/lib/rh/arquivos";
 import { calcularFolha } from "@/lib/rh/calculo-folha";
 import { competenciaValida } from "@/lib/rh/competencia";
+import { apagarDocumento, guardarDocumento, lerDocumento } from "@/lib/rh/guardar-arquivo";
 import { createClient } from "@/lib/supabase/server";
 import type { Atualizar } from "@/lib/tipos";
 import { lerNumero } from "@/lib/validacao/numeros";
@@ -267,29 +268,33 @@ export async function alterarStatusFolha(fd: FormData): Promise<ResultadoAcao> {
 export async function enviarHolerite(id: string, _prev: EstadoFolha, fd: FormData): Promise<EstadoFolha> {
   const sessao = await sessaoDoRh("/rh/folha");
   if (!sessao) return { erro: SEM_PERMISSAO };
-  const arq = validarArquivo(fd.get("arquivo"), true);
-  if (arq.erro || !arq.arquivo) return { erro: "Confira o arquivo.", erros: { arquivo: arq.erro ?? "Selecione um arquivo." } };
+  const { arquivo, erro: erroArquivo, descartar } = await lerDocumento(fd, { obrigatorio: true });
+  if (!arquivo) return { erro: "Confira o arquivo.", erros: { arquivo: erroArquivo ?? "Escolha um arquivo." } };
 
   const supabase = await createClient();
-  const { data: registro } = await supabase
+  const { data: registro, error: erroLeitura } = await supabase
     .from("payroll_records")
     .select("id, employee_id, competencia, storage_path")
     .eq("id", id)
     .maybeSingle();
+  if (erroLeitura) {
+    console.error("[rh/folha] ler o registro:", mensagemDoErro(erroLeitura));
+    return { erro: "Não foi possível abrir o registro agora. Tente de novo." };
+  }
   if (!registro) return { erro: "Registro não encontrado." };
 
-  const caminho = `folha/${registro.employee_id}/${registro.competencia}-${crypto.randomUUID()}-${nomeSeguro(arq.arquivo.name)}`;
-  const { error: erroUpload } = await supabase.storage
-    .from(BUCKET_DOCUMENTOS)
-    .upload(caminho, await arq.arquivo.arrayBuffer(), { contentType: arq.arquivo.type, upsert: false });
-  if (erroUpload) return { erro: `Falha no envio: ${erroUpload.message}` };
+  const caminho = `folha/${registro.employee_id}/${registro.competencia}-${crypto.randomUUID()}-${nomeSeguro(arquivo.name)}`;
+  if (!(await guardarDocumento(supabase, caminho, arquivo))) return { erro: "Não foi possível guardar o arquivo. Tente de novo." };
 
-  const { error } = await supabase.from("payroll_records").update({ storage_path: caminho }).eq("id", id);
-  if (error) {
-    await supabase.storage.from(BUCKET_DOCUMENTOS).remove([caminho]);
-    return { erro: `Não foi possível registrar o holerite: ${error.message}` };
+  const { data: salvo, error } = await supabase.from("payroll_records").update({ storage_path: caminho }).eq("id", id).select("id");
+  if (error || !salvo.length) {
+    if (error) console.error("[rh/folha] anexar o holerite:", mensagemDoErro(error));
+    await apagarDocumento(supabase, caminho);
+    return { erro: "Não foi possível registrar o holerite. Tente de novo." };
   }
-  if (registro.storage_path) await supabase.storage.from(BUCKET_DOCUMENTOS).remove([registro.storage_path]);
+  await descartar();
+  // o antigo só sai depois que o novo ficou gravado
+  if (registro.storage_path) await apagarDocumento(supabase, registro.storage_path);
 
   await registrarAuditoria(supabase, {
     userId: sessao.id,

@@ -1,6 +1,7 @@
 // Link de contratação: campos e documentos que a pessoa envia pelo link (sem login).
 // Usado pela página pública (/contratar/[token]) e pela tela do RH (/rh/contratacoes).
 import { randomBytes } from "node:crypto";
+import { DOCUMENTO, type RegraArquivo } from "@/lib/arquivos/regras";
 
 /** Quanto tempo o link fica valendo depois de criado. */
 export const HORAS_VALIDADE_LINK = 72;
@@ -68,8 +69,8 @@ export const DOCUMENTOS_CONTRATACAO = [
 
 export type TipoDocumentoContratacao = (typeof DOCUMENTOS_CONTRATACAO)[number]["tipo"];
 
-export const TIPOS_ARQUIVO_ACEITOS = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
-export const TAMANHO_MAX_ARQUIVO = 8 * 1024 * 1024;
+/** Foto ou PDF, até 8 MB cada um. */
+export const ARQUIVO_CONTRATACAO: RegraArquivo = { ...DOCUMENTO, maximo: 8 * 1024 * 1024 };
 
 export type ArquivoContratacao = { tipo: string; caminho: string; nome: string; tamanho: number; enviado_em: string };
 

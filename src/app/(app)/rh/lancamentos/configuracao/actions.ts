@@ -2,10 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import * as XLSX from "xlsx";
+import { receberArquivos } from "@/lib/arquivos/receber";
+import { erroDoArquivo } from "@/lib/arquivos/regras";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { SEM_PERMISSAO } from "@/lib/auth/session";
 import { carregarEventos } from "@/lib/data/lancamentos-folha";
 import { sessaoDoRh } from "@/lib/rh/acesso";
+import { PLANILHA_DA_CONTABILIDADE } from "@/lib/rh/arquivos";
 import { normalizarNome } from "@/lib/rh/lancamentos";
 import { lerPlanilhaContabilidade } from "@/lib/rh/planilha-contabilidade";
 import { createClient } from "@/lib/supabase/server";
@@ -148,7 +151,6 @@ export type ResultadoPlanilhaCodigos = {
 export type EstadoCodigos = { erro?: string; resultados?: ResultadoPlanilhaCodigos[] };
 
 const MAX_PLANILHAS = 80;
-const MAX_TAMANHO = 2 * 1024 * 1024;
 
 /**
  * Lê as planilhas "RELAÇÃO DE VALORES PARA FOLHA DE PAGAMENTO" da contabilidade (uma por CNPJ) e deixa os CÓDIGOS do
@@ -159,7 +161,8 @@ const MAX_TAMANHO = 2 * 1024 * 1024;
 export async function atualizarCodigosDaContabilidade(_prev: EstadoCodigos, fd: FormData): Promise<EstadoCodigos> {
   const sessao = await sessaoDoRh("/rh/lancamentos");
   if (!sessao) return { erro: SEM_PERMISSAO };
-  const arquivos = fd.getAll("planilhas").filter((f): f is File => f instanceof File && f.size > 0);
+  const { arquivos, erro: naoChegou, descartar } = await receberArquivos(fd, "planilhas");
+  if (naoChegou) return { erro: naoChegou };
   if (!arquivos.length) return { erro: "Escolha as planilhas da contabilidade (.xls ou .xlsx)." };
   if (arquivos.length > MAX_PLANILHAS) return { erro: `Envie até ${MAX_PLANILHAS} planilhas por vez.` };
 
@@ -188,8 +191,9 @@ export async function atualizarCodigosDaContabilidade(_prev: EstadoCodigos, fd: 
   for (const f of arquivos) {
     const r: ResultadoPlanilhaCodigos = { arquivo: f.name, filial: null };
     resultados.push(r);
-    if (!/\.xlsx?$/i.test(f.name) || f.size > MAX_TAMANHO) {
-      r.erro = "envie a planilha do Excel (.xls ou .xlsx) de até 2 MB";
+    const problema = erroDoArquivo(f, PLANILHA_DA_CONTABILIDADE);
+    if (problema) {
+      r.erro = problema;
       continue;
     }
     let p: ReturnType<typeof lerPlanilhaContabilidade>;
@@ -280,6 +284,7 @@ export async function atualizarCodigosDaContabilidade(_prev: EstadoCodigos, fd: 
     entidade: "folha_eventos_filial",
     novo: { planilhas: filiais.map((f) => ({ filial: porId.get(f.branch_id)?.codigo, arquivo: f.arquivo, codigo_dominio: f.codigo_dominio, colunas: f.colunas.length })), matriculas: matriculas.length },
   });
+  await descartar();
   revalidatePath("/rh/lancamentos", "layout");
   return { resultados };
 }
