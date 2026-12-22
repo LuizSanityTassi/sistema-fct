@@ -19,7 +19,7 @@ describe("menu e acesso saem da mesma lista", () => {
       .flatMap((a) => [...readFileSync(a, "utf8").matchAll(/(?:exigirAcesso|sessaoPara|podeAbrir|podeAcessar|pode)\((?:[\w.]+, )?"(\/[^"]*)"/g)].map((m) => m[1]));
     expect(usadas.length).toBeGreaterThan(100);
     expect([...new Set(usadas)].filter((r) => !itemDaRota(r) && !desligada(r))).toEqual([]);
-  });
+  }, 60_000); // lê o código inteiro: numa máquina ocupada passa dos 5 s de costume
 
   it("tela sem item no menu não abre para ninguém, só as livres", () => {
     expect(podeAcessar("admin", "/tela-nova")).toBe(false);

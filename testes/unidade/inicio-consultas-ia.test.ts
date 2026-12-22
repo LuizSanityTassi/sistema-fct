@@ -48,9 +48,13 @@ const funcionario = {
   data_admissao: "2026-11-10", data_desligamento: null, data_nascimento: "1990-01-01",
 };
 let falso: ReturnType<typeof supabaseFalso>;
+let quemPede: AppRole = "admin";
+/** O que o banco entrega em rh_dados_pessoais: tudo para administrador e RH; para os outros, o CPF mascarado. */
+const dadosPessoais = () => ({ observacoes: null, cpf_mascarado: "***.***.**7-25", ...(quemPede === "admin" || quemPede === "rh" ? funcionario : {}) });
 const usar = (o: Opcoes = {}) => {
   banco.atual = falso = supabaseFalso({
     ...o,
+    rpc: { rh_dados_pessoais: dadosPessoais, ...o.rpc },
     tabelas: {
       audit_logs: [],
       branches: [{ id: "loja-1", codigo: "T01", nome: "Loja de teste", regional: null, ativo: true }],
@@ -63,7 +67,10 @@ const usar = (o: Opcoes = {}) => {
 const sessao = (papel: AppRole): Sessao => ({
   id: "00000000-0000-4000-8000-000000000001", email: "pessoa@teste.local", nome: "Quem pergunta", papel, cargo: papel, adminSistema: false, equipeManutencao: false, branchId: null, regional: null, telasExtras: [], bloqueios: [],
 });
-const consultar = (nome: string, entrada: Linha, papel: AppRole = "admin") => ferramentasDe(sessao(papel)).find((f) => f.nome === nome)!.rodar(entrada);
+const consultar = (nome: string, entrada: Linha, papel: AppRole = "admin") => {
+  quemPede = papel;
+  return ferramentasDe(sessao(papel)).find((f) => f.nome === nome)!.rodar(entrada);
+};
 const anotado = () => falso.gravacoes.filter((g) => g.tabela === "audit_logs").flatMap((g) => g.valores);
 
 beforeEach(() => {
