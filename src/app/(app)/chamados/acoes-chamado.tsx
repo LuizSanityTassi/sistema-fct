@@ -121,7 +121,8 @@ export function AlterarStatusChamado({
   // confirmada a mudança, a página volta com outras opções: o diálogo aberto continua com as que tinha
   const [doDialogo, setDoDialogo] = React.useState(opcoes);
   if (opcoes.length === 0 && !aberto) return null;
-  const unica = opcoes.length === 1 ? opcoes[0] : null;
+  const mostradas = aberto ? doDialogo : opcoes;
+  const unica = mostradas.length === 1 ? mostradas[0] : null;
   const rotulo = unica === "resolvido" ? "Concluir" : unica === "cancelado" ? "Cancelar chamado" : unica === "aberto" ? "Reabrir" : "Alterar situação";
 
   return (

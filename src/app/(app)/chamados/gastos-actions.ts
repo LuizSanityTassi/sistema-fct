@@ -169,14 +169,17 @@ async function mudarAprovacao(supabase: Awaited<ReturnType<typeof createClient>>
 }
 
 /** Aprova (ou desfaz a aprovação de) um gasto. Só o subcargo Equipe de manutenção; o banco confere de novo. */
-export async function aprovarGasto(fd: FormData) {
+export async function aprovarGasto(_prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
   const sessao = await getSessao();
-  if (!podeAprovarGastos(sessao)) return;
+  if (!podeAprovarGastos(sessao)) return { erro: "Só a Equipe de manutenção aprova gastos." };
   const g = esquemaVisto.safeParse(Object.fromEntries(fd));
-  if (!g.success) return;
-  await mudarAprovacao(await createClient(), sessao.id, g.data, texto(fd, "desfazer") === "1");
+  if (!g.success) return { erro: "Gasto inválido. Atualize a página e tente de novo." };
+  const desfazer = texto(fd, "desfazer") === "1";
+  const mudou = await mudarAprovacao(await createClient(), sessao.id, g.data, desfazer);
   // mesmo sem mudar nada, a tela volta a mostrar o estado real
   atualizarTelas(g.data.ticket_id);
+  if (!mudou) return { erro: "Nada foi alterado: o gasto mudou depois que a página abriu. Confira os dados atuais e tente de novo." };
+  return { ok: desfazer ? "Aprovação desfeita." : "Gasto aprovado." };
 }
 
 /** Aprova os gastos marcados na aba "Não aprovados". Cada um passa pela mesma conferência do botão Aprovar. */

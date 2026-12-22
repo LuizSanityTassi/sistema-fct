@@ -68,9 +68,8 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
               <AssumirChamado action={assumirChamado.bind(null, t.id, t.responsavel)} atendidoPor={t.quem_atende?.nome ?? null} />
             )}
             <AlterarStatusChamado action={alterarStatusChamado.bind(null, t.id)} statusAtual={t.status} opcoes={transicoes.filter((s) => s !== "resolvido")} />
-            {transicoes.includes("resolvido") && (
-              <AlterarStatusChamado action={alterarStatusChamado.bind(null, t.id)} statusAtual={t.status} opcoes={["resolvido"]} exigeRelato={t.categoria === "manutencao"} />
-            )}
+            {/* sempre montado: se o relato não gravar, o diálogo aberto continua com o texto e o aviso */}
+            <AlterarStatusChamado action={alterarStatusChamado.bind(null, t.id)} statusAtual={t.status} opcoes={transicoes.filter((s) => s === "resolvido")} exigeRelato={t.categoria === "manutencao"} />
           </>
         }
       />

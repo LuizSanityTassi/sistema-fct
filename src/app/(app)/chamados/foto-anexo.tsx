@@ -38,7 +38,7 @@ export function FotoAnexo({ foto, fotos }: { foto: Foto; fotos: Foto[] }) {
       </button>
       <Dialog open={atual !== null} onOpenChange={(aberto) => !aberto && setVendo(null)}>
         <DialogContent
-          className="max-h-dvh overflow-y-auto sm:max-w-[min(56rem,calc(100%-2rem))]"
+          className="max-h-dvh grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-[min(56rem,calc(100%-2rem))]"
           onKeyDown={(e) => {
             if (fotos.length < 2) return;
             if (e.key === "ArrowLeft") andar(-1);

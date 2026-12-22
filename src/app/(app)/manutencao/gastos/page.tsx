@@ -12,6 +12,7 @@ import { mesAtual, podeAprovarGastos, podeExcluirGastos, podeVerGastos, SECAO_GA
 import { ajustarLoja, lerFiltrosListaGastos, listarGastosDaAba, listarLojasComRegional, TAMANHO_PAGINA_GASTOS } from "@/lib/data/gastos";
 import { formatarData, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { aprovarGasto, aprovarGastosEmLote, editarGasto, removerGasto } from "../../chamados/gastos-actions";
+import { AprovarGasto } from "../../chamados/aprovar-gasto";
 import { EditarGasto } from "../../chamados/editar-gasto";
 import { AprovarLote, FORM_LOTE } from "./aprovar-lote";
 
@@ -184,16 +185,14 @@ export default async function GastosPage({ searchParams }: PageProps<"/manutenca
                 <span className="ml-auto font-medium tabular-nums">{formatarMoeda(g.valor)}</span>
                 <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
                   {aba === "pendentes" && podeAprovar && (
-                    <ConfirmarAcao
-                      titulo="Aprovar este gasto?"
-                      descricao={`${nome}. Se o gasto for editado depois, a aprovação cai.`}
-                      rotuloBotao="Aprovar"
+                    <AprovarGasto
+                      gasto={{ id: g.id, ticketId: g.ticketId, secao: g.secao, valor: g.valor, dataGasto: g.dataGasto, descricao: g.descricao, aprovado: false }}
+                      numero={g.numero}
                       action={aprovarGasto}
-                      campos={{ ...visto, desfazer: "0" }}
                     />
                   )}
                   <EditarGasto
-                    gasto={{ id: g.id, secao: g.secao, valor: g.valor, descricao: g.descricao, dataGasto: g.dataGasto }}
+                    gasto={{ id: g.id, secao: g.secao, valor: g.valor, descricao: g.descricao, dataGasto: g.dataGasto, aprovado: g.aprovado }}
                     action={editarGasto.bind(null, g.id)}
                   />
                   {podeExcluir && (

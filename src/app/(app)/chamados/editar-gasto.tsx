@@ -13,7 +13,7 @@ import type { EstadoChamado } from "./actions";
 
 type Acao = (prev: EstadoChamado, fd: FormData) => Promise<EstadoChamado>;
 
-export type GastoEditavel = { id: string; secao: SecaoGasto; valor: number; descricao: string | null; dataGasto: string };
+export type GastoEditavel = { id: string; secao: SecaoGasto; valor: number; descricao: string | null; dataGasto: string; aprovado: boolean };
 
 /** Conteúdo do diálogo: só existe enquanto ele está aberto, então abre sempre com os dados atuais e sem erro antigo. */
 function FormEditarGasto({ gasto, action, fechar }: { gasto: GastoEditavel; action: Acao; fechar: () => void }) {
@@ -38,6 +38,12 @@ function FormEditarGasto({ gasto, action, fechar }: { gasto: GastoEditavel; acti
     <form action={formAction} onSubmit={enviarSemLimpar(formAction)} noValidate className="space-y-4">
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={aviso} />
+      {/* dito antes de salvar: na lista de aprovados o gasto sai da tela junto com este diálogo */}
+      {gasto.aprovado && !aviso && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Este gasto está aprovado. Se você mudar algo, a aprovação é retirada e ele vai para a aba “Não aprovados” até ser aprovado de novo.
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-3">
         <Campo id={`${id}-secao`} label="Seção" obrigatorio erro={estado.erros?.secao}>
           <SelectNativo id={`${id}-secao`} name="secao" value={secao} onChange={(e) => setSecao(e.target.value)}>

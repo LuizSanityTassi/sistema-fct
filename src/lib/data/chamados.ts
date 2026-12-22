@@ -50,6 +50,7 @@ export function lerFiltrosChamados(sp: Record<string, string | string[] | undefi
   const visao = s("visao");
   const status = s("status");
   const prioridade = s("prioridade");
+  const encerrado = ["encerrados", "resolvido", "cancelado"].includes(status);
   return {
     q: s("q") || undefined,
     visao: visao === "meus" || visao === "atendo" ? visao : "todos",
@@ -58,9 +59,10 @@ export function lerFiltrosChamados(sp: Record<string, string | string[] | undefi
     tipo: lerLista(sp, "tipo").filter((t) => /^[a-z_]{2,40}$/.test(t)),
     prioridade: prioridade === "urgente" || Object.hasOwn(PRIORIDADE_LABEL, prioridade) ? (prioridade as PrioridadeChamado | "urgente") : undefined,
     responsavel: s("responsavel") === "sem" ? "sem" : undefined,
-    dias: /^[1-9]\d{0,2}$/.test(s("dias")) ? Number(s("dias")) : undefined,
+    // recortes que vieram de um cartão: caem quando a pessoa troca para uma situação que os contradiz
+    dias: status === "resolvido" && /^[1-9]\d{0,2}$/.test(s("dias")) ? Number(s("dias")) : undefined,
     filial: lerLista(sp, "filial").filter(ehUuid),
-    sla: s("sla") === "estourado" ? "estourado" : undefined,
+    sla: s("sla") === "estourado" && !encerrado ? "estourado" : undefined,
     pagina: Number.isFinite(pagina) && pagina > 0 ? Math.min(pagina, 100_000) : 1,
   };
 }

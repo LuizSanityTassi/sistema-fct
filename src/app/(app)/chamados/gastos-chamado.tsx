@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { DATA_MINIMA_GASTO, SECAO_GASTO_LABEL, SECOES_GASTO, type SecaoGasto } from "@/lib/chamados/gastos";
 import { formatarData, formatarDataHora, formatarMoeda } from "@/lib/formatos";
 import type { EstadoChamado } from "./actions";
+import { AprovarGasto } from "./aprovar-gasto";
 import { EditarGasto } from "./editar-gasto";
 
 type Gasto = {
@@ -48,7 +49,7 @@ export function GastosChamado({
   podeEditar: boolean;
   /** só o subcargo Equipe de manutenção vê os botões de aprovar e de excluir */
   podeAprovar: boolean;
-  aprovar: (fd: FormData) => Promise<void>;
+  aprovar: Acao;
 }) {
   const [estado, formAction] = useActionState(adicionar, {});
   const ref = React.useRef<HTMLFormElement>(null);
@@ -88,23 +89,14 @@ export function GastosChamado({
               <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                 <span className="tabular-nums">{formatarMoeda(g.valor)}</span>
                 {podeAprovar && (
-                  <ConfirmarAcao
-                    titulo={g.aprovado_em ? "Desfazer a aprovação deste gasto?" : "Aprovar este gasto?"}
-                    descricao={`${SECAO_GASTO_LABEL[g.secao] ?? g.secao}: ${formatarMoeda(g.valor)}.${g.aprovado_em ? "" : " Se o gasto for editado depois, a aprovação cai."}`}
-                    rotuloBotao={g.aprovado_em ? "Desfazer aprovação" : "Aprovar"}
-                    rotuloConfirmar={g.aprovado_em ? "Desfazer" : "Aprovar"}
+                  <AprovarGasto
+                    gasto={{ id: g.id, ticketId, secao: g.secao, valor: g.valor, dataGasto: g.data_gasto, descricao: g.descricao, aprovado: !!g.aprovado_em }}
                     action={aprovar}
-                    campos={{ id: g.id, ticket_id: ticketId, desfazer: g.aprovado_em ? "1" : "0",
-                      valor: String(g.valor),
-                      secao: g.secao,
-                      data_gasto: g.data_gasto,
-                      descricao: g.descricao ?? "",
-                    }}
                   />
                 )}
                 {podeEditar && (
                   <EditarGasto
-                    gasto={{ id: g.id, secao: g.secao, valor: g.valor, descricao: g.descricao, dataGasto: g.data_gasto }}
+                    gasto={{ id: g.id, secao: g.secao, valor: g.valor, descricao: g.descricao, dataGasto: g.data_gasto, aprovado: !!g.aprovado_em }}
                     action={editar.bind(null, g.id)}
                   />
                 )}
