@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { ArrowRight, LayoutGrid } from "lucide-react";
+import { Aviso } from "@/components/layout/aviso";
+import { AvisoVerificacaoIncompleta } from "@/components/layout/aviso-pendencias";
 import { Emblema, Onda } from "@/components/layout/marca";
+import { TentarDeNovo } from "@/components/layout/tentar-de-novo";
 import { getSessao } from "@/lib/auth/session";
 import { carregarPendencias } from "@/lib/data/pendencias";
 import { pluralizar } from "@/lib/formatos";
@@ -12,7 +15,9 @@ export const metadata = { title: "Portal de Gestão" };
 /** Tela de entrada: os grupos do menu viram módulos (só os que o perfil abre), cada um com as telas dele. */
 export default async function PortalPage() {
   const sessao = await getSessao();
-  const [modulos, pendencias] = await Promise.all([navParaPapel(sessao.papel, sessao.telasExtras, sessao.bloqueios), carregarPendencias(sessao)]);
+  const modulos = navParaPapel(sessao.papel, sessao.telasExtras, sessao.bloqueios);
+  const central = await carregarPendencias(sessao);
+  const pendencias = central.itens;
   const primeiroNome = sessao.nome.split(" ")[0];
   const hojeTexto = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Sao_Paulo" }).format(new Date());
   const hoje = hojeTexto.charAt(0).toUpperCase() + hojeTexto.slice(1);
@@ -62,6 +67,13 @@ export default async function PortalPage() {
           Procurando uma tela? Aperte <kbd className="rounded border bg-muted px-1.5 py-0.5 font-sans text-[11px]">Ctrl</kbd> + <kbd className="rounded border bg-muted px-1.5 py-0.5 font-sans text-[11px]">K</kbd>
         </p>
       </div>
+
+      <AvisoVerificacaoIncompleta central={central} className="mb-4" />
+      {central.estado === "erro" && (
+        <Aviso tom="atencao" className="mb-4" titulo="Não consegui consultar as pendências" acao={<TentarDeNovo />}>
+          Os módulos abaixo abrem normalmente, mas sem a contagem do que está pendente.
+        </Aviso>
+      )}
 
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {modulos.map((m) => {

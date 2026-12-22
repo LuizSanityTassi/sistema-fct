@@ -1,5 +1,5 @@
 // Texto do aviso que chega no sino quando termina um envio ao Omie (puro, sem banco).
-import type { Severidade } from "@/lib/data/pendencias";
+import type { Severidade } from "@/lib/pendencias/central";
 
 export type ResumoEnvio = {
   total: number;

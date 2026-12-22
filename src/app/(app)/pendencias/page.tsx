@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, CircleCheckBig } from "lucide-react";
+import { ArrowRight, CircleCheckBig, CircleHelp } from "lucide-react";
+import { AvisoVerificacaoIncompleta, PendenciasIndisponiveis } from "@/components/layout/aviso-pendencias";
 import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
-import { carregarPendencias, modulosMonitorados, type AreaPendencia } from "@/lib/data/pendencias";
+import { carregarPendencias } from "@/lib/data/pendencias";
 import { COR_SEVERIDADE, ehNivel, nivelDaPendencia, ROTULO_SEVERIDADE } from "@/lib/pendencias-visual";
 import { NiveisPrioridade, resumirNiveis } from "../dashboard/prioridades";
 
@@ -10,14 +11,15 @@ export const metadata = { title: "Central de pendências" };
 
 export default async function PendenciasPage({ searchParams }: PageProps<"/pendencias">) {
   const [sessao, sp] = await Promise.all([exigirAcesso("/pendencias"), searchParams]);
-  const todas = await carregarPendencias(sessao);
+  const central = await carregarPendencias(sessao);
+  const { itens: todas, modulos } = central;
   const soMinhas = sp.minhas === "1";
-  const area = typeof sp.area === "string" ? (sp.area as AreaPendencia) : "";
-  const nivel = ehNivel(sp.nivel) ? sp.nivel : "";
   const areas = [...new Set(todas.map((p) => p.area))];
+  const area = areas.find((a) => a === sp.area) ?? "";
+  const nivel = ehNivel(sp.nivel) ? sp.nivel : "";
   const lista = todas.filter((p) => (!soMinhas || p.minha) && (!area || p.area === area) && (!nivel || nivelDaPendencia(p) === nivel));
-  const modulos = modulosMonitorados(sessao);
-  const emDia = modulos.filter((m) => !todas.some((p) => p.area === m.area));
+  const emDia = modulos.filter((m) => m.estado === "em_dia");
+  const semVerificar = modulos.filter((m) => m.estado === "nao_verificado");
   const link = (extra: Record<string, string | undefined>) => {
     const q = new URLSearchParams();
     const v = { minhas: soMinhas ? "1" : undefined, area: area || undefined, nivel: nivel || undefined, ...extra };
@@ -27,13 +29,19 @@ export default async function PendenciasPage({ searchParams }: PageProps<"/pende
   };
   const chip = (ativo: boolean) => `rounded-full border px-3 py-1 text-sm ${ativo ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`;
 
+  const cabecalho = <PageHeader eyebrow="Início" titulo="Central de pendências" descricao="O que precisa de ação agora, de todos os módulos que você usa. Clique para abrir a tela já filtrada." />;
+  if (central.estado === "erro")
+    return (
+      <>
+        {cabecalho}
+        <PendenciasIndisponiveis className="rounded-xl border bg-card" />
+      </>
+    );
+
   return (
     <>
-      <PageHeader
-        eyebrow="Início"
-        titulo="Central de pendências"
-        descricao="O que precisa de ação agora, de todos os módulos que você usa. Clique para abrir a tela já filtrada."
-      />
+      {cabecalho}
+      <AvisoVerificacaoIncompleta central={central} className="mb-4" />
 
       <section aria-label="Resumo">
         <NiveisPrioridade resumo={resumirNiveis(todas, modulos)} ativo={nivel} className="mb-4" />
@@ -56,8 +64,18 @@ export default async function PendenciasPage({ searchParams }: PageProps<"/pende
       </nav>
 
       {nivel === "em_dia" ? (
-        emDia.length ? (
+        emDia.length || semVerificar.length ? (
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {semVerificar.map((m) => (
+              <li key={m.area}>
+                <Link href={m.href} className="cartao-interativo group flex items-center gap-3 rounded-xl border border-l-4 border-l-border bg-card px-4 py-3">
+                  <CircleHelp className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="flex-1 text-sm font-semibold">{m.area}</span>
+                  <span className="text-xs text-amber-800">não verificado</span>
+                  <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
+                </Link>
+              </li>
+            ))}
             {emDia.map((m) => (
               <li key={m.area}>
                 <Link href={m.href} className="cartao-interativo group flex items-center gap-3 rounded-xl border border-l-4 border-l-emerald-500 bg-card px-4 py-3">
@@ -77,10 +95,10 @@ export default async function PendenciasPage({ searchParams }: PageProps<"/pende
         )
       ) : lista.length === 0 ? (
         <div className="flex flex-col items-center rounded-xl border bg-card px-6 py-14 text-center">
-          <CircleCheckBig className="mb-3 size-10 text-emerald-600" aria-hidden />
-          <p className="text-base font-semibold">Tudo certo por aqui</p>
+          {central.estado === "parcial" ? <CircleHelp className="mb-3 size-10 text-muted-foreground" aria-hidden /> : <CircleCheckBig className="mb-3 size-10 text-emerald-600" aria-hidden />}
+          <p className="text-base font-semibold">{todas.length ? "Nada nesse filtro" : central.estado === "parcial" ? "Nada pendente no que deu para verificar" : "Tudo certo por aqui"}</p>
           <p className="mt-1 max-w-md text-sm text-muted-foreground">
-            {todas.length ? "Nenhuma pendência nesse filtro." : "Nenhuma pendência nos módulos que você usa. Quando algo precisar de ação, aparece aqui."}
+            {todas.length ? "Nenhuma pendência nesse filtro." : central.estado === "parcial" ? "Parte das consultas falhou; veja o aviso acima." : "Nenhuma pendência nos módulos que você usa. Quando algo precisar de ação, aparece aqui."}
           </p>
         </div>
       ) : (

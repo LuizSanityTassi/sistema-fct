@@ -1,14 +1,16 @@
 // Comparativos do início: o mês até hoje × o mesmo período do mês anterior (contagens e valores) ou a última
 // competência com dados × a anterior (financeiro e folha). Tudo pelo RLS de quem vê; cada cartão só aparece para
-// quem abre a tela dele, e um cartão que falhar não derruba o painel.
+// quem abre a tela dele. Um cartão que falhar não derruba o painel, mas o painel diz qual faltou.
 import type { Sessao } from "@/lib/auth/session";
+import type { LinhaChamado } from "@/lib/chamados/situacoes";
 import { situacaoSla } from "@/lib/chamados/sla";
+import { contar, criarLeitor, dados, lerTudo } from "@/lib/data/consulta";
 import { podeAcessar } from "@/lib/nav";
 import { horaNoBrasil, mesmoDia, metasDoMes, porPeriodo, serieVendas, ultimoDia, ultimoDiaVendas } from "@/lib/data/vendas";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { desdeOInicio, INICIO_OPERACAO, vencimentoMinimoPendencias } from "@/lib/operacao";
 import { createClient } from "@/lib/supabase/server";
-import { diaBrasil, hojeBrasil, mesBrasil, somarMeses } from "@/lib/validacao/datas";
+import { diaBrasil, hojeBrasil, instanteBrasil, mesBrasil, somarMeses } from "@/lib/validacao/datas";
 
 export type Comparativo = {
   id: string;
@@ -63,28 +65,16 @@ function porDia(p: Periodos, itens: { dia: string; valor: number }[]) {
   return Array.from({ length: dias }, (_, i) => r2(mapa.get(`${p.inicio.slice(0, 8)}${String(i + 1).padStart(2, "0")}`) ?? 0));
 }
 
-/** Lê todas as páginas (o PostgREST devolve no máximo 1000 por vez). */
-async function todas<T>(consulta: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>, max = 20_000) {
-  const out: T[] = [];
-  for (let de = 0; de < max; de += 1000) {
-    const { data, error } = await consulta(de, de + 999);
-    if (error) throw new Error(error.message);
-    out.push(...(data ?? []));
-    if ((data ?? []).length < 1000) break;
-  }
-  return out;
-}
-
 const noAtual = (dia: string, p: Periodos) => dia >= p.inicio && dia <= p.hoje;
 const noAnterior = (dia: string, p: Periodos) => dia >= p.inicioAnt && dia <= p.fimAnt;
 const diaDe = (ts: string) => diaBrasil(ts);
 
 async function quebrasDeCaixa(supabase: Cliente, p: Periodos, href: string): Promise<Comparativo[]> {
-  const linhas = await todas<{ dia: string; valor_quebra: number; diferenca: number }>((de, ate) =>
-    supabase.from("caixa_diferencas").select("dia, valor_quebra, diferenca").eq("classe", "quebra").gte("dia", desdeOInicio(p.inicioAnt)).lte("dia", p.hoje).order("dia").range(de, ate),
+  const linhas = await lerTudo<{ dia: string; valor_quebra: number; diferenca: number }>((de, ate) =>
+    supabase.from("caixa_diferencas").select("dia, valor_quebra, diferenca").eq("classe", "quebra").gte("dia", desdeOInicio(p.inicioAnt)).lte("dia", p.hoje).order("id").range(de, ate),
   );
   // a coleta começou em out/2026: antes do 1º dia coletado não há base para comparar
-  const { data: primeira } = await supabase.from("caixa_coletas").select("dia").order("dia").limit(1).maybeSingle();
+  const primeira = await dados(supabase.from("caixa_coletas").select("dia").order("dia").limit(1).maybeSingle());
   const temBase = !!primeira && primeira.dia <= p.fimAnt && p.fimAnt >= INICIO_OPERACAO;
   const soma = (f: (d: string) => boolean) => linhas.filter((l) => f(l.dia));
   const atual = soma((d) => noAtual(d, p));
@@ -140,14 +130,14 @@ async function vendas(): Promise<Comparativo[]> {
 }
 
 async function chamados(supabase: Cliente, p: Periodos): Promise<Comparativo[]> {
-  const linhas = await todas<{ created_at: string; resolved_at: string | null; prioridade: "baixa" | "normal" | "alta" | "critica"; status: string; primeira_resposta_em: string | null }>((de, ate) =>
-    supabase.from("tickets").select("created_at, resolved_at, prioridade, status, primeira_resposta_em").gte("created_at", `${p.inicioAnt}T00:00:00-03:00`).order("created_at").range(de, ate),
+  const linhas = await lerTudo<LinhaChamado>((de, ate) =>
+    supabase.from("tickets").select("created_at, resolved_at, prioridade, status, responsavel, primeira_resposta_em").gte("created_at", instanteBrasil(p.inicioAnt)).order("id").range(de, ate),
   );
   const abertosAtual = linhas.filter((t) => noAtual(diaDe(t.created_at), p));
   const abertosAnt = linhas.filter((t) => noAnterior(diaDe(t.created_at), p));
   const resolvidos = linhas.filter((t) => t.resolved_at && noAtual(diaDe(t.resolved_at), p)).length;
   const pctSla = (l: typeof linhas) => {
-    const avaliados = l.map((t) => situacaoSla(t as Parameters<typeof situacaoSla>[0]).estado).filter((e) => e !== "no_prazo" && e !== "perto" && e !== "encerrado");
+    const avaliados = l.map((t) => situacaoSla(t).estado).filter((e) => e !== "no_prazo" && e !== "perto" && e !== "encerrado");
     return avaliados.length ? (100 * avaliados.filter((e) => e === "respondido").length) / avaliados.length : null;
   };
   const slaAtual = pctSla(abertosAtual);
@@ -183,15 +173,14 @@ async function chamados(supabase: Cliente, p: Periodos): Promise<Comparativo[]> 
 }
 
 async function conciliacao(supabase: Cliente, p: Periodos): Promise<Comparativo[]> {
-  const [{ data: concs }, novasPorDia, { count: abertas }, { data: primeira }] = await Promise.all([
+  const [lista, novasPorDia, abertas, primeira] = await Promise.all([
     // só as rodadas do robô (criado_por nulo): as feitas à mão cobrem outros períodos e arquivos e distorciam o cartão
-    supabase.from("conc_conciliacoes").select("pct_bateu, qtd_trier, criado_em, fil_min, fil_max").is("criado_por", null).order("criado_em", { ascending: false }).limit(40),
-    supabase.rpc("conc_pendencias_novas", { p_de: `${desdeOInicio(p.inicioAnt)}T00:00:00-03:00` }),
-    supabase.from("conc_pendencias").select("chave", { count: "exact", head: true }).in("status", ["pendente", "em_analise"]).gte("vencimento", vencimentoMinimoPendencias()),
-    supabase.from("conc_conciliacoes").select("criado_em").order("criado_em").limit(1).maybeSingle(),
+    dados(supabase.from("conc_conciliacoes").select("pct_bateu, qtd_trier, criado_em, fil_min, fil_max").is("criado_por", null).order("criado_em", { ascending: false }).limit(40)),
+    dados(supabase.rpc("conc_pendencias_novas", { p_de: instanteBrasil(desdeOInicio(p.inicioAnt)) })),
+    contar(supabase.from("conc_pendencias").select("chave", { count: "exact", head: true }).in("status", ["pendente", "em_analise"]).gte("vencimento", vencimentoMinimoPendencias())),
+    dados(supabase.from("conc_conciliacoes").select("criado_em").order("criado_em").limit(1).maybeSingle()),
   ]);
-  if (novasPorDia.error) throw new Error(novasPorDia.error.message);
-  const novas = (novasPorDia.data ?? []).map((l) => ({ dia: l.dia, valor: Number(l.qtd) }));
+  const novas = novasPorDia.map((l) => ({ dia: l.dia, valor: Number(l.qtd) }));
   const novasEm = (noPeriodo: (dia: string) => boolean) => novas.filter((x) => noPeriodo(x.dia));
   const somaNovas = (linhas: typeof novas) => linhas.reduce((s, x) => s + x.valor, 0);
   // sem conciliação antes do fim do período anterior não há base (o módulo começou depois)
@@ -199,7 +188,6 @@ async function conciliacao(supabase: Cliente, p: Periodos): Promise<Comparativo[
   const cards: Comparativo[] = [];
   // o robô concilia por faixa (Varela 1–112, Itajaí 201–205, Nazário 301–504): a rede é a última de cada faixa,
   // pesada pelos títulos do Trier (pegar só a última por empresa deixava a Varela com o número de Itajaí)
-  const lista = concs ?? [];
   const porFaixa = new Map<string, typeof lista>();
   for (const c of lista) {
     const k = `${c.fil_min}-${c.fil_max}`;
@@ -242,7 +230,7 @@ async function conciliacao(supabase: Cliente, p: Periodos): Promise<Comparativo[
     melhor: "menor",
     periodo: p.rotulo,
     comparadoCom: p.rotuloAnt,
-    nota: `${abertas ?? 0} em aberto agora`,
+    nota: `${abertas.toLocaleString("pt-BR")} em aberto agora`,
     serie: porDia(p, novasEm((d) => noAtual(d, p))),
   });
   return cards;
@@ -250,12 +238,8 @@ async function conciliacao(supabase: Cliente, p: Periodos): Promise<Comparativo[
 
 async function financeiro(supabase: Cliente): Promise<Comparativo[]> {
   const desde = somarMeses(mesBrasil(), -6);
-  const linhas = await todas<{ competencia: string | null; tipo: "receber" | "pagar" | null; total: number | null }>((de, ate) =>
-    supabase
-      .from("fin_resumo_mensal")
-      .select("competencia, tipo, total")
-      .gte("competencia", desde)
-      .range(de, ate),
+  const linhas = await lerTudo<{ competencia: string | null; tipo: "receber" | "pagar" | null; total: number | null }>((de, ate) =>
+    supabase.from("fin_resumo_mensal").select("competencia, tipo, total").gte("competencia", desde).order("competencia").order("tipo").order("branch_id").range(de, ate),
   );
   const porMes = new Map<string, { receber: number; pagar: number }>();
   for (const l of linhas) {
@@ -290,8 +274,8 @@ async function financeiro(supabase: Cliente): Promise<Comparativo[]> {
 
 async function folha(supabase: Cliente, p: Periodos): Promise<Comparativo[]> {
   const comps = [p.competencia, p.inicioAnt.slice(0, 7)];
-  const linhas = await todas<{ competencia: string; valor_liquido: number }>((de, ate) =>
-    supabase.from("payroll_records").select("competencia, valor_liquido").in("competencia", comps).range(de, ate),
+  const linhas = await lerTudo<{ competencia: string; valor_liquido: number }>((de, ate) =>
+    supabase.from("payroll_records").select("competencia, valor_liquido").in("competencia", comps).order("id").range(de, ate),
   );
   const soma = (c: string) => linhas.filter((l) => l.competencia === c);
   const atual = soma(comps[0]);
@@ -315,9 +299,9 @@ async function folha(supabase: Cliente, p: Periodos): Promise<Comparativo[]> {
 
 async function pessoal(supabase: Cliente, p: Periodos): Promise<Comparativo[]> {
   const [adm, desl] = await Promise.all([
-    todas<{ data_admissao: string | null }>((de, ate) => supabase.from("employees").select("data_admissao").gte("data_admissao", p.inicioAnt).lte("data_admissao", p.hoje).range(de, ate)),
-    todas<{ data_desligamento: string | null }>((de, ate) =>
-      supabase.from("employees").select("data_desligamento").gte("data_desligamento", p.inicioAnt).lte("data_desligamento", p.hoje).range(de, ate),
+    lerTudo<{ data_admissao: string | null }>((de, ate) => supabase.from("employees").select("data_admissao").gte("data_admissao", p.inicioAnt).lte("data_admissao", p.hoje).order("id").range(de, ate)),
+    lerTudo<{ data_desligamento: string | null }>((de, ate) =>
+      supabase.from("employees").select("data_desligamento").gte("data_desligamento", p.inicioAnt).lte("data_desligamento", p.hoje).order("id").range(de, ate),
     ),
   ]);
   const dAtual = desl.filter((x) => x.data_desligamento && noAtual(x.data_desligamento, p)).length;
@@ -340,26 +324,23 @@ async function pessoal(supabase: Cliente, p: Periodos): Promise<Comparativo[]> {
 
 const ORDEM_CARTOES = ["venda", "caixa", "conc-auto", "resultado", "conc-pend", "chamados", "sla", "folha", "admissoes"];
 
-export async function carregarComparativos(sessao: Sessao): Promise<Comparativo[]> {
+/** Os cartões que deram certo e o nome do que não deu para consultar. */
+export async function carregarComparativos(sessao: Sessao): Promise<{ cartoes: Comparativo[]; falhas: string[] }> {
   const supabase = await createClient();
   const p = periodos();
   const pode = (rota: string) => podeAcessar(sessao.papel, rota, sessao.telasExtras, sessao.bloqueios);
-  const fontes: Promise<Comparativo[]>[] = [];
-  if (pode("/vendas")) fontes.push(vendas());
-  if (pode("/financeiro/diferenca-caixa")) fontes.push(quebrasDeCaixa(supabase, p, "/financeiro/diferenca-caixa"));
-  else if (sessao.papel === "gerente" || sessao.papel === "coordenador") fontes.push(quebrasDeCaixa(supabase, p, "/caixa"));
-  if (pode("/conciliacao")) fontes.push(conciliacao(supabase, p));
-  if (pode("/financeiro")) fontes.push(financeiro(supabase));
-  if (pode("/rh/folha")) fontes.push(folha(supabase, p));
-  if (pode("/rh/funcionarios")) fontes.push(pessoal(supabase, p));
-  if (pode("/chamados")) fontes.push(chamados(supabase, p));
-  const resultados = await Promise.allSettled(fontes);
-  const cards = resultados.flatMap((r) => {
-    if (r.status === "fulfilled") return r.value;
-    console.error("[dashboard] comparativo:", r.reason instanceof Error ? r.reason.message : r.reason);
-    return [];
-  });
+  const { falhas, ler } = criarLeitor("dashboard, comparativo");
+  const fontes: Promise<Comparativo[] | null>[] = [];
+  if (pode("/vendas")) fontes.push(ler("venda do mês", vendas));
+  if (pode("/financeiro/diferenca-caixa")) fontes.push(ler("quebras de caixa", () => quebrasDeCaixa(supabase, p, "/financeiro/diferenca-caixa")));
+  else if (sessao.papel === "gerente" || sessao.papel === "coordenador") fontes.push(ler("quebras de caixa", () => quebrasDeCaixa(supabase, p, "/caixa")));
+  if (pode("/conciliacao")) fontes.push(ler("conciliação", () => conciliacao(supabase, p)));
+  if (pode("/financeiro")) fontes.push(ler("resultado do mês", () => financeiro(supabase)));
+  if (pode("/rh/folha")) fontes.push(ler("folha", () => folha(supabase, p)));
+  if (pode("/rh/funcionarios")) fontes.push(ler("admissões", () => pessoal(supabase, p)));
+  if (pode("/chamados")) fontes.push(ler("chamados", () => chamados(supabase, p)));
+  const cartoes = (await Promise.all(fontes)).flatMap((c) => c ?? []);
   // o que mais pesa para quem decide vem primeiro
   const posicao = (id: string) => ORDEM_CARTOES.indexOf(id) + 1 || ORDEM_CARTOES.length + 1;
-  return cards.sort((a, b) => posicao(a.id) - posicao(b.id));
+  return { cartoes: cartoes.sort((a, b) => posicao(a.id) - posicao(b.id)), falhas };
 }

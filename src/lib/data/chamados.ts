@@ -1,3 +1,4 @@
+import { contar } from "@/lib/data/consulta";
 import { ehUuid } from "@/lib/data/filiais";
 import { createClient } from "@/lib/supabase/server";
 import { PRIORIDADE_LABEL, type CategoriaChamado, type PrioridadeChamado } from "@/lib/chamados/rotulos";
@@ -86,11 +87,7 @@ export const CARTOES_CHAMADOS = ["sla_estourado", "sem_responsavel", "em_andamen
 export async function resumoChamados() {
   const supabase = await createClient();
   const contagens = await Promise.all(
-    CARTOES_CHAMADOS.map(async (situacao) => {
-      const { count, error } = await filtrarSituacao(supabase.from("tickets").select("id", { count: "exact", head: true }), situacao);
-      if (error) throw error;
-      return [situacao, count ?? 0] as const;
-    }),
+    CARTOES_CHAMADOS.map(async (situacao) => [situacao, await contar(filtrarSituacao(supabase.from("tickets").select("id", { count: "exact", head: true }), situacao))] as const),
   );
   return Object.fromEntries(contagens) as Record<(typeof CARTOES_CHAMADOS)[number], number>;
 }

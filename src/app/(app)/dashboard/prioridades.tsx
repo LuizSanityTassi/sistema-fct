@@ -3,7 +3,7 @@ import { CircleCheckBig, Clock, OctagonAlert, TriangleAlert, type LucideIcon } f
 import { cn } from "cn";
 import { SetaLink } from "@/components/layout/seta-link";
 import { Status } from "@/components/layout/status";
-import type { AreaPendencia, Pendencia } from "@/lib/data/pendencias";
+import type { ModuloCentral, Pendencia } from "@/lib/pendencias/central";
 import { nivelDaPendencia, ORDEM_NIVEL, ROTULO_NIVEL, TOM_NIVEL, type NivelPrioridade } from "@/lib/pendencias-visual";
 import { pluralizar } from "@/lib/formatos";
 import { TEXTO } from "@/lib/tons";
@@ -13,12 +13,18 @@ const BORDA_NIVEL: Record<NivelPrioridade, string> = { critico: "border-t-red-60
 
 export type ResumoNivel = { nivel: NivelPrioridade; quantidade: number; texto: string; unidade: string };
 
-/** O número de cada nível é de assuntos (e não a soma dos itens): uma mesma quebra pode estar em mais de um assunto. */
-export function resumirNiveis(pendencias: Pendencia[], modulos: { area: AreaPendencia }[]): ResumoNivel[] {
-  const comPendencia = new Set(pendencias.map((p) => p.area));
-  const emDia = modulos.filter((m) => !comPendencia.has(m.area)).map((m) => m.area);
+/**
+ * O número de cada nível é de assuntos (e não a soma dos itens): uma mesma quebra pode estar em mais de um assunto.
+ * "Em dia" só conta módulo com todas as verificações feitas; o que não deu para verificar é dito à parte.
+ */
+export function resumirNiveis(pendencias: Pendencia[], modulos: Pick<ModuloCentral, "area" | "estado">[]): ResumoNivel[] {
+  const noEstado = (estado: ModuloCentral["estado"]) => modulos.filter((m) => m.estado === estado).map((m) => m.area);
+  const [emDia, semVerificar] = [noEstado("em_dia"), noEstado("nao_verificado")];
   return ORDEM_NIVEL.map((nivel) => {
-    if (nivel === "em_dia") return { nivel, quantidade: emDia.length, texto: emDia.join(", ") || "Nenhum módulo sem pendência", unidade: emDia.length === 1 ? "módulo" : "módulos" };
+    if (nivel === "em_dia") {
+      const texto = [emDia.join(", ") || (semVerificar.length ? "" : "Nenhum módulo sem pendência"), semVerificar.length ? `não verificado: ${semVerificar.join(", ")}` : ""].filter(Boolean).join(" · ");
+      return { nivel, quantidade: emDia.length, texto, unidade: emDia.length === 1 ? "módulo" : "módulos" };
+    }
     const itens = pendencias.filter((p) => nivelDaPendencia(p) === nivel);
     return { nivel, quantidade: itens.length, texto: itens[0] ? `${itens[0].titulo}${itens.length > 1 ? ` e mais ${itens.length - 1}` : ""}` : "Nada aqui agora", unidade: itens.length === 1 ? "assunto" : "assuntos" };
   });

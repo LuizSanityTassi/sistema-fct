@@ -8,7 +8,7 @@ import { TabelaFiliais } from "@/app/(app)/dashboard/desempenho-filiais";
 import { ListaPrioridades, NiveisPrioridade, resumirNiveis } from "@/app/(app)/dashboard/prioridades";
 import { ResumoExecutivo } from "@/app/(app)/dashboard/resumo-executivo";
 import type { LinhaFilialOperacao } from "@/lib/data/dashboard-filiais";
-import type { Pendencia } from "@/lib/data/pendencias";
+import type { Pendencia } from "@/lib/pendencias/central";
 import { BadgeAtivo, BadgeStatusFuncionario } from "@/components/layout/badge-status";
 import { BarrasDuplas, ColunasResultado } from "@/components/graficos";
 import { PageHeader } from "@/components/layout/page-header";
@@ -174,11 +174,11 @@ export default function VitrinePage() {
       />
       <div className="mb-8 grid gap-4 lg:grid-cols-3">
         <Painel id="v-prioridades" titulo={<span className="text-base">Central de prioridades</span>} descricao="O que precisa da sua atenção. Clique em um nível para abrir a lista filtrada." acao={<LinkPainel href="#t-botoes">Ver todas (4)</LinkPainel>} className="lg:col-span-2">
-          <NiveisPrioridade resumo={resumirNiveis(PENDENCIAS_VITRINE, [{ area: "Caixa" }, { area: "DDA x Trier" }, { area: "Folha" }, { area: "Chamados" }, { area: "Ponto" }])} className="px-5 pb-4" />
+          <NiveisPrioridade resumo={resumirNiveis(PENDENCIAS_VITRINE, [{ area: "Caixa", estado: "com_pendencias" }, { area: "DDA x Trier", estado: "com_pendencias" }, { area: "Folha", estado: "em_dia" }, { area: "Chamados", estado: "em_dia" }, { area: "Ponto", estado: "nao_verificado" }])} className="px-5 pb-4" />
           <ListaPrioridades pendencias={PENDENCIAS_VITRINE} />
         </Painel>
         <Painel id="v-sem-prioridades" titulo={<span className="text-base">Sem nada pendente</span>} descricao="Os níveis apagados, sem cor">
-          <NiveisPrioridade resumo={resumirNiveis([], [{ area: "Caixa" }, { area: "Folha" }])} className="px-5 pb-4 lg:grid-cols-2!" />
+          <NiveisPrioridade resumo={resumirNiveis([], [{ area: "Caixa", estado: "em_dia" }, { area: "Folha", estado: "em_dia" }])} className="px-5 pb-4 lg:grid-cols-2!" />
         </Painel>
       </div>
       <div className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

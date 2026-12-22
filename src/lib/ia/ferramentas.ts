@@ -8,18 +8,20 @@ import type { Sessao } from "@/lib/auth/session";
 import { dadosAnalise } from "@/lib/data/analise";
 import { carregarFiliaisOperacao, REGRA_STATUS, ROTULO_STATUS } from "@/lib/data/dashboard-filiais";
 import { dreDoPeriodo, lerEscopo } from "@/lib/data/dre";
-import { listarAsos, listarDocumentos } from "@/lib/data/documentos";
+import { carregarAso } from "@/lib/data/aso";
+import { listarDocumentos } from "@/lib/data/documentos";
 import { contas, empresasDre, juntarMapas, lancamentosDre, somar as somarDre } from "@/lib/data/dre-contabil";
 import { contarSemRegistro, listarFolha, resumoFolha } from "@/lib/data/folha";
 import { contarPorStatus, listarFuncionarios, listarSalarios, obterFuncionario } from "@/lib/data/funcionarios";
 import { carregarCompetencia } from "@/lib/data/lancamentos-folha";
-import { carregarPendencias, type AreaPendencia } from "@/lib/data/pendencias";
+import { carregarPendencias } from "@/lib/data/pendencias";
 import { responderPergunta } from "@/lib/data/perguntas";
 import { listarAusencias, listarEquipe } from "@/lib/data/ponto";
 import { montarRelatorioPonto } from "@/lib/data/ponto-relatorios";
 import { porPeriodo, serieVendas, somar as somarVendas, ultimoDiaVendas, vendasPorFilial, type MetricasVendas } from "@/lib/data/vendas";
 import { LINHAS_DRE, ROTULO_LINHA, type ContasDre } from "@/lib/financeiro/dre-contabil";
 import { podeAcessar } from "@/lib/nav";
+import type { AreaPendencia } from "@/lib/pendencias/central";
 import { perguntasDoPapel } from "@/lib/perguntas/catalogo";
 import { AUSENCIA_LABEL } from "@/lib/ponto/calculo";
 import type { Relatorio } from "@/lib/relatorios/csv";
@@ -148,20 +150,29 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
       nome: "aso",
       rota: "/rh/aso",
       status: "Consultando os ASOs",
-      descricao: "ASOs (exames ocupacionais) cadastrados: funcionário, filial, tipo, data e validade. Quem não tem nenhum ASO aparece no relatório pronto aso-pendente.",
+      descricao: "Situação do ASO (exame ocupacional) de cada funcionário em atividade: filial, situação, tipo, data e validade do exame que vale, e quantos funcionários há em cada situação.",
       esquema: z.object({
-        situacao: z.enum(["vencidos", "proximos", "validos", "todos"]).optional().describe("proximos = vencem em até 30 dias. Padrão: todos."),
+        situacao: z.enum(["vencido", "sem_aso", "vencendo", "sem_validade", "valido", "todos"]).optional().describe("vencendo = vence em até 30 dias; sem_aso = nenhum exame registrado; sem_validade = exame sem a data de validade. Padrão: todos."),
         filial: CODIGO_FILIAL.optional(),
         busca: z.string().max(60).optional().describe("Parte do nome do funcionário."),
         pagina: z.number().int().min(1).optional(),
       }),
       executar: async ({ situacao, filial, busca, pagina }) => {
-        const r = await listarAsos({ situacao: situacao ?? "todos", filial: filial ? (await idDaFilial(filial)).id : undefined, q: busca, pagina: pagina ?? 1 });
+        const r = await carregarAso({ situacao: situacao ?? "todos", filial: filial ? (await idDaFilial(filial)).id : undefined, q: busca, pagina: pagina ?? 1 });
         return {
+          funcionarios_por_situacao: r.resumo,
           total: r.total,
           pagina: r.pagina,
           paginas: r.paginas,
-          asos: r.itens.map((a) => ({ funcionario: a.employees.nome, filial: a.employees.branches?.codigo ?? null, tipo: a.tipo, realizado_em: a.data_realizacao, validade: a.data_validade, observacoes: a.observacoes })),
+          funcionarios: r.itens.map((l) => ({
+            funcionario: l.funcionario.nome,
+            filial: l.funcionario.branches?.codigo ?? null,
+            situacao: l.situacao,
+            tipo: l.exame?.tipo ?? null,
+            realizado_em: l.exame?.data_realizacao ?? null,
+            validade: l.exame?.data_validade ?? null,
+            observacoes: l.exame?.observacoes ?? null,
+          })),
         };
       },
     }),
@@ -314,7 +325,15 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
       status: "Olhando a central de pendências",
       descricao: "O que precisa de ação agora em todos os módulos que a pessoa acompanha (caixa, conciliação, DRE, chamados, coordenação, RH, folha e ponto), com quantidade e gravidade.",
       esquema: z.object({}),
-      executar: async () => (await carregarPendencias(sessao)).filter((p) => !AREAS_FORA.has(p.area)).map((p) => ({ area: p.area, gravidade: p.severidade, titulo: p.titulo, detalhe: p.detalhe, quantidade: p.quantidade, prazo: p.prazo, e_da_pessoa: p.minha })),
+      executar: async () => {
+        const central = await carregarPendencias(sessao);
+        const falhas = central.falhas.filter((f) => !AREAS_FORA.has(f.area));
+        return {
+          pendencias: central.itens.filter((p) => !AREAS_FORA.has(p.area)).map((p) => ({ area: p.area, gravidade: p.severidade, titulo: p.titulo, detalhe: p.detalhe, quantidade: p.quantidade, prazo: p.prazo, e_da_pessoa: p.minha })),
+          modulos_sem_pendencia: central.modulos.filter((m) => m.estado === "em_dia").map((m) => m.area),
+          nao_verificado: falhas.length ? { aviso: "Estas consultas falharam. Diga à pessoa que não deu para verificar; não diga que está em dia.", itens: falhas } : undefined,
+        };
+      },
     }),
     criar({
       nome: "documentos_funcionarios",
