@@ -120,6 +120,16 @@ async function matriz(db, tickets, leitura, conferirHistorico) {
   return out;
 }
 
+/** Para cada pessoa, os nomes que ela enxerga em profiles. */
+async function pessoas(db) {
+  const out = {};
+  for (const nome of Object.keys(PESSOAS)) {
+    const r = await como(db, nome, "select id from public.profiles");
+    out[nome] = (Array.isArray(r) ? r : []).map((x) => Object.keys(U).find((k) => U[k] === x.id)).sort();
+  }
+  return out;
+}
+
 async function cenario(db) {
   const tickets = {
     manut1: await chamado(db),
@@ -135,17 +145,20 @@ async function cenario(db) {
   return tickets;
 }
 
-let db, mAntes, mDepois, mAntesLeitura, mDepoisLeitura, copia;
+let db, mAntes, mDepois, mAntesLeitura, mDepoisLeitura, pAntes, pDepois, copia;
 before(async () => {
   db = await criarBanco();
   const tickets = await cenario(db);
   await db.exec("alter table public.tickets disable trigger t_ticket_upd; update public.tickets set created_at = now() - interval '9 days', updated_at = now() - interval '5 days'; alter table public.tickets enable trigger t_ticket_upd;");
   mAntes = await matriz(db, tickets, false, false);
   mAntesLeitura = await matriz(db, tickets, true, false);
+  pAntes = await pessoas(db);
+  await db.exec("insert into public.wpp_fila (grupo_jid, mensagem, criado_em, tentativas) values ('g', 'abandonado', now(), 5), ('g', 'antigo', now() - interval '20 days', 0), ('g', 'na vez', now(), 1)");
   copia = (await db.query("select id, created_at, updated_at from public.tickets order by id")).rows;
   await db.exec(`begin; ${MIGRACAO} commit;`);
   mDepois = await matriz(db, tickets, false, true);
   mDepoisLeitura = await matriz(db, tickets, true, true);
+  pDepois = await pessoas(db);
 });
 
 test("o prazo dos chamados que já existem começa na abertura e a ordem da lista não muda", async () => {
@@ -176,6 +189,17 @@ test("ninguém mais ganha nem perde chamado", () => {
   for (const [a, d] of [[mAntes, mDepois], [mAntesLeitura, mDepoisLeitura]])
     for (const nome of outros) assert.deepEqual(d[nome], a[nome].filter((t) => t !== "manutSemLoja" || d[nome].includes(t)), nome);
   assert.ok(mDepoisLeitura.diretorCompras.includes("compras1"));
+});
+
+test("os nomes de pessoas que cada um enxerga não mudam", () => {
+  assert.ok(pAntes.financeiro.includes("gerente1") && pAntes.gerente1.includes("admin"));
+  assert.deepEqual(pDepois, pAntes);
+});
+
+test("o que o agente do WhatsApp já tinha abandonado não volta a sair", async () => {
+  const r = await db.query("select mensagem, tentativas from public.wpp_fila where grupo_jid = 'g' order by mensagem");
+  assert.deepEqual(r.rows.map((l) => [l.mensagem, l.tentativas]), [["abandonado", 8], ["antigo", 8], ["na vez", 1]]);
+  await db.exec("delete from public.wpp_fila where grupo_jid = 'g'");
 });
 
 test("abrir chamado devolve a linha para todos os perfis ativos", async () => {

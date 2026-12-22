@@ -6,8 +6,14 @@
 -- 5. Histórico e anexo saem com o autor verdadeiro.
 -- 6. Quem atende passa a ver os colegas do setor em "Atribuir a" (antes só apareciam os perfis que a pessoa já enxergava).
 -- 7. Fila do WhatsApp: reserva para não mandar duas vezes, nova tentativa com espera e nada de chamado já encerrado.
--- Aplicar ANTES de publicar o código que usa prazo_desde e wpp_reservar_fila. O código anterior continua funcionando com ela.
+-- 8. Os nomes de pessoas que cada um enxerga não mudam (prof_sel dependia de quem vê o chamado).
+-- Aplicar ANTES de publicar o código que usa prazo_desde e wpp_reservar_fila, numa transação só e em horário calmo.
+-- O código anterior continua funcionando com ela; só o chamado reaberto aparece com o prazo estourado até o código novo entrar.
 -- Para desfazer: supabase/reverter/0224_chamados_acesso_e_prazo.sql
+
+-- Se alguma consulta longa estiver usando estas tabelas, desiste em 5 s em vez de parar o portal: é só rodar de novo.
+set local lock_timeout = '5s';
+lock table public.profiles, public.ticket_history, public.ticket_comments, public.ticket_attachments, public.tickets, public.wpp_fila in access exclusive mode;
 
 -- ---------- quem é a pessoa ----------
 
@@ -90,6 +96,35 @@ returns boolean language sql stable security definer set search_path = private, 
     )
   );
 $$;
+
+/* A pessoa aparece em algum chamado do alcance de quem consulta? É a regra que pode_ver_ticket tinha até aqui: conciliação e
+   fluxo de caixa dependem dela para mostrar nomes e escolher responsáveis. Só mostra a pessoa, nunca o chamado. */
+create or replace function private.pessoa_em_chamado(p uuid)
+returns boolean language sql stable security definer set search_path = private, public as $$
+  select exists (
+    select 1 from public.tickets k where (k.solicitante = p or k.responsavel = p) and (
+      sou_admin()
+      or k.solicitante = auth.uid()
+      or k.responsavel = auth.uid()
+      or (k.categoria = 'rh' and tem_papel('rh'))
+      or (k.categoria = 'financeiro' and tem_papel('financeiro'))
+      or (k.categoria = 'manutencao' and tem_papel('manutencao'))
+      or (k.categoria = 'compras' and tem_papel('compras'))
+      or (k.categoria = 'marketing' and tem_papel('marketing'))
+      or (k.categoria <> 'rh' and (tem_papel('ti') or pode_ver_filial(k.branch_id)))
+    )
+  );
+$$;
+revoke all on function private.pessoa_em_chamado(uuid) from public, anon;
+grant execute on function private.pessoa_em_chamado(uuid) to authenticated;
+
+drop policy if exists prof_sel on public.profiles;
+create policy prof_sel on public.profiles for select to authenticated using (
+  id = (select auth.uid())
+  or (select private.sou_admin())
+  or (select private.tem_papel('rh', 'ti'))
+  or private.pessoa_em_chamado(id)
+);
 
 -- ---------- o que cada um grava ----------
 
@@ -245,6 +280,15 @@ create trigger t_ticket_anexo after insert on public.ticket_attachments for each
 
 -- ---------- fila do WhatsApp ----------
 
+-- O que o agente já tinha abandonado (5 falhas ou 2 dias) não pode sair agora de uma vez. Só na primeira aplicação.
+do $$
+begin
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'wpp_fila' and column_name = 'reservado_ate') then
+    update public.wpp_fila set tentativas = 8
+     where enviado_em is null and tentativas < 8 and (tentativas >= 5 or criado_em < now() - interval '2 days');
+  end if;
+end;
+$$;
 alter table public.wpp_fila add column if not exists reservado_ate timestamptz;
 comment on column public.wpp_fila.reservado_ate is 'Até quando ninguém mais pega este item: enviando agora ou esperando para tentar de novo.';
 

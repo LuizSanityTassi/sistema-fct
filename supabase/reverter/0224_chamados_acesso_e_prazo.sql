@@ -12,6 +12,10 @@ drop function if exists public.chamados_atendentes(public.ticket_category);
 drop policy if exists tk_sel on public.tickets;
 create policy tk_sel on public.tickets for select to authenticated using ((( SELECT private.sou_admin() AS sou_admin) OR (solicitante = ( SELECT auth.uid() AS uid)) OR (responsavel = ( SELECT auth.uid() AS uid)) OR ((categoria = 'rh'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['rh'::app_role]) AS tem_papel)) OR ((categoria = 'financeiro'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['financeiro'::app_role]) AS tem_papel)) OR ((categoria = 'manutencao'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['manutencao'::app_role]) AS tem_papel)) OR ((categoria = 'compras'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['compras'::app_role]) AS tem_papel)) OR ((categoria = 'marketing'::ticket_category) AND ( SELECT private.tem_papel(VARIADIC ARRAY['marketing'::app_role]) AS tem_papel)) OR ((categoria <> 'rh'::ticket_category) AND (( SELECT private.tem_papel(VARIADIC ARRAY['ti'::app_role]) AS tem_papel) OR ((branch_id IS NULL) OR (branch_id = ANY (( SELECT private.filiais_visiveis() AS filiais_visiveis)::uuid[])))))));
 
+drop policy if exists prof_sel on public.profiles;
+create policy prof_sel on public.profiles for select to authenticated using (((id = ( SELECT auth.uid() AS uid)) OR ( SELECT private.sou_admin() AS sou_admin) OR ( SELECT private.tem_papel(VARIADIC ARRAY['rh'::app_role, 'ti'::app_role]) AS tem_papel) OR (EXISTS ( SELECT 1 FROM tickets k WHERE (((k.solicitante = profiles.id) OR (k.responsavel = profiles.id)) AND private.pode_ver_ticket(k.id))))));
+drop function if exists private.pessoa_em_chamado(uuid);
+
 drop policy if exists tk_ins on public.tickets;
 create policy tk_ins on public.tickets for insert to authenticated with check ((solicitante = ( SELECT auth.uid() AS uid)));
 
