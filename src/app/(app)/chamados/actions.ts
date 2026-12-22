@@ -9,6 +9,7 @@ import { registrarAuditoria } from "@/lib/auditoria";
 import { SEM_PERMISSAO, sessaoPara, type Sessao } from "@/lib/auth/session";
 import { abrirTicket, chamadoDoPedido, type NovoChamado } from "@/lib/chamados/abertura";
 import { avisarManutencao } from "@/lib/chamados/avisos-manutencao";
+import { naoDeu } from "@/lib/chamados/erros";
 import {
   papelAtende,
   STATUS_CHAMADO_LABEL,
@@ -18,7 +19,6 @@ import {
 } from "@/lib/chamados/rotulos";
 import { ehTipoChamado, tipoDoValor } from "@/lib/chamados/tipos";
 import { obterAtendente } from "@/lib/data/chamados";
-import { mensagemDoErro } from "@/lib/data/consulta";
 import { BUCKET_DOCUMENTOS, nomeSeguro } from "@/lib/rh/arquivos";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
@@ -30,12 +30,6 @@ export type EstadoChamado = {
 };
 
 type Cliente = Awaited<ReturnType<typeof createClient>>;
-
-/** O motivo técnico vai para o log; a pessoa lê só a frase. */
-function naoDeu(oque: string, erro: unknown, frase: string) {
-  console.error(`[chamados] ${oque}:`, mensagemDoErro(erro));
-  return { erro: frase };
-}
 
 function texto(fd: FormData, nome: string) {
   const v = fd.get(nome);

@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao, podeAbrir, SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { avisarManutencao } from "@/lib/chamados/avisos-manutencao";
+import { naoDeu } from "@/lib/chamados/erros";
 import { AVISO_APROVACAO_RETIRADA, ehSecaoGasto, podeAprovarGastos, podeExcluirGastos, podeVerGastos, SECAO_GASTO_LABEL, type SecaoGasto } from "@/lib/chamados/gastos";
-import { mensagemDoErro } from "@/lib/data/consulta";
 import { coordenaFilialDoChamado } from "@/lib/data/gastos";
 import { createClient } from "@/lib/supabase/server";
 import { formatarMoeda } from "@/lib/formatos";
@@ -16,12 +16,6 @@ import type { EstadoChamado } from "./actions";
 function texto(fd: FormData, nome: string) {
   const v = fd.get(nome);
   return typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
-}
-
-/** O motivo técnico vai para o log; a pessoa lê só a frase. */
-function naoDeu(oque: string, erro: unknown, frase: string) {
-  console.error(`[gastos] ${oque}:`, mensagemDoErro(erro));
-  return { erro: frase };
 }
 
 /** Editar e excluir ficam na ficha do chamado e na lista de gastos: valem para quem abre uma das duas. */

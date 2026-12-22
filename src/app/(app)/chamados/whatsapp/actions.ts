@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
+import { naoDeu } from "@/lib/chamados/erros";
 import type { CategoriaChamado } from "@/lib/chamados/rotulos";
 import { gerarTokenAgente, hashToken } from "@/lib/conciliacao/agentes";
-import { mensagemDoErro } from "@/lib/data/consulta";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { SETOR_WPP } from "@/lib/whatsapp/chamados";
@@ -16,12 +16,6 @@ export type EstadoWpp = { erro?: string; ok?: string; chave?: string };
 const CATEGORIAS = Object.keys(SETOR_WPP) as CategoriaChamado[];
 
 const sessaoDoAdmin = () => sessaoPara(ROTA, ["admin"]);
-
-/** O motivo técnico vai para o log; a pessoa lê só a frase. */
-function naoDeu(oque: string, erro: unknown, frase: string) {
-  console.error(`[whatsapp] ${oque}:`, mensagemDoErro(erro));
-  return { erro: frase };
-}
 
 /** Gera (ou troca) a chave do agente WhatsApp. Aparece uma vez; o banco guarda só o SHA-256. Só admin. */
 export async function gerarChaveAgenteWpp(): Promise<EstadoWpp> {

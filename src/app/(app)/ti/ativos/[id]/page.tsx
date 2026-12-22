@@ -9,14 +9,12 @@ import { Button } from "@/components/ui/button";
 import { exigirAcesso } from "@/lib/auth/session";
 import { listarEventosDoAtivo, obterAtivo } from "@/lib/data/ti";
 import { formatarData, formatarDataHora, formatarMoeda } from "@/lib/formatos";
-import { linkDoAtivo, origemDoSistema, svgQr } from "@/lib/ti/qr";
-import { TIPO_ATIVO_LABEL, TIPOS_ATIVO, TIPOS_EVENTO_ATIVO, type TipoEventoAtivo } from "@/lib/ti/rotulos";
+import { linkDoAtivo, svgQr } from "@/lib/ti/qr";
+import { garantiaDoAtivo, responsavelDoAtivo, TIPO_ATIVO_LABEL, TIPOS_ATIVO, TIPOS_EVENTO_ATIVO, type TipoEventoAtivo } from "@/lib/ti/rotulos";
 import { hojeBrasil } from "@/lib/validacao/datas";
 import { alterarStatusAtivo, registrarEventoAtivo } from "../actions";
 import { BadgeAtivo } from "../badge-ativo";
 import { EventoForm } from "./evento-form";
-
-// hoje no horário de Brasília (UTC−3), em aaaa-mm-dd
 
 export async function generateMetadata({ params }: PageProps<"/ti/ativos/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -40,9 +38,8 @@ export default async function AtivoPage({ params, searchParams }: PageProps<"/ti
   const podeEditar = sessao.papel === "admin" || sessao.papel === "ti";
   const tipo = TIPOS_ATIVO.find((t) => t.codigo === a.tipo);
   const tituloChamado = encodeURIComponent(`${a.descricao}${a.patrimonio ? ` (patrimônio ${a.patrimonio})` : ""}: `);
-  const [eventos, qr] = await Promise.all([listarEventosDoAtivo(a.id), origemDoSistema().then((o) => svgQr(linkDoAtivo(o, a.id)))]);
+  const [eventos, qr] = await Promise.all([listarEventosDoAtivo(a.id), svgQr(linkDoAtivo(a.id))]);
   const hoje = hojeBrasil();
-  const garantia = a.garantia_ate ? (a.garantia_ate < hoje ? `vencida em ${formatarData(a.garantia_ate)}` : `até ${formatarData(a.garantia_ate)}`) : null;
 
   return (
     <>
@@ -86,10 +83,10 @@ export default async function AtivoPage({ params, searchParams }: PageProps<"/ti
             <Dado rotulo="Patrimônio" valor={a.patrimonio} mono />
             <Dado rotulo="Número de série" valor={a.numero_serie} mono />
             <Dado rotulo="Unidade" valor={a.unidade ? `${a.unidade.codigo} — ${a.unidade.nome}` : null} />
-            <Dado rotulo="Responsável" valor={a.responsavel ? `${a.responsavel.nome}${a.responsavel.cargo ? ` · ${a.responsavel.cargo}` : ""}` : null} />
+            <Dado rotulo="Responsável" valor={responsavelDoAtivo(a)} />
             <Dado rotulo={tipo?.mensal ? "Valor mensal" : "Valor"} valor={a.valor !== null ? formatarMoeda(a.valor) : null} />
             <Dado rotulo="Aquisição" valor={a.data_aquisicao ? formatarData(a.data_aquisicao) : null} />
-            <Dado rotulo="Garantia" valor={garantia} />
+            <Dado rotulo="Garantia" valor={garantiaDoAtivo(a.garantia_ate, hoje)?.texto} />
             <Dado rotulo="Fornecedor" valor={a.fornecedor} />
             <Dado rotulo="Setor" valor={a.setor} />
             <Dado rotulo="Nome na rede" valor={a.hostname} mono />

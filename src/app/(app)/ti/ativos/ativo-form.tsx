@@ -8,6 +8,7 @@ import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
 import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { STATUS_LABEL, type StatusFuncionario } from "@/lib/rh/rotulos";
 import { STATUS_ATIVO_LABEL, TIPOS_ATIVO } from "@/lib/ti/rotulos";
 import type { EstadoAtivo } from "./actions";
 
@@ -38,12 +39,14 @@ type Props = {
   unidades: OpcaoUnidade[];
   funcionarios: OpcaoFuncionario[];
   valores?: ValoresAtivo;
+  /** Quem está com o equipamento hoje; null = a pessoa que edita não enxerga o nome. */
+  responsavelAtual?: { nome: string; status: StatusFuncionario } | null;
   voltarPara: string;
 };
 
 const br = (n: number) => n.toFixed(2).replace(".", ",");
 
-export function AtivoForm({ action, unidades, funcionarios, valores = {}, voltarPara }: Props) {
+export function AtivoForm({ action, unidades, funcionarios, valores = {}, responsavelAtual, voltarPara }: Props) {
   const [estado, formAction] = useActionState(action, {});
   const erro = (c: string) => estado.erros?.[c];
   const v = (c: keyof ValoresAtivo) => (valores[c] === null || valores[c] === undefined ? "" : String(valores[c]));
@@ -65,6 +68,10 @@ export function AtivoForm({ action, unidades, funcionarios, valores = {}, voltar
   for (const u of unidades) gruposUnidade.set(u.grupo, [...(gruposUnidade.get(u.grupo) ?? []), u]);
   const gruposFunc = new Map<string, OpcaoFuncionario[]>();
   for (const f of funcionarios) gruposFunc.set(f.unidade ?? "Sem unidade", [...(gruposFunc.get(f.unidade ?? "Sem unidade") ?? []), f]);
+
+  // a lista só tem quem está em atividade (e vem vazia para a TI): o responsável de hoje continua como opção, senão salvar o tiraria
+  const atual = v("responsavel_employee_id");
+  const atualForaDaLista = atual !== "" && !funcionarios.some((f) => f.id === atual);
 
   return (
     <Formulario estado={estado} action={formAction} noValidate className="space-y-6">
@@ -120,9 +127,20 @@ export function AtivoForm({ action, unidades, funcionarios, valores = {}, voltar
               ))}
             </SelectNativo>
           </Campo>
-          <Campo id="responsavel_employee_id" label="Responsável (funcionário)" erro={erro("responsavel_employee_id")}>
-            <SelectNativo id="responsavel_employee_id" name="responsavel_employee_id" defaultValue={v("responsavel_employee_id")}>
+          <Campo
+            id="responsavel_employee_id"
+            label="Responsável (funcionário)"
+            erro={erro("responsavel_employee_id")}
+            dica={funcionarios.length ? undefined : `Só o administrador vê a lista de funcionários.${atual ? " Quem está com o equipamento continua o mesmo se você não mexer aqui." : ""}`}
+          >
+            <input type="hidden" name="responsavel_anterior" value={atual} />
+            <SelectNativo id="responsavel_employee_id" name="responsavel_employee_id" defaultValue={atual}>
               <option value="">—</option>
+              {atualForaDaLista && (
+                <option value={atual}>
+                  {responsavelAtual ? `${responsavelAtual.nome}${responsavelAtual.status === "ativo" ? "" : ` (${STATUS_LABEL[responsavelAtual.status].toLowerCase()})`}` : "Responsável atual (mantido)"}
+                </option>
+              )}
               {[...gruposFunc.keys()].sort().map((u) => (
                 <optgroup key={u} label={u}>
                   {gruposFunc.get(u)!.map((f) => (

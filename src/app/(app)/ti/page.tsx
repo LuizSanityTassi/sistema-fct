@@ -6,7 +6,7 @@ import { exigirAcesso } from "@/lib/auth/session";
 import { linkChamados, PRIORIDADES_URGENTES } from "@/lib/chamados/situacoes";
 import { filaTi, resumoAtivos, resumoFilaTi } from "@/lib/data/ti";
 import { descreverPeriodo, formatarMoeda, pluralizar } from "@/lib/formatos";
-import { STATUS_ATIVO_LABEL, TIPO_ATIVO_LABEL } from "@/lib/ti/rotulos";
+import { DIAS_GARANTIA_VENCENDO, STATUS_ATIVO_LABEL, TIPO_ATIVO_LABEL } from "@/lib/ti/rotulos";
 import { BadgePrioridade, BadgeStatusChamado } from "../chamados/badges-chamado";
 
 export const metadata = { title: "TI" };
@@ -60,7 +60,7 @@ export default async function TiPage() {
           rotulo="Ativos em uso"
           valor={ativos.porStatus.em_uso}
           nota={`${ativos.porStatus.manutencao} em manutenção · ${ativos.porStatus.estoque} em estoque`}
-          href="/ti/ativos"
+          href="/ti/ativos?status=em_uso"
         />
       </section>
 
@@ -128,6 +128,11 @@ export default async function TiPage() {
                   </li>
                 ))}
               </ul>
+              {ativos.garantiaVencendo > 0 && (
+                <Link href="/ti/ativos?garantia=vencendo" className="mt-3 block font-medium text-amber-800 hover:underline">
+                  {pluralizar(ativos.garantiaVencendo, "equipamento", "equipamentos")} com a garantia acabando nos próximos {DIAS_GARANTIA_VENCENDO} dias
+                </Link>
+              )}
               <p className="mt-3 text-xs text-muted-foreground">
                 {Object.entries(ativos.porStatus)
                   .filter(([, n]) => n > 0)
