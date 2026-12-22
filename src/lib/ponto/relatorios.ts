@@ -21,7 +21,7 @@ export function ehRelatorioPonto(v: unknown): v is TipoRelatorioPonto {
 type Func = { id: string; nome: string; matricula: string | null; filialCodigo: string; filialNome: string; departamento: string | null; cargo: string | null };
 type Ap = { func: Func; dias: ApuracaoDia[]; totais: TotaisPeriodo; jornadaAtual: string | null };
 type Banco = { func: Func; total: number; creditos: number; debitos: number; saldoMovimentos: number; saldoAberto: number };
-type MarcacaoRel = { nsr?: number | null; employee_id: string; momento: string; tipo: string; metodo: string; origem: string; dispositivo: string | null; ip: string | null; latitude: number | null; longitude: number | null; anulada: boolean; anulada_motivo?: string | null };
+type MarcacaoRel = { nsr?: number | null; employee_id: string; momento: string; tipo: string; metodo: string; origem: string; dispositivo: string | null; ip: string | null; latitude: number | null; longitude: number | null; anulada: boolean; anulada_motivo?: string | null; sessao_relogio?: string | null; pelo_portal?: boolean | null };
 
 const h = (min: number) => (min ? duracao(min) : "");
 const s = (min: number) => (min ? saldoTexto(min) : "");
@@ -221,7 +221,13 @@ export function relatorioBanco(bancos: Banco[], data: string): Relatorio {
   };
 }
 
+/** Quem estava com o relógio aberto. Fora do servidor do portal, o aparelho e o IP foram informados por quem registrou. */
+const comoFoiRegistrada = (m: MarcacaoRel) =>
+  [m.sessao_relogio === "relogio" ? "Login do relógio" : m.sessao_relogio === "gestor" ? "Relógio aberto por gestor" : "", m.pelo_portal === false ? "aparelho e IP não conferidos" : ""].filter(Boolean).join(" · ");
+
 export function relatorioMarcacoes(funcs: Map<string, Func>, ms: MarcacaoRel[], periodo: string): Relatorio {
+  // sem a migração 0260 as marcações vêm sem esses dados: a coluna não aparece
+  const comRegistro = ms.some((m) => m.sessao_relogio !== undefined);
   return {
     titulo: `Marcações registradas · ${periodo}`,
     colunas: [
@@ -231,6 +237,7 @@ export function relatorioMarcacoes(funcs: Map<string, Func>, ms: MarcacaoRel[], 
       { chave: "hora", titulo: "Hora" },
       { chave: "tipo", titulo: "Tipo" },
       { chave: "metodo", titulo: "Método" },
+      ...(comRegistro ? [{ chave: "registro", titulo: "Registro" }] : []),
       { chave: "origem", titulo: "Origem" },
       { chave: "dispositivo", titulo: "Aparelho" },
       { chave: "ip", titulo: "IP" },
@@ -246,6 +253,7 @@ export function relatorioMarcacoes(funcs: Map<string, Func>, ms: MarcacaoRel[], 
         hora: hora(m.momento),
         tipo: TIPO_MARCACAO_LABEL[m.tipo as keyof typeof TIPO_MARCACAO_LABEL] ?? m.tipo,
         metodo: METODO_LABEL[m.metodo] ?? m.metodo,
+        ...(comRegistro ? { registro: comoFoiRegistrada(m) } : {}),
         origem: m.origem,
         dispositivo: m.dispositivo ?? "",
         ip: m.ip ?? "",

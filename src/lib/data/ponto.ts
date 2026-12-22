@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { getSessao, type Sessao } from "@/lib/auth/session";
+import { getSessao, podeAbrir, type Sessao } from "@/lib/auth/session";
 import {
   apurarPeriodo,
   hojeLocal,
@@ -30,7 +30,7 @@ async function todas<T>(consulta: (de: number, ate: number) => PromiseLike<{ dat
   const out: T[] = [];
   for (let de = 0; ; de += LOTE) {
     const { data, error } = await consulta(de, de + LOTE - 1);
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(error.message, { cause: error });
     out.push(...(data ?? []));
     if ((data ?? []).length < LOTE) break;
   }
@@ -139,6 +139,10 @@ export async function extrasLiberadas(employeeIds: string[]) {
 
 export function gerePonto(s: Pick<Sessao, "papel">) {
   return ["admin", "rh", "gerente", "coordenador"].includes(s.papel);
+}
+/** Opera o relógio da filial: o login do relógio ou quem abre a tela do relógio. O banco confere o mesmo (private.ponto_abre_relogio). */
+export function operaRelogio(s: Pick<Sessao, "papel" | "telasExtras" | "bloqueios">) {
+  return s.papel === "relogio" || podeAbrir(s, "/ponto/relogio");
 }
 /** Configura jornadas, feriados, fecha o mês: admin e RH. */
 export function administraPonto(s: Pick<Sessao, "papel">) {
@@ -266,10 +270,13 @@ export type MarcacaoLinha = Marcacao & {
   ajuste_id: string | null;
   anulada_em: string | null;
   created_at: string;
+  /** Só com `comoFoiRegistrada` (colunas da migração 0260). */
+  sessao_relogio?: string | null;
+  pelo_portal?: boolean | null;
 };
 
 /** Marcações (com as anuladas) entre as datas locais `de` e `ate`, com folga de um dia para os turnos da noite. */
-export async function listarMarcacoes(ids: string[], de: string, ate: string): Promise<MarcacaoLinha[]> {
+export async function listarMarcacoes(ids: string[], de: string, ate: string, { comoFoiRegistrada = false } = {}): Promise<MarcacaoLinha[]> {
   if (!ids.length) return [];
   const supabase = await createClient();
   const ini = momentoDe(somarDias(de, -1), "00:00");
@@ -279,7 +286,7 @@ export async function listarMarcacoes(ids: string[], de: string, ate: string): P
     const r = await todas<MarcacaoLinha>((a, b) =>
       supabase
         .from("ponto_marcacoes")
-        .select("id, nsr, employee_id, branch_id, momento, tipo, metodo, origem, dispositivo, ip, latitude, longitude, precisao_m, registrado_por, ajuste_id, anulada, anulada_motivo, anulada_em, created_at")
+        .select(`id, nsr, employee_id, branch_id, momento, tipo, metodo, origem, dispositivo, ip, latitude, longitude, precisao_m, registrado_por, ajuste_id, anulada, anulada_motivo, anulada_em, created_at${comoFoiRegistrada ? ", sessao_relogio, pelo_portal" : ""}`)
         .in("employee_id", l)
         .gte("momento", ini)
         .lt("momento", fim)

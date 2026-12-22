@@ -39,6 +39,9 @@ async function quem(sessao: Sessao, p: ParamsRelatorioPonto): Promise<FuncPonto[
   return listarEquipe({ filial: p.filial, departamento: p.departamento, q: p.q });
 }
 
+/** O banco ainda não tem a coluna pedida: o código foi publicado antes da migração que a cria. */
+const faltaColuna = (e: unknown) => e instanceof Error && (e.cause as { code?: string } | undefined)?.code === "42703";
+
 /** Monta as tabelas do relatório pedido (mesmos dados da tela; o RLS limita o que cada um vê). */
 export async function montarRelatorioPonto(sessao: Sessao, p: ParamsRelatorioPonto): Promise<{ titulo: string; relatorios: Relatorio[]; funcionarios: number }> {
   const funcs = await quem(sessao, p);
@@ -52,7 +55,12 @@ export async function montarRelatorioPonto(sessao: Sessao, p: ParamsRelatorioPon
     return { titulo: RELATORIOS_PONTO.banco, relatorios: [relatorioBanco(bancos, hojeBrasil())], funcionarios: funcs.length };
   }
   if (p.relatorio === "marcacoes") {
-    const ms = (await listarMarcacoes(funcs.map((f) => f.id), de, ate)).filter((m) => {
+    const ids = funcs.map((f) => f.id);
+    const todas = await listarMarcacoes(ids, de, ate, { comoFoiRegistrada: true }).catch((e: unknown) => {
+      if (faltaColuna(e)) return listarMarcacoes(ids, de, ate);
+      throw e;
+    });
+    const ms = todas.filter((m) => {
       const d = local(m.momento).data;
       return d >= de && d <= ate;
     });

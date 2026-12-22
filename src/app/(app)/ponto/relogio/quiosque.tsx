@@ -8,7 +8,7 @@ import { esperarDedo, identificarDigital as identificarNoLeitor, parearLeitor, v
 import { cn } from "@/lib/utils";
 import { ICONE_TIPO_CLIENTE } from "../_ui/icones-tipo";
 import { RelogioDigital } from "../_ui/relogio-digital";
-import type { Identificado, LeituraAberta, ResultadoRegistro } from "../registrar/actions";
+import type { Identificado, LeituraAberta, PessoaNoRelogio, ResultadoRegistro } from "../registrar/actions";
 import type { LeitorGarantido } from "./actions";
 
 type Props = {
@@ -21,8 +21,7 @@ type Props = {
   garantirLeitor: (filial: string, leitorId: string | null) => Promise<LeitorGarantido>;
 };
 
-type Etapa = "dedo" | "matricula" | "pin" | "tipo" | "ok";
-type Pessoa = Extract<Identificado, { ok: true }>;
+type Etapa = "dedo" | "matricula" | "quem" | "pin" | "tipo" | "ok";
 type Prova = { desafio: string; dedo: number; assinatura: string };
 type EstadoLeitor = { id: string | null; versao: number };
 
@@ -48,7 +47,9 @@ function AvisoErro({ texto }: { texto: string }) {
 export function Quiosque({ filial, identificar, registrar, iniciarLeitura, identificarDigital, registrarDigital, garantirLeitor }: Props) {
   const [etapa, setEtapa] = useState<Etapa>("matricula");
   const [digitos, setDigitos] = useState("");
-  const [pessoa, setPessoa] = useState<Pessoa | null>(null);
+  const [pessoa, setPessoa] = useState<PessoaNoRelogio | null>(null);
+  /** a matrícula digitada é de mais de uma pessoa */
+  const [opcoes, setOpcoes] = useState<PessoaNoRelogio[]>([]);
   const [pin, setPin] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [resultado, setResultado] = useState<Extract<ResultadoRegistro, { ok: true }> | null>(null);
@@ -70,6 +71,7 @@ export function Quiosque({ filial, identificar, registrar, iniciarLeitura, ident
     setDigitos("");
     setPin("");
     setPessoa(null);
+    setOpcoes([]);
     setResultado(null);
   }, [inicio]);
 
@@ -187,6 +189,20 @@ export function Quiosque({ filial, identificar, registrar, iniciarLeitura, ident
     setEtapa("matricula");
   }, []);
 
+  const escolher = useCallback(
+    (p: PessoaNoRelogio) => {
+      if (!p.temPin) {
+        setErro(p.temDigital ? (leitorDoDedo ? `${p.nome}, você ainda não tem PIN. Bata o ponto com o dedo no leitor.` : `${p.nome}, o leitor de digital não está pronto neste computador e você ainda não tem PIN. Chame o gestor.`) : `${p.nome}, você ainda não tem PIN. Peça ao gestor para cadastrar (ou cadastre em “Meu ponto”).`);
+        setDigitos("");
+        setEtapa("matricula");
+        return;
+      }
+      setPessoa(p);
+      setEtapa("pin");
+    },
+    [leitorDoDedo],
+  );
+
   const confirmarMatricula = useCallback(() => {
     if (!digitos) return;
     setErro(null);
@@ -197,15 +213,14 @@ export function Quiosque({ filial, identificar, registrar, iniciarLeitura, ident
         setDigitos("");
         return;
       }
-      if (!r.temPin) {
-        setErro(r.temDigital ? (leitorDoDedo ? `${r.nome}, você ainda não tem PIN. Bata o ponto com o dedo no leitor.` : `${r.nome}, o leitor de digital não está pronto neste computador e você ainda não tem PIN. Chame o gestor.`) : `${r.nome}, você ainda não tem PIN. Peça ao gestor para cadastrar (ou cadastre em “Meu ponto”).`);
-        setDigitos("");
+      if (r.repetidas) {
+        setOpcoes(r.repetidas);
+        setEtapa("quem");
         return;
       }
-      setPessoa(r);
-      setEtapa("pin");
+      escolher(r);
     });
-  }, [digitos, filial.id, identificar, leitorDoDedo]);
+  }, [digitos, escolher, filial.id, identificar]);
 
   const confirmarPin = useCallback(() => {
     if (pin.length < 4) return;
@@ -241,7 +256,7 @@ export function Quiosque({ filial, identificar, registrar, iniciarLeitura, ident
 
   const tecla = useCallback(
     (t: string) => {
-      if (pendente || etapa === "ok" || etapa === "tipo" || etapa === "dedo") return;
+      if (pendente || (etapa !== "matricula" && etapa !== "pin")) return;
       const valor = etapa === "matricula" ? digitos : pin;
       const set = etapa === "matricula" ? setDigitos : setPin;
       const max = etapa === "matricula" ? 12 : 6;
@@ -305,12 +320,27 @@ export function Quiosque({ filial, identificar, registrar, iniciarLeitura, ident
             Usar a matrícula e o PIN
           </Button>
         </div>
+      ) : etapa === "quem" ? (
+        <div className="w-full space-y-3 text-center">
+          <p className="text-lg">Esta matrícula é de mais de uma pessoa. Quem é você?</p>
+          <div className="grid gap-2">
+            {opcoes.map((p) => (
+              <Button key={p.id} type="button" size="lg" variant="outline" onClick={() => escolher(p)} className="h-auto min-h-16 text-base whitespace-normal">
+                {p.nome}
+              </Button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">Avise o RH: cada pessoa precisa ter a sua matrícula.</p>
+          <Button type="button" variant="ghost" className="w-full" onClick={reiniciar}>
+            Cancelar
+          </Button>
+        </div>
       ) : etapa === "tipo" && pessoa ? (
         <div className="w-full space-y-3">
           <p className="text-center text-lg">
             Olá, <strong>{primeiroNome}</strong>! O que você vai registrar?
           </p>
-          {pessoa.ultima && <p className="text-center text-xs text-muted-foreground">Última hoje: {pessoa.ultima}</p>}
+          {pessoa.ultima && <p className="text-center text-xs text-muted-foreground">Última marcação: {pessoa.ultima}</p>}
           <div className="grid grid-cols-2 gap-2">
             {[...TIPOS_NORMAIS, ...pessoa.tiposExtra].map((t) => {
               const Icone = ICONE_TIPO_CLIENTE[t];

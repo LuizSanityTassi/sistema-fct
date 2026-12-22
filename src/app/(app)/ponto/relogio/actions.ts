@@ -7,6 +7,7 @@ import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { lerUuid } from "@/lib/data/ponto";
 import { mensagemBanco } from "@/lib/ponto/form";
+import { noRelogio } from "@/lib/ponto/no-relogio";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { origemDoSistema } from "@/lib/ti/qr";
@@ -259,19 +260,21 @@ export async function garantirLeitorNoRelogio(
 ): Promise<LeitorGarantido> {
   const b = lerUuid(filial);
   if (!b) return { ok: false, erro: "Filial inválida." };
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("ponto_leitor_garantir", {
-    p_branch: b,
-    p_leitor: lerUuid(leitorId ?? undefined) ?? null,
-    p_nome: "Relógio da filial",
+  return noRelogio(async () => {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("ponto_leitor_garantir", {
+      p_branch: b,
+      p_leitor: lerUuid(leitorId ?? undefined) ?? null,
+      p_nome: "Relógio da filial",
+    });
+    if (error)
+      return { ok: false, erro: mensagemBanco(error, "Não foi possível ativar o leitor.") };
+    const r = data as { id?: string; segredo?: string; precisa_admin?: boolean };
+    if (!r.id)
+      return {
+        ok: false,
+        erro: "Este computador ainda não está liberado para o leitor de digital. Peça para o RH, a TI ou um administrador abrir o relógio uma vez aqui.",
+      };
+    return { ok: true, id: r.id, segredo: r.segredo };
   });
-  if (error)
-    return { ok: false, erro: mensagemBanco(error, "Não foi possível ativar o leitor.") };
-  const r = data as { id?: string; segredo?: string; precisa_admin?: boolean };
-  if (!r.id)
-    return {
-      ok: false,
-      erro: "Este computador ainda não está liberado para o leitor de digital. Peça para o RH, a TI ou um administrador abrir o relógio uma vez aqui.",
-    };
-  return { ok: true, id: r.id, segredo: r.segredo };
 }
