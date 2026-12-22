@@ -51,6 +51,8 @@ let falso: ReturnType<typeof supabaseFalso>;
 const usar = (o: Opcoes = {}) => {
   banco.atual = falso = supabaseFalso({
     ...o,
+    // entrega tudo a qualquer papel, de propósito: o corte do assistente não pode depender só do banco
+    rpc: { rh_dados_pessoais: () => ({ ...SEGREDOS, cpf_mascarado: "***.***.**7-25" }), ...o.rpc },
     tabelas: {
       audit_logs: [],
       branches: [{ id: "loja-1", codigo: "T01", nome: "Loja de teste", regional: null, ativo: true }],
