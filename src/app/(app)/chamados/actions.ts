@@ -134,7 +134,7 @@ export async function abrirChamado(_prev: EstadoChamado, fd: FormData): Promise<
   const erros = r.success ? {} : errosDoZod(r.error);
   const arq = conferirAnexos(fd.getAll("arquivo"));
   if (arq.erro) erros.arquivo = arq.erro;
-  if (r.success && !r.data.branch_id && tipoDoValor(r.data.tipo)?.categoria === "manutencao") erros.branch_id = "Escolha a loja que precisa do reparo.";
+  if (!erros.branch_id && !texto(fd, "branch_id") && tipoDoValor(texto(fd, "tipo") ?? "")?.categoria === "manutencao") erros.branch_id = "Escolha a loja que precisa do reparo.";
   if (!r.success || Object.keys(erros).length > 0) return { erro: "Confira os campos destacados.", erros };
 
   // o tipo decide o setor (categoria), que decide quem atende e quem vê

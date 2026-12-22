@@ -105,7 +105,7 @@ export default async function ManutencaoPage({ searchParams }: PageProps<"/manut
                 </Link>
               )}
             </div>
-            <ul className="space-y-1 text-sm">
+            <ul className="min-w-0 space-y-1 text-sm">
               {SECOES_GASTO.map((s) => (
                 <li key={s.valor} className="flex justify-between gap-3">
                   <span className="text-muted-foreground">{s.rotulo}</span>
@@ -113,7 +113,7 @@ export default async function ManutencaoPage({ searchParams }: PageProps<"/manut
                 </li>
               ))}
             </ul>
-            <ul className="max-h-32 space-y-1 overflow-y-auto text-sm">
+            <ul className="max-h-32 min-w-0 space-y-1 overflow-y-auto text-sm">
               {gastos.porLoja.length === 0 ? (
                 <li className="text-muted-foreground">Nenhum gasto neste filtro.</li>
               ) : (
@@ -145,7 +145,7 @@ export default async function ManutencaoPage({ searchParams }: PageProps<"/manut
       </section>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <section className="rounded-xl border bg-card lg:col-span-2">
+        <section className="min-w-0 rounded-xl border bg-card lg:col-span-2">
           <div className="flex items-center justify-between px-5 py-4">
             <h2 className="text-sm font-semibold">Fila de manutenção</h2>
             <Link href={LISTA} className="text-xs text-fct-tinta underline">
@@ -180,7 +180,7 @@ export default async function ManutencaoPage({ searchParams }: PageProps<"/manut
           )}
         </section>
 
-        <section className="rounded-xl border bg-card">
+        <section className="min-w-0 rounded-xl border bg-card">
           <div className="flex items-center justify-between px-5 py-4">
             <h2 className="text-sm font-semibold">Em aberto por loja</h2>
             {podeAcessar(sessao.papel, "/chamados/indicadores", sessao.telasExtras, sessao.bloqueios) && (

@@ -15,6 +15,7 @@ import { formatarDataHora } from "@/lib/formatos";
 import { alterarPrioridade, alterarStatusChamado, assumirChamado, atribuirChamado, comentarChamado } from "../actions";
 import { AlterarPrioridade, AlterarStatusChamado, AssumirChamado, AtribuirChamado, ComentarioForm } from "../acoes-chamado";
 import { adicionarGasto, aprovarGasto, editarGasto, removerGasto } from "../gastos-actions";
+import { FotoAnexo } from "../foto-anexo";
 import { GastosChamado } from "../gastos-chamado";
 import { BadgePrioridade, BadgeStatusChamado, BadgeTipo } from "../badges-chamado";
 
@@ -49,6 +50,7 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
   const verGastos = t.categoria === "manutencao" && (gestaoGastos || (await coordenaFilialDoChamado(sessao, t.branch_id)));
   const gastos = verGastos ? await listarGastos(id) : [];
   const sla = situacaoSla(t);
+  const fotos = itens.flatMap((i) => (i.anexo && ehImagem(i.anexo.nome) ? [i.anexo] : []));
   // trilho: as duas esperas ficam na etapa "Em atendimento"; cancelado mostra o trilho apagado
   const etapaAtual = t.status === "aguardando_usuario" || t.status === "aguardando_terceiro" ? "em_atendimento" : t.status;
   const indiceAtual = ETAPAS_CHAMADO.indexOf(etapaAtual);
@@ -136,18 +138,14 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
                       <span className="font-medium text-foreground">{item.autor ?? "Sistema"}</span> · {formatarDataHora(item.quando)}
                     </p>
                     {item.tipo === "comentario" && <p className="mt-1 text-sm break-words whitespace-pre-line">{item.texto}</p>}
-                    {item.tipo === "anexo" && item.anexo && (
-                      <a href={`/api/arquivos/anexo/${item.anexo.id}`} className="mt-1 inline-flex max-w-full flex-col items-start gap-1 text-sm text-fct-tinta underline">
-                        {ehImagem(item.anexo.nome) && (
-                          // link assinado de 60 s, gerado a cada pedido: o otimizador de imagens do Next não serve aqui
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={`/api/arquivos/anexo/${item.anexo.id}`} alt="" loading="lazy" className="max-h-40 max-w-full rounded-lg border object-contain" />
-                        )}
-                        <span className="inline-flex max-w-full items-center gap-1">
+                    {item.anexo &&
+                      (ehImagem(item.anexo.nome) ? (
+                        <FotoAnexo foto={item.anexo} fotos={fotos} />
+                      ) : (
+                        <a href={`/api/arquivos/anexo/${item.anexo.id}`} className="mt-1 inline-flex max-w-full items-center gap-1 text-sm text-fct-tinta underline">
                           <Download className="size-3.5 shrink-0" aria-hidden /> <span className="truncate">{item.anexo.nome}</span>
-                        </span>
-                      </a>
-                    )}
+                        </a>
+                      ))}
                     {item.tipo === "historico" && (
                       <p className="mt-1 text-sm">
                         {item.acao === "aberto" && "Abriu o chamado"}
