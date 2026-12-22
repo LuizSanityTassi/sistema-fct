@@ -4,6 +4,7 @@
 // em ~1,5 s (3 MB); a venda do mês por produto da rede = ~11 mil linhas em 1 s.
 // Vai loja por loja e anota em click_produtos_status: se o tempo acabar, a próxima rodada continua de onde parou.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { dados, mensagemDoErro } from "@/lib/data/consulta";
 import type { Database, Json } from "@/lib/supabase/types";
 import { hojeBrasil } from "@/lib/validacao/datas";
 import { consultarClick, dataDoClick, entrarClick, mesDoClick, numClick, tokenDoPainel, type CredenciaisClick, type LinhaClick, type TokenPainel } from "./api";
@@ -126,7 +127,8 @@ export type ResultadoProdutosClick = { ok: boolean; mensagem: string; lojas: num
 export async function coletarProdutosClick(admin: Cliente, cred: CredenciaisClick, o: { prazoMs?: number; forcar?: boolean } = {}): Promise<ResultadoProdutosClick> {
   const t0 = Date.now();
   const prazo = t0 + (o.prazoMs ?? 250_000);
-  const { data: coleta } = await admin.from("click_coletas").insert({ resumo: { tipo: "produtos", pedido: { forcar: !!o.forcar } } as unknown as Json }).select("id").single();
+  const { data: coleta, error: semRegistro } = await admin.from("click_coletas").insert({ resumo: { tipo: "produtos", pedido: { forcar: !!o.forcar } } }).select("id").single();
+  if (semRegistro) console.error("[click produtos] não consegui registrar o começo da busca:", mensagemDoErro(semRegistro));
   const erros: string[] = [];
   let lojas = 0;
   let faltam = 0;
@@ -140,13 +142,13 @@ export async function coletarProdutosClick(admin: Cliente, cred: CredenciaisClic
     carga = exc.ultimaCarga;
     const mes = `${hojeBrasil().slice(0, 7)}-01`;
 
-    const [dias, filiaisClick, { data: status }] = await Promise.all([
+    const [dias, filiaisClick, status] = await Promise.all([
       consultarClick(exc, ["exc_data_dia"], ["est_valor"]),
       consultarClick(exc, ["filial"], ["qt_estoque"]),
-      admin.from("click_produtos_status").select("filial, data_foto, mes"),
+      dados(admin.from("click_produtos_status").select("filial, data_foto, mes")),
     ]);
     dataFoto = dias.map((d) => dataDoClick(d.exc_data_dia)).filter((d): d is string => !!d).sort().at(-1) ?? hojeBrasil();
-    const feito = new Map((status ?? []).map((s) => [s.filial, s]));
+    const feito = new Map(status.map((s) => [s.filial, s]));
     const filiais = [...new Set(filiaisClick.map((f) => filialDe(f.filial)).filter((f): f is number => f !== null))].sort((a, b) => a - b);
     const fila = filiais.filter((f) => o.forcar || feito.get(f)?.data_foto !== dataFoto || feito.get(f)?.mes !== mes);
 
@@ -155,7 +157,7 @@ export async function coletarProdutosClick(admin: Cliente, cred: CredenciaisClic
       try {
         produtos += await gravarVendaMes(admin, cmv, 0, m);
       } catch (e) {
-        erros.push(`rede ${mesDoClick(m)}: ${e instanceof Error ? e.message : String(e)}`);
+        erros.push(`rede ${mesDoClick(m)}: ${mensagemDoErro(e)}`);
       }
     }
 
@@ -168,7 +170,7 @@ export async function coletarProdutosClick(admin: Cliente, cred: CredenciaisClic
           produtos += await gravarVendaMes(admin, cmv, f, mes);
           lojas++;
         } catch (e) {
-          erros.push(`filial ${f}: ${e instanceof Error ? e.message : String(e)}`);
+          erros.push(`filial ${f}: ${mensagemDoErro(e)}`);
         }
       }
     };
@@ -177,15 +179,17 @@ export async function coletarProdutosClick(admin: Cliente, cred: CredenciaisClic
     mensagem = `Produtos do Click: ${lojas} loja(s) de ${fila.length} atualizada(s), foto de ${dataFoto.split("-").reverse().join("/")}${faltam > 0 ? `; faltaram ${faltam} (o tempo acabou, a próxima rodada continua)` : ""}${erros.length ? `; ${erros.length} erro(s)` : ""}.`;
     if (!fila.length) mensagem = `Produtos do Click: todas as lojas já estão com a foto de ${dataFoto.split("-").reverse().join("/")}.`;
   } catch (e) {
-    erros.push(e instanceof Error ? e.message : String(e));
+    erros.push(mensagemDoErro(e));
     mensagem = `Não consegui buscar os produtos no Click: ${erros.at(-1)}`;
   }
   const ok = lojas > 0 || (erros.length === 0 && faltam === 0);
   const ms = Date.now() - t0;
-  if (coleta?.id)
-    await admin
+  if (coleta) {
+    const { error } = await admin
       .from("click_coletas")
-      .update({ terminado_em: new Date().toISOString(), ok, mensagem, carga_click: carga, resumo: { tipo: "produtos", lojas, faltam, produtos, dataFoto, erros: erros.slice(0, 20), ms } as unknown as Json })
+      .update({ terminado_em: new Date().toISOString(), ok, mensagem, carga_click: carga, resumo: { tipo: "produtos", lojas, faltam, produtos, dataFoto, erros: erros.slice(0, 20), ms } })
       .eq("id", coleta.id);
+    if (error) console.error("[click produtos] não consegui registrar o fim da busca:", mensagemDoErro(error));
+  }
   return { ok, mensagem, lojas, faltam, produtos, dataFoto, erros, ms };
 }

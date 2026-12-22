@@ -3,6 +3,7 @@
 // (administrador, financeiro e contador tudo; coordenador só a regional dele, desde a 0203; gerente só a loja dele).
 // Desde a 0206 a venda do televendas sai da loja e aparece como a central do tele (901, 902, 903; ver click/tele.ts).
 import { CENTRAIS_TELE_CLICK } from "@/lib/click/tele";
+import { dados } from "@/lib/data/consulta";
 import { createClient } from "@/lib/supabase/server";
 
 export type SomaClick = { venda: number; margem: number; desconto: number; clientes: number; itens: number; aprovNum: number; aprovClientes: number };
@@ -128,11 +129,20 @@ export function somarEstoque(linhas: EstoqueClick[]) {
 export const coberturaDias = (e: { estoque: number; demanda: number }) => (e.demanda > 0 ? (e.estoque / e.demanda) * 30 : null);
 export const faltaPct = (e: { perda: number; demanda: number }) => (e.demanda > 0 ? (e.perda / e.demanda) * 100 : null);
 
-/** Última rodada do robô (terminada) e a hora da carga do Click. */
+/** Passou disto sem terminar, a busca caiu no meio (a função do servidor tem 5 minutos). */
+const BUSCA_CAIU_MS = 10 * 60_000;
+
+/**
+ * A última busca dos indicadores que deu certo (com a hora da carga do Click) e, se a mais nova não deu, quando foi e por quê. O robô
+ * dos produtos anota na mesma tabela, com resumo.tipo: não conta aqui.
+ */
 export async function ultimaColetaClick() {
   const supabase = await createClient();
-  const { data } = await supabase.from("click_coletas").select("iniciado_em, terminado_em, ok, mensagem, carga_click").not("terminado_em", "is", null).order("iniciado_em", { ascending: false }).limit(1).maybeSingle();
-  return data;
+  const dosIndicadores = () => supabase.from("click_coletas").select("iniciado_em, terminado_em, ok, mensagem, carga_click").is("resumo->>tipo", null).order("iniciado_em", { ascending: false });
+  const [novas, boa] = await Promise.all([dados(dosIndicadores().limit(2)), dados(dosIndicadores().eq("ok", true).limit(1).maybeSingle())]);
+  // a que ainda está rodando não diz nada: vale a anterior
+  const ultima = novas.find((c) => c.terminado_em || Date.now() - Date.parse(c.iniciado_em) > BUSCA_CAIU_MS);
+  return { boa, falha: ultima && !ultima.ok ? { em: ultima.iniciado_em, mensagem: ultima.mensagem ?? "a busca começou e não terminou" } : null };
 }
 
 /** Nome e regional das filiais, pelo número do Click (19 → F019). */

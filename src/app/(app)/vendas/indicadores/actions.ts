@@ -26,8 +26,8 @@ export async function buscarClickAgora(_prev: EstadoBuscaClick, fd: FormData): P
   const supabase = await createClient();
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "importar", entidade: "click_indicadores", novo: { meses: r.meses, dias: r.dias, linhas: r.linhas, estoque: r.estoque, erros: r.erros.length } });
   revalidatePath("/vendas/indicadores");
-  if (!r.ok) return { erro: r.mensagem, avisos: r.erros.slice(0, 5) };
-  return { ok: r.mensagem, avisos: r.erros.slice(0, 5) };
+  const avisos = [...r.erros, ...r.avisos].slice(0, 5);
+  return r.ok ? { ok: r.mensagem, avisos } : { erro: r.mensagem, avisos };
 }
 
 /** "Buscar produtos agora" (só administrador): a foto por produto das lojas que faltam (ou de todas, com refazer). */
