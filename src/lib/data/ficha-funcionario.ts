@@ -2,6 +2,7 @@
 // quebras de caixa, equipamentos, usuário do sistema e histórico. Cada leitura passa pela RLS: gerente vê só o que
 // a regra dele permite (sem salário, sem folha); admin e RH veem tudo. Leitura que falha volta null e entra em `falhas`.
 import { criarLeitor, dados, lerTudo } from "@/lib/data/consulta";
+import { equipamentosDoFuncionario } from "@/lib/data/ti";
 import { INICIO_OPERACAO } from "@/lib/operacao";
 import { asoDoFuncionario } from "@/lib/rh/aso";
 import type { AppRole } from "@/lib/roles";
@@ -38,7 +39,7 @@ export async function carregarFicha360(employeeId: string, papel: AppRole) {
           .range(de, ate),
       ),
     ),
-    ler("equipamentos", () => dados(supabase.from("it_assets").select("id, tipo, descricao, patrimonio, numero_serie, status, filial:branches(codigo)").eq("responsavel_employee_id", employeeId).eq("ativo", true))),
+    ler("equipamentos", () => equipamentosDoFuncionario(employeeId)),
     // embrulhado: "sem login" (null) não pode se confundir com "não deu para consultar"
     ler("usuário do sistema", async () => ({ perfil: await dados(supabase.from("profiles").select("id, nome, email, papel, ativo, ultimo_acesso").eq("employee_id", employeeId).maybeSingle()) })),
     rh

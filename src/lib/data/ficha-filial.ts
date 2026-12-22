@@ -3,6 +3,7 @@
 // null e entra em `falhas`: a tela diz o que não deu para consultar.
 import { filtrarSituacao } from "@/lib/chamados/situacoes";
 import { criarLeitor, dados, lerTudo } from "@/lib/data/consulta";
+import { equipamentosDaFilial } from "@/lib/data/ti";
 import { desdeOInicio, vencimentoMinimoPendencias } from "@/lib/operacao";
 import { asoDoFuncionario, type ExameAso, type SituacaoAso } from "@/lib/rh/aso";
 import type { AppRole } from "@/lib/roles";
@@ -157,9 +158,7 @@ export async function carregarFicha360Filial(branchId: string, papel: AppRole) {
         })
       : null,
 
-    ler("equipamentos", () =>
-      lerTudo((de, ate) => supabase.from("it_assets").select("id, tipo, descricao, patrimonio, status, responsavel:employees(nome)").eq("branch_id", branchId).eq("ativo", true).order("tipo").order("id").range(de, ate)),
-    ),
+    ler("equipamentos", () => equipamentosDaFilial(branchId)),
     ler("chamados", () =>
       lerTudo((de, ate) =>
         filtrarSituacao(supabase.from("tickets").select("id, numero, titulo, categoria, prioridade, status, created_at"), "abertos")
