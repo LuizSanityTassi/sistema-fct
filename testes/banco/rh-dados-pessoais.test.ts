@@ -96,7 +96,7 @@ describe("dados pessoais do funcionário", () => {
       await db.linhas("update public.profiles set papeis_leitura = '{compras,coordenador,diretor_compras,gerente,rh}' where id = $1", [diretor.id]);
       await db.linhas("insert into public.rh_contratacoes (token, branch_id, expira_em, status, dados) values ('link-de-teste', $1, now() + interval '1 day', 'enviada', jsonb_build_object('cpf', $2::text))", [loja, CPF]);
       // é assim que a API lê: transação só de leitura, em que tem_papel('rh') responde sim para ele
-      const lendo = async <T>(u: Usuario, sql: string, valores: unknown[] = []) => {
+      const lendo = async <T extends Record<string, unknown>>(u: Usuario, sql: string, valores: unknown[] = []) => {
         await db.linhas("savepoint leitura");
         await db.linhas("set local transaction read only");
         const linhas = await db.como(u, (c) => c.linhas<T>(sql, valores));

@@ -5,40 +5,50 @@ import { ComentarioForm } from "@/app/(app)/chamados/acoes-chamado";
 import type { EstadoChamado } from "@/app/(app)/chamados/actions";
 import { ChamadoForm, type OpcaoEquipamento } from "@/app/(app)/chamados/chamado-form";
 
-vi.mock("@/lib/arquivos/enviar", () => ({ enviarParaEntrada: async (a: File) => ({ caminho: `pessoa/x/${a.name}` }) }));
+const FOTO = new File([new Uint8Array(200_000)], "geladeira.jpg", { type: "image/jpeg" });
+const LAUDO = new File([new Uint8Array(100_000)], "laudo.pdf", { type: "application/pdf" });
 
-const REFERENCIA = JSON.stringify({ caminho: "pessoa/x/geladeira.jpg", nome: "geladeira.jpg" });
-
-/** Escolhe um arquivo maior do que a Vercel aceita no formulário e espera ele chegar à entrada. */
-async function anexarFotoGrande(campo: HTMLElement) {
+function anexar(campo: HTMLElement, arquivos: File[]) {
   const dt = new DataTransfer();
-  dt.items.add(new File([new Uint8Array(9 * 1024 * 1024)], "geladeira.jpg", { type: "image/jpeg" }));
+  for (const a of arquivos) dt.items.add(a);
   (campo as HTMLInputElement).files = dt.files;
   fireEvent.change(campo);
-  await waitFor(() => expect(document.querySelector("[name=arquivo__entrada]")).not.toBeNull());
 }
 const guardar = () => {
   const enviados: [string, unknown][][] = [];
   return { enviados, acao: async (_: EstadoChamado, fd: FormData) => (enviados.push([...fd]), {}) };
 };
+const nomes = (envio: [string, unknown][]) => envio.filter(([campo]) => campo === "arquivo").map(([, a]) => (a as File).name);
 
 describe("formulários do chamado", () => {
-  it("abrir: a foto grande vai como referência, junto com o código do formulário", async () => {
+  it("abrir: os anexos vão no envio, junto com o código do formulário", async () => {
     const { enviados, acao } = guardar();
     render(<ChamadoForm action={acao} unidades={[]} unidadePadrao={null} pedido="codigo-do-formulario" inicial={{ titulo: "Geladeira parada", tipo: "manutencoes" }} />);
-    await anexarFotoGrande(screen.getByLabelText(/Anexo/));
-    await userEvent.setup().click(screen.getByRole("button", { name: "Abrir chamado" }));
+    anexar(screen.getByLabelText(/Fotos e anexos/), [FOTO, LAUDO]);
+    const botao = screen.getByRole<HTMLButtonElement>("button", { name: "Abrir chamado" });
+    await waitFor(() => expect(botao.disabled).toBe(false)); // espera as fotos ficarem prontas
+    await userEvent.setup().click(botao);
     await waitFor(() => expect(enviados).toHaveLength(1));
-    expect(Object.fromEntries(enviados[0])).toEqual({ pedido: "codigo-do-formulario", titulo: "Geladeira parada", tipo: "manutencoes", branch_id: "", descricao: "", arquivo__entrada: REFERENCIA });
+    expect(Object.fromEntries(enviados[0])).toMatchObject({ pedido: "codigo-do-formulario", titulo: "Geladeira parada", tipo: "manutencoes", branch_id: "", descricao: "" });
+    expect(nomes(enviados[0])).toEqual(["geladeira.jpg", "laudo.pdf"]);
   });
 
-  it("comentar: idem, e o campo tem nome para o leitor de tela", async () => {
+  it("comentar: só com o anexo, e o campo tem nome para o leitor de tela", async () => {
     const { enviados, acao } = guardar();
     render(<ComentarioForm action={acao} />);
-    await anexarFotoGrande(screen.getByLabelText("Anexo"));
-    await userEvent.setup().click(screen.getByRole("button", { name: "Comentar" }));
+    anexar(screen.getByLabelText("Anexos"), [LAUDO]);
+    const botao = screen.getByRole<HTMLButtonElement>("button", { name: "Comentar" });
+    await waitFor(() => expect(botao.disabled).toBe(false));
+    await userEvent.setup().click(botao);
     await waitFor(() => expect(enviados).toHaveLength(1));
-    expect(Object.fromEntries(enviados[0])).toEqual({ comentario: "", arquivo__entrada: REFERENCIA });
+    expect(nomes(enviados[0])).toEqual(["laudo.pdf"]);
+  });
+
+  it("anexos que passam do limite do envio são recusados na hora, com o motivo", async () => {
+    const { acao } = guardar();
+    render(<ComentarioForm action={acao} />);
+    anexar(screen.getByLabelText("Anexos"), [new File([new Uint8Array(5 * 1024 * 1024)], "laudo.pdf", { type: "application/pdf" })]);
+    expect((await screen.findByRole("alert")).textContent).toBe("Os arquivos somam 5 MB e o limite é 4 MB. Envie menos arquivos ou um PDF menor.");
   });
 });
 
