@@ -4,9 +4,10 @@
 //
 // Verificação que falha não vira zero: fica anotada (area + o que não deu para ver) e o módulo não aparece "em dia".
 import type { Sessao } from "@/lib/auth/session";
+import { CATEGORIA_CHAMADO_LABEL, papelAtende, type CategoriaChamado } from "@/lib/chamados/rotulos";
 import { filtrarSituacao, linkChamados } from "@/lib/chamados/situacoes";
 import { resumoAso } from "@/lib/data/aso";
-import { contar, mensagemDoErro } from "@/lib/data/consulta";
+import { contar, dados, FUNCAO_NAO_EXISTE, mensagemDoErro } from "@/lib/data/consulta";
 import { CHAVE_LEMBRETE_DRE, lerLembreteDre, mesesAtrasadosDre } from "@/lib/financeiro/dre-lembrete";
 import { podeAcessar } from "@/lib/nav";
 import { INICIO_OPERACAO, vencimentoMinimoPendencias } from "@/lib/operacao";
@@ -39,6 +40,18 @@ export function modulosMonitorados(sessao: Sessao): { area: AreaPendencia; href:
 }
 
 type Erro = { message: string };
+
+/** Filiais com marcação no mês e sem o ponto fechado. Antes da migração 0241 só dá para saber se falta alguma: `codigos` vem null. */
+async function pontoAFechar(supabase: Awaited<ReturnType<typeof createClient>>, mes: string): Promise<{ falta: boolean; codigos: string[] | null }> {
+  const { data, error } = await supabase.rpc("ponto_filiais_a_fechar", { p_competencia: `${mes}-01` });
+  if (!error) return { falta: data.length > 0, codigos: data.map((f) => f.codigo) };
+  if (error.code !== FUNCAO_NAO_EXISTE) throw error;
+  const { inicio, fim } = limitesDoMes(mes);
+  const fechadas = (await dados(supabase.from("ponto_fechamentos").select("branch_id").eq("competencia", `${mes}-01`).eq("status", "fechado"))).map((f) => f.branch_id);
+  // basta uma: contar o mês inteiro passa pela regra de acesso linha a linha e demora
+  const marcacao = supabase.from("ponto_marcacoes").select("id").eq("anulada", false).gte("momento", inicio).lt("momento", fim).limit(1);
+  return { falta: (await dados(fechadas.length ? marcacao.not("branch_id", "in", `(${fechadas.join(",")})`) : marcacao)).length > 0, codigos: null };
+}
 
 export async function carregarPendencias(sessao: Sessao): Promise<CentralPendencias> {
   const supabase = await createClient();
@@ -304,7 +317,8 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
         const docs = () => supabase.from("filial_documentos").select("id, branches!inner(ativo)", { count: "exact", head: true }).eq("branches.ativo", true);
         const [vencidos, semDocumento, vencendo] = await Promise.all([
           quantos("Alvarás", "documentos vencidos", () => docs().lt("vencimento", hoje).neq("andamento", "sem_documento")),
-          quantos("Alvarás", "documentos que faltam", () => docs().in("andamento", ["sem_documento", "desatualizado"]).or(`vencimento.is.null,vencimento.gte.${hoje}`)),
+          // "sem documento" vale com qualquer data; o desatualizado com data passada já entrou em vencidos
+          quantos("Alvarás", "documentos que faltam", () => docs().or(`andamento.eq.sem_documento,and(andamento.eq.desatualizado,or(vencimento.is.null,vencimento.gte.${hoje}))`)),
           quantos("Alvarás", "documentos vencendo", () => docs().gte("vencimento", hoje).lte("vencimento", em60dias).not("andamento", "in", "(sem_documento,desatualizado)")),
         ]);
         if (vencidos)
@@ -408,11 +422,16 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
       (async () => {
         const tickets = () => supabase.from("tickets").select("id", { count: "exact", head: true });
         const abertos = () => filtrarSituacao(tickets(), "abertos", agora);
-        const atende = ["admin", "ti", "rh", "financeiro", "manutencao", "compras", "marketing"].includes(sessao.papel) || sessao.equipeManutencao;
+        // SLA e "sem responsável" cobram quem atende: só as categorias do setor da pessoa, e o link leva as mesmas
+        const categorias = Object.keys(CATEGORIA_CHAMADO_LABEL) as CategoriaChamado[];
+        const atende = categorias.filter((c) => papelAtende(sessao.papel, c, sessao.equipeManutencao));
+        const todas = atende.length === categorias.length;
+        const doSetor = () => (todas ? tickets() : tickets().in("categoria", atende));
+        const categoria = todas ? undefined : atende.join(",");
         const [slaEstourado, criticos, semResponsavel, aguardandoMim, meusAtendimentos] = await Promise.all([
-          atende ? quantos("Chamados", "SLA estourado", () => filtrarSituacao(tickets(), "sla_estourado", agora)) : 0,
+          atende.length ? quantos("Chamados", "SLA estourado", () => filtrarSituacao(doSetor(), "sla_estourado", agora)) : 0,
           quantos("Chamados", "chamados críticos", () => abertos().eq("prioridade", "critica")),
-          atende ? quantos("Chamados", "chamados sem responsável", () => filtrarSituacao(tickets(), "sem_responsavel", agora)) : 0,
+          atende.length ? quantos("Chamados", "chamados sem responsável", () => filtrarSituacao(doSetor(), "sem_responsavel", agora)) : 0,
           quantos("Chamados", "chamados esperando a sua resposta", () => tickets().eq("status", "aguardando_usuario").eq("solicitante", sessao.id)),
           quantos("Chamados", "chamados com você", () => abertos().eq("responsavel", sessao.id)),
         ]);
@@ -423,7 +442,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             area: "Chamados",
             quantidade: slaEstourado,
             prazo: "vencido",
-            href: linkChamados({ situacao: "sla_estourado" }),
+            href: linkChamados({ situacao: "sla_estourado", categoria }),
             titulo: `${slaEstourado} ${plural(slaEstourado, "chamado com SLA estourado", "chamados com SLA estourado")}`,
             detalhe: "Passou do prazo de primeira resposta e ninguém respondeu.",
           });
@@ -452,7 +471,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             severidade: "alto",
             area: "Chamados",
             quantidade: semResponsavel,
-            href: linkChamados({ situacao: "sem_responsavel" }),
+            href: linkChamados({ situacao: "sem_responsavel", categoria }),
             titulo: `${semResponsavel} ${plural(semResponsavel, "chamado sem responsável", "chamados sem responsável")}`,
           });
         if (meusAtendimentos)
@@ -645,21 +664,20 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
           detalhe: "Veja a resposta do gestor.",
         });
       if ((sessao.papel === "admin" || sessao.papel === "rh") && Number(hoje.slice(8, 10)) >= 5) {
-        const { inicio, fim } = limitesDoMes(compAnterior);
-        const [marcou, fechadas] = await Promise.all([
-          quantos("Ponto", "marcações do mês passado", () => supabase.from("ponto_marcacoes").select("id", { count: "exact", head: true }).gte("momento", inicio).lt("momento", fim)),
-          quantos("Ponto", "fechamento do mês passado", () => supabase.from("ponto_fechamentos").select("id", { count: "exact", head: true }).eq("competencia", `${compAnterior}-01`).eq("status", "fechado")),
-        ]);
-        if (marcou && fechadas === 0)
+        const aberto = await verificar("Ponto", "fechamento do mês passado", () => pontoAFechar(supabase, compAnterior));
+        if (aberto?.falta) {
+          const n = aberto.codigos?.length ?? 0;
+          const quais = aberto.codigos ? `Falta fechar: ${aberto.codigos.slice(0, 6).join(", ")}${n > 6 ? ` e mais ${n - 6}` : ""}. ` : "";
           out.push({
             id: "ponto-fechamento",
             severidade: "atencao",
             area: "Ponto",
-            quantidade: 1,
+            quantidade: n || 1,
             href: `/ponto/fechamento?mes=${compAnterior}`,
-            titulo: `Ponto de ${rotuloCompetencia(compAnterior)} ainda não foi fechado`,
-            detalhe: "Confira as inconsistências e feche para lançar o saldo no banco de horas.",
+            titulo: `Ponto de ${rotuloCompetencia(compAnterior)} ainda não foi fechado em ${n ? `${n} ${plural(n, "filial", "filiais")}` : "todas as filiais"}`,
+            detalhe: `${quais}Confira as inconsistências e feche para lançar o saldo no banco de horas.`,
           });
+        }
       }
     })(),
   );

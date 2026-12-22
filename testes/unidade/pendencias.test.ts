@@ -57,7 +57,7 @@ const hoje = hojeBrasil();
 /** Banco em que nada está pendente: a coleta de ontem existe e o resto está vazio. */
 const emDia = (): NonNullable<Opcoes["tabelas"]> => ({ caixa_coletas: [{ dia: diasAtras(1), status: "ok" }] });
 const usar = (o: Opcoes = {}) => {
-  banco.atual = supabaseFalso({ rpc: { televendas_sangrias_abertas: () => 0 }, ...o, tabelas: { ...emDia(), ...o.tabelas } });
+  banco.atual = supabaseFalso({ rpc: { televendas_sangrias_abertas: () => 0, ponto_filiais_a_fechar: () => [] }, ...o, tabelas: { ...emDia(), ...o.tabelas } });
 };
 
 describe("carregarPendencias", () => {
@@ -94,7 +94,7 @@ describe("carregarPendencias", () => {
   it.each<[string, AreaPendencia]>([
     ["caixa_diferencas", "Caixa"], ["caixa_coletas", "Caixa"], ["caixa_sangrias", "Caixa"], ["venda_comprovantes", "Caixa"], ["rpc:televendas_sangrias_abertas", "Caixa"],
     ["conc_pendencias", "DDA x Trier"], ["folha_observacoes", "Folha"], ["employee_aso", "RH"], ["employees", "RH"], ["employee_documents", "RH"], ["tickets", "Chamados"],
-    ["sistema_config", "DRE"], ["dre_contabil_importacoes", "DRE"], ["ponto_ajustes", "Ponto"], ["ponto_justificativas", "Ponto"], ["ponto_marcacoes", "Ponto"], ["ponto_fechamentos", "Ponto"],
+    ["sistema_config", "DRE"], ["dre_contabil_importacoes", "DRE"], ["ponto_ajustes", "Ponto"], ["ponto_justificativas", "Ponto"], ["rpc:ponto_filiais_a_fechar", "Ponto"],
     ["coord_checklists", "Coordenação"], ["acesso_solicitacoes", "Acessos"], ["filial_documentos", "Alvarás"],
   ])("sem conseguir ler %s, %s fica 'não verificado'", async (tabela, area) => {
     usar({ falhar: (c) => (c.tabela === tabela ? "permission denied" : undefined) });
@@ -155,7 +155,7 @@ describe("carregarPendencias", () => {
 describe("computadores com leitor de digital", () => {
   const leitor = (extra: Record<string, unknown>) => ({ id: crypto.randomUUID(), branch_id: "b", nome: null, ativo: true, ativado_em: "2026-12-01T12:00:00Z", codigo_expira: null, ultimo_uso: null, ...extra });
   const itens = async (leitores: unknown[], quem: Partial<Sessao> = {}) => {
-    usar({ rpc: { televendas_sangrias_abertas: () => 0, ponto_leitores_lista: () => leitores } });
+    usar({ rpc: { televendas_sangrias_abertas: () => 0, ponto_filiais_a_fechar: () => [], ponto_leitores_lista: () => leitores } });
     return (await carregarPendencias(sessao(quem))).itens.filter((i) => i.id === "ponto-leitores").map((i) => [i.quantidade, i.href]);
   };
 

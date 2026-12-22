@@ -9820,6 +9820,7 @@ export type Database = {
       ponto_extra_liberar: { Args: { p_employee: string; p_dia: string; p_ticket: string }; Returns: string }
       ponto_extra_liberar_dias: { Args: { p_employee: string; p_de: string; p_ate: string | null; p_observacao: string | null }; Returns: number }
       ponto_extras_da_pessoa: { Args: { p_employee: string }; Returns: { id: string; dia: string; observacao: string | null; chamado: number | null; liberado_por: string | null; liberado_em: string; entrada_extra: string | null; saida_extra: string | null }[] }
+      ponto_filiais_a_fechar: { Args: { p_competencia: string }; Returns: { branch_id: string; codigo: string; nome: string }[] }
       ponto_leitor_garantir: { Args: { p_branch: string; p_leitor: string | null; p_nome: string }; Returns: Json }
       ponto_leitor_revogar: { Args: { p_leitor: string }; Returns: undefined }
       ponto_leitores_lista: { Args: never; Returns: { id: string; branch_id: string; nome: string | null; ativo: boolean; ativado_em: string | null; codigo_expira: string | null; ultimo_uso: string | null; conferido_em?: string | null }[] }
@@ -9829,6 +9830,8 @@ export type Database = {
       robo_saude: { Args: never; Returns: { rotina: string; ultima_em: string; ultima_situacao: string; ultimo_resumo: string | null; ultimo_sucesso_em: string | null; falhas_seguidas: number; rodadas_7d: number; falhas_7d: number }[] }
       sangrias_totais: { Args: { p_de: string; p_ate: string; p_filial?: string; p_conta?: string }; Returns: { situacao: string; qtd: number; valor: number }[] }
       rh_socio_da_empresa: { Args: { p_empresa: string }; Returns: { nome: string | null; cpf: string | null }[] }
+      rh_dados_pessoais: { Args: { p_employee: string }; Returns: Json }
+      ponto_folha_documentos: { Args: { p_employees: string[] }; Returns: { employee_id: string; cpf: string | null; pis: string | null }[] }
       ponto_registrar_digital: { Args: { p_desafio: string; p_dedo: number; p_assinatura: string; p_tipo: string | null; p_dispositivo: string | null; p_ip: string | null }; Returns: Json }
       ponto_registrar_digital_servidor: { Args: { p_usuario: string; p_desafio: string; p_dedo: number; p_assinatura: string; p_tipo: string | null; p_dispositivo: string | null; p_ip: string | null }; Returns: Json }
       ponto_registrar_servidor: { Args: { p_usuario: string; p_employee: string; p_tipo: string | null; p_pin: string; p_dispositivo: string | null; p_ip: string | null; p_branch: string | null }; Returns: Json }
