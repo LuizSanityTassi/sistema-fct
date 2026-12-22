@@ -7,7 +7,7 @@ import { importarDre, previaDre, type PreviaDre } from "@/lib/financeiro/dre-con
 import { createClient } from "@/lib/supabase/server";
 import { ehMes } from "@/lib/validacao/datas";
 
-export type ResultadoDre = { empresa: string; meses: string[]; filiais: number; valores: number };
+export type ResultadoDre = { empresa: string; meses: string[]; filiais: number; valores: number; foraDaDre: string[] };
 export type EstadoDre = { erro?: string; previa?: PreviaDre; resultado?: ResultadoDre; nomeArquivo?: string };
 
 const TAMANHO_MAXIMO = 4 * 1024 * 1024; // a Vercel aceita até 4,5 MB por envio; a planilha tem ~300 KB
@@ -50,9 +50,9 @@ export async function importarPlanilhaDre(_prev: EstadoDre, fd: FormData): Promi
   const supabase = await createClient();
   try {
     const r = await importarDre(supabase, envio.buf, envio.nome, todos ? undefined : [mes]);
-    await registrarAuditoria(supabase, { userId: sessao.id, acao: "importar", entidade: "dre_contabil", registroId: r.id, novo: { arquivo: envio.nome, empresa: r.empresa, meses: r.meses, filiais: r.filiais, valores: r.valores, modo: todos ? "todos os meses" : "novo mês" } });
+    await registrarAuditoria(supabase, { userId: sessao.id, acao: "importar", entidade: "dre_contabil", registroId: r.id, novo: { arquivo: envio.nome, empresa: r.empresa, meses: r.meses, filiais: r.filiais, valores: r.valores, fora_da_dre: r.foraDaDre, modo: todos ? "todos os meses" : "novo mês" } });
     revalidatePath("/financeiro/dre");
-    return { resultado: { empresa: r.empresa, meses: r.meses, filiais: r.filiais, valores: r.valores } };
+    return { resultado: { empresa: r.empresa, meses: r.meses, filiais: r.filiais, valores: r.valores, foraDaDre: r.foraDaDre } };
   } catch (e) {
     return { erro: e instanceof Error ? e.message : "Não consegui importar." };
   }

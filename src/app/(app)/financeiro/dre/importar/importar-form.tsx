@@ -103,6 +103,7 @@ export function ImportarDreForm({ conferir, importar }: { conferir: Acao; import
           <CircleCheckBig className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
             DRE da {imp.resultado.empresa} importada: {imp.resultado.meses.map(mesCurto).join(", ")} · {imp.resultado.filiais} filiais.{" "}
+            {imp.resultado.foraDaDre.length > 0 && `Fora da DRE, sem gravar: ${imp.resultado.foraDaDre.join(", ")}. `}
             <Link href="/financeiro/dre" className="font-medium underline">
               Ver a DRE
             </Link>
@@ -141,12 +142,17 @@ export function ImportarDreForm({ conferir, importar }: { conferir: Acao; import
             </Table>
           </section>
 
-          {(previa.semCadastro.length > 0 || previa.diferencas.length > 0 || previa.mesesSemVendas.length > 0) && (
+          {(previa.semCadastro.length > 0 || previa.foraDaDre.length > 0 || previa.diferencas.length > 0 || previa.mesesSemVendas.length > 0) && (
             <section className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
               <p className="flex items-center gap-2 font-medium">
                 <TriangleAlert className="size-4" aria-hidden /> Atenção
               </p>
               {previa.semCadastro.length > 0 && <p>Abas sem filial no cadastro (cadastre antes de importar): {previa.semCadastro.join(", ")}.</p>}
+              {previa.foraDaDre.length > 0 && (
+                <p>
+                  Filiais fora da DRE: {previa.foraDaDre.join(", ")}. Os valores delas estão somados na tabela acima, que é a da planilha, mas não são gravados; o que essas filiais já tinham continua como está.
+                </p>
+              )}
               {previa.mesesSemVendas.map((m) => (
                 <p key={m.mes}>
                   {rotuloCompetencia(m.mes)} fica de fora: ainda sem vendas (tem {moedaFin(m.lancado)} lançados, como depreciação e despesa financeira já previstas).

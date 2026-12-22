@@ -8,7 +8,7 @@ import { Status } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
-import { contas, distribuirRateios, empresasDre, juntarMapas, lancamentosDre, somar, temLancamento, valoresGravados, type MapaDre } from "@/lib/data/dre-contabil";
+import { contas, distribuirRateios, empresasDre, filiaisForaDaDre, juntarMapas, lancamentosDre, somar, temLancamento, valoresGravados, type MapaDre } from "@/lib/data/dre-contabil";
 import { baseDoRateio, calcularDre, ehLinhaManual, ehMesManual, LINHAS_DRE, LINHAS_MANUAIS, MES_SO_COM_VALOR, MESES_MANUAIS, ROTULO_LINHA, sinalManual, situacaoDoLucro, type Lancamentos, type LinhaDre, type LinhaManual, type MesManual } from "@/lib/financeiro/dre-contabil";
 import { moedaFin } from "@/lib/financeiro/formatos";
 import { formatarDataHora } from "@/lib/formatos";
@@ -202,13 +202,14 @@ async function Lancar({ s, base, empresas, todas, mapa, filiais }: Props) {
     );
   }
   const empresa = base.empresa;
-  const gravados = await valoresGravados(empresa, [mes]);
+  const [gravados, fora] = await Promise.all([valoresGravados(empresa, [mes]), filiaisForaDaDre()]);
   const atuais = new Map([...gravados].filter(([k]) => ehLinhaManual(k.split("|")[2])).map(([k, v]) => [`${k.split("|")[0]}|${k.split("|")[2]}`, v]));
   const comValor = new Set([...atuais.keys()].map((k) => k.split("|")[0]));
   const temValor = (filial: string) => temLancamento(mapa, filial, mes) || comValor.has(filial);
   // fora de setembro, a grade abre com todas as filiais da empresa, para digitar mesmo antes de importar a planilha
   const todasAsFiliais = mes !== MES_SO_COM_VALOR;
-  const lista = filiais.filter((f) => todasAsFiliais || temValor(f.id)).map((f) => ({ chave: f.id, codigo: f.codigo, nome: f.nome }));
+  const lista = filiais.filter((f) => !fora.has(f.id) && (todasAsFiliais || temValor(f.id))).map((f) => ({ chave: f.id, codigo: f.codigo, nome: f.nome }));
+  const semLancamento = filiais.filter((f) => fora.has(f.id)).map((f) => f.codigo);
   if (temValor("") || (todasAsFiliais && mapa.has(""))) lista.push({ chave: "empresa", codigo: empresa, nome: "valor da empresa (sem filial)" });
   const iniciais: Record<string, string> = {};
   for (const [k, v] of atuais) {
@@ -246,6 +247,7 @@ async function Lancar({ s, base, empresas, todas, mapa, filiais }: Props) {
           {rotuloCompetencia(mes)}: as contas em amarelo vêm do Omie pelo plano de contas (categoria → conta da DRE), filial por filial, e podem ser corrigidas aqui; a
           importação da planilha não mexe nelas. Comissões vêm da categoria Premiação; a Depreciação é digitada. Digite como na planilha: despesas e deduções entram negativas com ou sem o “-” na
           frente; receitas, positivas. Itajaí está na Varela, Blumenau na Nazário e as terceirizadas em TERC.
+          {semLancamento.length > 0 && ` Fora da DRE, sem lançamento: ${semLancamento.join(", ")}.`}
         </p>
       </div>
       {lista.length ? (
@@ -584,7 +586,8 @@ async function VerDemonstrativo({ s, base, empresas, todas, anos, mesesDoAno, ma
   const nomeTotal = todas ? "Consolidado de todas as empresas" : `Consolidado da ${nomeEscolha}`;
   // tudo digitável: cada conta de cada mês da filial escolhida (na empresa real dela: Itajaí = Varela, Blumenau = Nazário)
   let editar: EdicaoDemonstrativo | undefined;
-  if (podeEditar && filial && mesesDoAno.length) {
+  const foraDaDre = podeEditar && !!filial && (await filiaisForaDaDre()).has(filial.id);
+  if (podeEditar && filial && !foraDaDre && mesesDoAno.length) {
     const gravados = await valoresGravados(filial.empresa, mesesDoAno, filial.id);
     const campos: EdicaoDemonstrativo["campos"] = {};
     for (const mes of mesesDoAno) {
@@ -639,6 +642,8 @@ async function VerDemonstrativo({ s, base, empresas, todas, anos, mesesDoAno, ma
             Clique no valor de uma conta para alterar: digite o valor (imposto, dedução e despesa ficam negativos com ou sem o “-”) ou continue a conta (+200, -100). Enter ou sair do campo salva; Esc cancela. O que for digitado vale mais que a
             planilha: reimportar o mês não passa por cima.{editar.destacar ? " Células amarelas = valor digitado." : ""}
           </p>
+        ) : foraDaDre ? (
+          <p className="border-t px-5 py-2.5 text-sm text-muted-foreground">Esta filial está fora da DRE: não recebe valor novo. O que já estava gravado fica só para consulta.</p>
         ) : podeEditar && !filial ? (
           <p className="border-t px-5 py-2.5 text-sm text-muted-foreground">Para alterar um valor, escolha uma filial no filtro acima: todas as contas de todos os meses ficam editáveis.</p>
         ) : null}
