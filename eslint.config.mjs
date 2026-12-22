@@ -12,7 +12,17 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // bibliotecas de terceiros já minificadas (código que não é nosso; origem e versão em docs/BIBLIOTECAS.md)
+    "public/vendor/**",
+    // banco e arquivos da homologação local
+    ".homologacao/**",
   ]),
+  {
+    // o agente do WhatsApp roda solto num PC, com Node puro e sem empacotador: o package.json dele é CommonJS, onde require é o jeito de importar
+    files: ["scripts/agente-whatsapp/*.js"],
+    languageOptions: { sourceType: "commonjs" },
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
 ]);
 
 export default eslintConfig;

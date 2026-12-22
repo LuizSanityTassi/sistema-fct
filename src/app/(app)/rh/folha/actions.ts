@@ -180,8 +180,7 @@ export async function salvarRegistroFolha(id: string, _prev: EstadoFolha, fd: Fo
   const { error } = await supabase.from("payroll_records").update(patch).eq("id", id);
   if (error) return { erro: `Não foi possível salvar: ${error.message}` };
 
-  const { employees: _emp, ...anterior } = registro;
-  const dif = diferencas(anterior, patch);
+  const dif = diferencas(registro, patch);
   await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: "editar",

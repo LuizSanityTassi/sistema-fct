@@ -43,7 +43,7 @@ try {
   log("Faltam as bibliotecas. Rode o iniciar.bat (ele instala na primeira vez).");
   process.exit(1);
 }
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = baileys;
+const { default: makeWASocket, useMultiFileAuthState: abrirSessao, DisconnectReason, fetchLatestBaileysVersion, Browsers } = baileys;
 
 let sock = null;
 let conectado = false;
@@ -58,7 +58,7 @@ let qrAberto = false;
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function conectar() {
-  const { state, saveCreds } = await useMultiFileAuthState(SESSAO);
+  const { state, saveCreds } = await abrirSessao(SESSAO);
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
   sock = makeWASocket({
     version,

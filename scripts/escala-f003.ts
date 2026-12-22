@@ -1,8 +1,7 @@
 // Escala da F003 (Rio Maina) com as regras combinadas com o Luiz em 26/11/2026 (ver docs/ESCALAS.md ou memória):
-// uso: npx tsx scripts/escala-f003.ts 2027-01-01 2027-01-31  → imprime a escala e gera scripts/sql-escala-f003/<fim>/NN.sql
-// para gravar como rascunho no simulador (insert vazio + updates por pessoa/bloco, por causa do tamanho).
+// uso: npx tsx scripts/escala-f003.ts 2027-01-01 2027-01-31  → monta a escala e imprime. Quem grava são os outros:
+// escala-f003-sql.ts (rascunho no simulador), escala-f003-xlsx.ts e escala-f003-excel-sistema.ts (planilhas).
 import { gerarOpcoes, recalcular, diasDoPeriodo, semanasDaPessoa, type ConfigFilial, type Colaborador, type Turno, type Dia } from "../src/lib/escalas/motor";
-import { writeFileSync } from "node:fs";
 
 export const BRANCH = "087f74bc-b301-43a4-a0b6-4b9338a808f1";
 export const cfg: ConfigFilial = {
@@ -51,7 +50,11 @@ for (const p of escala.equipe) {
     const t = p.turnos.find((x) => x.data === d.data)!;
     if (d.dia === "dom") continue; // loja fechada (já vem 'fechado')
     const w = segundaCorrida(d.iso) - SEMANA0;
-    if (p.id === P.leonardo) { d.dia === "sab" ? folga(t) : trabalho(t, ABRE[0], ABRE[1], "11:30", "12:30"); continue; }
+    if (p.id === P.leonardo) {
+      if (d.dia === "sab") folga(t);
+      else trabalho(t, ABRE[0], ABRE[1], "11:30", "12:30");
+      continue;
+    }
     if (p.id === P.glaucia || p.id === P.samantha) {
       const ehGlaucia = p.id === P.glaucia;
       if (ehGlaucia && d.dia === "seg") { folga(t); continue; }
@@ -59,10 +62,12 @@ for (const p of escala.equipe) {
       if (d.dia === "sab") {
         const glauciaManha = ((w % 2) + 2) % 2 === 0;
         const manha = ehGlaucia === glauciaManha;
-        manha ? trabalho(t, SAB_M[0], SAB_M[1], "12:00", "13:00") : trabalho(t, SAB_T[0], SAB_T[1], "16:00", "17:00");
+        if (manha) trabalho(t, SAB_M[0], SAB_M[1], "12:00", "13:00");
+        else trabalho(t, SAB_T[0], SAB_T[1], "16:00", "17:00");
         continue;
       }
-      ehGlaucia ? trabalho(t, ABRE[0], ABRE[1], "13:00", "14:00") : trabalho(t, FECHA[0], FECHA[1], "14:00", "15:00");
+      if (ehGlaucia) trabalho(t, ABRE[0], ABRE[1], "13:00", "14:00");
+      else trabalho(t, FECHA[0], FECHA[1], "14:00", "15:00");
       continue;
     }
     // atendentes
@@ -73,12 +78,14 @@ for (const p of escala.equipe) {
     const almSabT: [string, string] = p.id === P.alexandra ? ["16:00", "17:00"] : ["17:00", "18:00"];
     if (d.dia === "sab") {
       if (p.id === folgaSab) { folga(t); continue; }
-      ABERTURA.has(p.id) ? trabalho(t, SAB_M[0], SAB_M[1], ...almAbre) : trabalho(t, SAB_T[0], SAB_T[1], ...almSabT);
+      if (ABERTURA.has(p.id)) trabalho(t, SAB_M[0], SAB_M[1], ...almAbre);
+      else trabalho(t, SAB_T[0], SAB_T[1], ...almSabT);
       continue;
     }
     const j = outras.indexOf(p.id);
     if (j >= 0 && FOLGAS_SEMANA[(((j + w) % 3) + 3) % 3] === d.dia) { folga(t); continue; }
-    ABERTURA.has(p.id) ? trabalho(t, ABRE[0], ABRE[1], ...almAbre) : trabalho(t, FECHA[0], FECHA[1], ...almFecha);
+    if (ABERTURA.has(p.id)) trabalho(t, ABRE[0], ABRE[1], ...almAbre);
+    else trabalho(t, FECHA[0], FECHA[1], ...almFecha);
   }
 }
 delete escala.semFolgas;

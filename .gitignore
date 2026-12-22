@@ -49,3 +49,8 @@ public/_amostras/
 
 # SQL gerado pelo scripts/escala-f003-sql.ts
 scripts/sql-escala-f003/
+
+# homologação local (banco, arquivos e chaves geradas nesta máquina) e saídas dos testes de tela
+/.homologacao/
+/test-results/
+/playwright-report/
