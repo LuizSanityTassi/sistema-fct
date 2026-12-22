@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { ehUuid } from "@/lib/data/filiais";
 import { ehAndamento, ehTipoDocumento } from "@/lib/filiais/documentos";
 import { BUCKET_DOCUMENTOS, nomeSeguro, validarArquivo } from "@/lib/rh/arquivos";
@@ -24,8 +24,8 @@ const data = (fd: FormData, nome: string) => {
 
 /** Cadastra ou atualiza um documento da filial (um por tipo). Só administrador (a RLS também barra). */
 export async function salvarDocumentoFilial(_prev: EstadoDocumento, fd: FormData): Promise<EstadoDocumento> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin") return { erro: "Só administradores podem alterar alvarás e licenças." };
+  const sessao = await sessaoPara("/filiais", ["admin"]);
+  if (!sessao) return { erro: SEM_PERMISSAO };
 
   const branchId = texto(fd, "branch_id", 40);
   const tipo = texto(fd, "tipo", 40);

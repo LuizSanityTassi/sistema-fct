@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { BUCKET_ANEXOS_CAIXA, MAX_ANEXOS_POR_ENVIO, TAMANHO_MAXIMO_ANEXO, TIPOS_ANEXO, type AnexoEnviado } from "@/lib/caixa/anexos";
 import { caminhoDoComprovante, ehTipoVenda, MAX_PARCELAS } from "@/lib/comprovantes/rotulos";
 import { comprovanteParecido } from "@/lib/data/comprovantes";
+import type { AppRole } from "@/lib/roles";
 import { lerValor } from "@/lib/sangrias/rotulos";
 import { createClient } from "@/lib/supabase/server";
 import { ehData, hojeBrasil } from "@/lib/validacao/datas";
@@ -22,7 +23,8 @@ const revalidar = (id?: string) => {
     revalidatePath(`${ROTA_CONFERENCIA}/${id}`);
   }
 };
-const ehFinanceiro = (papel: string) => papel === "admin" || papel === "financeiro";
+/** O contador abre a conferência só para ver. */
+const QUEM_CONFERE: readonly AppRole[] = ["admin", "financeiro"];
 
 export type EstadoComprovante = { erro?: string; erros?: Record<string, string>; id?: string; parecido?: string };
 export type EstadoAcao = { erro?: string; ok?: string };
@@ -38,7 +40,8 @@ const texto = (fd: FormData, nome: string) => {
  * Se já existe um igual (mesma loja, data, cliente e valor), pergunta antes de gravar outro.
  */
 export async function cadastrarComprovante(_prev: EstadoComprovante, fd: FormData): Promise<EstadoComprovante> {
-  const sessao = await getSessao();
+  const sessao = await sessaoPara(ROTA);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const erros: Record<string, string> = {};
   const branch_id = texto(fd, "branch_id");
   const tipo = texto(fd, "tipo");
@@ -92,7 +95,8 @@ export async function cadastrarComprovante(_prev: EstadoComprovante, fd: FormDat
 
 /** 2º passo: registra os anexos que o navegador já enviou ao Storage. */
 export async function registrarAnexos(id: string, lista: AnexoEnviado[]): Promise<EstadoAcao> {
-  const sessao = await getSessao();
+  const sessao = await sessaoPara(ROTA);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   if (!UUID.test(id)) return { erro: "Comprovante inválido." };
   if (!Array.isArray(lista) || !lista.length) return { ok: "Nada para registrar." };
   if (lista.length > MAX_ANEXOS_POR_ENVIO) return { erro: `No máximo ${MAX_ANEXOS_POR_ENVIO} arquivos por vez.` };
@@ -123,18 +127,17 @@ export async function registrarAnexos(id: string, lista: AnexoEnviado[]): Promis
 
 /** Cancela com motivo (quem cadastrou ou o financeiro). O cadastro não se edita: para corrigir, cancela e cadastra de novo. */
 export async function cancelarComprovante(id: string, _prev: EstadoAcao, fd: FormData): Promise<EstadoAcao> {
-  const sessao = await getSessao();
+  const financeiro = await sessaoPara(ROTA_CONFERENCIA, QUEM_CONFERE);
+  const sessao = financeiro ?? (await sessaoPara(ROTA));
+  if (!sessao) return { erro: SEM_PERMISSAO };
   if (!UUID.test(id)) return { erro: "Comprovante inválido." };
   const motivo = texto(fd, "motivo").slice(0, 500);
   if (motivo.length < 5) return { erro: "Conte o motivo do cancelamento (pelo menos 5 letras)." };
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("venda_comprovantes")
-    .update({ situacao: "cancelado", motivo_cancelamento: motivo })
-    .eq("id", id)
-    .eq("situacao", "ativo")
-    .select("id")
-    .maybeSingle();
+  let alterar = supabase.from("venda_comprovantes").update({ situacao: "cancelado", motivo_cancelamento: motivo }).eq("id", id).eq("situacao", "ativo");
+  // administrador com o Financeiro bloqueado age como a loja: só no que ele mesmo cadastrou
+  if (!financeiro) alterar = alterar.eq("criada_por", sessao.id);
+  const { data, error } = await alterar.select("id").maybeSingle();
   if (error) return { erro: error.message };
   if (!data) return { erro: "Você não pode cancelar este comprovante (ou ele já foi cancelado)." };
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "inativar", entidade: "venda_comprovantes", registroId: id, anterior: { situacao: "ativo" }, novo: { situacao: "cancelado", motivo } });
@@ -147,8 +150,8 @@ export async function cancelarComprovante(id: string, _prev: EstadoAcao, fd: For
  * corrigir, obrigatório) ou desfazer (volta para a conferir). O banco confere quem pode e carimba quem conferiu.
  */
 export async function conferirComprovante(id: string, _prev: EstadoAcao, fd: FormData): Promise<EstadoAcao> {
-  const sessao = await getSessao();
-  if (!ehFinanceiro(sessao.papel)) return { erro: "Só o financeiro confere comprovantes." };
+  const sessao = await sessaoPara(ROTA_CONFERENCIA, QUEM_CONFERE);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   if (!UUID.test(id)) return { erro: "Comprovante inválido." };
   const acao = texto(fd, "acao");
   const nota = texto(fd, "nota").slice(0, 500);
@@ -172,8 +175,8 @@ export async function conferirComprovante(id: string, _prev: EstadoAcao, fd: For
 
 /** Conferência em lote: marca como conferidos os escolhidos que ainda estão a conferir e têm anexo. */
 export async function conferirComprovantes(_prev: EstadoAcao, fd: FormData): Promise<EstadoAcao> {
-  const sessao = await getSessao();
-  if (!ehFinanceiro(sessao.papel)) return { erro: "Só o financeiro confere comprovantes." };
+  const sessao = await sessaoPara(ROTA_CONFERENCIA, QUEM_CONFERE);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const ids = [...new Set(fd.getAll("ids").filter((v): v is string => typeof v === "string" && UUID.test(v)))];
   if (!ids.length) return { erro: "Marque pelo menos um comprovante." };
   if (ids.length > 200) return { erro: "No máximo 200 por vez." };

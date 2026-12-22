@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { BUCKET_ANEXOS_CAIXA, MAX_ANEXOS_POR_ENVIO, TAMANHO_MAXIMO_ANEXO, TIPOS_ANEXO, type AnexoEnviado } from "@/lib/caixa/anexos";
+import type { AppRole } from "@/lib/roles";
 import { enviarSangriasAoOmie, INICIO_SANGRIAS_NO_OMIE, MAX_SANGRIAS_POR_ENVIO, resumoDoEnvio, vincularSangriaAoOmie, type ResultadoSangria } from "@/lib/sangrias/envio-omie";
 import { caminhoDaSangria, lerValor } from "@/lib/sangrias/rotulos";
 import { createClient } from "@/lib/supabase/server";
@@ -22,6 +23,9 @@ const revalidar = (id?: string) => {
   }
 };
 
+/** O contador abre a conferência só para ver. */
+const QUEM_CONFERE: readonly AppRole[] = ["admin", "financeiro"];
+
 export type EstadoSangria = { erro?: string; erros?: Record<string, string>; id?: string };
 export type EstadoAcao = { erro?: string; ok?: string };
 
@@ -35,7 +39,8 @@ const texto = (fd: FormData, nome: string) => {
  * (sangrias/<id>/) e chama registrarComprovantes. O banco carimba quem cadastrou e confere se pode na loja.
  */
 export async function cadastrarSangria(_prev: EstadoSangria, fd: FormData): Promise<EstadoSangria> {
-  const sessao = await getSessao();
+  const sessao = await sessaoPara(ROTA);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const erros: Record<string, string> = {};
   const branch_id = texto(fd, "branch_id");
   const conta_id = texto(fd, "conta_id");
@@ -74,7 +79,8 @@ export async function cadastrarSangria(_prev: EstadoSangria, fd: FormData): Prom
 
 /** 2º passo: registra os comprovantes que o navegador já enviou ao Storage. */
 export async function registrarComprovantes(id: string, lista: AnexoEnviado[]): Promise<EstadoAcao> {
-  const sessao = await getSessao();
+  const sessao = await sessaoPara(ROTA);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   if (!UUID.test(id)) return { erro: "Sangria inválida." };
   if (!Array.isArray(lista) || !lista.length) return { ok: "Nada para registrar." };
   if (lista.length > MAX_ANEXOS_POR_ENVIO) return { erro: `No máximo ${MAX_ANEXOS_POR_ENVIO} arquivos por vez.` };
@@ -95,11 +101,13 @@ export async function registrarComprovantes(id: string, lista: AnexoEnviado[]): 
   return { ok: "Comprovante anexado." };
 }
 
-/** Financeiro confere (ou desfaz a conferência); quem cadastrou ou o financeiro cancela com motivo. O banco confere quem pode. */
+/** Financeiro confere (ou desfaz a conferência); quem cadastrou ou o financeiro cancela com motivo. O banco também confere. */
 export async function mudarSituacao(id: string, _prev: EstadoAcao, fd: FormData): Promise<EstadoAcao> {
-  const sessao = await getSessao();
-  if (!UUID.test(id)) return { erro: "Sangria inválida." };
   const acao = texto(fd, "acao");
+  const financeiro = await sessaoPara(ROTA_CONFERENCIA, QUEM_CONFERE);
+  const sessao = financeiro ?? (acao === "cancelar" ? await sessaoPara(ROTA) : null);
+  if (!sessao) return { erro: SEM_PERMISSAO };
+  if (!UUID.test(id)) return { erro: "Sangria inválida." };
   const nota = texto(fd, "nota").slice(0, 500);
   const supabase = await createClient();
   let patch: { situacao: string; conferencia_obs?: string | null; motivo_cancelamento?: string | null };
@@ -110,11 +118,14 @@ export async function mudarSituacao(id: string, _prev: EstadoAcao, fd: FormData)
     patch = { situacao: "cancelada", motivo_cancelamento: nota };
   } else return { erro: "Ação inválida." };
 
-  const { data, error } = await supabase.from("caixa_sangrias").update(patch).eq("id", id).select("situacao").maybeSingle();
+  let alterar = supabase.from("caixa_sangrias").update(patch).eq("id", id);
+  // administrador com o Financeiro bloqueado age como a loja: só no que ele mesmo cadastrou, antes da conferência
+  if (!financeiro) alterar = alterar.eq("criada_por", sessao.id).eq("situacao", "pendente");
+  const { data, error } = await alterar.select("situacao").maybeSingle();
   if (error) return { erro: error.message };
   if (!data) return { erro: "Você não pode mudar esta sangria (ou ela já mudou)." };
   await registrarAuditoria(supabase, { userId: sessao.id, acao: acao === "cancelar" ? "inativar" : "editar", entidade: "caixa_sangrias", registroId: id, novo: { situacao: data.situacao, nota: nota || null } });
-  if (acao === "conferir" && ehFinanceiro(sessao.papel)) {
+  if (acao === "conferir") {
     // conferida, vai para o Omie (no lugar da Zanini); se não for, a conferência continua valendo e dá para reenviar
     const r = (await enviarSangriasAoOmie(supabase, [id], { id: sessao.id, nome: sessao.nome })).get(id);
     await auditarEnvio(supabase, sessao.id, new Map(r ? [[id, r]] : []));
@@ -122,10 +133,8 @@ export async function mudarSituacao(id: string, _prev: EstadoAcao, fd: FormData)
     return r?.tipo === "lancada" || r?.tipo === "ja_estava" ? { ok: `Sangria conferida e lançada no Omie (lançamento ${r.codigo}).` } : { erro: `Sangria conferida, mas não foi ao Omie: ${r && "motivo" in r ? r.motivo : "veja o quadro Omie"}.` };
   }
   revalidar(id);
-  return { ok: acao === "conferir" ? "Sangria conferida." : acao === "desfazer" ? "Conferência desfeita: voltou para a conferir." : "Sangria cancelada." };
+  return { ok: acao === "desfazer" ? "Conferência desfeita: voltou para a conferir." : "Sangria cancelada." };
 }
-
-const ehFinanceiro = (papel: string) => papel === "admin" || papel === "financeiro";
 
 async function auditarEnvio(supabase: Awaited<ReturnType<typeof createClient>>, userId: string, porId: Map<string, ResultadoSangria>) {
   if (!porId.size) return;
@@ -134,8 +143,8 @@ async function auditarEnvio(supabase: Awaited<ReturnType<typeof createClient>>, 
 
 /** Lança no Omie uma sangria conferida que ainda não foi (de novo, ou "mesmo assim" quando era só parecida com outra de lá). */
 export async function enviarSangriaAoOmie(id: string, _prev: EstadoAcao, fd: FormData): Promise<EstadoAcao> {
-  const sessao = await getSessao();
-  if (!ehFinanceiro(sessao.papel)) return { erro: "Só o financeiro lança sangria no Omie." };
+  const sessao = await sessaoPara(ROTA_CONFERENCIA, QUEM_CONFERE);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   if (!UUID.test(id)) return { erro: "Sangria inválida." };
   const supabase = await createClient();
   const porId = await enviarSangriasAoOmie(supabase, [id], { id: sessao.id, nome: sessao.nome }, { mesmoParecida: texto(fd, "mesmo_assim") === "sim" });
@@ -148,8 +157,8 @@ export async function enviarSangriaAoOmie(id: string, _prev: EstadoAcao, fd: For
 
 /** Liga a sangria ao lançamento igual que já estava no Omie (da Zanini ou de alguém), sem lançar outro. */
 export async function vincularSangriaOmie(id: string): Promise<EstadoAcao> {
-  const sessao = await getSessao();
-  if (!ehFinanceiro(sessao.papel)) return { erro: "Só o financeiro mexe no Omie das sangrias." };
+  const sessao = await sessaoPara(ROTA_CONFERENCIA, QUEM_CONFERE);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   if (!UUID.test(id)) return { erro: "Sangria inválida." };
   const supabase = await createClient();
   const r = await vincularSangriaAoOmie(supabase, id, { id: sessao.id, nome: sessao.nome });
@@ -160,8 +169,8 @@ export async function vincularSangriaOmie(id: string): Promise<EstadoAcao> {
 
 /** Conferidas que ainda não estão no Omie (sem as barradas e as parecidas, que esperam decisão na sangria): manda a leva. */
 export async function enviarPendentesAoOmie(): Promise<EstadoAcao> {
-  const sessao = await getSessao();
-  if (!ehFinanceiro(sessao.papel)) return { erro: "Só o financeiro lança sangria no Omie." };
+  const sessao = await sessaoPara(ROTA_CONFERENCIA, QUEM_CONFERE);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("caixa_sangrias")
@@ -183,8 +192,8 @@ export async function enviarPendentesAoOmie(): Promise<EstadoAcao> {
 
 /** Conferência em lote (Financeiro → Conferência de sangrias): marca as escolhidas que ainda estão a conferir. */
 export async function conferirSangrias(_prev: EstadoAcao, fd: FormData): Promise<EstadoAcao> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin" && sessao.papel !== "financeiro") return { erro: "Só o financeiro confere sangrias." };
+  const sessao = await sessaoPara(ROTA_CONFERENCIA, QUEM_CONFERE);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const ids = fd.getAll("ids").filter((v): v is string => typeof v === "string" && UUID.test(v));
   if (!ids.length) return { erro: "Marque pelo menos uma sangria." };
   if (ids.length > 200) return { erro: "No máximo 200 por vez." };
