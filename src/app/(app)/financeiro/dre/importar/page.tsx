@@ -1,6 +1,7 @@
+import { redirect } from "next/navigation";
 import { BellRing } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
-import { exigirAcesso, semAcesso } from "@/lib/auth/session";
+import { exigirAcesso } from "@/lib/auth/session";
 import { empresasDre } from "@/lib/data/dre-contabil";
 import { CHAVE_LEMBRETE_DRE, lerLembreteDre, mesesAtrasadosDre } from "@/lib/financeiro/dre-lembrete";
 import { rotuloCompetencia, somarMeses } from "@/lib/rh/competencia";
@@ -18,7 +19,7 @@ const hojeBrasil = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slic
 /** Aba "Importar novo mês" da DRE: todo mês o contador sobe a planilha DRE POR FILIAIS e grava só o mês novo. */
 export default async function ImportarDrePage() {
   const sessao = await exigirAcesso("/financeiro/dre");
-  if (sessao.papel !== "admin" && sessao.papel !== "financeiro" && sessao.papel !== "contador") semAcesso("/financeiro/dre/importar");
+  if (sessao.papel !== "admin" && sessao.papel !== "financeiro" && sessao.papel !== "contador") redirect("/financeiro/dre");
   const supabase = await createClient();
   const [{ data: cfg }, empresas] = await Promise.all([supabase.from("sistema_config").select("valor").eq("chave", CHAVE_LEMBRETE_DRE).maybeSingle(), empresasDre()]);
   const lembrete = lerLembreteDre(cfg?.valor);

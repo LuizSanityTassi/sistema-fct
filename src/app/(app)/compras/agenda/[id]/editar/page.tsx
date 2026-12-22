@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { exigirAcesso, semAcesso } from "@/lib/auth/session";
+import { exigirAcesso } from "@/lib/auth/session";
 import { podeEscreverCompras } from "@/lib/compras/permissao";
 import { obterAgenda, opcoesDeFabricantes } from "@/lib/data/agenda-compras";
 import { hojeNoBrasil } from "@/lib/data/vendas";
@@ -15,7 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function EditarAgendaPage({ params }: PageProps<"/compras/agenda/[id]/editar">) {
   const [sessao, { id }] = await Promise.all([exigirAcesso("/compras/agenda"), params]);
-  if (!(await podeEscreverCompras(sessao.papel))) semAcesso(`/compras/agenda/${id}/editar`);
+  if (!(await podeEscreverCompras(sessao.papel))) redirect(`/compras/agenda/${id}`);
   if (!UUID.test(id)) notFound();
   const [dados, opcoes] = await Promise.all([obterAgenda(id, hojeNoBrasil()), opcoesDeFabricantes()]);
   if (!dados) notFound();

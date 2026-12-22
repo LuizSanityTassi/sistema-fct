@@ -1,5 +1,6 @@
+import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
-import { exigirAcesso, semAcesso } from "@/lib/auth/session";
+import { exigirAcesso } from "@/lib/auth/session";
 import { listarUnidadesParaSelecao } from "@/lib/data/funcionarios";
 import { administraPonto } from "@/lib/data/ponto";
 import { salvarJornada } from "../actions";
@@ -9,7 +10,7 @@ export const metadata = { title: "Nova jornada" };
 
 export default async function NovaJornadaPage() {
   const sessao = await exigirAcesso("/ponto/jornadas/nova");
-  if (!administraPonto(sessao)) semAcesso("/ponto/jornadas/nova");
+  if (!administraPonto(sessao)) redirect("/ponto/jornadas");
   const unidades = await listarUnidadesParaSelecao();
   return (
     <>

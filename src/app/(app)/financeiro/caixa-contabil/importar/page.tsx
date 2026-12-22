@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { TriangleAlert } from "lucide-react";
 import { AvisoSucesso } from "@/components/form/campo";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { PageHeader } from "@/components/layout/page-header";
-import { exigirAcesso, semAcesso } from "@/lib/auth/session";
+import { exigirAcesso } from "@/lib/auth/session";
 import { podeExcluirLancamento, podeLancar } from "@/lib/financeiro/permissoes";
 import { formatarDataHora, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { INICIO_ENCARGOS_OMIE, resumoEncargosMes, type ResumoEncargosMes } from "@/lib/financeiro/encargos-omie";
@@ -26,7 +27,7 @@ const hojeBrasil = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slic
  */
 export default async function ImportarCaixaContabilPage({ searchParams }: PageProps<"/financeiro/caixa-contabil/importar">) {
   const [sessao, sp] = await Promise.all([exigirAcesso("/financeiro/caixa-contabil"), searchParams]);
-  if (!podeLancar(sessao.papel)) semAcesso(ESTA_TELA);
+  if (!podeLancar(sessao.papel)) redirect("/financeiro/caixa-contabil");
   const supabase = await createClient();
   const { data: ultimoLanc } = await supabase.from("fin_lancamentos").select("competencia").order("competencia", { ascending: false }).limit(1).maybeSingle();
   const ultimo = ultimoLanc?.competencia?.trim() ?? null;
