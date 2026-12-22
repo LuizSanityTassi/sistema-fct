@@ -5,12 +5,23 @@ import { createClient } from "@/lib/supabase/server";
 
 export async function resumoFilaSetor(categoria: CategoriaChamado) {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("tickets")
-    .select("status, prioridade, responsavel, subcategoria, created_at, resolved_at, unidade:branches(id, codigo, nome)")
-    .eq("categoria", categoria);
-  if (error) throw error;
   const limite = Date.now() - 30 * 86_400_000;
+  // só o que entra na conta: os em aberto e os resolvidos nos últimos 30 dias (o banco devolve no máximo 1000 por vez)
+  const lerLote = (de: number) =>
+    supabase
+      .from("tickets")
+      .select("id, status, prioridade, responsavel, subcategoria, created_at, resolved_at, unidade:branches(id, codigo, nome)")
+      .eq("categoria", categoria)
+      .or(`status.not.in.(resolvido,cancelado),and(status.eq.resolvido,resolved_at.gte.${new Date(limite).toISOString()})`)
+      .order("id")
+      .range(de, de + 999);
+  const data: NonNullable<Awaited<ReturnType<typeof lerLote>>["data"]> = [];
+  for (let de = 0; ; de += 1000) {
+    const lote = await lerLote(de);
+    if (lote.error) throw lote.error;
+    data.push(...lote.data);
+    if (lote.data.length < 1000) break;
+  }
   const r = {
     abertos: 0,
     semResponsavel: 0,

@@ -1,10 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { avisarManutencao } from "@/lib/chamados/avisos-manutencao";
-import { AVISO_APROVACAO_RETIRADA, ehSecaoGasto, paraNumeroBR, podeAprovarGastos, podeExcluirGastos, podeVerGastos, SECAO_GASTO_LABEL, type SecaoGasto } from "@/lib/chamados/gastos";
+import { AVISO_APROVACAO_RETIRADA, DATA_MINIMA_GASTO, dataHoje, ehSecaoGasto, paraNumeroBR, podeAprovarGastos, podeExcluirGastos, podeVerGastos, SECAO_GASTO_LABEL, type SecaoGasto } from "@/lib/chamados/gastos";
 import { coordenaFilialDoChamado } from "@/lib/data/gastos";
 import { createClient } from "@/lib/supabase/server";
 import { formatarMoeda } from "@/lib/formatos";
@@ -13,6 +14,13 @@ import type { EstadoChamado } from "./actions";
 function texto(fd: FormData, nome: string) {
   const v = fd.get(nome);
   return typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
+}
+
+/** Telas que mostram gastos ou totais. */
+function atualizarTelas(ticketId: string) {
+  revalidatePath(`/chamados/${ticketId}`);
+  revalidatePath("/manutencao");
+  revalidatePath("/manutencao/gastos");
 }
 
 function lerCamposGasto(fd: FormData) {
@@ -26,6 +34,8 @@ function lerCamposGasto(fd: FormData) {
   else if (valor >= 10_000_000) erros.valor = "Valor alto demais.";
   if (descricao && descricao.length > 300) erros.descricao = "Máximo de 300 caracteres.";
   if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data))) erros.data_gasto = "Informe a data.";
+  else if (data < DATA_MINIMA_GASTO) erros.data_gasto = "Confira o ano.";
+  else if (data > dataHoje()) erros.data_gasto = "A data não pode ser depois de hoje.";
   return { secao, valor, descricao, data, erros };
 }
 
@@ -60,9 +70,7 @@ export async function editarGasto(gastoId: string, _prev: EstadoChamado, fd: For
     anterior: { secao: antes.secao, valor: antes.valor, descricao: antes.descricao, data_gasto: antes.data_gasto },
     novo: { secao, valor, descricao: descricao ?? null, data_gasto: data },
   });
-  revalidatePath(`/chamados/${antes.ticket_id}`);
-  revalidatePath("/manutencao");
-  revalidatePath("/manutencao/gastos");
+  atualizarTelas(antes.ticket_id);
   // o banco derruba a aprovação quando valor, seção, descrição ou data mudam: avisa quem editou
   const mudou =
     antes.secao !== secao || Number(antes.valor) !== valor || (antes.descricao ?? null) !== (descricao ?? null) || antes.data_gasto !== data;
@@ -116,57 +124,88 @@ export async function adicionarGasto(ticketId: string, _prev: EstadoChamado, fd:
       .join("\n"),
     href: `/chamados/${ticketId}`,
   });
-  revalidatePath(`/chamados/${ticketId}`);
-  revalidatePath("/manutencao");
-  revalidatePath("/manutencao/gastos");
-  return { ok: "Gasto lançado." };
+  atualizarTelas(ticketId);
+  return { ok: "Gasto lançado. Ele entra no total depois de aprovado." };
+}
+
+/** O gasto como o aprovador o viu na tela: se mudou desde então (valor, seção, data ou descrição), nada é aprovado. */
+const esquemaVisto = z.object({
+  id: z.uuid(),
+  ticket_id: z.uuid(),
+  valor: z.coerce.number().positive(),
+  secao: z.string().min(1),
+  data_gasto: z.string().min(10),
+  descricao: z.string().nullish(),
+});
+
+/** Muda a aprovação de um gasto. Devolve true só se este pedido mudou o banco. */
+async function mudarAprovacao(supabase: Awaited<ReturnType<typeof createClient>>, autorId: string, g: z.infer<typeof esquemaVisto>, desfazer: boolean) {
+  // o trigger grava a hora e quem aprovou; aqui só se pede a mudança, e só sobre o estado que estava na tela
+  let base = supabase
+    .from("ticket_gastos")
+    .update({ aprovado_em: desfazer ? null : new Date().toISOString() })
+    .eq("id", g.id)
+    .eq("ticket_id", g.ticket_id)
+    .eq("valor", g.valor)
+    .eq("secao", g.secao)
+    .eq("data_gasto", g.data_gasto);
+  base = g.descricao ? base.eq("descricao", g.descricao) : base.is("descricao", null);
+  const { data: feitos, error } = await (desfazer ? base.not("aprovado_em", "is", null) : base.is("aprovado_em", null)).select("id");
+  if (error) {
+    console.error("[gastos] aprovar:", error.message);
+    return false;
+  }
+  // 0 linhas: o gasto mudou desde que a tela abriu (ou o banco recusou) e nada foi alterado
+  if (!feitos || feitos.length === 0) return false;
+  await registrarAuditoria(supabase, {
+    userId: autorId,
+    acao: "editar",
+    entidade: "ticket_gastos",
+    registroId: g.id,
+    anterior: { aprovado: desfazer },
+    novo: { aprovado: !desfazer },
+  });
+  return true;
 }
 
 /** Aprova (ou desfaz a aprovação de) um gasto. Só o subcargo Equipe de manutenção; o banco confere de novo. */
 export async function aprovarGasto(fd: FormData) {
   const sessao = await getSessao();
   if (!podeAprovarGastos(sessao)) return;
-  const id = texto(fd, "id");
-  const ticketId = texto(fd, "ticket_id");
-  const desfazer = texto(fd, "desfazer") === "1";
-  // o que o aprovador viu na tela: se o gasto mudou desde então (valor, seção, data ou descrição), nada é aprovado
-  const valorVisto = Number(texto(fd, "valor"));
-  const secaoVista = texto(fd, "secao");
-  const dataVista = texto(fd, "data_gasto");
-  const descricaoVista = texto(fd, "descricao");
-  if (!id || !ticketId || !Number.isFinite(valorVisto) || !secaoVista || !dataVista) return;
+  const g = esquemaVisto.safeParse(Object.fromEntries(fd));
+  if (!g.success) return;
+  await mudarAprovacao(await createClient(), sessao.id, g.data, texto(fd, "desfazer") === "1");
+  // mesmo sem mudar nada, a tela volta a mostrar o estado real
+  atualizarTelas(g.data.ticket_id);
+}
+
+/** Aprova os gastos marcados na aba "Não aprovados". Cada um passa pela mesma conferência do botão Aprovar. */
+export async function aprovarGastosEmLote(_prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
+  const sessao = await getSessao();
+  if (!podeAprovarGastos(sessao)) return { erro: "Só a Equipe de manutenção aprova gastos." };
+  const marcados = fd.getAll("gasto").slice(0, 100);
+  if (marcados.length === 0) return { erro: "Marque pelo menos um gasto." };
   const supabase = await createClient();
-  // o trigger grava a hora e quem aprovou; aqui só se pede a mudança, e só sobre o estado que estava na tela
-  let base = supabase
-    .from("ticket_gastos")
-    .update({ aprovado_em: desfazer ? null : new Date().toISOString() })
-    .eq("id", id)
-    .eq("ticket_id", ticketId)
-    .eq("valor", valorVisto)
-    .eq("secao", secaoVista)
-    .eq("data_gasto", dataVista);
-  base = descricaoVista ? base.eq("descricao", descricaoVista) : base.is("descricao", null);
-  const { data: feitos, error } = await (desfazer ? base.not("aprovado_em", "is", null) : base.is("aprovado_em", null)).select("id");
-  if (error) {
-    console.error("[gastos] aprovar:", error.message);
-    revalidatePath(`/chamados/${ticketId}`); // a tela volta a mostrar o estado real
-    return;
+  let aprovados = 0;
+  for (const m of marcados) {
+    let bruto: unknown = null;
+    try {
+      bruto = JSON.parse(String(m));
+    } catch {
+      continue;
+    }
+    const g = esquemaVisto.safeParse(bruto);
+    if (g.success && (await mudarAprovacao(supabase, sessao.id, g.data, false))) {
+      aprovados += 1;
+      revalidatePath(`/chamados/${g.data.ticket_id}`);
+    }
   }
-  if (!feitos || feitos.length === 0) {
-    // o gasto mudou desde que a tela abriu (ou o banco recusou): nada foi alterado, só atualiza a tela
-    revalidatePath(`/chamados/${ticketId}`);
-    return;
-  }
-  await registrarAuditoria(supabase, {
-    userId: sessao.id,
-    acao: "editar",
-    entidade: "ticket_gastos",
-    registroId: id,
-    anterior: { aprovado: desfazer },
-    novo: { aprovado: !desfazer },
-  });
-  revalidatePath(`/chamados/${ticketId}`);
+  revalidatePath("/manutencao");
   revalidatePath("/manutencao/gastos");
+  const falharam = marcados.length - aprovados;
+  const feito = `${aprovados} ${aprovados === 1 ? "gasto aprovado" : "gastos aprovados"}.`;
+  if (falharam === 0) return { ok: feito };
+  return { erro: `${feito} ${falharam} não ${falharam === 1 ? "foi, porque mudou" : "foram, porque mudaram"} depois que a página abriu. Confira a lista atualizada.` };
 }
 
 export async function removerGasto(fd: FormData) {
@@ -176,7 +215,7 @@ export async function removerGasto(fd: FormData) {
   const ticketId = texto(fd, "ticket_id");
   if (!id || !ticketId) return;
   const supabase = await createClient();
-  const { data: apagados, error } = await supabase.from("ticket_gastos").delete().eq("id", id).eq("ticket_id", ticketId).select("id");
+  const { data: apagados, error } = await supabase.from("ticket_gastos").delete().eq("id", id).eq("ticket_id", ticketId).select("secao, valor, descricao, data_gasto, aprovado_em, created_by");
   if (error) {
     console.error("[gastos] remover:", error.message);
     return;
@@ -188,9 +227,7 @@ export async function removerGasto(fd: FormData) {
     acao: "excluir",
     entidade: "ticket_gastos",
     registroId: id,
-    anterior: { ticket_id: ticketId },
+    anterior: { ticket_id: ticketId, ...apagados[0] },
   });
-  revalidatePath(`/chamados/${ticketId}`);
-  revalidatePath("/manutencao");
-  revalidatePath("/manutencao/gastos");
+  atualizarTelas(ticketId);
 }

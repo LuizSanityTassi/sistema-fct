@@ -33,14 +33,30 @@ export function podeExcluirGastos(sessao: { equipeManutencao: boolean }) {
 export const AVISO_APROVACAO_RETIRADA = "A aprovação foi retirada e ele voltou a aguardar aprovação.";
 
 export function ehSecaoGasto(v: unknown): v is SecaoGasto {
-  return typeof v === "string" && v in SECAO_GASTO_LABEL;
+  return typeof v === "string" && Object.hasOwn(SECAO_GASTO_LABEL, v);
 }
 
-/** "1.234,56", "1234,56" ou "1234.56" → número; vazio ou inválido → null. */
+/**
+ * Regra única dos totais (painel, Gastos e chamado): só soma gasto aprovado de chamado que não foi cancelado.
+ * Pedido do dono em 22/12/2026.
+ */
+export function situacaoGasto(g: { aprovado_em: string | null }, statusChamado: string | null | undefined): SituacaoGasto {
+  if (statusChamado === "cancelado") return "cancelados";
+  return g.aprovado_em ? "aprovados" : "pendentes";
+}
+
+/** Abas da tela de gastos. Só "aprovados" entra nos totais. */
+export type SituacaoGasto = "aprovados" | "pendentes" | "cancelados";
+
+/** Primeira data aceita num gasto (barra ano digitado errado, como 0026). A última é hoje. */
+export const DATA_MINIMA_GASTO = "2020-01-01";
+
+/** "1.234,56", "1234,56", "1234.56" ou "1.500" (milhar) → número; vazio ou inválido → null. */
 export function paraNumeroBR(texto: string | undefined | null): number | null {
   if (!texto) return null;
   let t = texto.replace(/[R$\s]/g, "");
   if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
   if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
   const n = Number(t);
   return Number.isFinite(n) ? n : null;

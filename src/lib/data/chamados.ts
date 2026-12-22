@@ -1,13 +1,22 @@
 import { ehUuid } from "@/lib/data/filiais";
 import { createClient } from "@/lib/supabase/server";
 import type { CategoriaChamado, PrioridadeChamado, StatusChamado } from "@/lib/chamados/rotulos";
-import { STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
-import { filtroSlaEstourado, situacaoSla } from "@/lib/chamados/sla";
+import { CATEGORIA_CHAMADO_LABEL, papelAtende, PRIORIDADE_LABEL, STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
+import { filtroSlaEstourado } from "@/lib/chamados/sla";
+import { papelDoPerfil } from "@/lib/roles";
 
 export const TAMANHO_PAGINA = 25;
 
 export type VisaoChamados = "todos" | "meus" | "atendo";
-export type StatusFiltro = "abertos" | "encerrados" | "todos" | StatusChamado;
+/** "andamento" e "aguardando" juntam situações: são os mesmos grupos dos cartões do topo. */
+export type StatusFiltro = "abertos" | "andamento" | "aguardando" | "encerrados" | "todos" | StatusChamado;
+export const GRUPOS_STATUS: Record<"abertos" | "andamento" | "aguardando" | "encerrados" | "todos", string> = {
+  abertos: "Em aberto",
+  andamento: "Em andamento",
+  aguardando: "Aguardando (solicitante ou terceiro)",
+  encerrados: "Encerrados",
+  todos: "Todas as situações",
+};
 export type FiltrosChamados = {
   q?: string;
   visao: VisaoChamados;
@@ -16,7 +25,12 @@ export type FiltrosChamados = {
   categoria: CategoriaChamado[];
   /** tipos do chamado (tickets.subcategoria), ex.: "ferias" (vários ao mesmo tempo). */
   tipo: string[];
-  prioridade?: PrioridadeChamado;
+  /** "urgente" = alta ou crítica. */
+  prioridade?: PrioridadeChamado | "urgente";
+  /** Só os sem responsável. */
+  responsavel?: "sem";
+  /** Só os resolvidos nos últimos N dias. */
+  dias?: number;
   /** Unidades (vários ao mesmo tempo). */
   filial: string[];
   /** Só os abertos sem resposta com o prazo de primeira resposta vencido. */
@@ -40,70 +54,96 @@ export function lerFiltrosChamados(sp: Record<string, string | string[] | undefi
   return {
     q: s("q") || undefined,
     visao: visao === "meus" || visao === "atendo" ? visao : "todos",
-    status:
-      status === "encerrados" || status === "todos" || status in STATUS_CHAMADO_LABEL
-        ? (status as StatusFiltro)
-        : "abertos",
-    categoria: lerLista(sp, "categoria").filter((c) => /^[a-z_]{2,40}$/.test(c)) as CategoriaChamado[],
+    status: Object.hasOwn(GRUPOS_STATUS, status) || Object.hasOwn(STATUS_CHAMADO_LABEL, status) ? (status as StatusFiltro) : "abertos",
+    categoria: lerLista(sp, "categoria").filter((c) => Object.hasOwn(CATEGORIA_CHAMADO_LABEL, c)) as CategoriaChamado[],
     tipo: lerLista(sp, "tipo").filter((t) => /^[a-z_]{2,40}$/.test(t)),
-    prioridade: prioridade ? (prioridade as PrioridadeChamado) : undefined,
+    prioridade: prioridade === "urgente" || Object.hasOwn(PRIORIDADE_LABEL, prioridade) ? (prioridade as PrioridadeChamado | "urgente") : undefined,
+    responsavel: s("responsavel") === "sem" ? "sem" : undefined,
+    dias: /^[1-9]\d{0,2}$/.test(s("dias")) ? Number(s("dias")) : undefined,
     filial: lerLista(sp, "filial").filter(ehUuid),
     sla: s("sla") === "estourado" ? "estourado" : undefined,
-    pagina: Number.isFinite(pagina) && pagina > 0 ? pagina : 1,
+    pagina: Number.isFinite(pagina) && pagina > 0 ? Math.min(pagina, 100_000) : 1,
   };
 }
 
 const SELECAO_LISTA =
   "id, numero, titulo, categoria, subcategoria, prioridade, status, created_at, updated_at, resolved_at, primeira_resposta_em, branch_id, solicitante, responsavel, unidade:branches(id, codigo, nome), quem_abriu:profiles!tickets_solicitante_fkey(id, nome), quem_atende:profiles!tickets_responsavel_fkey(id, nome)";
 
-export async function listarChamados(f: FiltrosChamados, usuarioId: string) {
-  const supabase = await createClient();
-  const de = (f.pagina - 1) * TAMANHO_PAGINA;
-  let consulta = supabase.from("tickets").select(SELECAO_LISTA, { count: "exact" });
+type Recorte = Omit<FiltrosChamados, "pagina">;
+
+/** A mesma consulta serve à lista e à contagem dos cartões: assim o número do cartão é sempre o da lista que ele abre. */
+function consultaChamados(supabase: Awaited<ReturnType<typeof createClient>>, f: Recorte, usuarioId: string, soContar = false) {
+  let consulta = supabase.from("tickets").select(SELECAO_LISTA, { count: "exact", head: soContar });
   if (f.visao === "meus") consulta = consulta.eq("solicitante", usuarioId);
   if (f.visao === "atendo") consulta = consulta.eq("responsavel", usuarioId);
   if (f.status === "abertos") consulta = consulta.not("status", "in", "(resolvido,cancelado)");
+  // reaberto que continua com o responsável também está em andamento
+  else if (f.status === "andamento") consulta = consulta.or("status.in.(em_analise,em_atendimento),and(status.eq.aberto,responsavel.not.is.null)");
+  else if (f.status === "aguardando") consulta = consulta.in("status", ["aguardando_usuario", "aguardando_terceiro"]);
   else if (f.status === "encerrados") consulta = consulta.in("status", ["resolvido", "cancelado"]);
   else if (f.status !== "todos") consulta = consulta.eq("status", f.status);
   if (f.categoria.length) consulta = consulta.in("categoria", f.categoria);
   if (f.tipo.length) consulta = consulta.in("subcategoria", f.tipo);
-  if (f.prioridade) consulta = consulta.eq("prioridade", f.prioridade);
+  if (f.prioridade === "urgente") consulta = consulta.in("prioridade", ["alta", "critica"]);
+  else if (f.prioridade) consulta = consulta.eq("prioridade", f.prioridade);
+  if (f.responsavel === "sem") consulta = consulta.is("responsavel", null);
+  if (f.dias) consulta = consulta.eq("status", "resolvido").gte("resolved_at", new Date(Date.now() - f.dias * 86_400_000).toISOString());
   if (f.filial.length) consulta = consulta.in("branch_id", f.filial);
   if (f.sla === "estourado") consulta = consulta.not("status", "in", "(resolvido,cancelado)").is("primeira_resposta_em", null).or(filtroSlaEstourado());
   if (f.q) {
-    const termo = f.q.replace(/[%_,().]/g, " ").trim();
+    const termo = f.q.replace(/[%_,().]/g, " ").trim().replace(/^#\s*(?=\d+$)/, "");
     if (termo) {
-      const numero = Number.parseInt(termo, 10);
-      consulta = Number.isFinite(numero) && String(numero) === termo
-        ? consulta.eq("numero", numero)
+      // número do chamado: até 9 dígitos (maior que isso não cabe no banco e daria erro)
+      consulta = /^\d{1,9}$/.test(termo)
+        ? consulta.eq("numero", Number(termo))
         : consulta.ilike("titulo", `%${termo}%`);
     }
   }
-  const { data, error, count } = await consulta
+  return consulta;
+}
+
+export async function listarChamados(f: FiltrosChamados, usuarioId: string) {
+  const supabase = await createClient();
+  const de = (f.pagina - 1) * TAMANHO_PAGINA;
+  const { data, error, count } = await consultaChamados(supabase, f, usuarioId)
     .order("updated_at", { ascending: false })
+    .order("id")
     .range(de, de + TAMANHO_PAGINA - 1);
+  // página que não existe (endereço antigo ou digitado): volta para a primeira
+  if (f.pagina > 1 && (error?.code === "PGRST103" || data?.length === 0)) return listarChamados({ ...f, pagina: 1 }, usuarioId);
   if (error) throw error;
   const total = count ?? 0;
   return { itens: data, total, pagina: f.pagina, paginas: Math.max(1, Math.ceil(total / TAMANHO_PAGINA)) };
 }
+
+const TODOS: Recorte = { visao: "todos", status: "abertos", categoria: [], tipo: [], filial: [] };
+/** Recorte de cada cartão do topo de /chamados (o link do cartão usa os mesmos parâmetros). */
+export const CARTOES_CHAMADOS = {
+  slaEstourado: { recorte: { ...TODOS, sla: "estourado" }, href: "/chamados?sla=estourado" },
+  semResponsavel: { recorte: { ...TODOS, responsavel: "sem" }, href: "/chamados?responsavel=sem" },
+  emAndamento: { recorte: { ...TODOS, status: "andamento" }, href: "/chamados?status=andamento" },
+  aguardando: { recorte: { ...TODOS, status: "aguardando" }, href: "/chamados?status=aguardando" },
+  resolvidos30: { recorte: { ...TODOS, status: "resolvido", dias: 30 }, href: "/chamados?status=resolvido&dias=30" },
+} satisfies Record<string, { recorte: Recorte; href: string }>;
 
 export type ChamadoLista = Awaited<ReturnType<typeof listarChamados>>["itens"][number];
 
 /** Contadores do topo (só o que o usuário enxerga pelo RLS). */
 export async function resumoChamados() {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("tickets").select("status, responsavel, resolved_at, prioridade, created_at, primeira_resposta_em");
-  if (error) throw error;
-  const limite = Date.now() - 30 * 86_400_000;
-  const r = { semResponsavel: 0, emAndamento: 0, aguardando: 0, resolvidos30: 0, slaEstourado: 0 };
-  for (const t of data) {
-    if (situacaoSla(t).estado === "estourado") r.slaEstourado += 1;
-    if (t.status === "aberto" && !t.responsavel) r.semResponsavel += 1;
-    if (t.status === "em_analise" || t.status === "em_atendimento" || (t.status === "aberto" && t.responsavel)) r.emAndamento += 1;
-    if (t.status === "aguardando_usuario" || t.status === "aguardando_terceiro") r.aguardando += 1;
-    if (t.status === "resolvido" && t.resolved_at && Date.parse(t.resolved_at) >= limite) r.resolvidos30 += 1;
-  }
-  return r;
+  const contar = async (recorte: Recorte) => {
+    const { count, error } = await consultaChamados(supabase, recorte, "", true);
+    if (error) throw error;
+    return count ?? 0;
+  };
+  const [slaEstourado, semResponsavel, emAndamento, aguardando, resolvidos30] = await Promise.all([
+    contar(CARTOES_CHAMADOS.slaEstourado.recorte),
+    contar(CARTOES_CHAMADOS.semResponsavel.recorte),
+    contar(CARTOES_CHAMADOS.emAndamento.recorte),
+    contar(CARTOES_CHAMADOS.aguardando.recorte),
+    contar(CARTOES_CHAMADOS.resolvidos30.recorte),
+  ]);
+  return { slaEstourado, semResponsavel, emAndamento, aguardando, resolvidos30 };
 }
 
 export async function obterChamado(id: string) {
@@ -160,17 +200,17 @@ export async function linhaDoTempo(ticketId: string): Promise<ItemLinhaDoTempo[]
   return itens.sort((x, y) => x.quando.localeCompare(y.quando));
 }
 
-/** Pessoas que podem atender (admin, inclusive pela marcação, TI e os setores). Vazio para quem não enxerga os perfis. */
-export async function listarAtendentes() {
+/** Pessoas ativas que atendem este setor (a mesma regra de papelAtende). Vazio para quem não enxerga os perfis. */
+export async function listarAtendentes(categoria: CategoriaChamado) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, nome, papel")
+    .select("id, nome, papel, admin_sistema, equipe_manutencao")
     .or("papel.in.(admin,ti,rh,financeiro,manutencao,compras,marketing),admin_sistema.eq.true,equipe_manutencao.eq.true")
     .eq("ativo", true)
     .order("nome");
   if (error) return [];
-  return data;
+  return data.filter((p) => papelAtende(papelDoPerfil(p), categoria, p.equipe_manutencao)).map(({ id, nome, papel }) => ({ id, nome, papel }));
 }
 
 export async function obterAnexo(id: string) {

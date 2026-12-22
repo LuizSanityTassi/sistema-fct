@@ -429,7 +429,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           </Painel>
         )}
 
-        <Painel id="urgentes" titulo="Chamados urgentes" descricao="Prioridade alta ou crítica, mais antigos primeiro" acao={<LinkPainel href="/chamados?prioridade=alta">Ver fila</LinkPainel>}>
+        <Painel id="urgentes" titulo="Chamados urgentes" descricao="Prioridade alta ou crítica, mais antigos primeiro" acao={<LinkPainel href="/chamados?prioridade=urgente">Ver fila</LinkPainel>}>
           {d.chamadosUrgentes.length === 0 ? (
             <EstadoVazio compacto icone={LifeBuoy} titulo="Nenhum chamado urgente" descricao="Nada de prioridade alta ou crítica em aberto." />
           ) : (

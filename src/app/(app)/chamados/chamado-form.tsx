@@ -3,15 +3,15 @@
 import Link from "next/link";
 import * as React from "react";
 import { useActionState } from "react";
-import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
 import { enviarSemLimpar } from "@/components/form/enviar-sem-limpar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CATEGORIA_CHAMADO_LABEL, type CategoriaChamado } from "@/lib/chamados/rotulos";
+import { DICA_ANEXOS } from "@/lib/chamados/anexos";
+import { CATEGORIA_CHAMADO_LABEL, type CategoriaChamado, type PrioridadeChamado } from "@/lib/chamados/rotulos";
 import { TIPO_PADRAO_DA_CATEGORIA, TIPOS_CHAMADO, tipoDoValor } from "@/lib/chamados/tipos";
-import { ACCEPT_ARQUIVO } from "@/lib/rh/arquivos";
 import type { EstadoChamado } from "./actions";
+import { BotaoEnviarComAnexos, CampoAnexos } from "./campo-anexos";
 
 type OpcaoUnidade = { id: string; codigo: string; nome: string; grupo: string };
 
@@ -34,14 +34,24 @@ const QUEM_ATENDE: Record<CategoriaChamado, string> = {
   outros: "a TI encaminha",
 };
 
+// em palavras de quem abre; quem atende pode corrigir depois
+const URGENCIAS: { valor: PrioridadeChamado; rotulo: string }[] = [
+  { valor: "baixa", rotulo: "Baixa: pode esperar" },
+  { valor: "normal", rotulo: "Normal" },
+  { valor: "alta", rotulo: "Alta: atrapalha o funcionamento" },
+  { valor: "critica", rotulo: "Crítica: parou o trabalho ou há risco para alguém" },
+];
+
 export function ChamadoForm({ action, unidades, unidadePadrao, inicial = {} }: Props) {
   const [estado, formAction] = useActionState(action, {});
   const erro = (c: string) => estado.erros?.[c];
   const grupos = new Map<string, OpcaoUnidade[]>();
   for (const u of unidades) grupos.set(u.grupo, [...(grupos.get(u.grupo) ?? []), u]);
-  const tipoInicial = tipoDoValor(inicial.tipo)?.valor ?? (inicial.categoria ? TIPO_PADRAO_DA_CATEGORIA[inicial.categoria as CategoriaChamado] : undefined) ?? "";
+  const tipoInicial = tipoDoValor(inicial.tipo)?.valor ?? (inicial.categoria && Object.hasOwn(TIPO_PADRAO_DA_CATEGORIA, inicial.categoria) ? TIPO_PADRAO_DA_CATEGORIA[inicial.categoria as CategoriaChamado] : undefined) ?? "";
   const [tipo, setTipo] = React.useState(tipoInicial);
+  const [preparando, setPreparando] = React.useState(false);
   const escolhido = tipoDoValor(tipo);
+  const lojaObrigatoria = escolhido?.categoria === "manutencao";
 
   return (
     <form action={formAction} onSubmit={enviarSemLimpar(formAction)} noValidate className="space-y-6">
@@ -69,7 +79,7 @@ export function ChamadoForm({ action, unidades, unidadePadrao, inicial = {} }: P
               ))}
             </SelectNativo>
           </Campo>
-          <Campo id="branch_id" label="Unidade" erro={erro("branch_id")}>
+          <Campo id="branch_id" label="Unidade" obrigatorio={lojaObrigatoria} erro={erro("branch_id")} dica={lojaObrigatoria ? "A loja que precisa do reparo" : undefined}>
             <SelectNativo id="branch_id" name="branch_id" defaultValue={unidadePadrao ?? ""}>
               <option value="">—</option>
               {[...grupos.entries()].map(([grupo, lista]) => (
@@ -83,8 +93,17 @@ export function ChamadoForm({ action, unidades, unidadePadrao, inicial = {} }: P
               ))}
             </SelectNativo>
           </Campo>
-          <Campo id="arquivo" label="Anexo (opcional)" erro={erro("arquivo")} dica="Foto ou PDF · até 20 MB">
-            <Input id="arquivo" name="arquivo" type="file" accept={ACCEPT_ARQUIVO} aria-invalid={!!erro("arquivo")} />
+          <Campo id="prioridade" label="Urgência" erro={erro("prioridade")}>
+            <SelectNativo id="prioridade" name="prioridade" defaultValue="normal">
+              {URGENCIAS.map((u) => (
+                <option key={u.valor} value={u.valor}>
+                  {u.rotulo}
+                </option>
+              ))}
+            </SelectNativo>
+          </Campo>
+          <Campo id="arquivo" label="Fotos e anexos (opcional)" erro={erro("arquivo")} dica={DICA_ANEXOS}>
+            <CampoAnexos id="arquivo" name="arquivo" aria-invalid={!!erro("arquivo")} aoPreparar={setPreparando} />
           </Campo>
           <Campo id="descricao" label="Descrição" erro={erro("descricao")} className="sm:col-span-2" dica="O que aconteceu, desde quando, o que já tentou">
             <textarea
@@ -98,7 +117,9 @@ export function ChamadoForm({ action, unidades, unidadePadrao, inicial = {} }: P
         </div>
       </section>
       <div className="flex items-center gap-2">
-        <BotaoSalvar rotuloPendente="Abrindo…">Abrir chamado</BotaoSalvar>
+        <BotaoEnviarComAnexos preparando={preparando} rotuloPendente="Abrindo…">
+          Abrir chamado
+        </BotaoEnviarComAnexos>
         <Button type="button" variant="ghost" nativeButton={false} render={<Link href="/chamados" />}>
           Cancelar
         </Button>

@@ -6,10 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { exigirAcesso } from "@/lib/auth/session";
 import { podeVerGastos, SECOES_GASTO } from "@/lib/chamados/gastos";
+import { tempoDesde } from "@/lib/chamados/sla";
 import { rotuloTipo } from "@/lib/chamados/tipos";
 import { descreverHorasMedias, filaSetor, resumoFilaSetor } from "@/lib/data/fila-setor";
-import { lerFiltrosGastos, listarLojasComRegional, resumoGastosMes } from "@/lib/data/gastos";
-import { descreverPeriodo, formatarMoeda, pluralizar } from "@/lib/formatos";
+import { ajustarLoja, lerFiltrosGastos, listarLojasComRegional, resumoGastosMes } from "@/lib/data/gastos";
+import { formatarMoeda, pluralizar } from "@/lib/formatos";
+import { podeAcessar } from "@/lib/nav";
 import { BadgePrioridade, BadgeStatusChamado } from "../chamados/badges-chamado";
 
 export const metadata = { title: "Manutenção" };
@@ -31,13 +33,14 @@ const NOME_MES = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeri
 export default async function ManutencaoPage({ searchParams }: PageProps<"/manutencao">) {
   const [sessao, sp] = await Promise.all([exigirAcesso("/manutencao"), searchParams]);
   const verGastos = podeVerGastos(sessao);
-  const filtros = lerFiltrosGastos(sp);
-  const [fila, chamados, lojas, gastos] = await Promise.all([
+  const [fila, chamados, lojas] = await Promise.all([
     resumoFilaSetor("manutencao"),
     filaSetor("manutencao", 10),
     verGastos ? listarLojasComRegional() : Promise.resolve([]),
-    verGastos ? resumoGastosMes(filtros) : Promise.resolve(null),
   ]);
+  const filtros = ajustarLoja(lerFiltrosGastos(sp), lojas);
+  const gastos = verGastos ? await resumoGastosMes(filtros) : null;
+  const loja = { ...(filtros.regional ? { regional: filtros.regional } : {}), ...(filtros.filial ? { filial: filtros.filial } : {}) };
   const regionais = [...new Set(lojas.map((l) => l.regional).filter((r): r is string => !!r))].sort();
   const lojasDaRegional = filtros.regional ? lojas.filter((l) => l.regional === filtros.regional) : lojas;
   const nomeMes = NOME_MES.format(new Date(`${filtros.mes}-01T00:00:00Z`));
@@ -49,7 +52,7 @@ export default async function ManutencaoPage({ searchParams }: PageProps<"/manut
         titulo="Manutenção"
         descricao="Fila de chamados de manutenção das lojas: elétrica, ar-condicionado, geladeira, fachada e reparos."
         acoes={
-          <Button nativeButton={false} render={<Link href="/chamados/novo?categoria=manutencao&tipo=manutencoes" />}>
+          <Button nativeButton={false} render={<Link href="/chamados/novo" />}>
             <Plus data-icon="inline-start" />
             Novo chamado
           </Button>
@@ -58,7 +61,7 @@ export default async function ManutencaoPage({ searchParams }: PageProps<"/manut
 
       {gastos && (
         <section className="mb-6 rounded-xl border bg-card p-4">
-          <form method="get" className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[auto_1fr_1fr_auto_auto] lg:items-center">
+          <form key={JSON.stringify(filtros)} method="get" className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[auto_1fr_1fr_auto_auto] lg:items-center">
             <Input type="month" name="mes" defaultValue={filtros.mes} aria-label="Mês" className="lg:w-44" />
             <SelectNativo name="regional" defaultValue={filtros.regional ?? ""} aria-label="Regional">
               <option value="">Todas as regionais</option>
@@ -85,17 +88,22 @@ export default async function ManutencaoPage({ searchParams }: PageProps<"/manut
           </form>
           <div className="grid gap-4 lg:grid-cols-3">
             <div>
-              <p className="rotulo">Total gasto em {nomeMes}</p>
+              <p className="rotulo">Total aprovado em {nomeMes}</p>
               <p className="mt-1 numero">{formatarMoeda(gastos.total)}</p>
               <p className="text-xs text-muted-foreground">
-                {pluralizar(gastos.quantidade, "gasto", "gastos")} em {pluralizar(gastos.chamados, "chamado", "chamados")}
+                {pluralizar(gastos.quantidade, "gasto aprovado", "gastos aprovados")} em {pluralizar(gastos.chamados, "chamado", "chamados")}
               </p>
               <Link
-                href={`/manutencao/gastos?${new URLSearchParams({ mes: filtros.mes, ...(filtros.regional ? { regional: filtros.regional } : {}), ...(filtros.filial ? { filial: filtros.filial } : {}) }).toString()}`}
+                href={`/manutencao/gastos?${new URLSearchParams({ mes: filtros.mes, ...loja }).toString()}`}
                 className="mt-1 inline-block text-xs text-fct-tinta underline"
               >
                 ver, buscar e editar os gastos
               </Link>
+              {gastos.pendentes.quantidade > 0 && (
+                <Link href={`/manutencao/gastos?${new URLSearchParams({ aba: "pendentes", ...loja }).toString()}`} className="mt-1 block text-xs text-amber-700 underline">
+                  {pluralizar(gastos.pendentes.quantidade, "gasto não aprovado", "gastos não aprovados")}: {formatarMoeda(gastos.pendentes.total)} (não soma)
+                </Link>
+              )}
             </div>
             <ul className="space-y-1 text-sm">
               {SECOES_GASTO.map((s) => (
@@ -129,11 +137,11 @@ export default async function ManutencaoPage({ searchParams }: PageProps<"/manut
           rotulo="Urgentes"
           valor={fila.urgentes}
           nota={fila.criticos > 0 ? `${fila.criticos} crítico(s)` : "prioridade alta ou crítica"}
-          href={`${LISTA}&prioridade=${fila.criticos > 0 ? "critica" : "alta"}`}
+          href={`${LISTA}&prioridade=urgente`}
           tom={fila.urgentes > 0 ? "text-red-700" : undefined}
         />
-        <Kpi rotulo="Aguardando" valor={fila.aguardando} nota={`${fila.aguardandoTerceiro} com terceiro (fornecedor, técnico)`} href={`${LISTA}&status=aguardando_terceiro`} />
-        <Kpi rotulo="Resolvidos (30 dias)" valor={fila.resolvidos30} nota={descreverHorasMedias(fila.horasMedias)} href={`${LISTA}&status=resolvido`} tom="text-emerald-700" />
+        <Kpi rotulo="Aguardando" valor={fila.aguardando} nota={`${fila.aguardandoTerceiro} com terceiro (fornecedor, técnico)`} href={`${LISTA}&status=aguardando`} />
+        <Kpi rotulo="Resolvidos (30 dias)" valor={fila.resolvidos30} nota={descreverHorasMedias(fila.horasMedias)} href={`${LISTA}&status=resolvido&dias=30`} tom="text-emerald-700" />
       </section>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -157,7 +165,7 @@ export default async function ManutencaoPage({ searchParams }: PageProps<"/manut
                     <p className="text-xs text-muted-foreground">
                       {c.unidade ? `${c.unidade.codigo} · ` : ""}
                       {c.subcategoria && c.subcategoria !== "manutencoes" ? `${rotuloTipo(c.subcategoria)?.toLowerCase()} · ` : ""}
-                      {c.quem_atende?.nome ?? "sem responsável"} · há {descreverPeriodo(c.created_at) ?? "pouco"}
+                      {c.quem_atende?.nome ?? "sem responsável"} · há {tempoDesde(c.created_at)}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
@@ -175,9 +183,11 @@ export default async function ManutencaoPage({ searchParams }: PageProps<"/manut
         <section className="rounded-xl border bg-card">
           <div className="flex items-center justify-between px-5 py-4">
             <h2 className="text-sm font-semibold">Em aberto por loja</h2>
-            <Link href="/chamados/indicadores" className="text-xs text-fct-tinta underline">
-              indicadores
-            </Link>
+            {podeAcessar(sessao.papel, "/chamados/indicadores", sessao.telasExtras, sessao.bloqueios) && (
+              <Link href="/chamados/indicadores" className="text-xs text-fct-tinta underline">
+                indicadores
+              </Link>
+            )}
           </div>
           {fila.porLoja.length === 0 ? (
             <p className="border-t px-5 py-5 text-sm text-muted-foreground">Nenhuma loja com chamado em aberto.</p>

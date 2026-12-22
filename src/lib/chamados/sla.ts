@@ -17,6 +17,9 @@ export function duracao(min: number) {
   return h ? `${d}d ${h}h` : `${d}d`;
 }
 
+/** Há quanto tempo, com a mesma escrita do prazo: "47 min", "1h32", "2d 3h". */
+export const tempoDesde = (iso: string) => duracao((Date.now() - Date.parse(iso)) / 60_000);
+
 export type EstadoSla = "no_prazo" | "perto" | "estourado" | "respondido" | "respondido_atrasado" | "encerrado";
 export type SituacaoSla = { estado: EstadoSla; texto: string; prazoMin: number };
 

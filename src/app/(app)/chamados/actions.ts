@@ -4,17 +4,21 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { avisarManutencao } from "@/lib/chamados/avisos-manutencao";
+import { conferirAnexos } from "@/lib/chamados/anexos";
+import { avisarEnvolvidos, avisarManutencao } from "@/lib/chamados/avisos-manutencao";
 import { getSessao, type Sessao } from "@/lib/auth/session";
 import {
   papelAtende,
+  PRIORIDADE_LABEL,
   STATUS_CHAMADO_LABEL,
+  STATUS_ENCERRADOS,
   TRANSICOES,
   TRANSICOES_SOLICITANTE,
   type StatusChamado,
 } from "@/lib/chamados/rotulos";
 import { ehTipoChamado, tipoDoValor } from "@/lib/chamados/tipos";
-import { BUCKET_DOCUMENTOS, nomeSeguro, validarArquivo } from "@/lib/rh/arquivos";
+import { BUCKET_DOCUMENTOS, nomeSeguro } from "@/lib/rh/arquivos";
+import { papelDoPerfil } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
 
@@ -73,7 +77,36 @@ async function anexarArquivo(supabase: Cliente, ticketId: string, autorId: strin
   return null;
 }
 
-type TicketBase = { id: string; solicitante: string | null; responsavel: string | null; categoria: string; status: StatusChamado };
+/** Envia os arquivos um a um. Devolve quantos foram e o primeiro erro (os que já foram ficam no chamado). */
+async function anexarArquivos(supabase: Cliente, ticketId: string, autorId: string, arquivos: File[]) {
+  for (const [i, arquivo] of arquivos.entries()) {
+    const erro = await anexarArquivo(supabase, ticketId, autorId, arquivo);
+    if (erro) return { enviados: i, erro };
+  }
+  return { enviados: arquivos.length, erro: null };
+}
+
+const CAMPOS_TICKET = "id, numero, titulo, solicitante, responsavel, categoria, prioridade, status, quem_atende:profiles!tickets_responsavel_fkey(nome)" as const;
+
+async function lerTicket(supabase: Cliente, id: string) {
+  if (!z.uuid().safeParse(id).success) return null;
+  const { data } = await supabase.from("tickets").select(CAMPOS_TICKET).eq("id", id).maybeSingle();
+  return data;
+}
+
+type TicketBase = { id: string; responsavel: string | null; categoria: string };
+
+/** Telas que mostram números de chamados ou gastos. */
+function atualizarTelas(ticketId: string, categoria: string) {
+  revalidatePath(`/chamados/${ticketId}`);
+  revalidatePath("/chamados");
+  if (categoria === "manutencao") {
+    revalidatePath("/manutencao");
+    revalidatePath("/manutencao/gastos");
+  }
+}
+
+const MUDOU = "Este chamado mudou enquanto a página estava aberta. Confira como ele está agora e tente de novo.";
 
 function podeAtender(sessao: Sessao, t: TicketBase) {
   return t.responsavel === sessao.id || papelAtende(sessao.papel, t.categoria as never, sessao.equipeManutencao);
@@ -99,8 +132,9 @@ export async function abrirChamado(_prev: EstadoChamado, fd: FormData): Promise<
     branch_id: texto(fd, "branch_id"),
   });
   const erros = r.success ? {} : errosDoZod(r.error);
-  const arq = validarArquivo(fd.get("arquivo"), false);
+  const arq = conferirAnexos(fd.getAll("arquivo"));
   if (arq.erro) erros.arquivo = arq.erro;
+  if (r.success && !r.data.branch_id && tipoDoValor(r.data.tipo)?.categoria === "manutencao") erros.branch_id = "Escolha a loja que precisa do reparo.";
   if (!r.success || Object.keys(erros).length > 0) return { erro: "Confira os campos destacados.", erros };
 
   // o tipo decide o setor (categoria), que decide quem atende e quem vê
@@ -123,10 +157,8 @@ export async function abrirChamado(_prev: EstadoChamado, fd: FormData): Promise<
   if (error) return { erro: `Não foi possível abrir o chamado: ${error.message}` };
 
   await registrarHistorico(supabase, criado.id, sessao.id, "aberto", null, r.data.titulo);
-  if (arq.arquivo) {
-    const erroAnexo = await anexarArquivo(supabase, criado.id, sessao.id, arq.arquivo);
-    if (erroAnexo) console.error("[chamados]", erroAnexo);
-  }
+  const anexos = await anexarArquivos(supabase, criado.id, sessao.id, arq.arquivos);
+  if (anexos.erro) console.error("[chamados]", anexos.erro);
   await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: "criar",
@@ -141,14 +173,15 @@ export async function abrirChamado(_prev: EstadoChamado, fd: FormData): Promise<
     await avisarManutencao({
       autorId: sessao.id,
       titulo: `Novo chamado de manutenção #${criado.numero}: ${r.data.titulo}`,
-      detalhe: [`Aberto por ${sessao.nome}.`, filial ? `Loja: ${filial.codigo} ${filial.nome}` : null, `Prioridade: ${r.data.prioridade}`]
+      detalhe: [`Aberto por ${sessao.nome}.`, filial ? `Loja: ${filial.codigo} ${filial.nome}` : null, `Prioridade: ${PRIORIDADE_LABEL[r.data.prioridade]}`]
         .filter(Boolean)
         .join("\n"),
       href: `/chamados/${criado.id}`,
     });
   }
-  revalidatePath("/chamados");
-  redirect(`/chamados/${criado.id}?aberto=1`);
+  atualizarTelas(criado.id, categoria);
+  // o chamado já existe: a página dele avisa quais arquivos faltaram, em vez de deixar a pessoa achar que foram
+  redirect(`/chamados/${criado.id}?aberto=1${anexos.erro ? `&faltou=${arq.arquivos.length - anexos.enviados}` : ""}`);
 }
 
 // ---------- comentar ----------
@@ -156,32 +189,32 @@ export async function abrirChamado(_prev: EstadoChamado, fd: FormData): Promise<
 export async function comentarChamado(ticketId: string, _prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
   const sessao = await getSessao();
   const comentario = texto(fd, "comentario");
-  const arq = validarArquivo(fd.get("arquivo"), false);
+  const arq = conferirAnexos(fd.getAll("arquivo"));
   if (arq.erro) return { erro: "Confira o anexo.", erros: { arquivo: arq.erro } };
-  if (!comentario && !arq.arquivo) return { erro: "Escreva um comentário ou anexe um arquivo.", erros: { comentario: "Obrigatório." } };
+  const nAnexos = arq.arquivos.length;
+  if (!comentario && nAnexos === 0) return { erro: "Escreva um comentário ou anexe um arquivo.", erros: { comentario: "Obrigatório." } };
   if (comentario && comentario.length > 4000) return { erro: "Comentário muito longo.", erros: { comentario: "Máximo de 4000 caracteres." } };
 
   const supabase = await createClient();
-  const { data: t } = await supabase
-    .from("tickets")
-    .select("id, solicitante, responsavel, categoria, status")
-    .eq("id", ticketId)
-    .maybeSingle();
+  const t = await lerTicket(supabase, ticketId);
   if (!t) return { erro: "Chamado não encontrado." };
+  if (STATUS_ENCERRADOS.includes(t.status)) return { erro: `Este chamado já foi ${STATUS_CHAMADO_LABEL[t.status].toLowerCase()}. Copie o texto, reabra o chamado e envie de novo.` };
 
   // o anexo vai primeiro: é o que mais falha, e o texto continua na tela; se o comentário já estivesse gravado, reenviar o repetiria
-  if (arq.arquivo) {
-    const erroAnexo = await anexarArquivo(supabase, ticketId, sessao.id, arq.arquivo);
-    if (erroAnexo) return { erro: erroAnexo };
+  const anexos = await anexarArquivos(supabase, ticketId, sessao.id, arq.arquivos);
+  if (anexos.erro) {
+    if (anexos.enviados === 0) return { erro: anexos.erro };
+    revalidatePath(`/chamados/${ticketId}`);
+    return { erro: `Só ${anexos.enviados} de ${nAnexos} arquivos foram enviados. ${anexos.erro} Antes de tentar de novo, escolha só os que faltam (os enviados já aparecem na linha do tempo).` };
   }
   if (comentario) {
     const { error } = await supabase
       .from("ticket_comments")
       .insert({ ticket_id: ticketId, author_id: sessao.id, comentario });
     if (error) {
-      if (!arq.arquivo) return { erro: `Não foi possível comentar: ${error.message}` };
+      if (nAnexos === 0) return { erro: `Não foi possível comentar: ${error.message}` };
       revalidatePath(`/chamados/${ticketId}`);
-      return { erro: `O anexo foi enviado, mas o comentário não: ${error.message}. Tire o arquivo antes de tentar de novo.` };
+      return { erro: `${nAnexos === 1 ? "O anexo foi enviado" : "Os anexos foram enviados"}, mas o comentário não: ${error.message}. Tire ${nAnexos === 1 ? "o arquivo" : "os arquivos"} antes de tentar de novo.` };
     }
   }
   // Resposta do solicitante tira o chamado de "aguardando solicitante".
@@ -191,33 +224,74 @@ export async function comentarChamado(ticketId: string, _prev: EstadoChamado, fd
       await registrarHistorico(supabase, ticketId, sessao.id, "status", STATUS_CHAMADO_LABEL.aguardando_usuario, STATUS_CHAMADO_LABEL.em_atendimento);
     }
   }
-  revalidatePath(`/chamados/${ticketId}`);
-  revalidatePath("/chamados");
+  // sem responsável ainda: quem precisa saber é a equipe de manutenção
+  await avisarEnvolvidos(
+    t,
+    {
+      autorId: sessao.id,
+      titulo: `${sessao.nome} ${comentario ? "comentou" : "enviou anexo"} no chamado #${t.numero}: ${t.titulo}`,
+      detalhe: [comentario ? comentario.slice(0, 500) : null, nAnexos ? `${nAnexos} ${nAnexos === 1 ? "anexo" : "anexos"}` : null].filter(Boolean).join("\n"),
+      severidade: "info",
+    },
+    !t.responsavel,
+  );
+  atualizarTelas(ticketId, t.categoria);
   return { ok: "Enviado." };
 }
 
 // ---------- assumir / atribuir ----------
 
-export async function assumirChamado(fd: FormData) {
-  const sessao = await getSessao();
-  const id = String(fd.get("id") ?? "");
-  const supabase = await createClient();
-  const { data: t } = await supabase
-    .from("tickets")
-    .select("id, solicitante, responsavel, categoria, status, quem_atende:profiles!tickets_responsavel_fkey(nome)")
-    .eq("id", id)
-    .maybeSingle();
-  if (!t || !papelAtende(sessao.papel, t.categoria, sessao.equipeManutencao)) return;
+type TicketLido = NonNullable<Awaited<ReturnType<typeof lerTicket>>>;
 
+/**
+ * Troca o responsável só se o chamado continua como foi lido (mesma situação e mesmo responsável): quem está com a página
+ * desatualizada não toma o chamado do colega. Grava histórico, auditoria e avisa quem abriu e o novo responsável.
+ */
+async function trocarResponsavel(supabase: Cliente, sessao: Sessao, t: TicketLido, novo: { id: string; nome: string }): Promise<string | null> {
   const novoStatus: StatusChamado = t.status === "aberto" ? "em_analise" : t.status;
-  const { error } = await supabase.from("tickets").update({ responsavel: sessao.id, status: novoStatus }).eq("id", id);
-  if (error) return;
-  await registrarHistorico(supabase, id, sessao.id, "responsavel", t.quem_atende?.nome ?? null, sessao.nome);
-  if (novoStatus !== t.status) {
-    await registrarHistorico(supabase, id, sessao.id, "status", STATUS_CHAMADO_LABEL[t.status], STATUS_CHAMADO_LABEL[novoStatus]);
+  const base = supabase.from("tickets").update({ responsavel: novo.id, status: novoStatus }).eq("id", t.id).eq("status", t.status);
+  const { data: feitos, error } = await (t.responsavel ? base.eq("responsavel", t.responsavel) : base.is("responsavel", null)).select("id");
+  if (error) return error.message;
+  if (!feitos || feitos.length === 0) {
+    revalidatePath(`/chamados/${t.id}`);
+    return MUDOU;
   }
-  revalidatePath(`/chamados/${id}`);
-  revalidatePath("/chamados");
+  await registrarHistorico(supabase, t.id, sessao.id, "responsavel", t.quem_atende?.nome ?? null, novo.nome);
+  if (novoStatus !== t.status) {
+    await registrarHistorico(supabase, t.id, sessao.id, "status", STATUS_CHAMADO_LABEL[t.status], STATUS_CHAMADO_LABEL[novoStatus]);
+  }
+  await registrarAuditoria(supabase, {
+    userId: sessao.id,
+    acao: "editar",
+    entidade: "tickets",
+    registroId: t.id,
+    anterior: { responsavel: t.quem_atende?.nome ?? null, status: t.status },
+    novo: { responsavel: novo.nome, status: novoStatus },
+  });
+  await avisarEnvolvidos(
+    { ...t, responsavel: novo.id },
+    { autorId: sessao.id, titulo: `Chamado #${t.numero} agora está com ${novo.nome}: ${t.titulo}`, detalhe: `Quem definiu: ${sessao.nome}.`, severidade: "info" },
+  );
+  atualizarTelas(t.id, t.categoria);
+  return null;
+}
+
+/** `visto`: o responsável que a página mostrava quando a pessoa clicou (vazio = ninguém). */
+export async function assumirChamado(ticketId: string, visto: string | null, _prev: EstadoChamado, _fd: FormData): Promise<EstadoChamado> {
+  void _fd;
+  const sessao = await getSessao();
+  const supabase = await createClient();
+  const t = await lerTicket(supabase, ticketId);
+  if (!t) return { erro: "Chamado não encontrado." };
+  if (!papelAtende(sessao.papel, t.categoria, sessao.equipeManutencao)) return { erro: "Você não atende esta categoria." };
+  if (STATUS_ENCERRADOS.includes(t.status)) return { erro: `Este chamado já foi ${STATUS_CHAMADO_LABEL[t.status].toLowerCase()}.` };
+  if (t.responsavel === sessao.id) return { ok: "Você já é o responsável." };
+  if (t.responsavel !== visto) {
+    revalidatePath(`/chamados/${ticketId}`);
+    return { erro: t.responsavel ? `${t.quem_atende?.nome ?? "Outra pessoa"} já assumiu este chamado.` : MUDOU };
+  }
+  const erro = await trocarResponsavel(supabase, sessao, t, { id: sessao.id, nome: sessao.nome });
+  return erro ? { erro: `Não foi possível assumir. ${erro}` } : { ok: "Você é o responsável." };
 }
 
 export async function atribuirChamado(ticketId: string, _prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
@@ -226,27 +300,38 @@ export async function atribuirChamado(ticketId: string, _prev: EstadoChamado, fd
   if (!responsavel || !z.uuid().safeParse(responsavel).success) return { erro: "Escolha o responsável." };
 
   const supabase = await createClient();
-  const { data: t } = await supabase
-    .from("tickets")
-    .select("id, solicitante, responsavel, categoria, status, quem_atende:profiles!tickets_responsavel_fkey(nome)")
-    .eq("id", ticketId)
-    .maybeSingle();
+  const t = await lerTicket(supabase, ticketId);
   if (!t) return { erro: "Chamado não encontrado." };
   if (!podeAtender(sessao, t)) return { erro: "Você não atende esta categoria." };
+  if (STATUS_ENCERRADOS.includes(t.status)) return { erro: `Este chamado já foi ${STATUS_CHAMADO_LABEL[t.status].toLowerCase()}.` };
+  if (t.responsavel === responsavel) return { ok: `Já está com ${t.quem_atende?.nome ?? "essa pessoa"}.` };
 
-  const { data: novo } = await supabase.from("profiles").select("id, nome").eq("id", responsavel).maybeSingle();
+  const { data: novo } = await supabase.from("profiles").select("id, nome, papel, admin_sistema, equipe_manutencao, ativo").eq("id", responsavel).maybeSingle();
   if (!novo) return { erro: "Responsável não encontrado." };
+  if (!novo.ativo || !papelAtende(papelDoPerfil(novo), t.categoria, novo.equipe_manutencao)) return { erro: `${novo.nome} não atende os chamados deste setor.` };
 
-  const novoStatus: StatusChamado = t.status === "aberto" ? "em_analise" : t.status;
-  const { error } = await supabase.from("tickets").update({ responsavel: novo.id, status: novoStatus }).eq("id", ticketId);
-  if (error) return { erro: `Não foi possível atribuir: ${error.message}` };
-  await registrarHistorico(supabase, ticketId, sessao.id, "responsavel", t.quem_atende?.nome ?? null, novo.nome);
-  if (novoStatus !== t.status) {
-    await registrarHistorico(supabase, ticketId, sessao.id, "status", STATUS_CHAMADO_LABEL[t.status], STATUS_CHAMADO_LABEL[novoStatus]);
-  }
-  revalidatePath(`/chamados/${ticketId}`);
-  revalidatePath("/chamados");
-  return { ok: `Atribuído a ${novo.nome}.` };
+  const erro = await trocarResponsavel(supabase, sessao, t, novo);
+  return erro ? { erro: `Não foi possível atribuir. ${erro}` } : { ok: `Atribuído a ${novo.nome}.` };
+}
+
+/** Quem atende corrige a urgência escolhida na abertura (ela define o prazo da primeira resposta). */
+export async function alterarPrioridade(ticketId: string, _prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
+  const sessao = await getSessao();
+  const nova = z.enum(Constants.public.Enums.ticket_priority).safeParse(texto(fd, "prioridade"));
+  if (!nova.success) return { erro: "Prioridade inválida." };
+  const supabase = await createClient();
+  const t = await lerTicket(supabase, ticketId);
+  if (!t) return { erro: "Chamado não encontrado." };
+  if (!podeAtender(sessao, t)) return { erro: "Você não atende esta categoria." };
+  if (STATUS_ENCERRADOS.includes(t.status)) return { erro: `Este chamado já foi ${STATUS_CHAMADO_LABEL[t.status].toLowerCase()}.` };
+  if (t.prioridade === nova.data) return { ok: `A prioridade já é ${PRIORIDADE_LABEL[nova.data].toLowerCase()}.` };
+  const { data: feitos, error } = await supabase.from("tickets").update({ prioridade: nova.data }).eq("id", ticketId).eq("prioridade", t.prioridade).select("id");
+  if (error) return { erro: `Não foi possível alterar: ${error.message}` };
+  if (!feitos || feitos.length === 0) return { erro: MUDOU };
+  await registrarHistorico(supabase, ticketId, sessao.id, "prioridade", PRIORIDADE_LABEL[t.prioridade], PRIORIDADE_LABEL[nova.data]);
+  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "tickets", registroId: ticketId, anterior: { prioridade: t.prioridade }, novo: { prioridade: nova.data } });
+  atualizarTelas(ticketId, t.categoria);
+  return { ok: `Prioridade: ${PRIORIDADE_LABEL[nova.data].toLowerCase()}.` };
 }
 
 // ---------- status ----------
@@ -258,13 +343,10 @@ export async function alterarStatusChamado(ticketId: string, _prev: EstadoChamad
   const parse = z.enum(Constants.public.Enums.ticket_status).safeParse(status);
   if (!parse.success) return { erro: "Situação inválida." };
   const novo = parse.data;
+  if (comentario && comentario.length > 4000) return { erro: "Comentário muito longo.", erros: { comentario: "Máximo de 4000 caracteres." } };
 
   const supabase = await createClient();
-  const { data: t } = await supabase
-    .from("tickets")
-    .select("id, solicitante, responsavel, categoria, status")
-    .eq("id", ticketId)
-    .maybeSingle();
+  const t = await lerTicket(supabase, ticketId);
   if (!t) return { erro: "Chamado não encontrado." };
 
   const atendente = podeAtender(sessao, t);
@@ -273,16 +355,24 @@ export async function alterarStatusChamado(ticketId: string, _prev: EstadoChamad
     return { erro: `Não é possível mudar de "${STATUS_CHAMADO_LABEL[t.status]}" para "${STATUS_CHAMADO_LABEL[novo]}".` };
   }
 
+  if (novo === "resolvido" && t.categoria === "manutencao" && !comentario) {
+    return { erro: "Conte o que foi feito para concluir.", erros: { comentario: "Escreva o que foi feito." } };
+  }
+
   const patch = {
     status: novo,
     resolved_at: novo === "resolvido" ? new Date().toISOString() : novo === "aberto" ? null : undefined,
   };
-  const { error } = await supabase.from("tickets").update(patch).eq("id", ticketId);
+  const { data: feitos, error } = await supabase.from("tickets").update(patch).eq("id", ticketId).eq("status", t.status).select("id");
   if (error) return { erro: `Não foi possível alterar: ${error.message}` };
-
-  if (comentario) {
-    await supabase.from("ticket_comments").insert({ ticket_id: ticketId, author_id: sessao.id, comentario });
+  if (!feitos || feitos.length === 0) {
+    revalidatePath(`/chamados/${ticketId}`);
+    return { erro: MUDOU };
   }
+
+  const { error: erroComentario } = comentario
+    ? await supabase.from("ticket_comments").insert({ ticket_id: ticketId, author_id: sessao.id, comentario })
+    : { error: null };
   await registrarHistorico(supabase, ticketId, sessao.id, "status", STATUS_CHAMADO_LABEL[t.status], STATUS_CHAMADO_LABEL[novo]);
   await registrarAuditoria(supabase, {
     userId: sessao.id,
@@ -292,7 +382,18 @@ export async function alterarStatusChamado(ticketId: string, _prev: EstadoChamad
     anterior: { status: t.status },
     novo: { status: novo },
   });
-  revalidatePath(`/chamados/${ticketId}`);
-  revalidatePath("/chamados");
+  // reaberto: quem atendia pode não estar mais nele, então a equipe de manutenção toda fica sabendo
+  await avisarEnvolvidos(
+    t,
+    {
+      autorId: sessao.id,
+      titulo: novo === "aberto" ? `Chamado #${t.numero} foi reaberto: ${t.titulo}` : `Chamado #${t.numero} agora está "${STATUS_CHAMADO_LABEL[novo]}": ${t.titulo}`,
+      detalhe: [`Quem mudou: ${sessao.nome}.`, comentario ? comentario.slice(0, 500) : null].filter(Boolean).join("\n"),
+      severidade: novo === "aguardando_usuario" || novo === "aberto" ? "atencao" : "info",
+    },
+    novo === "aberto",
+  );
+  atualizarTelas(ticketId, t.categoria);
+  if (erroComentario) return { erro: `A situação mudou para "${STATUS_CHAMADO_LABEL[novo]}", mas o comentário não foi gravado: ${erroComentario.message}. Copie o texto antes de fechar.` };
   return { ok: `Chamado ${STATUS_CHAMADO_LABEL[novo].toLowerCase()}.` };
 }

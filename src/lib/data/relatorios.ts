@@ -196,12 +196,25 @@ export async function relatorioAso(_sessao: Sessao, f: FiltrosRelatorio): Promis
 export async function relatorioChamados(_sessao: Sessao, f: FiltrosRelatorio): Promise<Relatorio[]> {
   const supabase = await createClient();
   const inicio = `${f.de}T00:00:00-03:00`;
-  const fim = `${f.ate}T23:59:59-03:00`;
-  const { data, error } = await supabase
-    .from("tickets")
-    .select("categoria, status, prioridade, created_at, resolved_at, branch_id, branches(codigo, nome)")
-    .or(`created_at.gte.${inicio},resolved_at.gte.${inicio},status.not.in.(resolvido,cancelado)`);
-  if (error) throw error;
+  const lerLote = (de: number) =>
+    supabase
+      .from("tickets")
+      .select("id, categoria, status, prioridade, created_at, resolved_at, branch_id, branches(codigo, nome)")
+      .or(`created_at.gte.${inicio},resolved_at.gte.${inicio},status.not.in.(resolvido,cancelado)`)
+      .order("id")
+      .range(de, de + 999);
+  // o banco devolve no máximo 1000 linhas por vez
+  const data: NonNullable<Awaited<ReturnType<typeof lerLote>>["data"]> = [];
+  for (let de = 0; ; de += 1000) {
+    const lote = await lerLote(de);
+    if (lote.error) throw lote.error;
+    data.push(...lote.data);
+    if (lote.data.length < 1000) break;
+  }
+  // compara instantes, não textos: o banco devolve em UTC e o período é no horário de Brasília
+  const msInicio = Date.parse(inicio);
+  const msFim = Date.parse(`${f.ate}T23:59:59.999-03:00`);
+  const noPeriodo = (iso: string) => Date.parse(iso) >= msInicio && Date.parse(iso) <= msFim;
 
   type Acum = { abertos: number; resolvidos: number; pendentes: number; horas: number; urgentes: number };
   const novo = (): Acum => ({ abertos: 0, resolvidos: 0, pendentes: 0, horas: 0, urgentes: 0 });
@@ -212,8 +225,8 @@ export async function relatorioChamados(_sessao: Sessao, f: FiltrosRelatorio): P
     const cat = porCategoria.get(t.categoria) ?? novo();
     const chaveU = t.branch_id ?? "sem";
     const uni = porUnidade.get(chaveU) ?? { ...novo(), codigo: t.branches?.codigo ?? "—", unidade: t.branches?.nome ?? "Sem unidade" };
-    const abertoNoPeriodo = t.created_at >= inicio && t.created_at <= fim;
-    const resolvidoNoPeriodo = t.status === "resolvido" && !!t.resolved_at && t.resolved_at >= inicio && t.resolved_at <= fim;
+    const abertoNoPeriodo = noPeriodo(t.created_at);
+    const resolvidoNoPeriodo = t.status === "resolvido" && !!t.resolved_at && noPeriodo(t.resolved_at);
     const pendente = t.status !== "resolvido" && t.status !== "cancelado";
     for (const a of [cat, uni]) {
       if (abertoNoPeriodo) a.abertos += 1;

@@ -3,6 +3,7 @@
 // abrir a tela de destino (mesma regra do menu). O link já leva para a tela filtrada.
 import type { Sessao } from "@/lib/auth/session";
 import { INICIO_OPERACAO, vencimentoMinimoPendencias } from "@/lib/operacao";
+import { categoriasQueAtende } from "@/lib/chamados/rotulos";
 import { filtroSlaEstourado } from "@/lib/chamados/sla";
 import { CHAVE_LEMBRETE_DRE, lerLembreteDre, mesesAtrasadosDre } from "@/lib/financeiro/dre-lembrete";
 import { podeAcessar } from "@/lib/nav";
@@ -386,11 +387,15 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
     tarefas.push(
       (async () => {
         const abertos = () => supabase.from("tickets").select("id", { count: "exact", head: true }).not("status", "in", "(resolvido,cancelado)");
-        const atende = ["admin", "ti", "rh", "financeiro", "manutencao", "compras", "marketing"].includes(sessao.papel) || sessao.equipeManutencao;
+        // só cobra o que a pessoa atende: quem apenas vê o chamado (gerente, coordenador, outro setor) não recebe a cobrança
+        const setores = categoriasQueAtende(sessao);
+        const atende = setores.length > 0;
+        const daFila = () => abertos().in("categoria", setores);
+        const doSetor = sessao.papel === "admin" ? "" : `&categoria=${setores.join(",")}`;
         const [slaEstourado, criticos, semResponsavel, aguardandoMim, meusAtendimentos] = await Promise.all([
-          atende ? contar(abertos().is("primeira_resposta_em", null).or(filtroSlaEstourado())) : Promise.resolve(0),
-          contar(abertos().eq("prioridade", "critica")),
-          atende ? contar(abertos().is("responsavel", null)) : Promise.resolve(0),
+          atende ? contar(daFila().is("primeira_resposta_em", null).or(filtroSlaEstourado())) : Promise.resolve(0),
+          atende ? contar(daFila().eq("prioridade", "critica")) : Promise.resolve(0),
+          atende ? contar(daFila().is("responsavel", null)) : Promise.resolve(0),
           contar(abertos().eq("status", "aguardando_usuario").eq("solicitante", sessao.id)),
           contar(abertos().eq("responsavel", sessao.id)),
         ]);
@@ -401,7 +406,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
             area: "Chamados",
             quantidade: slaEstourado,
             prazo: "vencido",
-            href: "/chamados?sla=estourado",
+            href: `/chamados?sla=estourado${doSetor}`,
             titulo: `${slaEstourado} ${plural(slaEstourado, "chamado com SLA estourado", "chamados com SLA estourado")}`,
             detalhe: "Passou do prazo de primeira resposta e ninguém respondeu.",
           });
@@ -411,7 +416,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
             severidade: "critico",
             area: "Chamados",
             quantidade: criticos,
-            href: "/chamados?prioridade=critica",
+            href: `/chamados?prioridade=critica${doSetor}`,
             titulo: `${criticos} ${plural(criticos, "chamado crítico", "chamados críticos")} em aberto`,
           });
         if (aguardandoMim)
@@ -430,7 +435,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
             severidade: "alto",
             area: "Chamados",
             quantidade: semResponsavel,
-            href: "/chamados?status=aberto",
+            href: `/chamados?responsavel=sem${doSetor}`,
             titulo: `${semResponsavel} ${plural(semResponsavel, "chamado sem responsável", "chamados sem responsável")}`,
           });
         if (meusAtendimentos)
