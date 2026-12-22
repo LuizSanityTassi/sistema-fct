@@ -21,7 +21,9 @@ type Props = {
   descricao: string;
   rotuloBotao: string;
   rotuloConfirmar?: string;
-  variant?: "outline" | "destructive";
+  variant?: "outline" | "destructive" | "ghost";
+  /** "xs" ou "sm" para o botão dentro de tabela e lista. */
+  tamanho?: "default" | "sm" | "xs";
   /** Server Action que recebe os campos ocultos. */
   action: (formData: FormData) => Promise<ResultadoAcao>;
   campos?: Record<string, string>;
@@ -36,6 +38,7 @@ export function ConfirmarAcao({
   rotuloBotao,
   rotuloConfirmar,
   variant = "outline",
+  tamanho = "default",
   action,
   campos = {},
   children,
@@ -52,7 +55,7 @@ export function ConfirmarAcao({
 
   return (
     <>
-      <Button type="button" variant={variant} onClick={() => abrir(true)}>
+      <Button type="button" variant={variant} size={tamanho} onClick={() => abrir(true)}>
         {rotuloBotao}
       </Button>
       <Dialog open={aberto} onOpenChange={abrir}>

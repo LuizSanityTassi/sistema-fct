@@ -5203,6 +5203,20 @@ export type Database = {
         }
         Relationships: []
       }
+      dre_filiais_bloqueadas: {
+        Row: { branch_id: string; criado_em: string; criado_por: string | null; motivo: string }
+        Insert: { branch_id: string; criado_em?: string; criado_por?: string | null; motivo: string }
+        Update: { branch_id?: string; criado_em?: string; criado_por?: string | null; motivo?: string }
+        Relationships: [
+          {
+            foreignKeyName: "dre_filiais_bloqueadas_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: true
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       dre_contabil_rateios: {
         Row: {
           competencia: string
@@ -9713,7 +9727,10 @@ export type Database = {
       ponto_extras_da_pessoa: { Args: { p_employee: string }; Returns: { id: string; dia: string; observacao: string | null; chamado: number | null; liberado_por: string | null; liberado_em: string; entrada_extra: string | null; saida_extra: string | null }[] }
       ponto_leitor_garantir: { Args: { p_branch: string; p_leitor: string | null; p_nome: string }; Returns: Json }
       ponto_leitor_revogar: { Args: { p_leitor: string }; Returns: undefined }
-      ponto_leitores_lista: { Args: never; Returns: { id: string; branch_id: string; nome: string | null; ativo: boolean; ativado_em: string | null; codigo_expira: string | null; ultimo_uso: string | null }[] }
+      ponto_leitores_lista: { Args: never; Returns: { id: string; branch_id: string; nome: string | null; ativo: boolean; ativado_em: string | null; codigo_expira: string | null; ultimo_uso: string | null; conferido_em?: string | null }[] }
+      ponto_leitor_conferir: { Args: { p_leitor: string }; Returns: undefined }
+      recursos_ligados: { Args: never; Returns: string[] }
+      rh_socio_da_empresa: { Args: { p_empresa: string }; Returns: { nome: string | null; cpf: string | null }[] }
       ponto_registrar_digital: { Args: { p_desafio: string; p_dedo: number; p_assinatura: string; p_tipo: string | null; p_dispositivo: string | null; p_ip: string | null }; Returns: Json }
       rh_documento_devolver_assinado: { Args: { p_documento: string; p_caminho: string }; Returns: undefined }
       ponto_remover_digital: { Args: { p_employee: string; p_dedo: number }; Returns: undefined }

@@ -2,6 +2,9 @@
 
 type Erro = { message: string; code?: string };
 
+/** Código do PostgREST para função que o banco não tem: o código foi publicado antes da migração que a cria. */
+export const FUNCAO_NAO_EXISTE = "PGRST202";
+
 /** Contagem que guarda se deu certo: `falhou` diz que o número não é confiável (e nunca deve aparecer como zero). */
 export type Contagem = { falhou: false; total: number } | { falhou: true; total: null; motivo: string };
 
