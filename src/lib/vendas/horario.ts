@@ -5,9 +5,10 @@
 // vendas_hora_dia (uma linha por filial, dia e hora com venda; a leitura nova troca as linhas daquele dia).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buscarVendasHorarioTrier, type PedidoHorarioTrier } from "@/lib/conciliacao/trier-robo";
+import { dados, FUNCAO_NAO_EXISTE, mensagemDoErro } from "@/lib/data/consulta";
 import type { CredenciaisTrier } from "@/lib/integracoes/segredos";
 import type { Database } from "@/lib/supabase/types";
-import { diasAtras } from "@/lib/validacao/datas";
+import { diasAtras, somarDias } from "@/lib/validacao/datas";
 import { LeituraErro, lerVendasPorHorario } from "./leitores";
 import { mapaFiliaisTrier, matrizDe } from "./leitura";
 
@@ -33,7 +34,6 @@ const inicioHistorico = (hoje: string) => {
   const [a, m] = hoje.split("-").map(Number);
   return m === 1 ? `${a - 1}-12-01` : `${a}-${String(m - 1).padStart(2, "0")}-01`;
 };
-const diaAntes = (iso: string) => new Date(Date.parse(`${iso}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
 /** O que buscar nesta rodada: ontem completo (uma vez), hoje de cada filial (o mais antigo primeiro) e, com o tempo que
  * sobrar, os dias que faltam desde o começo do mês passado (do mais novo para o mais antigo). */
@@ -68,14 +68,14 @@ export async function pedidosHorario(admin: Cliente, agora = new Date()): Promis
   // painel não bater, o robô da madrugada relê o painel daquele dia (vendas_divergencias_horario)
   const semana = diaBrasil(agora, 7);
   const rever: PedidoHorarioTrier[] = [];
-  for (let dia = diaAntes(ontem); dia >= semana; dia = diaAntes(dia)) {
+  for (let dia = somarDias(ontem, -1); dia >= semana; dia = somarDias(dia, -1)) {
     for (const filial of filiais) {
       const c = feito.get(`${dia}|${filial}`);
       if (c && !c.parcial && c.status !== "erro" && Date.parse(c.coletado_em) < agora.getTime() - REVER_MS) rever.push({ filial, dia });
     }
   }
   const historico: PedidoHorarioTrier[] = [];
-  for (let dia = diaAntes(ontem); dia >= inicio; dia = diaAntes(dia)) {
+  for (let dia = somarDias(ontem, -1); dia >= inicio; dia = somarDias(dia, -1)) {
     for (const filial of filiais) {
       const c = feito.get(`${dia}|${filial}`);
       if (!c || c.parcial || (c.status === "erro" && velho(c))) historico.push({ filial, dia });
@@ -86,22 +86,28 @@ export async function pedidosHorario(admin: Cliente, agora = new Date()): Promis
 
 /**
  * Lê o Excel de uma filial e dia e troca as linhas daquele dia em vendas_hora_dia ("vazio" = dia sem venda: apaga).
- * Confere filial e dia do cabeçalho com o pedido. Devolve quantas horas gravou.
+ * Confere filial e dia do cabeçalho com o pedido. A troca é uma transação só (vendas_trocar_horas, migração 0310): se
+ * falhar, as horas antigas continuam. Devolve quantas horas gravou.
  */
 async function gravarHoras(admin: Cliente, c: { data: string; filial: number; branch_id: string | null; status: string; arquivo_b64: string | null }) {
   if (!c.branch_id) throw new LeituraErro(`F${c.filial} não está cadastrada nas filiais do sistema.`);
-  let linhas: Database["public"]["Tables"]["vendas_hora_dia"]["Insert"][] = [];
+  const doDia = { branch_id: c.branch_id, data: c.data };
+  let linhas: { hora: number; vendas: number; produtos: number; valor: number }[] = [];
   if (c.status === "ok") {
     if (!c.arquivo_b64) throw new LeituraErro("o Excel desta busca não foi guardado");
     const r = lerVendasPorHorario(matrizDe(c.arquivo_b64));
     if (r.filial !== null && r.filial !== c.filial) throw new LeituraErro(`o Excel é da F${r.filial}, não da F${c.filial}`);
     if (r.dia !== null && r.dia !== c.data) throw new LeituraErro(`o Excel é de ${r.dia}, não de ${c.data}`);
-    linhas = r.horas.map((h) => ({ branch_id: c.branch_id!, data: c.data, hora: h.hora, vendas: h.vendas, produtos: h.produtos, valor: h.valor }));
+    linhas = r.horas.map((h) => ({ hora: h.hora, vendas: h.vendas, produtos: h.produtos, valor: h.valor }));
   }
+  const troca = await admin.rpc("vendas_trocar_horas", { p_branch: c.branch_id, p_data: c.data, p_linhas: linhas });
+  if (!troca.error) return linhas.length;
+  if (troca.error.code !== FUNCAO_NAO_EXISTE) throw new Error(troca.error.message, { cause: troca.error });
+  // o banco ainda não tem a função: apaga e grava em chamadas separadas, como antes
   const apagou = await admin.from("vendas_hora_dia").delete().eq("branch_id", c.branch_id).eq("data", c.data);
   if (apagou.error) throw new Error(apagou.error.message);
   if (linhas.length) {
-    const { error } = await admin.from("vendas_hora_dia").insert(linhas);
+    const { error } = await admin.from("vendas_hora_dia").insert(linhas.map((l) => ({ ...l, ...doDia })));
     if (error) throw new Error(error.message);
   }
   return linhas.length;
@@ -109,13 +115,17 @@ async function gravarHoras(admin: Cliente, c: { data: string; filial: number; br
 
 /** Lê e anota na coleta (lido_em e linhas, ou o erro). Não para a rodada por erro de uma filial. */
 async function lerAnotando(admin: Cliente, c: Parameters<typeof gravarHoras>[1]) {
+  const anotar = async (v: { lido_em: string | null; linhas: number | null; erro: string | null }) => {
+    const { error } = await admin.from("vendas_hora_coletas").update(v).eq("data", c.data).eq("filial", c.filial);
+    if (error) console.error("[vendas por horário] não consegui anotar a leitura:", mensagemDoErro(error)); // sem a marca, a próxima rodada lê de novo
+  };
   try {
     const linhas = await gravarHoras(admin, c);
-    await admin.from("vendas_hora_coletas").update({ lido_em: new Date().toISOString(), linhas, erro: null }).eq("data", c.data).eq("filial", c.filial);
+    await anotar({ lido_em: new Date().toISOString(), linhas, erro: null });
     return null;
   } catch (e) {
-    const erro = `leitura: ${e instanceof Error ? e.message : String(e)}`;
-    await admin.from("vendas_hora_coletas").update({ lido_em: null, linhas: null, erro }).eq("data", c.data).eq("filial", c.filial);
+    const erro = `leitura: ${mensagemDoErro(e)}`;
+    await anotar({ lido_em: null, linhas: null, erro });
     return erro;
   }
 }
@@ -127,11 +137,7 @@ export async function lerHorarioGuardados(admin: Cliente, limite = 120) {
   let lidas = 0;
   const erros: string[] = [];
   for (const c of data ?? []) {
-    let arquivo_b64: string | null = null;
-    if (c.status === "ok") {
-      const { data: arq } = await admin.from("vendas_hora_coletas").select("arquivo_b64").eq("data", c.data).eq("filial", c.filial).single();
-      arquivo_b64 = arq?.arquivo_b64 ?? null;
-    }
+    const { arquivo_b64 } = c.status === "ok" ? await dados(admin.from("vendas_hora_coletas").select("arquivo_b64").eq("data", c.data).eq("filial", c.filial).single()) : { arquivo_b64: null };
     const erro = await lerAnotando(admin, { ...c, arquivo_b64 });
     if (erro) erros.push(`F${c.filial} ${c.data}: ${erro}`);
     else lidas += 1;
