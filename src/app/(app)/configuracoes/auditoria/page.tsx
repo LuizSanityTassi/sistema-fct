@@ -16,18 +16,25 @@ import {
   TAMANHO_PAGINA,
 } from "@/lib/data/auditoria";
 import { formatarDataHora } from "@/lib/formatos";
+import { ehPapel, PAPEL_LABEL } from "@/lib/roles";
 import type { Json } from "@/lib/supabase/types";
 
 export const metadata = { title: "Auditoria" };
 
-function valorLegivel(v: Json | undefined): string {
+type Nomes = ReadonlyMap<string, string>;
+
+function valorLegivel(campo: string, v: Json | undefined, nomes: Nomes): string {
   if (v === null || v === undefined) return "—";
   if (typeof v === "boolean") return v ? "Sim" : "Não";
+  // o cargo é gravado pelo código (coordenadora_rh_dp): aqui aparece o nome, como no resto do sistema
+  if (campo === "papel" && ehPapel(v)) return PAPEL_LABEL[v];
+  if (campo === "papeis_leitura" && Array.isArray(v)) return v.map((p) => (ehPapel(p) ? PAPEL_LABEL[p] : String(p))).join(", ") || "—";
   if (typeof v === "object") return JSON.stringify(v);
-  return String(v);
+  // quem escreveu, quem resolveu: é gravado o código do usuário, aqui aparece o nome
+  return nomes.get(String(v)) || String(v);
 }
 
-function Mudancas({ anterior, novo }: { anterior: Json | null; novo: Json | null }) {
+function Mudancas({ anterior, novo, nomes }: { anterior: Json | null; novo: Json | null; nomes: Nomes }) {
   const a = anterior && typeof anterior === "object" && !Array.isArray(anterior) ? anterior : {};
   const n = novo && typeof novo === "object" && !Array.isArray(novo) ? novo : {};
   const chaves = [...new Set([...Object.keys(a), ...Object.keys(n)])];
@@ -37,9 +44,9 @@ function Mudancas({ anterior, novo }: { anterior: Json | null; novo: Json | null
       {chaves.slice(0, 12).map((k) => (
         <li key={k} className="break-all">
           <span className="font-mono text-muted-foreground">{k}</span>:{" "}
-          {k in a && <span className="text-red-700 line-through">{valorLegivel(a[k])}</span>}
+          {k in a && <span className="text-red-700 line-through">{valorLegivel(k, a[k], nomes)}</span>}
           {k in a && k in n && " → "}
-          {k in n && <span className="text-emerald-700">{valorLegivel(n[k])}</span>}
+          {k in n && <span className="text-emerald-700">{valorLegivel(k, n[k], nomes)}</span>}
         </li>
       ))}
       {chaves.length > 12 && <li className="text-muted-foreground">… e mais {chaves.length - 12}</li>}
@@ -53,6 +60,7 @@ export default async function AuditoriaPage({ searchParams }: PageProps<"/config
   const [resultado, autores] = await Promise.all([listarAuditoria(filtros), listarAutoresAuditoria()]);
   const params = { usuario: filtros.usuario, entidade: filtros.entidade, acao: filtros.acao, de: filtros.de, ate: filtros.ate, registro: filtros.registro };
   const temFiltro = Object.values(params).some(Boolean);
+  const nomes = new Map(autores.map((a) => [a.id, a.nome]));
 
   return (
     <>
@@ -140,7 +148,7 @@ export default async function AuditoriaPage({ searchParams }: PageProps<"/config
                     )}
                   </TableCell>
                   <TableCell>
-                    <Mudancas anterior={r.valor_anterior} novo={r.valor_novo} />
+                    <Mudancas anterior={r.valor_anterior} novo={r.valor_novo} nomes={nomes} />
                   </TableCell>
                 </TableRow>
               ))

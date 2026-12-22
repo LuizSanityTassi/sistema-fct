@@ -198,13 +198,15 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
     fichaId = null;
     vinculoPerdido = true;
   } else if (erroPerfil) return { erro: `Conta criada, mas o perfil não pôde ser ajustado: ${erroPerfil.message}` };
+  // a conta já existe com o cargo dela: se telas ou filiais falharem, o convite ainda fica na auditoria antes de avisar
+  let falha: string | null = null;
   if (telasConvite.length) {
     const t = await gravarTelas(supabase, userId, telasConvite, sessao.id);
-    if (t.erro) return { erro: `Conta criada, mas as telas não foram gravadas: ${t.erro}` };
+    if (t.erro) falha = `Conta criada, mas as telas não foram gravadas: ${t.erro}`;
   }
-  if (filiaisConvite.length && r.data.papel !== "coordenador") {
+  if (!falha && filiaisConvite.length && r.data.papel !== "coordenador") {
     const { error: erroAcesso } = await supabase.from("user_branch_access").insert(filiaisConvite.map((branch_id) => ({ user_id: userId, branch_id })));
-    if (erroAcesso) return { erro: `Conta criada, mas as outras filiais não foram gravadas: ${erroAcesso.message}` };
+    if (erroAcesso) falha = `Conta criada, mas as outras filiais não foram gravadas: ${erroAcesso.message}`;
   }
 
   await registrarAuditoria(supabase, {
@@ -212,8 +214,22 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
     acao: "convidar",
     entidade: "profiles",
     registroId: userId,
-    novo: { email: r.data.email, nome: r.data.nome, papel: r.data.papel, branch_id: r.data.branch_id ?? null, employee_id: fichaId, regional: reg.regional, filiais_adicionais: filiaisConvite, telas: telasConvite, modo },
+    novo: {
+      email: r.data.email,
+      nome: r.data.nome,
+      papel: r.data.papel,
+      admin_sistema: perfil.admin_sistema,
+      equipe_manutencao: perfil.equipe_manutencao,
+      branch_id: r.data.branch_id ?? null,
+      employee_id: fichaId,
+      regional: reg.regional,
+      filiais_adicionais: filiaisConvite,
+      telas: telasConvite,
+      modo,
+      ...(falha && { falha }),
+    },
   });
+  if (falha) return { erro: falha };
   revalidatePath("/configuracoes/usuarios");
   if (admin && linkProprio) {
     const env = await enviarLinksAcesso(admin, [{ id: userId, nome: r.data.nome, email: r.data.email }], "convite", await origem(), sessao.id);
