@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { ehEmpresaOmie, EMPRESAS_OMIE, OmieErro } from "@/lib/conciliacao/omie-api";
 import { atualizarCadastrosOmie } from "@/lib/conciliacao/omie-envio";
 import { diagnosticarTrier, diagnosticarVendasTrier, testarLoginTrier } from "@/lib/conciliacao/trier-robo";
@@ -29,15 +29,13 @@ const revalidar = () => {
   revalidatePath("/conciliacao/omie");
 };
 
-async function exigirAdmin() {
-  const sessao = await getSessao();
-  return sessao.papel === "admin" ? sessao : null;
-}
+/** Só administrador, e com o módulo Administração liberado para ele. */
+const exigirAdmin = () => sessaoPara("/configuracoes/integracoes", ["admin"]);
 
 /** Trier: endereço, usuário e senha do robô. Campo em branco mantém o que já está salvo; "limpar" apaga os três. */
 export async function salvarTrier(_prev: EstadoIntegracao, fd: FormData): Promise<EstadoIntegracao> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só o administrador altera integrações." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const supabase = await createClient();
   const url = texto(fd, "url");
   const usuario = texto(fd, "usuario");
@@ -77,7 +75,7 @@ export async function salvarTrier(_prev: EstadoIntegracao, fd: FormData): Promis
 /** Omie: app_key e app_secret de uma empresa. "Salvar e testar" já busca os cadastros (conta, categoria, departamentos). */
 export async function salvarOmie(_prev: EstadoIntegracao, fd: FormData): Promise<EstadoIntegracao> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só o administrador altera integrações." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const empresa = texto(fd, "empresa");
   if (!ehEmpresaOmie(empresa)) return { erro: "Empresa inválida." };
   const supabase = await createClient();
@@ -116,7 +114,7 @@ export async function salvarOmie(_prev: EstadoIntegracao, fd: FormData): Promise
 /** E-mail de envio dos avisos (SMTP). Campo em branco mantém o que já está salvo; "Salvar e testar" confere a senha sem mandar nada. */
 export async function salvarSmtp(_prev: EstadoIntegracao, fd: FormData): Promise<EstadoIntegracao> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só o administrador altera integrações." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const supabase = await createClient();
   const host = texto(fd, "host");
   const porta = texto(fd, "porta");
@@ -165,7 +163,7 @@ export type EstadoDiagnostico = { erro?: string; ok?: string; relatorios?: Relat
  */
 export async function diagnosticarRelatoriosTrier(_prev: EstadoDiagnostico, fd: FormData): Promise<EstadoDiagnostico> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só o administrador roda o diagnóstico." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const iso = texto(fd, "dia");
   if (!ehData(iso)) return { erro: "Escolha o dia." };
   const dia = iso.split("-").reverse().join("/");
@@ -200,7 +198,7 @@ export async function diagnosticarRelatoriosTrier(_prev: EstadoDiagnostico, fd: 
  */
 export async function diagnosticarRelatoriosVendasTrier(_prev: EstadoDiagnostico, fd: FormData): Promise<EstadoDiagnostico> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só o administrador roda o diagnóstico." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const iso = texto(fd, "dia");
   if (!ehData(iso)) return { erro: "Escolha o dia." };
   const dia = iso.split("-").reverse().join("/");
@@ -233,7 +231,7 @@ export async function diagnosticarRelatoriosVendasTrier(_prev: EstadoDiagnostico
 /** Bunker (CRM): o authorizationCode da API ConsultaVendasLote. "Salvar e testar" consulta as vendas de ontem. */
 export async function salvarBunker(_prev: EstadoIntegracao, fd: FormData): Promise<EstadoIntegracao> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só o administrador altera integrações." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const supabase = await createClient();
   const chave = texto(fd, "chave");
   const limpar = fd.get("limpar") === "1";
@@ -262,7 +260,7 @@ export async function salvarBunker(_prev: EstadoIntegracao, fd: FormData): Promi
 /** Click (Click Solutions BI): e-mail e senha do usuário do robô dos Indicadores. "Salvar e testar" entra no Click. */
 export async function salvarClick(_prev: EstadoIntegracao, fd: FormData): Promise<EstadoIntegracao> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só o administrador altera integrações." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const supabase = await createClient();
   const email = texto(fd, "email");
   const senha = typeof fd.get("senha") === "string" ? String(fd.get("senha")) : "";
@@ -300,7 +298,7 @@ export async function salvarClick(_prev: EstadoIntegracao, fd: FormData): Promis
  *  "Salvar e testar" procura um endereço conhecido. */
 export async function salvarGoogleMaps(_prev: EstadoIntegracao, fd: FormData): Promise<EstadoIntegracao> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só o administrador altera integrações." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const supabase = await createClient();
   const chave = texto(fd, "chave");
   const limpar = fd.get("limpar") === "1";

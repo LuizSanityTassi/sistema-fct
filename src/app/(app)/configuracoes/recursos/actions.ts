@@ -3,15 +3,15 @@
 import { revalidatePath } from "next/cache";
 import type { ResultadoAcao } from "@/components/layout/confirmar-acao";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { mensagemDoErro } from "@/lib/data/consulta";
 import { chaveDoRecurso, ehRecurso, RECURSOS } from "@/lib/recursos";
 import { createClient } from "@/lib/supabase/server";
 
 /** Liga ou desliga um recurso para o portal inteiro. Só administrador (o banco confere de novo). */
 export async function mudarRecurso(fd: FormData): Promise<ResultadoAcao> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin") return { erro: "Só administradores ligam e desligam recursos." };
+  const sessao = await sessaoPara("/configuracoes/recursos", ["admin"]);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const recurso = fd.get("recurso");
   if (!ehRecurso(recurso)) return { erro: "Recurso inválido. Atualize a página." };
   const ligado = fd.get("ligar") === "sim";

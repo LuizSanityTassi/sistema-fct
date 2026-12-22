@@ -4,7 +4,7 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { avisarSolicitante, ROTA_PEDIDOS } from "@/lib/acesso/pedidos";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -14,8 +14,8 @@ const UUID = /^[0-9a-f-]{36}$/i;
 
 /** O administrador marca o pedido como atendido (depois de ajustar o perfil) ou recusa, com um recado opcional. */
 export async function responderPedido(_prev: EstadoResposta, fd: FormData): Promise<EstadoResposta> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin") return { erro: "Só o administrador responde pedidos de acesso." };
+  const sessao = await sessaoPara(ROTA_PEDIDOS, ["admin"]);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const id = String(fd.get("id") ?? "");
   const decisao = fd.get("decisao") === "atendida" ? "atendida" : fd.get("decisao") === "recusada" ? "recusada" : null;
   if (!UUID.test(id) || !decisao) return { erro: "Pedido inválido." };

@@ -3,7 +3,10 @@ import { supabaseFalso, type Opcoes } from "../apoio/supabase-falso";
 
 const estado = vi.hoisted(() => ({ banco: null as unknown, papel: "admin" }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => estado.banco }));
-vi.mock("@/lib/auth/session", () => ({ getSessao: async () => ({ id: "00000000-0000-4000-8000-000000000001", papel: estado.papel, bloqueios: [] }) }));
+vi.mock("@/lib/auth/session", () => ({
+  SEM_PERMISSAO: "sem permissão",
+  sessaoPara: async (_rota: string, papeis: string[]) => (papeis.includes(estado.papel) ? { id: "00000000-0000-4000-8000-000000000001", papel: estado.papel, bloqueios: [] } : null),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 import { mudarRecurso } from "@/app/(app)/configuracoes/recursos/actions";
@@ -38,7 +41,7 @@ describe("recursos que esperam decisão", () => {
     const t = usar();
     expect((await mudarRecurso(pedido("inventado", "sim")))?.erro).toBeTruthy();
     estado.papel = "financeiro";
-    expect((await mudarRecurso(pedido("ponto_aprovar_leitor", "sim")))?.erro).toContain("Só administradores");
+    expect((await mudarRecurso(pedido("ponto_aprovar_leitor", "sim")))?.erro).toBe("sem permissão");
     expect(t.gravacoes).toEqual([]);
   });
 

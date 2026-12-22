@@ -4,7 +4,7 @@ import { supabaseFalso, type Opcoes } from "../apoio/supabase-falso";
 const banco = vi.hoisted(() => ({ atual: null as unknown }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => banco.atual }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => banco.atual }));
-vi.mock("@/lib/auth/session", () => ({ getSessao: async () => ({ id: ADMIN, papel: "admin", bloqueios: [] }) }));
+vi.mock("@/lib/auth/session", () => ({ SEM_PERMISSAO: "sem permissão", sessaoPara: async () => ({ id: ADMIN, papel: "admin", bloqueios: [] }) }));
 vi.mock("@/lib/auth/acesso-link", () => ({ smtpPronto: async () => false, perfilPorEmail: async () => null, enviarLinksAcesso: async () => ({ enviados: [], falhas: [], parou: null }) }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "teste.local" }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));

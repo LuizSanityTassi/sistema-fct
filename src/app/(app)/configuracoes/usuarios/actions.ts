@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import type { ResultadoAcao } from "@/components/layout/confirmar-acao";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
 import { enviarLinksAcesso, perfilPorEmail, smtpPronto } from "@/lib/auth/acesso-link";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { ehUuid } from "@/lib/data/filiais";
 import { convitesPendentes } from "@/lib/data/usuarios";
 import { filtrarTelasEscolhiveis, MODULOS_BLOQUEAVEIS, PAPEL_TELAS_ESCOLHIDAS, papeisDeLeitura } from "@/lib/nav";
@@ -88,11 +89,8 @@ async function gravarTelas(supabase: Awaited<ReturnType<typeof createClient>>, u
   return { erro: null, antes };
 }
 
-async function exigirAdmin() {
-  const sessao = await getSessao();
-  // administrador com o módulo Administração bloqueado não mexe em usuários
-  return sessao.papel === "admin" && !sessao.bloqueios.includes("Administração") ? sessao : null;
-}
+/** Só administrador, e com o módulo Administração liberado para ele. */
+const exigirAdmin = () => sessaoPara("/configuracoes/usuarios", ["admin"]);
 
 // ---------- convidar ----------
 
@@ -129,7 +127,7 @@ async function fichaDoConvite(fichaId: string): Promise<{ ficha: { id: string; n
 /** Convida por e-mail (Supabase Auth, chave service_role só no servidor) e define papel/unidade. Só admin. */
 export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promise<EstadoUsuario> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só administradores convidam usuários." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
 
   // ficha do RH escolhida no campo Nome: liga o usuário a ela e o nome passa a ser o da ficha
   const fichaTexto = texto(fd, "employee_id");
@@ -264,7 +262,7 @@ const esquemaUsuario = z.object({
 
 export async function salvarUsuario(id: string, _prev: EstadoUsuario, fd: FormData): Promise<EstadoUsuario> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só administradores alteram usuários." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   if (!ehUuid(id)) return { erro: "Usuário inválido." };
 
   const r = esquemaUsuario.safeParse({ nome: texto(fd, "nome"), papel: texto(fd, "papel"), branch_id: texto(fd, "branch_id") });
@@ -365,7 +363,7 @@ const PRAZO_CONVITES_MS = 240_000;
  */
 export async function enviarConvites(_prev: EstadoConvites, fd: FormData): Promise<EstadoConvites> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só administradores enviam convites." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const admin = createAdminClient();
   if (!admin) return { erro: "Falta a variável SUPABASE_SERVICE_ROLE_KEY no servidor para mandar convites." };
 
@@ -437,11 +435,11 @@ export async function enviarConvites(_prev: EstadoConvites, fd: FormData): Promi
 
 // ---------- redefinição de senha ----------
 
-export async function enviarRedefinicaoSenha(fd: FormData) {
+export async function enviarRedefinicaoSenha(fd: FormData): Promise<ResultadoAcao> {
   const sessao = await exigirAdmin();
-  if (!sessao) return;
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const email = texto(fd, "email");
-  if (!email) return;
+  if (!email) return { erro: "Este usuário está sem e-mail no cadastro." };
   const admin = createAdminClient();
   if (admin && (await smtpPronto(admin))) {
     // link do portal que não expira (vale até a senha ser criada), pela caixa de e-mail do sistema
@@ -467,7 +465,7 @@ export type EstadoExclusao = { erro?: string };
  */
 export async function excluirUsuario(id: string, _prev: EstadoExclusao, fd: FormData): Promise<EstadoExclusao> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só administradores excluem usuários." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   if (!ehUuid(id)) return { erro: "Usuário inválido." };
   if (id === sessao.id) return { erro: "Você não pode excluir o seu próprio usuário." };
   const supabase = await createClient();
