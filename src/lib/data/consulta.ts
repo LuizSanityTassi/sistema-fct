@@ -74,6 +74,33 @@ export async function lerTudo<T>(consulta: (de: number, ate: number) => PromiseL
   }
 }
 
+/** PostgREST: a faixa pedida começa depois da última linha. */
+const FORA_DA_FAIXA = "PGRST103";
+
+/**
+ * Uma página de lista com `{ count: "exact" }`. Pedir além do fim (resolveram o último item daquela página, ou um link antigo) traz
+ * a última página que existe, em vez de "nada encontrado". `pagina` é a que veio de verdade: use-a na paginação.
+ */
+export async function lerLista<T>(consulta: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: Erro | null; count: number | null }>, pedida: number, tamanho: number) {
+  const buscar = async (p: number) => {
+    const { data, error, count } = await consulta((p - 1) * tamanho, p * tamanho - 1);
+    if (error && error.code !== FORA_DA_FAIXA) throw new Error(error.message, { cause: error });
+    if (!error && count === null) throw new Error("A lista voltou sem o total");
+    return { linhas: data ?? [], total: count };
+  };
+  const paginasDe = (total: number) => Math.max(1, Math.ceil(total / tamanho));
+  let pagina = pedida;
+  let r = await buscar(pagina);
+  if (!r.linhas.length && pagina > 1) {
+    // sem o total (a resposta "fora da faixa" não traz), a primeira página conta quantas são
+    const total = r.total ?? (await buscar(1)).total ?? 0;
+    pagina = Math.min(pagina, paginasDe(total));
+    r = await buscar(pagina);
+  }
+  const total = r.total ?? 0;
+  return { linhas: r.linhas, total, pagina, paginas: paginasDe(total) };
+}
+
 /** Divide uma lista em lotes: o filtro `.in()` vai na URL e uma lista longa demais é recusada. */
 export function emLotes<T>(lista: readonly T[], tamanho = 150): T[][] {
   const out: T[][] = [];

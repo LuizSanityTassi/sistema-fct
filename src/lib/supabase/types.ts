@@ -2979,6 +2979,36 @@ export type Database = {
           },
         ]
       }
+      robo_execucoes: {
+        Row: {
+          detalhes: Json
+          id: string
+          iniciada_em: string
+          resumo: string | null
+          rotina: string
+          situacao: string
+          terminada_em: string | null
+        }
+        Insert: {
+          detalhes?: Json
+          id?: string
+          iniciada_em?: string
+          resumo?: string | null
+          rotina: string
+          situacao?: string
+          terminada_em?: string | null
+        }
+        Update: {
+          detalhes?: Json
+          id?: string
+          iniciada_em?: string
+          resumo?: string | null
+          rotina?: string
+          situacao?: string
+          terminada_em?: string | null
+        }
+        Relationships: []
+      }
       rh_contratacoes: {
         Row: {
           arquivos: Json
@@ -9730,6 +9760,8 @@ export type Database = {
       ponto_leitores_lista: { Args: never; Returns: { id: string; branch_id: string; nome: string | null; ativo: boolean; ativado_em: string | null; codigo_expira: string | null; ultimo_uso: string | null; conferido_em?: string | null }[] }
       ponto_leitor_conferir: { Args: { p_leitor: string }; Returns: undefined }
       recursos_ligados: { Args: never; Returns: string[] }
+      robo_execucao_abrir: { Args: { p_rotina: string }; Returns: string }
+      robo_saude: { Args: never; Returns: { rotina: string; ultima_em: string; ultima_situacao: string; ultimo_resumo: string | null; ultimo_sucesso_em: string | null; falhas_seguidas: number; rodadas_7d: number; falhas_7d: number }[] }
       rh_socio_da_empresa: { Args: { p_empresa: string }; Returns: { nome: string | null; cpf: string | null }[] }
       ponto_registrar_digital: { Args: { p_desafio: string; p_dedo: number; p_assinatura: string; p_tipo: string | null; p_dispositivo: string | null; p_ip: string | null }; Returns: Json }
       rh_documento_devolver_assinado: { Args: { p_documento: string; p_caminho: string }; Returns: undefined }

@@ -54,3 +54,6 @@ scripts/sql-escala-f003/
 /.homologacao/
 /test-results/
 /playwright-report/
+
+# auditoria: anotações brutas e detalhes de segurança ainda abertos (o repositório é público)
+/docs/auditoria/_local/
