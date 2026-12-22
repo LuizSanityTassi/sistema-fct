@@ -1,6 +1,7 @@
 /* Exportação para o modelo de importação de Contas a Pagar do Omie (v1.1.5).
  Preenche o próprio modelo (mantém formatação, proteção e validações): troca só as linhas de dados. */
 // Portado de conciliacao-dda/omie.js: departamentos do Omie, chave única da conta e linhas da planilha de importação.
+import { Motor } from './motor';
 
 // Departamentos do Omie (lista do financeiro, 05/10/2026). O nome precisa ser igual ao cadastrado no Omie.
 const DEPARTAMENTOS = [
@@ -142,8 +143,12 @@ async function gerar(JSZip, modeloB64, linhas) {
   return zip.generateAsync({ type: typeof Blob !== 'undefined' && typeof window !== 'undefined' ? 'blob' : 'nodebuffer', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', compression: 'DEFLATE' });
 }
 
-// chave única de uma conta (para saber se já foi enviada ao Omie): boleto + filial pagadora, ou título do Trier
-function chave(item) { const d = item.d, t0 = item.ts && item.ts[0]; return (d ? 'DDA' + hash36(barra44(d.barra)) : 'TR' + t0.fil + '-' + t0.doc) + '|' + (filialDe(item) ?? ''); }
-const API = { DEPARTAMENTOS, departamento, filialDe, empresaDe, chave, grupos, montarLinhas, gerar };
+// chave única de uma conta (para saber se já foi enviada ao Omie): boleto + filial pagadora, ou título do Trier. O título leva um
+// código curto do fornecedor: dois fornecedores podem ter o mesmo número de documento na mesma filial. Formatos em chave.ts.
+const codigoFornecedor = forn => hash36(Motor.norm(forn)).slice(0, 6);
+function chave(item) { const d = item.d, t0 = item.ts && item.ts[0]; return (d ? 'DDA' + hash36(barra44(d.barra)) : 'TR' + t0.fil + '-' + t0.doc + '~' + codigoFornecedor(t0.forn)) + '|' + (filialDe(item) ?? ''); }
+// chave de título guardada antes de levar o fornecedor (até 22/12/2026), no formato de hoje; as outras voltam como vieram
+const chaveComFornecedor = (chave, forn) => (chave.startsWith('TR') && !chave.includes('~') && forn ? chave.replace(/\|(?=[^|]*$)/, '~' + codigoFornecedor(forn) + '|') : chave);
+const API = { DEPARTAMENTOS, departamento, filialDe, empresaDe, chave, chaveComFornecedor, grupos, montarLinhas, gerar };
 export const Omie = API;
 export default API;

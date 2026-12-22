@@ -8,10 +8,12 @@ import { getSessao } from "@/lib/auth/session";
 import { podeConciliar } from "@/lib/conciliacao/permissoes";
 import { ehStatusPendencia } from "@/lib/conciliacao/rotulos";
 import { executarConciliacao, guardarArquivo, type ResultadoUpload } from "@/lib/conciliacao-gi/servico";
+import { emLotes } from "@/lib/data/consulta";
 import { ehUuid } from "@/lib/data/filiais";
 import { papelDoPerfil } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
+import type { Linha } from "@/lib/tipos";
 
 export type EstadoUpload = { erro?: string; resultados?: ResultadoUpload[] };
 export type EstadoConciliar = { erro?: string };
@@ -107,6 +109,17 @@ export async function conciliar(_prev: EstadoConciliar, fd: FormData): Promise<E
 
 type Historico = { status: string; quando: string; por: string; motivo: string }[];
 
+/** As pendências marcadas na tela, em lotes: 500 chaves de uma vez passam do tamanho de endereço que o banco aceita. */
+async function pendenciasMarcadas(supabase: Awaited<ReturnType<typeof createClient>>, chaves: string[]) {
+  const data: Linha<"gi_conc_pendencias">[] = [];
+  for (const lote of emLotes(chaves.slice(0, 500), 200)) {
+    const r = await supabase.from("gi_conc_pendencias").select("*").in("chave", lote);
+    if (r.error) return { data, error: r.error.message };
+    data.push(...r.data);
+  }
+  return { data, error: null };
+}
+
 export async function alterarStatusPendencias(fd: FormData) {
   const sessao = await exigirConciliar();
   if (!sessao) return;
@@ -119,8 +132,8 @@ export async function alterarStatusPendencias(fd: FormData) {
     redirect(`${voltar}${voltar.includes("?") ? "&" : "?"}erro=${encodeURIComponent("Escreva o motivo (obrigatório para Resolvido e Ignorado/Justificado).")}`);
   }
   const supabase = await createClient();
-  const { data: atuais, error } = await supabase.from("gi_conc_pendencias").select("*").in("chave", chaves.slice(0, 500));
-  if (error) redirect(`${voltar}${voltar.includes("?") ? "&" : "?"}erro=${encodeURIComponent(error.message)}`);
+  const { data: atuais, error } = await pendenciasMarcadas(supabase, chaves);
+  if (error) redirect(`${voltar}${voltar.includes("?") ? "&" : "?"}erro=${encodeURIComponent(error)}`);
   const agora = new Date().toISOString();
   const linhas = (atuais ?? []).map((p) => ({
     ...p,
@@ -156,7 +169,8 @@ export async function atribuirPendencias(fd: FormData) {
     if (!perfil || !perfil.ativo || !podeConciliar(papelDoPerfil(perfil))) redirect(`${voltar}${voltar.includes("?") ? "&" : "?"}erro=${encodeURIComponent("Responsável inválido.")}`);
     nomeResp = perfil.nome;
   }
-  const { data: atuais } = await supabase.from("gi_conc_pendencias").select("*").in("chave", chaves.slice(0, 500));
+  const { data: atuais, error } = await pendenciasMarcadas(supabase, chaves);
+  if (error) redirect(`${voltar}${voltar.includes("?") ? "&" : "?"}erro=${encodeURIComponent(error)}`);
   const agora = new Date().toISOString();
   const linhas = (atuais ?? []).map((p) => ({
     ...p,

@@ -24,13 +24,22 @@ export function boleto({ n, banco = "341", cnpj = "10000001000101", nome = "FORN
 }
 export type TituloTeste = { doc: string; fil?: number; forn?: string; valor?: number; venc?: string; emis?: string };
 export const titulo = ({ doc, fil = 301, forn = "FORNECEDOR UM", valor = 100, venc = "2026-12-28", emis = "2026-12-10" }: TituloTeste): TituloTrier => ({
-  doc, fil, fcod: "1", forn, curto: forn, emis: dia(emis), venc: dia(venc), valor, pagar: valor,
+  doc, fil, fcod: forn, forn, curto: forn, emis: dia(emis), venc: dia(venc), valor, pagar: valor,
 });
 
-/** O que os arquivos "contêm": o teste troca entre uma rodada e outra. */
-export const conteudo: { boletos: TituloDDA[]; titulos: TituloTrier[] } = { boletos: [], titulos: [] };
+/** O fornecedor do Trier que o motor já conhece: com ele, boleto e título de mesmo valor e vencimento são "Bateu exato". */
+export const CONHECIDO = { id: "a1", fornecedor: "FORNECEDOR UM", raiz: "10000001", taxas: [], bloqueado: false, confirmado: true, vezes: 9 };
+
+/**
+ * O que os arquivos "contêm": o teste troca entre uma rodada e outra. `planilha`: o arquivo do banco é a planilha do portal, que mostra
+ * tudo o que está em aberto (é o que faz título sem boleto virar "Só no Trier"; com um .RET só, ele fica fora do período coberto).
+ */
+export const conteudo: { boletos: TituloDDA[]; titulos: TituloTrier[]; planilha?: boolean } = { boletos: [], titulos: [] };
 export const leitoresFalsos = {
-  lerDDA: (nome: string): ArquivoDDA => ({ arquivo: nome, empresaCnpj: "77000000000100", empresaNome: "EMPRESA TESTE", geracao: dia("2026-12-22"), titulos: conteudo.boletos.map((t) => ({ ...t })), lotes: [] }),
+  lerDDA: (nome: string): ArquivoDDA => {
+    const geracao = conteudo.planilha ? null : dia("2026-12-22");
+    return { arquivo: nome, empresaCnpj: "77000000000100", empresaNome: "EMPRESA TESTE", geracao, planilha: !!conteudo.planilha, titulos: conteudo.boletos.map((t) => ({ ...t, geracao })), lotes: [] };
+  },
   lerTrier: async (): Promise<ResultadoTrier> => ({ titulos: conteudo.titulos.map((t) => ({ ...t })), totalGeral: null, ignoradas: [] }),
   detectarTipo: () => "dda_ret" as const,
   filialDaPlanilha: () => null,
@@ -78,6 +87,7 @@ export function funcoesDoBanco(tabelas: Record<string, Linha[]>): NonNullable<Op
         return { raiz, valores: valores(l), habitos: [...[...vistos.values()].filter(([t, v]) => !minhas.some((d) => d.tipo === t && d.valor === v)), ...liberados] };
       });
     },
+    conc_pendencias_dos_codigos: (p) => (tabelas.conc_pendencias ?? []).filter((l) => (p.p_codigos as string[]).includes(codigo(l.chave))),
     conc_regras_registrar_uso: () => null,
     conc_reservar_envio: (p) => p.p_ids,
     conc_liberar_envio: () => null,

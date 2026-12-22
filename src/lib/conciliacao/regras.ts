@@ -9,7 +9,9 @@ import type { Linha } from "@/lib/tipos";
 import { Motor } from "./motor";
 import { Omie, type ItemOmie, type LinhaOmie } from "./omie";
 import type { CacheOmie } from "./omie-api";
+import { contaDaChave } from "./chave";
 import { PROBLEMA_LABEL, PROBLEMAS, type Problema } from "./rotulos";
+import { enviosAtivos, fecharPorEnvio, motivoDoEnvio } from "./situacao";
 
 type Cliente = SupabaseClient<Database>;
 type Pendencia = Linha<"conc_pendencias">;
@@ -22,7 +24,7 @@ export type StatusRegra = "resolvido" | "justificado";
 export type Uso = Map<string, number>;
 
 /** O que a regra olha numa conta (boleto e/ou títulos do Trier). */
-export type AlvoRegra = { nomes: string[]; raiz: string | null; filial: number | null; valor: number; problema: string | null };
+export type AlvoRegra = { nomes: string[]; raiz: string | null; filial: number | null; valor: number; problema: string | null; barra?: string | null };
 
 const PROBLEMAS_SET = new Set<string>(PROBLEMAS);
 const so = (s: string | null | undefined) => String(s ?? "").replace(/\D/g, "");
@@ -54,6 +56,7 @@ export function alvoDeLinha(
     filial: l.filial,
     valor: Number(l.valor),
     problema: problemaDoItem(l.grupo, l.categoria),
+    barra: l.barra,
   };
 }
 
@@ -289,19 +292,24 @@ export async function reaplicarRegras(supabase: Cliente, regras: Regra[], soDaRe
   const ativas = ordenarRegras(regras.filter((r) => r.ativo));
   const pend = (await pendenciasDasRegras(supabase)).filter((p) => !soDaRegra || (p.auto && p.regra_id === soDaRegra));
   const alvos = await alvosDasPendencias(supabase, pend);
+  const decisoes = pend.flatMap((p) => {
+    const dec = decidirPendencia(p, primeiraRegra(ativas, alvos.get(p.chave)!, "pendencia"));
+    return dec ? [{ p, dec }] : [];
+  });
+  // a regra deixou de valer, mas a conta já está na Omie: não volta a abrir
+  const envios = await enviosAtivos(supabase, decisoes.filter((d) => !d.dec.regra).map(({ p }) => ({ chave: p.chave, fornecedor: p.beneficiario, barra: alvos.get(p.chave)!.barra ?? null })));
   const agora = new Date().toISOString();
   const uso: Uso = new Map();
   const gravar: Pendencia[] = [];
   let tratadas = 0;
   let reabertas = 0;
-  for (const p of pend) {
-    const dec = decidirPendencia(p, primeiraRegra(ativas, alvos.get(p.chave)!, "pendencia"));
-    if (!dec) continue;
-    gravar.push(aplicarDecisao(p, dec, agora));
+  for (const { p, dec } of decisoes) {
+    const via = dec.regra ? undefined : envios.get(contaDaChave(p.chave));
+    gravar.push(via ? fecharPorEnvio(p, motivoDoEnvio(via), agora) : aplicarDecisao(p, dec, agora));
     if (dec.regra) {
       tratadas += 1;
       contarUso(uso, dec.regra);
-    } else reabertas += 1;
+    } else if (!via) reabertas += 1;
   }
   for (let i = 0; i < gravar.length; i += LOTE) {
     const { error } = await supabase.from("conc_pendencias").upsert(gravar.slice(i, i + LOTE), { onConflict: "chave" });

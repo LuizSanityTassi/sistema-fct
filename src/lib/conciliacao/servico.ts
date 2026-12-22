@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { mapaFiliais } from "@/lib/data/conciliacao";
+import { emLotes } from "@/lib/data/consulta";
 import type { Database, Json } from "@/lib/supabase/types";
 import type { Inserir, Linha } from "@/lib/tipos";
 import { analisarBoletos, raizesDosBoletos } from "./anomalias";
@@ -11,8 +12,10 @@ import { historicoDosFornecedores } from "./historico";
 import { detectarTipo, filialDaPlanilha, lerDDA, lerTrier } from "./leitores";
 import { Motor, type ArquivoDDA, type ResultadoConciliacao, type ResultadoTrier, type TituloTrier } from "./motor";
 import { Omie, type GruposOmie, type ItemOmie } from "./omie";
-import { aplicarDecisao, alvoDeItem, contarUso, decidirPendencia, gravarUso, motivoDaRegra, primeiraRegra, regrasAtivas, type AlvoRegra, type StatusRegra, type Uso } from "./regras";
-import { PROBLEMAS, type GrupoItem, type TipoArquivoConc } from "./rotulos";
+import { contasDaRodada, planejarPendencias } from "./pendencias";
+import { gravarUso, regrasAtivas } from "./regras";
+import type { GrupoItem, TipoArquivoConc } from "./rotulos";
+import { enviosAtivos, pendenciasDasContas } from "./situacao";
 
 export const BUCKET_CONCILIACAO = "conciliacao";
 export const MAX_ARQUIVO = 40 * 1024 * 1024;
@@ -156,7 +159,6 @@ export type PedidoConciliacao = {
 };
 
 const GRUPO: Record<keyof GruposOmie, GrupoItem> = { exatos: "exato", aproximados: "aproximado", soTrier: "so_trier", soDDA: "so_dda" };
-const PROBLEMAS_ITEM = new Set<string>(PROBLEMAS);
 
 function linhaItem(it: ItemOmie, grupo: GrupoItem, filiais: Filiais): Omit<Inserir<"conc_itens">, "conciliacao_id"> {
   const d = it.d;
@@ -378,7 +380,7 @@ export async function executarConciliacao(supabase: Cliente, userId: string | nu
       const { error: eItens } = await supabase.from("conc_itens").insert(linhas.slice(i, i + LOTE).map((l) => ({ ...l, conciliacao_id: conc.id })));
       if (eItens) throw new Error(`Não consegui gravar os itens: ${eItens.message}`);
     }
-    pend = await registrarPendencias(supabase, conc.id, grupos, filiais);
+    pend = await registrarPendencias(supabase, { id: conc.id, filMin: pedido.filMin, filMax: pedido.filMax }, grupos, filiais);
     await registrarAprendizado(supabase, res);
     await supabase.from("conc_conciliacoes").update({ resumo: { ...resumo, pendencias: pend }, duracao_ms: Date.now() - inicio }).eq("id", conc.id);
   } catch (e) {
@@ -399,129 +401,23 @@ export async function executarConciliacao(supabase: Cliente, userId: string | nu
 
 // ---------- pendências ----------
 
-type Pendencia = Linha<"conc_pendencias">;
-type Historico = { status: string; quando: string; por: string; motivo: string }[];
-
-async function registrarPendencias(supabase: Cliente, conciliacaoId: string, grupos: GruposOmie, filiais: Filiais) {
+async function registrarPendencias(supabase: Cliente, conc: { id: string; filMin: number; filMax: number }, grupos: GruposOmie, filiais: Filiais) {
   const agora = new Date().toISOString();
-  const regras = await regrasAtivas(supabase);
-  const alvos = new Map<string, AlvoRegra>();
-  const uso: Uso = new Map();
-  const itens: Omit<Inserir<"conc_pendencias">, "status">[] = [];
-  const ok: string[] = [];
-  // título que antes ficou "só no Trier" e agora bateu com um boleto: a pendência dele tem a chave do título (TR…),
-  // e não a do boleto (DDA…). Sem isto ela nunca era baixada e ficava aberta para sempre.
-  const okTitulos: string[] = [];
-  for (const k of Object.keys(GRUPO) as (keyof GruposOmie)[]) {
-    for (const it of grupos[k]) {
-      if (it.d) for (const t of it.ts) okTitulos.push(Omie.chave({ ...it, d: null, ts: [t] }));
-      const prob = k === "soDDA" ? "SO_DDA" : k === "soTrier" ? (it.resultado === "SO_TRIER" ? "SO_TRIER" : null) : PROBLEMAS_ITEM.has(it.resultado) ? it.resultado : null;
-      const chave = Omie.chave(it);
-      if (!prob) {
-        if (k !== "soTrier") ok.push(chave);
-        continue;
-      }
-      if (!alvos.has(chave)) alvos.set(chave, alvoDeItem(it, prob));
-      const d = it.d;
-      const t = it.ts[0];
-      const venc = d ? d.venc : t?.venc;
-      const somaTrier = soma(it.ts.map((x) => x.valor));
-      const det =
-        prob === "VALOR" && d && t
-          ? `Boleto ${moeda(d.valor)} × Trier ${moeda(somaTrier)}`
-          : prob === "FILIAL" && t
-            ? `Título do Trier na filial ${t.fil}`
-            : prob === "DATA" && d && t
-              ? `Boleto vence ${Motor.dtxt(d.venc)} × Trier ${Motor.dtxt(t.venc)}`
-              : d?.deParaFornecedor
-                ? `Fornecedor real: ${d.deParaFornecedor}`
-                : "";
-      const fil = Omie.filialDe(it);
-      itens.push({
-        chave,
-        problema: prob,
-        filial: fil,
-        branch_id: fil != null ? (filiais.porFilial.get(fil)?.id ?? null) : null,
-        beneficiario: d ? d.nome : (t?.forn ?? null),
-        cnpj: d ? Motor.cnpjFmt(d.doc) : null,
-        documento: it.ts.length ? it.ts.map((x) => x.doc).join(", ") : (d?.numdoc ?? null),
-        valor: r2(d ? d.valor : (t?.valor ?? 0)),
-        vencimento: isoDia(venc),
-        detalhe: ((d?.alerta ? `ALERTA: ${d.alerta} · ` : "") + det) || null,
-        conciliacao_id: conciliacaoId,
-        visto_em: agora,
-      });
-    }
-  }
-
-  // o mesmo boleto pode vir de dois arquivos (matriz e filial) e o mesmo título de dois relatórios: uma pendência por chave
-  const porChave = new Map<string, (typeof itens)[number]>();
-  for (const it of itens) if (!porChave.has(it.chave)) porChave.set(it.chave, it);
-  const itensUnicos = [...porChave.values()];
-  const okUnicos = [...new Set([...ok, ...okTitulos])].filter((k) => !porChave.has(k));
-  const chaves = [...new Set([...itensUnicos.map((i) => i.chave), ...okUnicos])];
-  const existentes = new Map<string, Pendencia>();
-  for (let i = 0; i < chaves.length; i += LOTE) {
-    const { data, error } = await supabase.from("conc_pendencias").select("*").in("chave", chaves.slice(i, i + LOTE));
-    if (error) throw new Error(error.message);
-    for (const p of data) existentes.set(p.chave, p);
-  }
-
-  let novas = 0;
-  let reabertas = 0;
-  let resolvidas = 0;
-  let porRegra = 0;
-  const gravar: Inserir<"conc_pendencias">[] = [];
-  for (const it of itensUnicos) {
-    const ex = existentes.get(it.chave);
-    const rp = primeiraRegra(regras, alvos.get(it.chave)!, "pendencia");
-    if (!ex) {
-      novas += 1;
-      // auto explícito: no upsert em lote, coluna que falta numa linha vai nula, e a nova entra junto com as que já existem
-      let nova: Inserir<"conc_pendencias"> = { ...it, status: "pendente", auto: false, criado_em: agora, historico: [{ status: "pendente", quando: agora, por: "sistema", motivo: "Encontrada na conciliação" }] };
-      if (rp) {
-        nova = aplicarDecisao(nova, { status: rp.pendencia_acao as StatusRegra, regra: rp, motivo: motivoDaRegra(rp) }, agora);
-        porRegra += 1;
-        contarUso(uso, rp);
-      }
-      gravar.push(nova);
-      continue;
-    }
-    const hist = [...((ex.historico as Historico | null) ?? [])];
-    let status = ex.status;
-    let auto = ex.auto;
-    if (ex.status === "resolvido" && ex.auto && !ex.regra_id) {
-      status = "pendente";
-      auto = false;
-      hist.push({ status: "pendente", quando: agora, por: "sistema", motivo: "Voltou a aparecer na conciliação" });
-      reabertas += 1;
-    }
-    // decisão de alguém (resolvido/justificado à mão) continua valendo; só atualizamos os dados vistos.
-    // Regra só trata a que está pendente ou a que ela mesma tratou (e reabre se não vale mais).
-    let linha: Inserir<"conc_pendencias"> = { ...ex, ...it, status, auto, historico: hist };
-    const dec = decidirPendencia({ status, auto, regra_id: ex.regra_id }, rp);
-    if (dec) {
-      linha = aplicarDecisao(linha, dec, agora);
-      if (dec.regra) {
-        porRegra += 1;
-        contarUso(uso, dec.regra);
-      } else reabertas += 1;
-    }
-    gravar.push(linha);
-  }
-  for (const chave of okUnicos) {
-    const ex = existentes.get(chave);
-    if (!ex || (ex.status !== "pendente" && ex.status !== "em_analise")) continue;
-    const hist = [...((ex.historico as Historico | null) ?? []), { status: "resolvido", quando: agora, por: "sistema", motivo: "Conciliou automaticamente" }];
-    gravar.push({ ...ex, status: "resolvido", auto: true, motivo: "Conciliou automaticamente", decidido_por: null, decidido_em: agora, regra_id: null, historico: hist, visto_em: agora, conciliacao_id: conciliacaoId });
-    resolvidas += 1;
-  }
-  for (let i = 0; i < gravar.length; i += LOTE) {
-    const { error } = await supabase.from("conc_pendencias").upsert(gravar.slice(i, i + LOTE), { onConflict: "chave" });
+  const { vistas, bateram } = contasDaRodada(grupos, filiais, conc.id, agora);
+  const comProblema = vistas.map((v) => ({ chave: v.dados.chave, fornecedor: v.dados.beneficiario ?? null, barra: v.barra }));
+  // sem saber o que já foi enviado, a conciliação reabriria conta que está na Omie: qualquer leitura que falhar interrompe
+  const [regras, existentes, envios] = await Promise.all([regrasAtivas(supabase), pendenciasDasContas(supabase, [...comProblema, ...bateram]), enviosAtivos(supabase, comProblema)]);
+  const plano = planejarPendencias({ vistas, bateram, existentes, envios, regras, faixa: { min: conc.filMin, max: conc.filMax }, conciliacaoId: conc.id, agora });
+  for (const lote of emLotes(plano.gravar, LOTE)) {
+    const { error } = await supabase.from("conc_pendencias").upsert(lote, { onConflict: "chave" });
     if (error) throw new Error(`Pendências: ${error.message}`);
   }
-  await gravarUso(supabase, uso);
-  return { novas, reabertas, resolvidasAuto: resolvidas, abertasNaLeva: itensUnicos.length, porRegra };
+  for (const lote of emLotes(plano.apagar, 300)) {
+    const { error } = await supabase.from("conc_pendencias").delete().in("chave", lote);
+    if (error) throw new Error(`Pendências: ${error.message}`);
+  }
+  await gravarUso(supabase, plano.uso);
+  return plano.contagem;
 }
 
 // ---------- aprendizado (fornecedor do Trier ↔ CNPJ do boleto) ----------

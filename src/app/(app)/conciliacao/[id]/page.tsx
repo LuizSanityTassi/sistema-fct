@@ -14,6 +14,7 @@ import { statusChaves, type CacheOmie, type EmpresaOmie } from "@/lib/conciliaca
 import { CONFIG_OMIE_PADRAO, contasAEnviar } from "@/lib/conciliacao/omie-envio";
 import { podeConciliar } from "@/lib/conciliacao/permissoes";
 import { CATEGORIA_LABEL, GRUPO_LABEL, type GrupoItem } from "@/lib/conciliacao/rotulos";
+import { pendenciaDeCadaConta, type PendenciaDaConta } from "@/lib/conciliacao/situacao";
 import { anomaliaGrave, avisosDoBoleto, type ResumoAnomalia, SEM_DECISOES } from "@/lib/conciliacao/anomalias";
 import { decisoesDeAviso } from "@/lib/conciliacao/historico";
 import { chavesDoFiltro, contagemAbas, resumoDoPeriodo, lerFiltrosItens, listarItens, mapaFiliais, obterConciliacao, obterConfig, TAMANHO_PAGINA_ITENS } from "@/lib/data/conciliacao";
@@ -108,12 +109,8 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
     for (const a of data ?? []) if (!mapa.has(a.nome)) mapa.set(a.nome, a.enviado_em);
     return mapa;
   })();
-  const pendencias = await (async () => {
-    if (!itens.length) return new Map<string, { status: "pendente" | "em_analise" | "resolvido" | "justificado"; auto: boolean; motivo: string | null }>();
-    const supabase = await createClient();
-    const { data } = await supabase.from("conc_pendencias").select("chave, status, auto, motivo").in("chave", itens.map((i) => i.chave));
-    return new Map((data ?? []).map((p) => [p.chave, p]));
-  })();
+  // o boleto pode ter trocado de filial depois desta conciliação: a pendência é achada pelo código dele
+  const pendencias = (itens.length ? await ler("a situação das pendências", async () => pendenciaDeCadaConta(await createClient(), itens)) : null) ?? new Map<string, PendenciaDaConta>();
   const base = `/conciliacao/${c.id}`;
   // marcados na lista (Só no DDA etc.) chegam aqui pela barra "Enviar marcados ao Omie"
   // "marcar todos desta lista" chega pelos filtros: não cabem milhares de contas no endereço

@@ -53,6 +53,8 @@ export interface OmieApi {
   filialDe(item: ItemOmie): number | null;
   empresaDe(item: ItemOmie, dep?: Departamento | null): "nazario" | "varela" | null;
   chave(item: ItemOmie): string;
+  /** Chave de título guardada antes de levar o fornecedor (até 22/12/2026), no formato de hoje. As outras voltam como vieram. */
+  chaveComFornecedor(chave: string, fornecedor: string | null): string;
   grupos(res: ResultadoConciliacao): GruposOmie;
   montarLinhas(itens: ItemOmie[], cfg: ConfigOmie, rotulo?: Record<string, string>): LinhaOmie[];
   gerar(JSZip: unknown, modeloB64: string, linhas: LinhaOmie[]): Promise<Blob | Buffer>;

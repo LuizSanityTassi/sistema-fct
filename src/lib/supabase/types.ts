@@ -999,6 +999,7 @@ export type Database = {
           grupo: string | null
           motivo_desfazer: string | null
           omie_codigo: string | null
+          outras_chaves: string[]
           valor: number | null
           vencimento: string | null
           via: string
@@ -1018,6 +1019,7 @@ export type Database = {
           grupo?: string | null
           motivo_desfazer?: string | null
           omie_codigo?: string | null
+          outras_chaves?: string[]
           valor?: number | null
           vencimento?: string | null
           via?: string
@@ -1037,6 +1039,7 @@ export type Database = {
           grupo?: string | null
           motivo_desfazer?: string | null
           omie_codigo?: string | null
+          outras_chaves?: string[]
           valor?: number | null
           vencimento?: string | null
           via?: string
@@ -3207,6 +3210,45 @@ export type Database = {
             columns: ["jornada_padrao_id"]
             isOneToOne: false
             referencedRelation: "ponto_jornadas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ponto_fechamento_espelhos: {
+        Row: {
+          competencia: string
+          dados: Json
+          employee_id: string
+          fechamento_id: string
+          gravado_em: string
+        }
+        Insert: {
+          competencia: string
+          dados: Json
+          employee_id: string
+          fechamento_id: string
+          gravado_em?: string
+        }
+        Update: {
+          competencia?: string
+          dados?: Json
+          employee_id?: string
+          fechamento_id?: string
+          gravado_em?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ponto_fechamento_espelhos_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ponto_fechamento_espelhos_fechamento_id_fkey"
+            columns: ["fechamento_id"]
+            isOneToOne: false
+            referencedRelation: "ponto_fechamentos"
             referencedColumns: ["id"]
           },
         ]
@@ -9736,6 +9778,7 @@ export type Database = {
         Args: {
           p_branch: string
           p_competencia: string
+          p_espelhos?: Json
           p_resumo: Json
           p_saldos: Json
         }
@@ -10223,6 +10266,10 @@ export type Database = {
         }[]
       }
       compras_pode_escrever: { Args: never; Returns: boolean }
+      conc_pendencias_dos_codigos: {
+        Args: { p_codigos: string[] }
+        Returns: Database["public"]["Tables"]["conc_pendencias"]["Row"][]
+      }
       conc_boletos_da_raiz: {
         Args: { p_raizes: string[] }
         Returns: {
