@@ -121,10 +121,10 @@ async function matriz(db, tickets, leitura, conferirHistorico) {
 }
 
 /** Para cada pessoa, os nomes que ela enxerga em profiles. */
-async function pessoas(db) {
+async function pessoas(db, leitura = false) {
   const out = {};
   for (const nome of Object.keys(PESSOAS)) {
-    const r = await como(db, nome, "select id from public.profiles");
+    const r = await como(db, nome, "select id from public.profiles", [], leitura);
     out[nome] = (Array.isArray(r) ? r : []).map((x) => Object.keys(U).find((k) => U[k] === x.id)).sort();
   }
   return out;
@@ -152,13 +152,13 @@ before(async () => {
   await db.exec("alter table public.tickets disable trigger t_ticket_upd; update public.tickets set created_at = now() - interval '9 days', updated_at = now() - interval '5 days'; alter table public.tickets enable trigger t_ticket_upd;");
   mAntes = await matriz(db, tickets, false, false);
   mAntesLeitura = await matriz(db, tickets, true, false);
-  pAntes = await pessoas(db);
+  pAntes = [await pessoas(db), await pessoas(db, true)];
   await db.exec("insert into public.wpp_fila (grupo_jid, mensagem, criado_em, tentativas) values ('g', 'abandonado', now(), 5), ('g', 'antigo', now() - interval '20 days', 0), ('g', 'na vez', now(), 1)");
   copia = (await db.query("select id, created_at, updated_at from public.tickets order by id")).rows;
   await db.exec(`begin; ${MIGRACAO} commit;`);
   mDepois = await matriz(db, tickets, false, true);
   mDepoisLeitura = await matriz(db, tickets, true, true);
-  pDepois = await pessoas(db);
+  pDepois = [await pessoas(db), await pessoas(db, true)];
 });
 
 test("o prazo dos chamados que já existem começa na abertura e a ordem da lista não muda", async () => {
@@ -192,7 +192,7 @@ test("ninguém mais ganha nem perde chamado", () => {
 });
 
 test("os nomes de pessoas que cada um enxerga não mudam", () => {
-  assert.ok(pAntes.financeiro.includes("gerente1") && pAntes.gerente1.includes("admin"));
+  assert.ok(pAntes[0].financeiro.includes("gerente1") && pAntes[0].gerente1.includes("admin"));
   assert.deepEqual(pDepois, pAntes);
 });
 
