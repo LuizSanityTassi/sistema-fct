@@ -2,10 +2,12 @@
 
 import { useActionState } from "react";
 import { FileUp } from "lucide-react";
-import { AvisoSucesso, ErroFormulario } from "@/components/form/campo";
+import { AvisoSucesso, Campo, ErroFormulario } from "@/components/form/campo";
+import { CampoArquivo } from "@/components/form/campo-arquivo";
 import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CSV_CRM } from "@/lib/crm/bunker-csv";
 import { importarCrm } from "./actions";
 
 /** Envio do CSV do Bunker (um dia por arquivo). */
@@ -18,10 +20,9 @@ export function ImportarCrm({ ontem, hoje }: { ontem: string; hoje: string }) {
           <span className="font-medium">Dia das vendas</span>
           <Input type="date" name="dia" defaultValue={ontem} max={hoje} required disabled={pendente} className="w-44" />
         </label>
-        <label className="grid min-w-64 flex-1 gap-1 text-sm">
-          <span className="font-medium">Arquivo CSV do Bunker</span>
-          <Input type="file" name="arquivo" accept=".csv,text/csv" required disabled={pendente} />
-        </label>
+        <Campo id="crm-arquivo" label="Arquivo CSV do Bunker" className="min-w-64 flex-1">
+          <CampoArquivo id="crm-arquivo" name="arquivo" regra={CSV_CRM} required disabled={pendente} />
+        </Campo>
         <Button type="submit" disabled={pendente}>
           <FileUp data-icon="inline-start" />
           {pendente ? "Enviando…" : "Enviar"}

@@ -7,6 +7,9 @@ import { CameraLeitor, type RetornoCamera } from "@/app/(app)/auditoria/estoque/
 import { SelectNativo } from "@/components/form/campo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { campoDaEntrada, escreverReferencia, LIMITE_NO_FORMULARIO } from "@/lib/arquivos/entrada";
+import { enviarParaEntrada } from "@/lib/arquivos/enviar";
+import { aceitos, erroDoArquivo } from "@/lib/arquivos/regras";
 import {
   CHAMADAS,
   conferirCartaz,
@@ -17,6 +20,7 @@ import {
   ehTipo,
   FORMATOS,
   MODELOS,
+  PLANILHA_CARTAZES,
   ROTULO_CLIENTE,
   TEMAS,
   hojeIsoLocal,
@@ -182,9 +186,16 @@ function Editor({ base, podeTrier }: { base: { produtos: number; atualizadoEm: s
   const [lendo, iniciarLeitura] = React.useTransition();
   const importar = (arq: File | undefined) => {
     if (!arq) return;
-    const fd = new FormData();
-    fd.set("planilha", arq);
+    const motivo = erroDoArquivo(arq, PLANILHA_CARTAZES);
+    if (motivo) return setMsg({ tom: "erro", texto: motivo });
     iniciarLeitura(async () => {
+      // vai direto para a área de chegada (a Vercel recusa pedido acima de 4,5 MB); sem ela, vai junto, até onde cabe
+      const fd = new FormData();
+      const envio = await enviarParaEntrada(arq);
+      if ("caminho" in envio) fd.set(campoDaEntrada("planilha"), escreverReferencia({ caminho: envio.caminho, nome: arq.name }));
+      else if ("erro" in envio) return setMsg({ tom: "erro", texto: `${envio.erro} Escolha a planilha de novo.` });
+      else if (arq.size <= LIMITE_NO_FORMULARIO) fd.set("planilha", arq);
+      else return setMsg({ tom: "erro", texto: "Agora só consigo ler planilha de até 4 MB. Diminua o arquivo ou tente mais tarde." });
       const r = await lerPlanilhaCartazes(fd);
       if (r.erro) return setMsg({ tom: "erro", texto: r.erro });
       adicionar(r.itens.map(produtoParaItem));
@@ -402,7 +413,15 @@ function Editor({ base, podeTrier }: { base: { produtos: number; atualizadoEm: s
               <label className={cn("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-sm hover:bg-muted", lendo && "pointer-events-none opacity-60")}>
                 <FileSpreadsheet className="size-4" aria-hidden />
                 {lendo ? "Lendo…" : "Planilha"}
-                <input type="file" accept=".xlsx,.xls,.csv,.txt" className="sr-only" onChange={(e) => importar(e.target.files?.[0] ?? undefined)} />
+                <input
+                  type="file"
+                  accept={aceitos(PLANILHA_CARTAZES)}
+                  className="sr-only"
+                  onChange={(e) => {
+                    importar(e.target.files?.[0]);
+                    e.target.value = ""; // escolher a mesma planilha de novo (já corrigida) também conta
+                  }}
+                />
               </label>
             </div>
             {camera && <CameraLeitor aoLer={lerCamera} pausado={buscando} />}
