@@ -7,14 +7,17 @@ import { Aviso } from "@/components/layout/aviso";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { TentarDeNovo } from "@/components/layout/tentar-de-novo";
 import { PageHeader } from "@/components/layout/page-header";
-import { exigirAcesso } from "@/lib/auth/session";
+import { exigirAcesso, podeAbrir } from "@/lib/auth/session";
 import { ETAPAS_CHAMADO, papelAtende, STATUS_CHAMADO_LABEL, STATUS_ENCERRADOS, TRANSICOES, TRANSICOES_SOLICITANTE } from "@/lib/chamados/rotulos";
 import { COR_SLA, duracao, situacaoSla } from "@/lib/chamados/sla";
 import { dataHoje, podeAprovarGastos, podeVerGastos } from "@/lib/chamados/gastos";
 import { linhaDoTempo, listarAtendentes, obterChamado } from "@/lib/data/chamados";
 import { criarLeitor } from "@/lib/data/consulta";
 import { coordenaFilialDoChamado, listarGastos } from "@/lib/data/gastos";
+import { equipamentoDoChamado } from "@/lib/data/ti";
 import { formatarDataHora } from "@/lib/formatos";
+import { garantiaDoAtivo, nomeDoEquipamento } from "@/lib/ti/rotulos";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { alterarStatusChamado, assumirChamado, atribuirChamado, comentarChamado } from "../actions";
 import { AlterarStatusChamado, AtribuirChamado, ComentarioForm } from "../acoes-chamado";
 import { adicionarGasto, aprovarGasto, editarGasto, removerGasto } from "../gastos-actions";
@@ -47,9 +50,10 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
   const transicoes = atendente ? TRANSICOES[t.status] : solicitante ? TRANSICOES_SOLICITANTE[t.status] : [];
   const podeAssumir = !encerrado && papelAtende(sessao.papel, t.categoria, sessao.equipeManutencao) && t.responsavel !== sessao.id;
   const podeAtribuir = atendente && !encerrado;
-  // a lista de atendentes não pode derrubar a ficha: se falhar, só o bloco "Atribuir a" avisa
-  const { ler } = criarLeitor("chamado");
-  const [itens, atendentes] = await Promise.all([linhaDoTempo(id), podeAtribuir ? ler("quem pode atender", listarAtendentes) : []]);
+  // a lista de atendentes e o equipamento não podem derrubar a ficha: se falharem, só o lugar deles avisa
+  const { falhas, ler } = criarLeitor("chamado");
+  const [itens, atendentes, equipamento] = await Promise.all([linhaDoTempo(id), podeAtribuir ? ler("quem pode atender", listarAtendentes) : [], ler("equipamento", () => equipamentoDoChamado(id))]);
+  const garantia = equipamento && garantiaDoAtivo(equipamento.garantia_ate, hojeBrasil());
   // gasto: manutenção, admin e Equipe de manutenção em qualquer chamado de manutenção; coordenador só nos da regional dele (e só lança)
   const gestaoGastos = podeVerGastos(sessao);
   const verGastos = t.categoria === "manutencao" && (gestaoGastos || (await coordenaFilialDoChamado(sessao, t.branch_id)));
@@ -205,6 +209,23 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
                   "—"
                 )}
               </Dado>
+              {equipamento && (
+                <Dado rotulo="Equipamento">
+                  {podeAbrir(sessao, "/ti/ativos") ? (
+                    <Link href={`/ti/ativos/${equipamento.id}`} className="hover:underline">
+                      {nomeDoEquipamento(equipamento)}
+                    </Link>
+                  ) : (
+                    nomeDoEquipamento(equipamento)
+                  )}
+                  {garantia && garantia.situacao !== "vencida" && <span className="mt-1 block text-xs font-medium text-amber-800">Em garantia {garantia.texto}. Acione a garantia antes de pagar conserto.</span>}
+                </Dado>
+              )}
+              {falhas.includes("equipamento") && (
+                <Dado rotulo="Equipamento">
+                  <span className="text-muted-foreground">Não consegui consultar agora.</span>
+                </Dado>
+              )}
               <Dado rotulo="Solicitante">{t.quem_abriu?.nome ?? "—"}</Dado>
               <Dado rotulo="Responsável">{t.quem_atende?.nome ?? <span className="text-muted-foreground">sem responsável</span>}</Dado>
               <Dado rotulo="Aberto em">{formatarDataHora(t.created_at)}</Dado>

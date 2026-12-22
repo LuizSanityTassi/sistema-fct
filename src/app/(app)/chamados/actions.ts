@@ -19,6 +19,7 @@ import {
 } from "@/lib/chamados/rotulos";
 import { ehTipoChamado, tipoDoValor } from "@/lib/chamados/tipos";
 import { obterAtendente } from "@/lib/data/chamados";
+import { equipamentoParaChamado, equipamentosParaChamado } from "@/lib/data/ti";
 import { BUCKET_DOCUMENTOS, nomeSeguro } from "@/lib/rh/arquivos";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
@@ -105,6 +106,7 @@ const esquemaAbertura = z.object({
   tipo: z.string({ error: "Escolha o tipo do chamado." }).refine(ehTipoChamado, "Escolha o tipo do chamado."),
   prioridade: z.enum(Constants.public.Enums.ticket_priority, { error: "Prioridade inválida." }),
   branch_id: z.uuid({ error: "Unidade inválida." }).optional(),
+  equipamento: z.uuid({ error: "Escolha o equipamento na lista." }).optional(),
   // código que a tela gerou para este formulário: reenviar não abre outro chamado
   pedido: z.uuid().optional().catch(undefined),
 });
@@ -118,6 +120,7 @@ export async function abrirChamado(_prev: EstadoChamado, fd: FormData): Promise<
     tipo: texto(fd, "tipo"),
     prioridade: texto(fd, "prioridade") ?? "normal",
     branch_id: texto(fd, "branch_id"),
+    equipamento: texto(fd, "equipamento"),
     pedido: texto(fd, "pedido"),
   });
   const anexo = await lerAnexo(fd);
@@ -139,6 +142,17 @@ export async function abrirChamado(_prev: EstadoChamado, fd: FormData): Promise<
     if (aberto) redirect(`/chamados/${aberto.id}?aberto=1`);
     return { erro: "Confira os campos destacados.", erros: { arquivo: anexo.erro } };
   }
+  // o histórico do equipamento é lido pela TI: assunto do RH não entra nele
+  if (r.data.equipamento && novo.categoria !== "rh") {
+    try {
+      const equipamento = await equipamentoParaChamado(r.data.equipamento);
+      if (!equipamento || equipamento.branch_id !== novo.branch_id)
+        return { erro: "Confira os campos destacados.", erros: { equipamento: "Este equipamento não é da unidade escolhida. Escolha outro ou deixe em branco." } };
+      novo.asset_id = equipamento.id;
+    } catch (e) {
+      return naoDeu("conferir o equipamento", e, "Não consegui conferir o equipamento agora. Tente de novo ou deixe o campo em branco.");
+    }
+  }
 
   const aberto = await abrirTicket(supabase, sessao, r.data.pedido, novo);
   if ("erro" in aberto) return aberto;
@@ -158,6 +172,17 @@ export async function abrirChamado(_prev: EstadoChamado, fd: FormData): Promise<
   }
   revalidatePath("/chamados");
   redirect(`/chamados/${aberto.id}?aberto=1${anexou ? "" : "&anexo=falhou"}`);
+}
+
+/** Equipamentos da unidade, para o campo do formulário quando a pessoa troca a unidade. null = não deu para carregar. */
+export async function equipamentosDaUnidade(unidade: string) {
+  if (!(await sessaoPara("/chamados")) || !z.uuid().safeParse(unidade).success) return null;
+  try {
+    return await equipamentosParaChamado(unidade);
+  } catch (e) {
+    naoDeu("listar os equipamentos da unidade", e, "");
+    return null;
+  }
 }
 
 // ---------- comentar ----------

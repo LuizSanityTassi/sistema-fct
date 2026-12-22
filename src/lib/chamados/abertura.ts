@@ -15,6 +15,8 @@ export type NovoChamado = {
   subcategoria: string;
   prioridade: PrioridadeChamado;
   branch_id: string | null;
+  /** Equipamento do inventário de TI (migração 0290); só vai para o banco quando foi escolhido. */
+  asset_id?: string;
 };
 type Aberto = { id: string; numero: number };
 

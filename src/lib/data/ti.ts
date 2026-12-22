@@ -1,4 +1,4 @@
-import { lerTudo } from "@/lib/data/consulta";
+import { dados, emLotes, FUNCAO_NAO_EXISTE, lerTudo } from "@/lib/data/consulta";
 import { ehUuid } from "@/lib/data/filiais";
 import { filaSetor, resumoFilaSetor } from "@/lib/data/fila-setor";
 import { createClient } from "@/lib/supabase/server";
@@ -111,4 +111,79 @@ export async function listarEventosDoAtivo(assetId: string) {
   const { data, error } = await supabase.from("it_asset_eventos").select("id, data, tipo, descricao, autor_nome, created_at").eq("asset_id", assetId).order("data", { ascending: false }).order("created_at", { ascending: false });
   if (error) throw error;
   return data ?? [];
+}
+
+// ---------- equipamento fora da TI: abertura de chamado, fichas da filial e do funcionário ----------
+
+const COLUNA_NAO_EXISTE = "42703";
+const codigoDoErro = (e: unknown) => (e instanceof Error ? (e.cause as { code?: string } | undefined)?.code : undefined);
+
+/**
+ * O que quem não é da TI vê de um equipamento: sem IP, nome na rede, AnyDesk, valor nem observações, e só das lojas da pessoa.
+ * `vinculo`: o banco já liga chamado e equipamento (migração 0290). Antes dela, a leitura é na tabela, como sempre foi.
+ */
+async function resumoDosEquipamentos(filtro: { p_filial?: string; p_funcionario?: string; p_id?: string }) {
+  const supabase = await createClient();
+  try {
+    return { vinculo: true, itens: await lerTudo((de, ate) => supabase.rpc("equipamentos_resumo", filtro).order("tipo").order("id").range(de, ate)) };
+  } catch (e) {
+    if (codigoDoErro(e) !== FUNCAO_NAO_EXISTE) throw e;
+  }
+  const linhas = await lerTudo((de, ate) => {
+    let q = supabase.from("it_assets").select("id, branch_id, tipo, descricao, patrimonio, numero_serie, status, garantia_ate, responsavel_employee_id, unidade:branches(codigo, nome)").eq("ativo", true);
+    if (filtro.p_filial) q = q.eq("branch_id", filtro.p_filial);
+    if (filtro.p_funcionario) q = q.eq("responsavel_employee_id", filtro.p_funcionario);
+    if (filtro.p_id) q = q.eq("id", filtro.p_id);
+    return q.order("tipo").order("id").range(de, ate);
+  });
+  return { vinculo: false, itens: linhas.map(({ unidade, ...a }) => ({ ...a, unidade_codigo: unidade?.codigo ?? "", unidade_nome: unidade?.nome ?? "" })) };
+}
+
+/** Equipamentos da loja (ficha da filial). O nome do responsável só vem para quem pode ver funcionários. */
+export async function equipamentosDaFilial(branchId: string) {
+  const { itens } = await resumoDosEquipamentos({ p_filial: branchId });
+  const supabase = await createClient();
+  const nomes = new Map<string, string>();
+  for (const lote of emLotes([...new Set(itens.flatMap((a) => a.responsavel_employee_id ?? []))]))
+    for (const f of await dados(supabase.from("employees").select("id, nome").in("id", lote))) nomes.set(f.id, f.nome);
+  return itens.map((a) => {
+    const nome = nomes.get(a.responsavel_employee_id ?? "");
+    return { ...a, responsavel: nome ? { nome } : null };
+  });
+}
+
+/** Equipamentos no nome da pessoa (ficha do funcionário). */
+export const equipamentosDoFuncionario = async (employeeId: string) => (await resumoDosEquipamentos({ p_funcionario: employeeId })).itens.map((a) => ({ ...a, filial: { codigo: a.unidade_codigo } }));
+
+const paraChamado = ({ id, branch_id, tipo, descricao, patrimonio }: { id: string; branch_id: string; tipo: string; descricao: string; patrimonio: string | null }) => ({ id, branch_id, tipo, descricao, patrimonio });
+
+/** Equipamentos da unidade para escolher na abertura do chamado (vazio enquanto o banco não liga um ao outro). */
+export async function equipamentosParaChamado(unidade: string) {
+  const { vinculo, itens } = await resumoDosEquipamentos({ p_filial: unidade });
+  return vinculo ? itens.filter((a) => a.status !== "baixado").map(paraChamado) : [];
+}
+
+/** Um equipamento que a pessoa pode ver, para ligar ao chamado. */
+export async function equipamentoParaChamado(id: string) {
+  const { vinculo, itens } = await resumoDosEquipamentos({ p_id: id });
+  return vinculo && itens.length ? paraChamado(itens[0]) : null;
+}
+
+/** O equipamento do chamado, para quem vê o chamado. null = não foi escolhido nenhum. */
+export async function equipamentoDoChamado(chamadoId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("chamado_equipamento", { p_chamado: chamadoId }).maybeSingle();
+  if (error && error.code !== FUNCAO_NAO_EXISTE) throw new Error(error.message, { cause: error });
+  return data;
+}
+
+/** Chamados abertos para o equipamento, do mais novo para o mais antigo. undefined = o banco ainda não liga um ao outro. */
+export async function chamadosDoAtivo(ativoId: string) {
+  const supabase = await createClient();
+  try {
+    return await lerTudo((de, ate) => supabase.from("tickets").select("id, numero, titulo, status, created_at, resolved_at").eq("asset_id", ativoId).order("created_at", { ascending: false }).order("id").range(de, ate));
+  } catch (e) {
+    if (codigoDoErro(e) === COLUNA_NAO_EXISTE) return undefined;
+    throw e;
+  }
 }

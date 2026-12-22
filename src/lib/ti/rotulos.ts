@@ -49,6 +49,9 @@ export function tipoAtivoValido(codigo: unknown): codigo is string {
   return typeof codigo === "string" && TIPOS_ATIVO.some((t) => t.codigo === codigo);
 }
 
+/** "Monitor · LG 19 (TI-F009-PC-003)": como o equipamento aparece fora do inventário. */
+export const nomeDoEquipamento = (a: { tipo: string; descricao: string; patrimonio: string | null }) => `${TIPO_ATIVO_LABEL[a.tipo] ?? a.tipo} · ${a.descricao}${a.patrimonio ? ` (${a.patrimonio})` : ""}`;
+
 /** Garantia "vencendo": de hoje até tantos dias. O filtro da lista, o painel e a pergunta pronta usam o mesmo prazo. */
 export const DIAS_GARANTIA_VENCENDO = 60;
 export const limiteGarantiaVencendo = (hoje: string) => somarDias(hoje, DIAS_GARANTIA_VENCENDO);
