@@ -158,6 +158,8 @@ export type Simulacao = Escala & {
   config: ConfigSimulacao;
   analisadoEm: string | null;
   criadoEm: string;
+  /** Muda a cada gravação. É a versão que a pessoa está vendo: só se grava por cima dela. */
+  atualizadoEm: string;
   publicadoEm: string | null;
   autor: string | null;
   publicador: string | null;
@@ -186,6 +188,7 @@ type LinhaSim = {
   analise_pendente: boolean;
   analisado_em: string | null;
   criado_em: string;
+  atualizado_em: string;
   publicado_em: string | null;
   filial: { id: string; codigo: string; nome: string };
   autor: { nome: string | null } | null;
@@ -218,6 +221,7 @@ export function simulacaoDaLinha(l: LinhaSim): Simulacao {
     analisePendente: l.analise_pendente,
     analisadoEm: l.analisado_em,
     criadoEm: l.criado_em,
+    atualizadoEm: l.atualizado_em,
     publicadoEm: l.publicado_em,
     autor: l.autor?.nome ?? null,
     publicador: l.publicador?.nome ?? null,
@@ -226,7 +230,7 @@ export function simulacaoDaLinha(l: LinhaSim): Simulacao {
 }
 
 const COLS_SIM =
-  "id, lote, branch_id, opcao, ano, mes, inicio, fim, continua, jornada_semanal, folgas_permitidas, situacao, config, equipe, cobertura, alertas, alertas_base, analise, analise_pendente, analisado_em, criado_em, publicado_em, filial:branches!inner(id, codigo, nome), autor:profiles!esc_simulacoes_criado_por_fkey(nome), publicador:profiles!esc_simulacoes_publicado_por_fkey(nome)";
+  "id, lote, branch_id, opcao, ano, mes, inicio, fim, continua, jornada_semanal, folgas_permitidas, situacao, config, equipe, cobertura, alertas, alertas_base, analise, analise_pendente, analisado_em, criado_em, atualizado_em, publicado_em, filial:branches!inner(id, codigo, nome), autor:profiles!esc_simulacoes_criado_por_fkey(nome), publicador:profiles!esc_simulacoes_publicado_por_fkey(nome)";
 
 /** Opções completas (com a escala) de uma filial dentro do lote. */
 export async function simulacoesDaFilial(lote: string, branchId: string): Promise<Simulacao[]> {

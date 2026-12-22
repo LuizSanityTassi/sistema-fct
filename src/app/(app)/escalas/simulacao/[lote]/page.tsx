@@ -231,7 +231,7 @@ export default async function SimulacaoPage({ params, searchParams }: PageProps<
                   rotuloBotao="Publicar oficial"
                   rotuloConfirmar="Publicar"
                   action={publicarSimulacao}
-                  campos={{ id: sel.id, volta }}
+                  campos={{ id: sel.id, volta, lida: sel.atualizadoEm }}
                 >
                   <label className="mb-4 flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
                     <input type="checkbox" name="continua" value="1" className="mt-0.5 size-4 accent-primary" />
@@ -303,6 +303,7 @@ export default async function SimulacaoPage({ params, searchParams }: PageProps<
         )}
         <Calendario
           simId={sel.id}
+          versao={sel.atualizadoEm}
           ano={sel.ano}
           mes={sel.mes}
           inicio={sel.inicio ?? null}

@@ -17,6 +17,7 @@ const sim: Simulacao = {
   config: cfg,
   analisadoEm: null,
   criadoEm: new Date().toISOString(),
+  atualizadoEm: new Date().toISOString(),
   publicadoEm: null,
   autor: "Luiz",
   publicador: null,
