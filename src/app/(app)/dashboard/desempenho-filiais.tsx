@@ -27,7 +27,7 @@ export function BarraSituacao({ contagem, className }: { contagem: ContagemStatu
 }
 
 /** Tabela da situação de cada filial; a linha inteira abre a ficha da filial (quando a pessoa pode abrir). */
-export function TabelaFiliais({ linhas, veConciliacao, abreFicha }: { linhas: LinhaFilialOperacao[]; veConciliacao: boolean; abreFicha: boolean }) {
+export function TabelaFiliais({ linhas, veQuebras, veConciliacao, abreFicha }: { linhas: LinhaFilialOperacao[]; veQuebras: boolean; veConciliacao: boolean; abreFicha: boolean }) {
   return (
     <div className="overflow-x-auto border-t">
       <Table>
@@ -35,7 +35,7 @@ export function TabelaFiliais({ linhas, veConciliacao, abreFicha }: { linhas: Li
           <TableRow>
             <TableHead>Filial</TableHead>
             <TableHead>Situação</TableHead>
-            <TableHead className="text-right">Quebras em aberto</TableHead>
+            {veQuebras && <TableHead className="text-right">Quebras em aberto</TableHead>}
             {veConciliacao && <TableHead className="hidden text-right sm:table-cell">Conciliação</TableHead>}
             <TableHead className="hidden lg:table-cell">Principais pendências</TableHead>
             {abreFicha && (
@@ -68,10 +68,12 @@ export function TabelaFiliais({ linhas, veConciliacao, abreFicha }: { linhas: Li
                 <TableCell>
                   <Status tom={TOM_STATUS[l.status]}>{ROTULO_STATUS[l.status]}</Status>
                 </TableCell>
-                <TableCell className="text-right">
-                  <span className="block font-semibold tabular-nums">{l.quebrasValor ? moedaInteira(l.quebrasValor) : "—"}</span>
-                  {l.quebrasAbertas > 0 && <span className="block text-xs text-muted-foreground tabular-nums">{pluralizar(l.quebrasAbertas, "quebra", "quebras")}</span>}
-                </TableCell>
+                {veQuebras && (
+                  <TableCell className="text-right">
+                    <span className="block font-semibold tabular-nums">{l.quebrasValor ? moedaInteira(l.quebrasValor) : "—"}</span>
+                    {l.quebrasAbertas > 0 && <span className="block text-xs text-muted-foreground tabular-nums">{pluralizar(l.quebrasAbertas, "quebra", "quebras")}</span>}
+                  </TableCell>
+                )}
                 {veConciliacao && (
                   <TableCell className="hidden text-right sm:table-cell">
                     <span className="block font-semibold tabular-nums">{l.concPct === null ? "—" : pctTexto(l.concPct)}</span>

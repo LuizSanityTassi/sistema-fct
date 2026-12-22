@@ -3,7 +3,7 @@
 import type { Sessao } from "@/lib/auth/session";
 import { periodos } from "@/lib/data/dashboard-comparativos";
 import { metasDoMes, somarDias, ultimoDia, vendasPorFilial } from "@/lib/data/vendas";
-import { podeAcessar } from "@/lib/nav";
+import { moduloBloqueado, podeAcessar } from "@/lib/nav";
 import { createClient } from "@/lib/supabase/server";
 import type { Tom } from "@/lib/tons";
 
@@ -38,7 +38,10 @@ export type LinhaFilialOperacao = {
   pctRitmo: number | null;
 };
 
-export type FiliaisOperacao = { linhas: LinhaFilialOperacao[]; erro: boolean; comMeta: number; dentroMeta: number };
+/** De quais módulos a pessoa vê os números da filial. */
+type ModulosDaFilial = { quebras: boolean; conciliacao: boolean; chamados: boolean; aso: boolean };
+
+export type FiliaisOperacao = { linhas: LinhaFilialOperacao[]; ve: ModulosDaFilial; erro: boolean; comMeta: number; dentroMeta: number };
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
@@ -75,11 +78,23 @@ async function ritmoDasMetas(sessao: Sessao): Promise<Map<string, number>> {
 }
 
 export async function carregarFiliaisOperacao(sessao: Sessao): Promise<FiliaisOperacao> {
+  const aberto = (rota: string) => !moduloBloqueado(rota, sessao.bloqueios);
+  // administrador e financeiro veem as quebras pela Diferença de caixa; os outros, pela tela Quebras de caixa
+  const quebras = aberto(sessao.papel === "admin" || sessao.papel === "financeiro" ? "/financeiro/diferenca-caixa" : "/caixa");
+  const ve: ModulosDaFilial = { quebras, conciliacao: aberto("/conciliacao"), chamados: aberto("/chamados"), aso: aberto("/rh/aso") };
   try {
     const supabase = await createClient();
     const [{ data, error }, ritmos] = await Promise.all([supabase.rpc("dashboard_filiais"), ritmoDasMetas(sessao)]);
     if (error) throw new Error(error.message);
-    const linhas = (data ?? []).map((r): LinhaFilialOperacao => {
+    // módulo bloqueado não entra em nada: nem nos números, nem nos motivos, nem na situação da filial
+    const visiveis = (data ?? []).map((r) => ({
+      ...r,
+      ...(!ve.quebras && { quebras_total: 0, quebras_abertas: 0, quebras_paradas: 0, quebras_valor: 0 }),
+      ...(!ve.conciliacao && { conc_abertas: 0, conc_vencidas: 0, conc_pct: null }),
+      ...(!ve.chamados && { chamados_abertos: 0 }),
+      ...(!ve.aso && { aso_vencidos: 0 }),
+    }));
+    const linhas = visiveis.map((r): LinhaFilialOperacao => {
       const base = {
         id: r.branch_id,
         codigo: r.codigo,
@@ -101,9 +116,9 @@ export async function carregarFiliaisOperacao(sessao: Sessao): Promise<FiliaisOp
     const peso = (s: StatusFilial) => ORDEM_STATUS.indexOf(s);
     linhas.sort((a, b) => peso(a.status) - peso(b.status) || b.concVencidas + b.quebrasParadas - (a.concVencidas + a.quebrasParadas) || b.quebrasValor - a.quebrasValor);
     const comMeta = linhas.filter((l) => l.pctRitmo !== null);
-    return { linhas, erro: false, comMeta: comMeta.length, dentroMeta: comMeta.filter((l) => (l.pctRitmo ?? 0) >= REGRA_STATUS.ritmoAtencao).length };
+    return { linhas, ve, erro: false, comMeta: comMeta.length, dentroMeta: comMeta.filter((l) => (l.pctRitmo ?? 0) >= REGRA_STATUS.ritmoAtencao).length };
   } catch (e) {
     console.error("[dashboard] filiais:", e instanceof Error ? e.message : e);
-    return { linhas: [], erro: true, comMeta: 0, dentroMeta: 0 };
+    return { linhas: [], ve, erro: true, comMeta: 0, dentroMeta: 0 };
   }
 }
