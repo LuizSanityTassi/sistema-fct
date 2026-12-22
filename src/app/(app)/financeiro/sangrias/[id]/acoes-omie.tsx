@@ -57,8 +57,8 @@ export function AcoesOmie({ enviar, vincular, situacao, sugerido }: { enviar: Ac
   );
 }
 
-/** Botão da conferência: manda a leva de conferidas que ainda não estão no Omie. */
-export function EnviarPendentes({ action, quantidade }: { action: Acao; quantidade: number }) {
+/** Botão da conferência: manda a leva de conferidas que ainda não estão no Omie. `quantidade` null = não deu para contar. */
+export function EnviarPendentes({ action, quantidade }: { action: Acao; quantidade: number | null }) {
   const [estado, acao, enviando] = useActionState(action, {});
   return (
     <Formulario estado={estado} action={acao} className="space-y-2">

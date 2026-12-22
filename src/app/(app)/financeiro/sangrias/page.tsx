@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ClipboardCheck } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
+import { Aviso, AvisoFalhas } from "@/components/layout/aviso";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio } from "@/components/layout/painel";
 import { Paginacao } from "@/components/layout/paginacao";
@@ -8,7 +9,8 @@ import { Status } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { exigirAcesso } from "@/lib/auth/session";
-import { contarSangriasParaOmie, lerFiltrosSangrias, listarSangrias, opcoesDeCadastro, TAMANHO_PAGINA_SANGRIAS } from "@/lib/data/sangrias";
+import { criarLeitor, dados } from "@/lib/data/consulta";
+import { contarSangriasParaOmie, lerFiltrosSangrias, listarSangrias, opcoesDeCadastro, TAMANHO_PAGINA_SANGRIAS, totaisSangrias } from "@/lib/data/sangrias";
 import { formatarData, formatarMoeda } from "@/lib/formatos";
 import { ehSituacaoSangria, SITUACOES_SANGRIA, situacaoNoOmie, TOM_SANGRIA, type SituacaoSangria } from "@/lib/sangrias/rotulos";
 import { createClient } from "@/lib/supabase/server";
@@ -26,18 +28,19 @@ export default async function ConferenciaSangriasPage({ searchParams }: PageProp
   const [sessao, sp] = await Promise.all([exigirAcesso("/financeiro/sangrias"), searchParams]);
   const podeConferir = sessao.papel === "admin" || sessao.papel === "financeiro";
   // padrão da conferência: as que estão A CONFERIR, dos últimos 90 dias
-  const filtros = lerFiltrosSangrias({ ...sp, de: typeof sp.de === "string" ? sp.de : diasAtras(90) });
+  const filtros = lerFiltrosSangrias(sp, diasAtras(90));
   const situacaoParam = typeof sp.situacao === "string" ? sp.situacao : "pendente";
   filtros.situacao = ehSituacaoSangria(situacaoParam) ? situacaoParam : undefined;
 
   const supabase = await createClient();
-  const [{ itens, total, somas, qtdAnexos }, { contas }, { data: lojas }, paraOmie] = await Promise.all([
+  const { falhas, ler } = criarLeitor("conferência de sangrias");
+  const [{ itens, total, pagina, paginas, qtdAnexos }, somas, opcoes, lojas, paraOmie] = await Promise.all([
     listarSangrias(filtros),
-    opcoesDeCadastro(),
-    supabase.from("branches").select("id, codigo, nome").eq("ativo", true).order("codigo"),
-    podeConferir ? contarSangriasParaOmie() : Promise.resolve(0),
+    ler("os totais do período", () => totaisSangrias(filtros)),
+    ler("os bancos", opcoesDeCadastro),
+    ler("as filiais", () => dados(supabase.from("branches").select("id, codigo, nome").eq("ativo", true).order("codigo"))),
+    podeConferir ? ler("quantas conferidas esperam o Omie", contarSangriasParaOmie) : 0,
   ]);
-  const paginas = Math.max(1, Math.ceil(total / TAMANHO_PAGINA_SANGRIAS));
   const params = { filial: filtros.filial, conta: filtros.conta, de: filtros.de, ate: filtros.ate, situacao: filtros.situacao ?? "todas" };
   const linkSituacao = (s: string) => `/financeiro/sangrias?${new URLSearchParams(Object.entries({ ...params, situacao: s }).filter((e): e is [string, string] => !!e[1])).toString()}`;
   const linhas = itens.map((s) => {
@@ -82,7 +85,7 @@ export default async function ConferenciaSangriasPage({ searchParams }: PageProp
           <span className="font-medium">Banco</span>
           <SelectNativo name="conta" defaultValue={filtros.conta ?? ""}>
             <option value="">Todos</option>
-            {contas.map((c) => (
+            {opcoes?.contas.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.apelido}
               </option>
@@ -115,14 +118,21 @@ export default async function ConferenciaSangriasPage({ searchParams }: PageProp
         </div>
       </form>
 
+      {filtros.aviso && (
+        <Aviso tom="atencao" className="mb-4">
+          {filtros.aviso}
+        </Aviso>
+      )}
+      <AvisoFalhas falhas={falhas} className="mb-4" />
+
       <div className="mb-4 grid grid-cols-3 gap-4">
         {(["pendente", "conferida", "cancelada"] as SituacaoSangria[]).map((s) => (
           <Link key={s} href={linkSituacao(s)} className={`rounded-xl border bg-card p-4 ${filtros.situacao === s ? "ring-2 ring-primary/20" : ""}`}>
             <div className="flex items-center justify-between gap-2">
               <p className="rotulo">{SITUACOES_SANGRIA[s]}</p>
-              <Status tom={TOM_SANGRIA[s]}>{somas[s].qtd}</Status>
+              <Status tom={TOM_SANGRIA[s]}>{somas ? somas[s].qtd : "—"}</Status>
             </div>
-            <p className="mt-1.5 numero-sm">{formatarMoeda(somas[s].valor)}</p>
+            <p className="mt-1.5 numero-sm">{somas ? formatarMoeda(somas[s].valor) : "—"}</p>
           </Link>
         ))}
       </div>
@@ -133,7 +143,11 @@ export default async function ConferenciaSangriasPage({ searchParams }: PageProp
             <p className="font-medium">Omie</p>
             <p className="text-muted-foreground">
               Conferida, a sangria vai sozinha para o Omie (no lugar da Zanini), depois de o portal conferir que ela não está lá.{" "}
-              {paraOmie ? `${paraOmie === 1 ? "1 conferida ainda não foi" : `${paraOmie} conferidas ainda não foram`}: mande agora.` : "Nenhuma conferida esperando envio."}
+              {paraOmie === null
+                ? "Não consegui ver agora se alguma conferida ainda não foi."
+                : paraOmie
+                  ? `${paraOmie === 1 ? "1 conferida ainda não foi" : `${paraOmie} conferidas ainda não foram`}: mande agora.`
+                  : "Nenhuma conferida esperando envio."}
             </p>
           </div>
           <EnviarPendentes action={enviarPendentesAoOmie} quantidade={paraOmie} />
@@ -152,7 +166,7 @@ export default async function ConferenciaSangriasPage({ searchParams }: PageProp
             <ConferenciaLista linhas={linhas} action={conferirSangrias} podeConferir={podeConferir} />
             {paginas > 1 && (
               <div className="border-t px-5 py-3">
-                <Paginacao pagina={filtros.pagina} paginas={paginas} total={total} tamanho={TAMANHO_PAGINA_SANGRIAS} params={params} />
+                <Paginacao pagina={pagina} paginas={paginas} total={total} tamanho={TAMANHO_PAGINA_SANGRIAS} params={params} />
               </div>
             )}
           </>

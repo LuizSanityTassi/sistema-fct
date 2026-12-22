@@ -2,10 +2,11 @@
 import { nomeSeguro } from "@/lib/rh/arquivos";
 import type { Tom } from "@/lib/tons";
 import { lerNumero } from "@/lib/validacao/numeros";
+import { ehChaveDe } from "@/lib/validacao/parametros";
 
 export const SITUACOES_SANGRIA = { pendente: "A conferir", conferida: "Conferida", cancelada: "Cancelada" } as const;
 export type SituacaoSangria = keyof typeof SITUACOES_SANGRIA;
-export const ehSituacaoSangria = (v: unknown): v is SituacaoSangria => typeof v === "string" && v in SITUACOES_SANGRIA;
+export const ehSituacaoSangria = (v: unknown): v is SituacaoSangria => ehChaveDe(SITUACOES_SANGRIA, v);
 export const TOM_SANGRIA: Record<SituacaoSangria, Tom> = { pendente: "atencao", conferida: "sucesso", cancelada: "neutro" };
 
 /** Como a sangria está no Omie, para o selo: só a conferida vai para o Omie. */
