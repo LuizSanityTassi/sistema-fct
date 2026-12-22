@@ -40,8 +40,8 @@ export function ExcluirUsuario({ action, nome, confirmacao }: { action: (prev: E
           </DialogHeader>
           <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
             <li>Saem junto: lojas extras, gestor de loja, comitê de denúncias e pedidos de acesso dela.</li>
-            <li>Fica o histórico (chamados, lançamentos, justificativas, auditoria), sem o vínculo com a pessoa.</li>
-            <li>Nome, e-mail e cargo ficam registrados na auditoria.</li>
+            <li>Fica o histórico (chamados, lançamentos, justificativas), sem o vínculo com a pessoa.</li>
+            <li>Nome, e-mail e cargo ficam guardados na auditoria.</li>
           </ul>
           <Formulario estado={estado} action={enviar} className="space-y-3">
             <div className="grid gap-1.5">

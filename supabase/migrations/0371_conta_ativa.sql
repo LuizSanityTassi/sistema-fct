@@ -1,10 +1,9 @@
 -- 0371 — Conta desativada para de ler e gravar na hora, e o nome do usuário só muda pelo administrador
 --
--- Por quê:
---   1. Desativar uma pessoa derruba o login, mas o acesso já aberto no aparelho vale por até uma hora. Nesse tempo o papel e as
---      filiais caíam na hora, e o que a pessoa lia "como ela mesma" (chamados que abriu, conversas, avisos, telas liberadas) ou
---      "como qualquer login" (filiais, categorias, jornadas) continuava aberto pela API.
---   2. A pessoa podia trocar o próprio nome pela API, e o nome assina a auditoria, os chamados e os pedidos de acesso.
+-- O que passa a valer:
+--   1. Desativar uma pessoa fecha na hora também o que ela lê "como ela mesma" (chamados que abriu, conversas, avisos, telas
+--      liberadas) e "como qualquer login" (filiais, categorias, jornadas). O papel e as filiais já caíam na hora.
+--   2. O nome assina a auditoria, os chamados e os pedidos de acesso: só o administrador muda.
 --
 -- Como: uma regra a mais em cada uma dessas tabelas, que só RESTRINGE. As regras que já existem não mudam, e quem está ativo
 -- continua vendo exatamente o mesmo. `profiles` fica de fora de propósito: é lendo o próprio cadastro que o portal diz que a conta

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { registrarAuditoria } from "@/lib/auditoria";
+import { FORA_DA_AUDITORIA, registrarAuditoria } from "@/lib/auditoria";
 import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { ehEmpresaOmie, EMPRESAS_OMIE, OmieErro } from "@/lib/conciliacao/omie-api";
 import { atualizarCadastrosOmie } from "@/lib/conciliacao/omie-envio";
@@ -57,8 +57,9 @@ export async function salvarTrier(_prev: EstadoIntegracao, fd: FormData): Promis
     return { erro: `Não consegui gravar: ${mensagem(e)}` };
   }
   // auditoria registra só O QUE mudou, nunca os valores
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { trier: limpar ? "limpou" : { url: !!url, usuario: !!usuario, senha: !!senha } } });
+  const registrou = await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { trier: limpar ? "limpou" : { url: !!url, usuario: !!usuario, senha: !!senha } } });
   revalidar();
+  if (!registrou) return { erro: FORA_DA_AUDITORIA };
   if (limpar) return { ok: "Credenciais do Trier apagadas." };
   if (!testar) return { ok: "Credenciais do Trier salvas." };
   try {
@@ -96,8 +97,9 @@ export async function salvarOmie(_prev: EstadoIntegracao, fd: FormData): Promise
   } catch (e) {
     return { erro: `Não consegui gravar: ${mensagem(e)}` };
   }
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { omie: empresa, acao: limpar ? "limpou" : { app_key: !!appKey, app_secret: !!appSecret } } });
+  const registrou = await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { omie: empresa, acao: limpar ? "limpou" : { app_key: !!appKey, app_secret: !!appSecret } } });
   revalidar();
+  if (!registrou) return { erro: FORA_DA_AUDITORIA };
   if (limpar) return { ok: `Chaves da Omie ${EMPRESAS_OMIE[empresa]} apagadas.` };
   if (!testar) return { ok: `Chaves da Omie ${EMPRESAS_OMIE[empresa]} salvas.` };
   try {
@@ -137,9 +139,10 @@ export async function salvarSmtp(_prev: EstadoIntegracao, fd: FormData): Promise
   } catch (e) {
     return { erro: `Não consegui gravar: ${mensagem(e)}` };
   }
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { smtp: limpar ? "limpou" : { host: !!host, porta: !!porta, usuario: !!usuario, senha: !!senha } } });
+  const registrou = await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { smtp: limpar ? "limpou" : { host: !!host, porta: !!porta, usuario: !!usuario, senha: !!senha } } });
   revalidatePath("/configuracoes/integracoes");
   revalidatePath("/financeiro/diferenca-caixa/avisos");
+  if (!registrou) return { erro: FORA_DA_AUDITORIA };
   if (limpar) return { ok: "Configuração do e-mail apagada." };
   if (!testar) return { ok: "E-mail de envio salvo." };
   try {
@@ -242,9 +245,10 @@ export async function salvarBunker(_prev: EstadoIntegracao, fd: FormData): Promi
   } catch (e) {
     return { erro: `Não consegui gravar: ${mensagem(e)}` };
   }
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { bunker: limpar ? "limpou" : { chave: !!chave } } });
+  const registrou = await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { bunker: limpar ? "limpou" : { chave: !!chave } } });
   revalidar();
   revalidatePath("/vendas/crm");
+  if (!registrou) return { erro: FORA_DA_AUDITORIA };
   if (limpar) return { ok: "Chave do Bunker apagada: o CRM volta a ser só pelo arquivo." };
   if (!testar) return { ok: "Chave do Bunker salva." };
   try {
@@ -278,9 +282,10 @@ export async function salvarClick(_prev: EstadoIntegracao, fd: FormData): Promis
   } catch (e) {
     return { erro: `Não consegui gravar: ${mensagem(e)}` };
   }
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { click: limpar ? "limpou" : { email: !!email, senha: !!senha } } });
+  const registrou = await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { click: limpar ? "limpou" : { email: !!email, senha: !!senha } } });
   revalidar();
   revalidatePath("/vendas/indicadores");
+  if (!registrou) return { erro: FORA_DA_AUDITORIA };
   if (limpar) return { ok: "Usuário do Click apagado: o robô dos Indicadores para." };
   if (!testar) return { ok: "Usuário do Click salvo." };
   try {
@@ -309,9 +314,10 @@ export async function salvarGoogleMaps(_prev: EstadoIntegracao, fd: FormData): P
   } catch (e) {
     return { erro: `Não consegui gravar: ${mensagem(e)}` };
   }
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { google_maps: limpar ? "limpou" : { chave: !!chave } } });
+  const registrou = await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { google_maps: limpar ? "limpou" : { chave: !!chave } } });
   revalidar();
   revalidatePath("/micromarketing");
+  if (!registrou) return { erro: FORA_DA_AUDITORIA };
   if (limpar) return { ok: "Chave do Google apagada: o Micromarketing volta a ser só à mão." };
   if (!testar) return { ok: "Chave do Google salva." };
   try {

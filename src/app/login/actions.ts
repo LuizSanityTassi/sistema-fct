@@ -2,6 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { registrarAuditoria } from "@/lib/auditoria";
 import { encerrarLinksAcesso, enviarLinksAcesso, perfilPorEmail, recuperacaoRecente, smtpPronto } from "@/lib/auth/acesso-link";
 import { COOKIE_TROCA_SENHA, cookieTrocaSenhaValido } from "@/lib/auth/troca-senha";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -73,6 +74,7 @@ export async function updatePassword(_prev: AuthState, formData: FormData): Prom
   const { error } = await supabase.auth.updateUser({ password: senha });
   if (error) return { erro: "Não foi possível alterar a senha. Abra de novo o link do e-mail e tente outra vez." };
   jar.delete(COOKIE_TROCA_SENHA);
+  await registrarAuditoria(supabase, { userId: login.claims.sub, acao: "senha", entidade: "profiles", registroId: login.claims.sub, novo: { acesso: "senha trocada pelo link do e-mail" } });
   // senha criada: os links de acesso da pessoa (e-mails de convite/redefinição) param de funcionar
   const admin = createAdminClient();
   if (admin) await encerrarLinksAcesso(admin, login.claims.sub);

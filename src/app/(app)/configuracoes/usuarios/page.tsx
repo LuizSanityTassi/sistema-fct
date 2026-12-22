@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { MailWarning, Plus, TriangleAlert } from "lucide-react";
-import { AvisoSucesso, SelectNativo } from "@/components/form/campo";
+import { AvisoAtencao, AvisoSucesso, SelectNativo } from "@/components/form/campo";
 import { BarraFiltros, BuscaFiltro } from "@/components/form/filtros";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { PageHeader } from "@/components/layout/page-header";
@@ -8,6 +8,7 @@ import { Paginacao } from "@/components/layout/paginacao";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { FORA_DA_AUDITORIA } from "@/lib/auditoria";
 import { exigirAcesso } from "@/lib/auth/session";
 import { contarPorPapel, convitesPendentes, funcionariosSemLogin, lerFiltrosUsuarios, listarUsuarios, situacaoAcesso, TAMANHO_PAGINA } from "@/lib/data/usuarios";
 import { formatarData, formatarDataHora } from "@/lib/formatos";
@@ -95,7 +96,12 @@ export default async function UsuariosPage({ searchParams }: PageProps<"/configu
       )}
       {sp.reset === "1" && (
         <div className="mb-4">
-          <AvisoSucesso mensagem="E-mail de redefinição de senha enviado (se o endereço existir)." />
+          <AvisoSucesso mensagem="E-mail enviado com o link para criar uma nova senha." />
+        </div>
+      )}
+      {sp.sem_registro === "1" && (
+        <div className="mb-4">
+          <AvisoAtencao mensagem={FORA_DA_AUDITORIA} />
         </div>
       )}
       {!temConvite && (

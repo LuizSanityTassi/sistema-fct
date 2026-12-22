@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { ResultadoAcao } from "@/components/layout/confirmar-acao";
-import { registrarAuditoria } from "@/lib/auditoria";
+import { FORA_DA_AUDITORIA, registrarAuditoria } from "@/lib/auditoria";
 import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { mensagemDoErro } from "@/lib/data/consulta";
 import { chaveDoRecurso, ehRecurso, RECURSOS } from "@/lib/recursos";
@@ -23,6 +23,7 @@ export async function mudarRecurso(fd: FormData): Promise<ResultadoAcao> {
     console.error("[recursos] não gravou:", mensagemDoErro(error));
     return { erro: "Não foi possível salvar. Tente de novo." };
   }
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "sistema_config", novo: { recurso: RECURSOS[recurso].nome, ligado } });
+  const registrou = await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "sistema_config", novo: { recurso: RECURSOS[recurso].nome, ligado } });
   revalidatePath("/", "layout");
+  if (!registrou) return { erro: FORA_DA_AUDITORIA };
 }

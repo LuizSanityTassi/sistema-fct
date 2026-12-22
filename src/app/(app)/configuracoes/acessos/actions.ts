@@ -3,7 +3,7 @@
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { avisarSolicitante, ROTA_PEDIDOS } from "@/lib/acesso/pedidos";
-import { registrarAuditoria } from "@/lib/auditoria";
+import { FORA_DA_AUDITORIA, registrarAuditoria } from "@/lib/auditoria";
 import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -33,7 +33,7 @@ export async function responderPedido(_prev: EstadoResposta, fd: FormData): Prom
   if (error) return { erro: `Não consegui gravar: ${error.message}` };
   if (!data) return { erro: "Este pedido já tinha sido respondido, ou é seu e outro administrador precisa responder." };
 
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "acesso_solicitacoes", registroId: id, novo: { status: decisao, resposta: !!resposta } });
+  const registrou = await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "acesso_solicitacoes", registroId: id, novo: { status: decisao, resposta: !!resposta } });
   const perfil = data.perfil as { nome: string | null; email: string | null } | null;
   if (perfil?.email) {
     after(async () => {
@@ -42,5 +42,6 @@ export async function responderPedido(_prev: EstadoResposta, fd: FormData): Prom
     });
   }
   revalidatePath(ROTA_PEDIDOS);
-  return { ok: decisao === "atendida" ? `Pedido de ${data.solicitante_nome} marcado como atendido. A pessoa recebe o aviso por e-mail.` : `Pedido de ${data.solicitante_nome} recusado. A pessoa recebe o aviso por e-mail.` };
+  const ok = decisao === "atendida" ? `Pedido de ${data.solicitante_nome} marcado como atendido. A pessoa recebe o aviso por e-mail.` : `Pedido de ${data.solicitante_nome} recusado. A pessoa recebe o aviso por e-mail.`;
+  return { ok: registrou ? ok : `${ok} ${FORA_DA_AUDITORIA}` };
 }

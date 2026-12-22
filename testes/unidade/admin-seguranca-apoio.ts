@@ -22,15 +22,28 @@ export const perfil = (p: Linha): Linha => ({
   admin_sistema: false, equipe_manutencao: false, modulos_bloqueados: [], papeis_leitura: [], convite_enviado_em: null, created_at: "2026-01-01T12:00:00Z", unidade: null, ...p,
 });
 
-type Pessoa = { papel?: AppRole; bloqueios?: string[]; auth?: object } & Opcoes;
+/** Uma consulta que aceita qualquer filtro e responde sempre com o mesmo erro. */
+function recusada(code: string): object {
+  const consulta: object = new Proxy({}, { get: (_, nome) => (nome === "then" ? (ok: (r: unknown) => unknown) => Promise.resolve({ data: null, count: null, error: { message: "não existe", code } }).then(ok) : () => consulta) });
+  return consulta;
+}
+
+/** `semColunas`: colunas que o banco ainda não tem. Função que não está em `rpc` também não existe: é o banco antes da migração. */
+type Pessoa = { papel?: AppRole; bloqueios?: string[]; auth?: object; semColunas?: string[] } & Opcoes;
 
 /** Banco falso com a pessoa logada (administrador, se o teste não disser outra coisa). `gravou()` = o que a ação mexeu, fora a auditoria. */
-export function entrar({ papel = "admin", bloqueios = [], auth = {}, tabelas = {}, ...opcoes }: Pessoa = {}) {
+export function entrar({ papel = "admin", bloqueios = [], auth = {}, tabelas = {}, semColunas = [], ...opcoes }: Pessoa = {}) {
   const eu = perfil({ id: EU, nome: "Administrador de teste", papel, modulos_bloqueados: bloqueios });
   Object.assign(tabelas, { profiles: [eu, ...(tabelas.profiles ?? [])] });
   const falso = supabaseFalso({ ...opcoes, tabelas });
   return {
     ...falso,
+    from: (tabela: string) => {
+      const consulta = falso.from(tabela);
+      const select = consulta.select.bind(consulta);
+      return Object.assign(consulta, { select: (colunas = "*", op?: { count?: string; head?: boolean }) => (semColunas.some((c) => colunas.includes(c)) ? recusada("42703") : select(colunas, op)) });
+    },
+    rpc: (nome: string, args: Linha = {}) => (opcoes.rpc?.[nome] ? falso.rpc(nome, args) : recusada("PGRST202")),
     tabelas,
     auth: {
       getClaims: async () => ({ data: { claims: { sub: EU, email: "eu@teste.local" } } }),

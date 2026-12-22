@@ -1,7 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { Database, Json } from "@/lib/supabase/types";
 
-export type AcaoAuditoria = "criar" | "editar" | "inativar" | "reativar" | "importar" | "excluir" | "convidar" | "exportar";
+export type AcaoAuditoria = "criar" | "editar" | "inativar" | "reativar" | "importar" | "excluir" | "convidar" | "exportar" | "senha";
+
+/** Resposta da ação sensível que valeu mas ficou sem registro. */
+export const FORA_DA_AUDITORIA = "A mudança valeu, mas não entrou na auditoria. Anote o que você mudou e a hora, e avise quem cuida do sistema.";
 
 type RegistroAuditoria = {
   userId: string;
@@ -44,10 +48,11 @@ export function diferencas(
 
 /**
  * Grava o registro de auditoria em nome do usuário logado. Falha não interrompe a operação principal; a resposta diz se gravou,
- * para quem não pode seguir sem o registro.
+ * para quem não pode seguir sem o registro. Quem escreve é o servidor do portal: o banco não aceita registro vindo do login da
+ * pessoa, que só é usado onde não há chave de serviço (desenvolvimento).
  */
 export async function registrarAuditoria(supabase: SupabaseClient<Database>, r: RegistroAuditoria): Promise<boolean> {
-  const { error } = await supabase.from("audit_logs").insert({
+  const { error } = await (createAdminClient() ?? supabase).from("audit_logs").insert({
     user_id: r.userId,
     acao: r.acao,
     entidade: r.entidade,

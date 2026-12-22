@@ -2,6 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { registrarAuditoria } from "@/lib/auditoria";
 import { linkDoToken, TOKEN_ACESSO } from "@/lib/auth/acesso-link";
 import { COOKIE_TROCA_SENHA, gerarCookieTrocaSenha, VALIDADE_TROCA_SENHA_S } from "@/lib/auth/troca-senha";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -39,6 +40,7 @@ export async function abrirAcesso(fd: FormData) {
   if (userId !== link.profileId) return voltar("sessao");
 
   await admin.from("acesso_links").update({ aberto_em: new Date().toISOString() }).eq("id", link.id);
+  await registrarAuditoria(admin, { userId, acao: "senha", entidade: "profiles", registroId: userId, novo: { acesso: link.motivo === "convite" ? "link do convite aberto" : "link de nova senha aberto" } });
   const jar = await cookies();
   // quem chegou pelo link pode definir a senha nos próximos 15 minutos (depois, é só abrir o link de novo)
   jar.set(COOKIE_TROCA_SENHA, gerarCookieTrocaSenha(userId), { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: VALIDADE_TROCA_SENHA_S });
