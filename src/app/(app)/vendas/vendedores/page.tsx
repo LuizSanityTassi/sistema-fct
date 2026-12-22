@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import { DIAS_VENDEDORES, FILIAIS_FORA_DO_PORTAL, vendedoresEFuncionarios, type FuncionarioVinculo, type LinhaVendedor } from "@/lib/data/vendas-vendedores";
+import { ehChaveDe } from "@/lib/validacao/parametros";
 import { cn } from "cn";
 import { AbasVendas, moeda } from "../comum";
 import { desligarVendedor, ligarSugestoes, ligarVendedor } from "./actions";
@@ -31,7 +32,7 @@ function Login({ f }: { f: FuncionarioVinculo }) {
 export default async function AcessoVendedoresPage({ searchParams }: PageProps<"/vendas/vendedores">) {
   const [sessao, sp] = await Promise.all([exigirAcesso("/vendas/vendedores"), searchParams]);
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k] : "");
-  const visao: Visao = s("ver") in VISOES ? (s("ver") as Visao) : "pendentes";
+  const visao: Visao = ehChaveDe(VISOES, s("ver")) ? (s("ver") as Visao) : "pendentes";
   const q = s("q").trim();
   const msg = s("msg");
   const { linhas, opcoes } = await vendedoresEFuncionarios();

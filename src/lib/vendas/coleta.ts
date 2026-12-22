@@ -29,12 +29,13 @@ export const INICIO_HISTORICO = "2025-01-01";
 /** Do histórico, só o que os gráficos de meses usam (venda, atendimentos, grupos/CMV). */
 const RELATORIOS_HISTORICO: RelatorioVendas[] = ["filiais", "grupos"];
 
-export type ResultadoColetaVendas = { ok: number; vazios: number; erros: { relatorio: RelatorioVendas; de: string; ate: string; erro: string }[]; restantes: PedidoVendasTrier[]; ms: number };
+export type ResultadoColetaVendas = { ok: number; vazios: number; erros: { relatorio: RelatorioVendas; de: string; ate: string; erro: string }[]; avisos: string[]; restantes: PedidoVendasTrier[]; ms: number };
 
 export async function coletarVendas(client: Cliente, cred: CredenciaisTrier, pedidos: PedidoVendasTrier[], quem: string | null, prazoMs: number, parcial = false): Promise<ResultadoColetaVendas> {
   let ok = 0;
   let vazios = 0;
   const erros: ResultadoColetaVendas["erros"] = [];
+  const avisos: string[] = [];
   const filiais = await mapaFiliaisTrier(client);
   const r = await buscarVendasTrier(
     cred,
@@ -48,7 +49,11 @@ export async function coletarVendas(client: Cliente, cred: CredenciaisTrier, ped
         .select("id")
         .single();
       let erro = error ? `não consegui gravar: ${error.message}` : resp.erro;
-      if (!erro && data && arquivo_b64) erro = (await lerColetaAnotando(client, { id: data.id, relatorio: resp.relatorio, de: resp.de, ate: resp.ate, arquivo_b64 }, filiais)).erro ?? undefined;
+      if (!erro && data && arquivo_b64) {
+        const lida = await lerColetaAnotando(client, { id: data.id, relatorio: resp.relatorio, de: resp.de, ate: resp.ate, arquivo_b64 }, filiais);
+        erro = lida.erro ?? undefined;
+        avisos.push(...lida.avisos);
+      }
       if (erro) {
         erros.push({ relatorio: resp.relatorio, de: resp.de, ate: resp.ate, erro });
         return;
@@ -63,7 +68,7 @@ export async function coletarVendas(client: Cliente, cred: CredenciaisTrier, ped
     },
     prazoMs,
   );
-  return { ok, vazios, erros, restantes: r.restantes, ms: r.ms };
+  return { ok, vazios, erros, avisos, restantes: r.restantes, ms: r.ms };
 }
 
 const diaBrasil = (agora: Date, dias: number) => diasAtras(dias, agora);

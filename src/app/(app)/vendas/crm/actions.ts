@@ -1,10 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { receberArquivo } from "@/lib/arquivos/receber";
+import { erroDoArquivo } from "@/lib/arquivos/regras";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { importarDiaBunker, PRAZO_BUSCA_MS } from "@/lib/crm/bunker-api";
-import { lerCsvCrm } from "@/lib/crm/bunker-csv";
+import { CSV_CRM, lerCsvCrm } from "@/lib/crm/bunker-csv";
 import { mensagemDoErro } from "@/lib/data/consulta";
 import { chaveBunker } from "@/lib/integracoes/segredos";
 import { createClient } from "@/lib/supabase/server";
@@ -28,9 +30,10 @@ const FAIXA_TRIER = { min: 0.7, max: 1.25 };
 export async function importarCrm(_prev: EstadoCrm, fd: FormData): Promise<EstadoCrm> {
   const sessao = await quemImporta();
   if (!sessao) return { erro: SEM_PERMISSAO };
-  const arquivo = fd.get("arquivo");
-  if (!(arquivo instanceof File) || !arquivo.size) return { erro: "Escolha o arquivo CSV exportado do Bunker." };
-  if (arquivo.size > 4 * 1024 * 1024) return { erro: "Arquivo maior que 4 MB: exporte um dia por vez." };
+  const { arquivo, erro: semArquivo, descartar } = await receberArquivo(fd, "arquivo");
+  if (!arquivo) return { erro: semArquivo ?? "Escolha o arquivo CSV exportado do Bunker." };
+  const motivo = erroDoArquivo(arquivo, CSV_CRM);
+  if (motivo) return { erro: `${motivo} Exporte um dia por vez.` };
   const diaInformado = String(fd.get("dia") ?? "").trim();
   if (diaInformado && !ehData(diaInformado)) return { erro: "Dia inválido." };
 
@@ -77,6 +80,7 @@ export async function importarCrm(_prev: EstadoCrm, fd: FormData): Promise<Estad
     p_resumo: { conferencia, avisos: avisos.slice(0, 20) },
   });
   if (error) return { erro: `Não consegui gravar: ${error.message}`, avisos };
+  await descartar();
   const vendas = linhas.reduce((s, l) => s + l.qtd_vendas, 0);
   const fidelizadas = linhas.reduce((s, l) => s + l.qtd_fidelizadas, 0);
   await registrarAuditoria(supabase, {

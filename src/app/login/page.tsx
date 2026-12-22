@@ -1,3 +1,4 @@
+import { ehChaveDe } from "@/lib/validacao/parametros";
 import { LoginForm } from "./login-form";
 
 const AVISOS: Record<string, string> = {
@@ -8,7 +9,6 @@ const AVISOS: Record<string, string> = {
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const sp = await searchParams;
-  const erro = typeof sp.erro === "string" ? sp.erro : undefined;
   const voltar = typeof sp.voltar === "string" ? sp.voltar.slice(0, 500) : undefined;
-  return <LoginForm aviso={erro ? AVISOS[erro] : undefined} voltar={voltar} />;
+  return <LoginForm aviso={ehChaveDe(AVISOS, sp.erro) ? AVISOS[sp.erro] : undefined} voltar={voltar} />;
 }

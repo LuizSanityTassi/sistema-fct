@@ -20,6 +20,8 @@ async function rodar(admin: Admin, cred: Credenciais): Promise<ResultadoRodada> 
   const agora = new Date();
   /** O que não deu certo fora do dia de hoje: não para o resto, mas a rodada fica como parcial. */
   const problemas: string[] = [];
+  /** Valor da DRE que não era do Trier e foi trocado: não é falha, mas alguém precisa ver. */
+  const trocas: string[] = [];
   const tentar = async <T>(oque: string, fazer: () => Promise<T>): Promise<T | null> => {
     try {
       return await fazer();
@@ -36,11 +38,13 @@ async function rodar(admin: Admin, cred: Credenciais): Promise<ResultadoRodada> 
     // receita já guardada mas ainda não lida (leitor novo ou erro de leitura): lê de novo o Excel guardado
     const relidas = await lerReceitasGuardadas(admin, agora);
     problemas.push(...relidas.erros);
+    trocas.push(...relidas.avisos);
     const pedidos = await receitaPendente(admin, agora);
     if (!pedidos.length) return { relidas: relidas.lidas, buscadas: 0 };
     const r = await coletarVendas(admin, cred, pedidos, null, 120_000);
     prazo = Math.max(60_000, prazo - r.ms);
     problemas.push(...r.erros.map((e) => `${e.relatorio} ${e.de}: ${e.erro}`));
+    trocas.push(...r.avisos);
     return { relidas: relidas.lidas, buscadas: r.ok + r.vazios };
   });
 
@@ -72,8 +76,8 @@ async function rodar(admin: Admin, cred: Credenciais): Promise<ResultadoRodada> 
   const falhas = [...erros, ...problemas];
   return {
     situacao: !vieram ? "erro" : falhas.length || hoje.restantes.length ? "parcial" : "ok",
-    resumo: `${vieram} de ${pedidos.length} relatório(s) de hoje${hoje.restantes.length ? ` (o tempo acabou em ${hoje.restantes.length})` : ""}${falhas.length ? `. Não deu certo: ${falhas.slice(0, 2).join("; ")}${falhas.length > 2 ? ` e mais ${falhas.length - 2}` : ""}` : ""}.`,
-    detalhes: { ok: hoje.ok, vazios: hoje.vazios, faltam: hoje.restantes.length, ms: hoje.ms, falhas: falhas.slice(0, 10), receita, horario },
+    resumo: `${vieram} de ${pedidos.length} relatório(s) de hoje${hoje.restantes.length ? ` (o tempo acabou em ${hoje.restantes.length})` : ""}${falhas.length ? `. Não deu certo: ${falhas.slice(0, 2).join("; ")}${falhas.length > 2 ? ` e mais ${falhas.length - 2}` : ""}` : ""}.${trocas.map((x) => ` ${x}`).join("")}`,
+    detalhes: { ok: hoje.ok, vazios: hoje.vazios, faltam: hoje.restantes.length, ms: hoje.ms, falhas: falhas.slice(0, 10), trocas, receita, horario },
   };
 }
 

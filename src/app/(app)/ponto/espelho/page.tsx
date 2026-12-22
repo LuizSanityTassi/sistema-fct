@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { FileCheck2, FileClock, Lock, TimerReset, UserX } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
+import { Aviso } from "@/components/layout/aviso";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio, Indicador, Painel } from "@/components/layout/painel";
 import { Status } from "@/components/layout/status";
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { exigirAcesso } from "@/lib/auth/session";
 import { apurar, gerePonto, lerMes, lerUuid, listarEquipe, listarFechamentos, listarJustificativas, meuFuncionario, mesAnterior, obterFuncPonto, proximoMes, rotuloMes } from "@/lib/data/ponto";
+import { saldoLancadoNoFechamento } from "@/lib/data/ponto-fechados";
 import { formatarData } from "@/lib/formatos";
 import { AUSENCIA_LABEL, DIAS_SEMANA_CURTO, diaSemana, duracao, limitesMes, saldoTexto } from "@/lib/ponto/calculo";
 import { EFEITO_LABEL } from "@/lib/ponto/justificativas";
@@ -83,9 +85,11 @@ export default async function EspelhoPage({ searchParams }: PageProps<"/ponto/es
   }
 
   const { de, ate } = limitesMes(mes);
-  const [[ap], fechs, justs] = await Promise.all([apurar([func], de, ate), listarFechamentos([`${mes}-01`]), listarJustificativas({ funcionario: func.id, de, ate, limite: 200 })]);
+  const [[ap], fechs, justs] = await Promise.all([apurar([func], de, ate, { comoFechado: true }), listarFechamentos([`${mes}-01`]), listarJustificativas({ funcionario: func.id, de, ate, limite: 200 })]);
   const fechado = fechs.find((f) => f.branch_id === func.branch_id && f.status === "fechado");
   const t = ap.totais;
+  // o saldo lançado no fechamento não muda sozinho; o espelho calculado na hora, sim
+  const lancado = fechado && gestor && !ap.doFechamento ? await saldoLancadoNoFechamento(func.id, de, ate) : t.saldo;
   const params = { relatorio: "espelho", mes, funcionario: func.id };
   const linkAjuste = (data: string) => `/ponto/ajustes?novo=1&funcionario=${func.id}&data=${data}`;
   const proprio = func.id === eu?.id;
@@ -106,7 +110,13 @@ export default async function EspelhoPage({ searchParams }: PageProps<"/ponto/es
       {fechado && (
         <p className="mb-4 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
           <Lock className="size-4" aria-hidden /> Mês fechado em {formatarData(fechado.fechado_em)}: as marcações estão travadas; o saldo foi lançado no banco de horas. Correções só com o administrador.
+          {ap.doFechamento && " Os números são os do dia do fechamento."}
         </p>
+      )}
+      {lancado !== t.saldo && (
+        <Aviso tom="atencao" className="mb-4" titulo="O espelho mudou depois do fechamento">
+          O fechamento lançou {saldoTexto(lancado)} no banco de horas; pelo cálculo de hoje o saldo seria {saldoTexto(t.saldo)}. Alguma marcação, jornada, feriado ou dado do cadastro mudou depois. Para acertar o banco, o administrador reabre o mês e fecha de novo.
+        </Aviso>
       )}
 
       <section className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getSessao } from "@/lib/auth/session";
 import { lerData, lerUuid, meuFuncionario } from "@/lib/data/ponto";
 import { hojeLocal, somarDias } from "@/lib/ponto/calculo";
-import { mensagemBanco, texto, type EstadoPonto } from "@/lib/ponto/form";
+import { mensagemBanco, recusaDoBanco, texto, type EstadoPonto } from "@/lib/ponto/form";
 import { DIAS_MAX_JUSTIFICATIVA, MOTIVOS_JUSTIFICATIVA } from "@/lib/ponto/justificativas";
 import { BUCKET_DOCUMENTOS, nomeSeguro, validarArquivo } from "@/lib/rh/arquivos";
 import { createClient } from "@/lib/supabase/server";
@@ -89,9 +89,9 @@ export async function decidirJustificativa(_prev: EstadoPonto, fd: FormData): Pr
   if (!id) return { erro: "Justificativa inválida." };
   if (decisao !== "abonar" && decisao !== "registrar" && decisao !== "recusar") return { erro: "Escolha a decisão." };
   if (decisao === "recusar" && !resposta) return { erro: "Para recusar, escreva o motivo para o colaborador." };
-  const supabase = await createClient();
+  const [sessao, supabase] = await Promise.all([getSessao(), createClient()]);
   const { error } = await supabase.rpc("ponto_decidir_justificativa", { p_id: id, p_decisao: decisao, p_resposta: resposta, p_motivo_fechado: motivoFechado });
-  if (error) return { erro: mensagemBanco(error, "Não foi possível decidir.") };
+  if (error) return recusaDoBanco(error, "Não foi possível decidir.", sessao.papel === "admin");
   revalidatePath("/ponto", "layout");
   return { ok: MENSAGEM_DECISAO[decisao] };
 }

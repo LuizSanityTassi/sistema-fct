@@ -1,21 +1,11 @@
 // Vendedor × funcionário: qual código do Trier é de quem (vendas_vendedor_vinculo) e a venda do próprio vendedor
 // ("Minhas vendas", pela função vendas_minhas, que só devolve os códigos ligados a quem está logado).
+import { dados, emLotes, lerTudo } from "@/lib/data/consulta";
 import { hojeNoBrasil, somarDias, vendedoresNoPeriodo } from "@/lib/data/vendas";
 import { createClient } from "@/lib/supabase/server";
 import { sugerirFuncionario, tokensNome, type Funcionario, type Sugestao } from "@/lib/vendas/vinculo-vendedor";
 
 const n = (v: unknown) => Number(v ?? 0) || 0;
-
-async function todas<T>(consulta: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
-  const out: T[] = [];
-  for (let de = 0; de < 20_000; de += 1000) {
-    const { data, error } = await consulta(de, de + 999);
-    if (error) throw new Error(error.message);
-    out.push(...(data ?? []));
-    if ((data ?? []).length < 1000) break;
-  }
-  return out;
-}
 
 export const DIAS_VENDEDORES = 60;
 
@@ -44,18 +34,18 @@ export async function vendedoresEFuncionarios() {
   const hoje = hojeNoBrasil();
   const [vendedores, vinculos, ativos, logins, filiais, semFicha] = await Promise.all([
     vendedoresNoPeriodo(somarDias(hoje, -DIAS_VENDEDORES), hoje),
-    todas((de, ate) => supabase.from("vendas_vendedor_vinculo").select("vendedor_codigo, employee_id, profile_id, vendedor_nome").order("vendedor_codigo").range(de, ate)),
-    todas((de, ate) => supabase.from("employees").select("id, nome, branch_id, status").neq("status", "desligado").order("nome").order("id").range(de, ate)),
-    todas((de, ate) => supabase.from("profiles").select("employee_id").eq("ativo", true).not("employee_id", "is", null).order("id").range(de, ate)),
-    todas((de, ate) => supabase.from("branches").select("id, codigo").order("codigo").range(de, ate)),
+    lerTudo((de, ate) => supabase.from("vendas_vendedor_vinculo").select("vendedor_codigo, employee_id, profile_id, vendedor_nome").order("vendedor_codigo").range(de, ate)),
+    lerTudo((de, ate) => supabase.from("employees").select("id, nome, branch_id, status").neq("status", "desligado").order("nome").order("id").range(de, ate)),
+    lerTudo((de, ate) => supabase.from("profiles").select("employee_id").eq("ativo", true).not("employee_id", "is", null).order("id").range(de, ate)),
+    lerTudo((de, ate) => supabase.from("branches").select("id, codigo").order("codigo").range(de, ate)),
     // logins ativos sem ficha no RH (ex.: usuário do comercial interno): também podem ter código de vendedor
-    todas((de, ate) => supabase.from("profiles").select("id, nome, email").eq("ativo", true).is("employee_id", null).neq("papel", "relogio").order("nome").order("id").range(de, ate)),
+    lerTudo((de, ate) => supabase.from("profiles").select("id, nome, email").eq("ativo", true).is("employee_id", null).neq("papel", "relogio").order("nome").order("id").range(de, ate)),
   ]);
   const codigoFilial = new Map(filiais.map((b) => [b.id, b.codigo]));
   const comLogin = new Set(logins.map((p) => p.employee_id));
   // ligados a quem já saiu (desligado) também aparecem
   const faltam = [...new Set(vinculos.flatMap((v) => (v.employee_id ? [v.employee_id] : [])))].filter((id) => !ativos.some((e) => e.id === id));
-  const desligados = faltam.length ? ((await supabase.from("employees").select("id, nome, branch_id, status").in("id", faltam)).data ?? []) : [];
+  const desligados = (await Promise.all(emLotes(faltam).map((ids) => dados(supabase.from("employees").select("id, nome, branch_id, status").in("id", ids))))).flat();
   const funcionarios = new Map<string, FuncionarioVinculo>(
     [...ativos, ...desligados].map((e) => [e.id, { id: e.id, nome: e.nome, filial: e.branch_id ? (codigoFilial.get(e.branch_id) ?? null) : null, status: e.status, temLogin: comLogin.has(e.id) }]),
   );
@@ -161,12 +151,12 @@ export type VendedorDaFilial = {
 export async function vendedoresDaFilial(branchId: string, de: string, ate: string, mesDosGrupos: string | null) {
   const supabase = await createClient();
   const [dias, equipeTele, grupos] = await Promise.all([
-    todas((a, b) =>
+    lerTudo((a, b) =>
       supabase.from("vendas_vendedor_dia").select("vendedor_codigo, vendedor_nome, data, venda, atendimentos, custo, tele_venda").eq("branch_id", branchId).gte("data", de).lte("data", ate).order("data").order("vendedor_codigo").range(a, b),
     ),
-    todas((a, b) => supabase.from("vendas_televendas_vendedores").select("vendedor_codigo").order("vendedor_codigo").range(a, b)),
+    lerTudo((a, b) => supabase.from("vendas_televendas_vendedores").select("vendedor_codigo").order("vendedor_codigo").range(a, b)),
     mesDosGrupos
-      ? todas((a, b) => supabase.from("vendas_vendedor_grupo_mes").select("vendedor_codigo, grupo_codigo, quantidade, venda, lido_ate").eq("branch_id", branchId).eq("mes", mesDosGrupos).order("vendedor_codigo").order("grupo_codigo").range(a, b))
+      ? lerTudo((a, b) => supabase.from("vendas_vendedor_grupo_mes").select("vendedor_codigo, grupo_codigo, quantidade, venda, lido_ate").eq("branch_id", branchId).eq("mes", mesDosGrupos).order("vendedor_codigo").order("grupo_codigo").range(a, b))
       : Promise.resolve([]),
   ]);
   const tele = new Set(equipeTele.map((t) => t.vendedor_codigo));

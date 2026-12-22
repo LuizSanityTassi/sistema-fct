@@ -23,6 +23,13 @@ export const RECURSOS = {
     desligado: "Qualquer computador com o relógio aberto ativa o leitor sozinho. O administrador confere depois, na tela do relógio.",
     antes: "Combinar com o RH e a TI quem atende a loja quando um computador é trocado.",
   },
+  ponto_espelho_congelado: {
+    area: "Ponto Eletrônico",
+    nome: "Espelho de mês fechado fica como estava",
+    ligado: "Espelho, folha e relatórios de um mês fechado mostram a cópia guardada no fechamento, mesmo que a jornada, um feriado ou o cadastro mude depois. Correção do administrador num mês fechado só aparece depois de reabrir e fechar de novo.",
+    desligado: "O espelho é calculado na hora com as jornadas e os feriados de hoje, também nos meses fechados. A tela avisa quando uma mudança alcança um mês fechado e quando o saldo calculado ficou diferente do lançado no banco de horas.",
+    antes: "Decidir com o RH se a folha já assinada deve ficar congelada. Os meses fechados antes desta versão do sistema não têm a cópia e continuam sendo calculados na hora.",
+  },
   retiradas_banco_so_depositos: {
     area: "Financeiro",
     nome: "Retiradas de caixa: com um banco escolhido, só os depósitos",
@@ -36,6 +43,13 @@ export const RECURSOS = {
     ligado: "Venda, custo ou devolução digitada à mão numa filial fica como está quando o robô do Trier grava o mês. As outras filiais recebem o número do Trier.",
     desligado: "O robô do Trier troca o que foi digitado em vendas, custo e devoluções do mês. O valor de antes fica guardado em Auditoria.",
     antes: "Decidir com o contador qual número vale quando os dois existem.",
+  },
+  anexo_so_quem_enviou: {
+    area: "Operações",
+    nome: "Sangria e comprovante de venda: só quem enviou o anexo pode apagar",
+    ligado: "Antes da conferência, o anexo só pode ser apagado por quem enviou, pelo financeiro ou pelo administrador.",
+    desligado: "Antes da conferência, qualquer pessoa da loja que pode anexar também pode apagar o anexo de um colega. A auditoria guarda quem apagou.",
+    antes: "Decidir se um colega da loja pode tirar o comprovante que outro enviou.",
   },
 } as const satisfies Record<string, DefinicaoRecurso>;
 

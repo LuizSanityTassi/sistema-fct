@@ -47,7 +47,7 @@ export function dataIso(v: unknown): string | null {
 }
 
 /** Número do Excel ou texto em português. Célula vazia volta null; texto que não dá para ler volta NaN, para virar aviso. */
-const numero = (v: unknown): number | null => (typeof v === "number" ? v : vazio(v) ? null : (lerNumero(String(v), { casas: null }) ?? Number.NaN));
+const numero = (v: unknown): number | null => (typeof v === "number" ? v : vazio(v) ? null : (lerNumero(String(v)) ?? Number.NaN));
 const citar = (v: unknown) => `“${String(v).trim().slice(0, 30)}”`;
 
 /** `matriz` = linhas da primeira aba (sheet_to_json com header: 1). */

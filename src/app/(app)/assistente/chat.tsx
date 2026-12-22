@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Plus, Send, Sparkles, Square } from "lucide-react";
+import { EntrarDeNovo } from "@/components/layout/entrar-de-novo";
 import { Button } from "@/components/ui/button";
 import { TextoIa } from "./texto-ia";
 
@@ -24,7 +25,7 @@ export function ChatAssistente({ conversaInicial, mensagensIniciais, sugestoes, 
   const [texto, setTexto] = React.useState("");
   const [enviando, setEnviando] = React.useState(false);
   const [status, setStatus] = React.useState<string | null>(null);
-  const [erro, setErro] = React.useState<string | null>(null);
+  const [erro, setErro] = React.useState<React.ReactNode>(null);
   const [aviso, setAviso] = React.useState<string | null>(null);
   const [gasto, setGasto] = React.useState(gastoHoje);
   const lista = React.useRef<HTMLDivElement>(null);
@@ -53,6 +54,17 @@ export function ChatAssistente({ conversaInicial, mensagensIniciais, sugestoes, 
     parar.current = controle;
     try {
       const r = await fetch("/api/assistente", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: limpa, conversa }), signal: controle.signal });
+      if (r.status === 401) {
+        // a pergunta não chegou a ser feita: volta para o campo
+        setMensagens((m) => m.slice(0, -1));
+        setTexto(limpa);
+        setErro(
+          <>
+            Seu login venceu. <EntrarDeNovo />
+          </>,
+        );
+        return;
+      }
       if (!r.ok || !r.body) {
         const corpo = await r.json().catch(() => null);
         throw new Error(corpo?.erro ?? "Não consegui responder agora. Tente de novo.");

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { EstadoPonto } from "@/lib/ponto/form";
+import { MotivoFechado } from "../_ui/motivo-fechado";
 
 type Decisao = "abonar" | "registrar" | "recusar";
 
@@ -72,11 +73,7 @@ export function DecidirJustificativa({ action, id, resumo, mesFechado }: Props) 
               <Campo id={`jresp-${id}`} label={decisao === "recusar" ? "Motivo da recusa" : "Observação (opcional)"} obrigatorio={decisao === "recusar"}>
                 <Input id={`jresp-${id}`} name="resposta" maxLength={500} placeholder={decisao === "recusar" ? "O colaborador vai ler esta resposta" : ""} />
               </Campo>
-              {mesFechado && (
-                <Campo id={`jfech-${id}`} label="Motivo da exceção (mês fechado)" obrigatorio dica="Só o administrador altera um mês fechado; o motivo vai para a auditoria.">
-                  <Input id={`jfech-${id}`} name="motivo_fechado" maxLength={300} />
-                </Campo>
-              )}
+              <MotivoFechado id={`jfech-${id}`} mesFechado={mesFechado} estado={estado} />
               <BotaoSalvar variant={decisao === "recusar" ? "destructive" : "default"} rotuloPendente="Salvando…">
                 {decisao ? TEXTO[decisao].botao : ""}
               </BotaoSalvar>

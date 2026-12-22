@@ -4,9 +4,37 @@ import { describe, expect, it, vi } from "vitest";
 
 const t = vi.hoisted(() => ({ recebidos: [] as FormData[] }));
 vi.mock("@/lib/arquivos/enviar", () => ({ enviarParaEntrada: async (a: File) => ({ caminho: `pessoa/x/${a.name}` }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
+vi.mock("@/app/(app)/sangrias/actions", () => ({}));
+vi.mock("@/app/(app)/comprovantes/actions", () => ({}));
 vi.mock("@/app/(app)/filiais/documentos-actions", () => ({ salvarDocumentoFilial: async (_: unknown, fd: FormData) => (t.recebidos.push(fd), { erro: "Outro campo errado" }) }));
 
+import { ComprovanteForm } from "@/app/(app)/comprovantes/novo/comprovante-form";
 import { DocumentoForm } from "@/app/(app)/filiais/[id]/documentos/[tipo]/documento-form";
+import { SangriaForm } from "@/app/(app)/sangrias/nova/sangria-form";
+
+const LOJAS = [{ id: "b1", codigo: "001", nome: "Loja 1", empresa: null, rede: null }];
+
+describe.each([
+  ["nova sangria", () => <SangriaForm lojas={LOJAS} contas={[]} hoje="2026-11-30" />, /^Valor/],
+  ["novo comprovante", () => <ComprovanteForm lojas={LOJAS} hoje="2026-11-30" />, /^Total da venda/],
+])("%s: o valor entendido aparece antes de gravar", (_, formulario, rotulo) => {
+  it.each([
+    ["48,21", "Vai ser gravado: R$ 48,21"],
+    ["2.500", "Vai ser gravado: R$ 2.500,00"],
+    ["48210", "Vai ser gravado: R$ 48.210,00"],
+    ["48,210", "Confira o valor: os centavos vão depois da vírgula, como em 48,21 ou 1.250,00."],
+    ["-5", "Confira o valor: os centavos vão depois da vírgula, como em 48,21 ou 1.250,00."],
+    ["0", undefined],
+    ["", undefined],
+  ])("“%s” → %s", (digitado, esperado) => {
+    render(formulario());
+    const campo = screen.getByLabelText(rotulo);
+    fireEvent.change(campo, { target: { value: digitado } });
+    const recado = document.getElementById(campo.getAttribute("aria-describedby") ?? "");
+    expect(recado?.textContent?.replace(/\s/g, " ")).toBe(esperado);
+  });
+});
 
 describe("formulário do alvará", () => {
   it("arquivo de 6 MB sai do formulário como referência, e o que foi digitado continua na tela depois de um erro", async () => {

@@ -4,10 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getSessao } from "@/lib/auth/session";
 import { administraPonto, lerUuid } from "@/lib/data/ponto";
+import { avisoSeAlcancaFechado } from "@/lib/data/ponto-fechados";
 import { minutosPrevistos } from "@/lib/ponto/calculo";
 import { lerHorario, mensagemBanco, texto, type EstadoPonto } from "@/lib/ponto/form";
 import { createClient } from "@/lib/supabase/server";
 import { ehData } from "@/lib/validacao/datas";
+
+const juntar = (...frases: string[]) => frases.filter(Boolean).join(" ");
 
 /** Cria ou altera um modelo de jornada com os dias. Só admin e RH. */
 export async function salvarJornada(id: string | null, _prev: EstadoPonto, fd: FormData): Promise<EstadoPonto> {
@@ -87,6 +90,8 @@ export async function salvarConfigFilial(_prev: EstadoPonto, fd: FormData): Prom
   const inicio = texto(fd, "inicio_controle");
   if (jornada && (!inicio || !ehData(inicio))) return { erro: "Informe a partir de quando a jornada padrão vale." };
   const supabase = await createClient();
+  const { data: antes, error: erroAntes } = await supabase.from("ponto_config_filial").select("jornada_padrao_id, inicio_controle").eq("branch_id", branch).maybeSingle();
+  if (erroAntes) return { erro: mensagemBanco(erroAntes) };
   const { error } = await supabase.from("ponto_config_filial").upsert({
     branch_id: branch,
     jornada_padrao_id: jornada,
@@ -97,7 +102,9 @@ export async function salvarConfigFilial(_prev: EstadoPonto, fd: FormData): Prom
   });
   if (error) return { erro: mensagemBanco(error) };
   revalidatePath("/ponto", "layout");
-  return { ok: "Configuração da filial salva." };
+  const mudou = (antes?.jornada_padrao_id ?? null) !== jornada || (!!jornada && antes?.inicio_controle !== inicio);
+  const desde = [antes?.jornada_padrao_id ? antes.inicio_controle : null, jornada ? inicio : null].filter((d) => !!d).sort()[0];
+  return { ok: juntar("Configuração da filial salva.", mudou && desde ? await avisoSeAlcancaFechado([{ desde, filial: branch }]) : "") };
 }
 
 /** Feriado nacional (sem filial) ou da filial. Só admin e RH. */
@@ -117,15 +124,19 @@ export async function salvarFeriado(_prev: EstadoPonto, fd: FormData): Promise<E
   const { error } = await supabase.from("ponto_feriados").insert({ data: data!, nome, abrangencia, branch_id: branch, created_by: sessao.id });
   if (error) return { erro: mensagemBanco(error) };
   revalidatePath("/ponto", "layout");
-  return { ok: `Feriado ${nome} cadastrado.` };
+  return { ok: juntar(`Feriado ${nome} cadastrado.`, await avisoSeAlcancaFechado([{ desde: data!, ate: data!, filial: branch }])) };
 }
 
-export async function removerFeriado(fd: FormData) {
+export async function removerFeriado(fd: FormData): Promise<EstadoPonto> {
   const sessao = await getSessao();
-  if (!administraPonto(sessao)) return;
+  if (!administraPonto(sessao)) return { erro: "Só Administrador e RH removem feriados." };
   const id = lerUuid(texto(fd, "id"));
-  if (!id) return;
+  if (!id) return { erro: "Este feriado não foi encontrado. Atualize a página." };
   const supabase = await createClient();
-  await supabase.from("ponto_feriados").delete().eq("id", id);
+  const { data, error } = await supabase.from("ponto_feriados").delete().eq("id", id).select("nome, data, branch_id");
+  if (error) return { erro: mensagemBanco(error, "Não foi possível remover o feriado.") };
+  const f = data[0];
+  if (!f) return { erro: "Este feriado já tinha sido removido. Atualize a página." };
   revalidatePath("/ponto", "layout");
+  return { ok: juntar(`Feriado ${f.nome} removido.`, await avisoSeAlcancaFechado([{ desde: f.data, ate: f.data, filial: f.branch_id }])) };
 }

@@ -29,7 +29,7 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/ponto
   const supabase = await createClient();
 
   const equipe = (await listarEquipe({ filial: filtros.filial, desligados: true })).filter((f) => (!f.data_desligamento || f.data_desligamento >= de) && (!f.data_admissao || f.data_admissao <= ate));
-  const [aps, fechs, pendentes] = await Promise.all([apurar(equipe, de, ate > hoje ? hoje : ate), listarFechamentos([`${mes}-01`]), listarAjustes({ status: "pendente", filial: filtros.filial, de, ate })]);
+  const [aps, fechs, pendentes] = await Promise.all([apurar(equipe, de, ate > hoje ? hoje : ate, { comoFechado: true }), listarFechamentos([`${mes}-01`]), listarAjustes({ status: "pendente", filial: filtros.filial, de, ate })]);
   const nomes = await nomesDePerfis(supabase, fechs.flatMap((f) => [f.fechado_por, f.reaberto_por]).filter(Boolean) as string[]);
 
   type Linha = { id: string; nome: string; funcionarios: number; inconsistencias: number; incompletos: number; faltas: number; extra: number; saldo: number; semJornada: number; pendentes: number };

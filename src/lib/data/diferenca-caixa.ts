@@ -1,6 +1,7 @@
 // Leituras da diferença de caixa (servidor). A RLS decide o que cada um vê: financeiro/admin tudo; colaborador,
 // responsável e gerente só as quebras do seu caixa ou da sua filial.
 import { cache } from "react";
+import { lerLista } from "@/lib/data/consulta";
 import { desdeOInicio, INICIO_OPERACAO } from "@/lib/operacao";
 import { createClient } from "@/lib/supabase/server";
 import { diasAtras, ehData, ehMes } from "@/lib/validacao/datas";
@@ -43,23 +44,22 @@ function aplicarSituacao<Q extends { eq: (c: string, v: string) => Q }>(consulta
 
 export async function listarCaixas(f: FiltrosCaixa) {
   const supabase = await createClient();
-  let consulta = supabase.from("caixa_diferencas").select(COLUNAS, { count: "exact" }).gte("dia", f.de).lte("dia", f.ate);
-  if (f.filial) consulta = consulta.eq("branch_id", f.filial);
-  consulta = aplicarSituacao(consulta, f.situacao);
-  if (f.q) {
-    const termo = f.q.replace(/[%_,().]/g, " ").trim();
-    if (/^\d+$/.test(termo)) consulta = consulta.or(`numero_caixa.eq.${termo},cod_operador.eq.${termo}`);
-    else if (termo) consulta = consulta.ilike("nome_operador", `%${termo}%`);
-  }
-  const de = (f.pagina - 1) * TAMANHO_PAGINA_CAIXA;
-  const { data, error, count } = await consulta
-    .order("dia", { ascending: false })
-    .order("branch_id")
-    .order("numero_caixa", { ascending: false })
-    .range(de, de + TAMANHO_PAGINA_CAIXA - 1);
-  if (error) throw new Error(error.message);
-  const total = count ?? 0;
-  return { itens: data ?? [], total, pagina: f.pagina, paginas: Math.max(1, Math.ceil(total / TAMANHO_PAGINA_CAIXA)) };
+  const { linhas: itens, ...lista } = await lerLista(
+    (de, ate) => {
+      let consulta = supabase.from("caixa_diferencas").select(COLUNAS, { count: "exact" }).gte("dia", f.de).lte("dia", f.ate);
+      if (f.filial) consulta = consulta.eq("branch_id", f.filial);
+      consulta = aplicarSituacao(consulta, f.situacao);
+      if (f.q) {
+        const termo = f.q.replace(/[%_,().]/g, " ").trim();
+        if (/^\d+$/.test(termo)) consulta = consulta.or(`numero_caixa.eq.${termo},cod_operador.eq.${termo}`);
+        else if (termo) consulta = consulta.ilike("nome_operador", `%${termo}%`);
+      }
+      return consulta.order("dia", { ascending: false }).order("branch_id").order("numero_caixa", { ascending: false }).order("id").range(de, ate);
+    },
+    f.pagina,
+    TAMANHO_PAGINA_CAIXA,
+  );
+  return { ...lista, itens };
 }
 
 /** Números do período (filial opcional), sem o filtro de situação: caixas, quebras por andamento, faltas e sobras. */

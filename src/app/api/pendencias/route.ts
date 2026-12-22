@@ -3,12 +3,12 @@ import { getSessao } from "@/lib/auth/session";
 import { carregarPendencias } from "@/lib/data/pendencias";
 import { createClient } from "@/lib/supabase/server";
 
-/** Avisos da pessoa ainda não lidos (fim do envio ao Omie). Se a leitura falhar, as pendências continuam aparecendo. */
+/** Avisos da pessoa ainda não lidos. null = não deu para ler: as pendências continuam aparecendo e o sino diz que faltaram os avisos. */
 async function avisosNaoLidos() {
   const supabase = await createClient();
   const { data, error } = await supabase.from("avisos").select("id, severidade, titulo, detalhe, href, created_at").is("lida_em", null).order("created_at", { ascending: false }).limit(20);
   if (error) console.error("[avisos]", error.message);
-  return data ?? [];
+  return error ? null : (data ?? []);
 }
 
 // Sino do cabeçalho: os avisos da pessoa, quantas pendências ela tem e as mais graves (mesma regra da central de pendências).

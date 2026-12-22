@@ -4,7 +4,11 @@
 // Colunas: COD_USUARIO;COD_UNIVEND;NOM_FANTASI;COD_VENDEDOR;NOM_USUARIO;COD_EXTERNO;QTD_VENDA_CLIENTE_FUNCIONARIO;
 // VAL_VENDA_CLIENTE_FUNCIONARIO;QTD_VENDA_CLIENTE_INATIVO;VAL_VENDA_CLIENTE_INATIVO;VAL_VINCULADO;QTD_TOTAVULSA;
 // QTD_TOTFIDELIZ;QTD_TOTVENDAS;PCT_FIDELIZADO;VAL_TOTFIDELIZ;VAL_TOTVENDA;VAL_RESGATE;VAL_CREDITOGERADO
+import type { RegraArquivo } from "@/lib/arquivos/regras";
 import { ehData } from "@/lib/validacao/datas";
+
+/** Um dia por arquivo cabe com folga: a tela e o servidor conferem a mesma regra. */
+export const CSV_CRM = { extensoes: [".csv"], maximo: 4 * 1024 * 1024 } as const satisfies RegraArquivo;
 
 export type LinhaCrm = {
   data: string;

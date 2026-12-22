@@ -11,6 +11,7 @@ import { Ponto } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MAX_CONTAS_NO_AVISO } from "@/lib/conciliacao/aviso-envio";
+import { codigoDaConta } from "@/lib/conciliacao/chave";
 import { conferirDuplicidade, type TituloOmie } from "@/lib/conciliacao/duplicidade";
 import type { ContaEnvio } from "@/lib/conciliacao/omie-envio";
 import { CATEGORIA_LABEL, proximoLote } from "@/lib/conciliacao/rotulos";
@@ -190,7 +191,7 @@ export function EnvioOmie({ conciliacaoId, contas, grupo, contagem, api, config,
         if (parar.current) return;
         // 2) separa: já está lá, vencida (a Omie pede vencimento a partir de hoje) ou nova
         const conferencia = conferirDuplicidade(
-          lista.map((c) => ({ chave: c.chave, codigo: c.chave.split("|")[0], barra: c.barra, doc: c.cnpj, venc: c.vencimento ? data(c.vencimento) : null, valor: c.valor })),
+          lista.map((c) => ({ chave: c.chave, codigo: codigoDaConta(c.chave), barra: c.barra, doc: c.cnpj, venc: c.vencimento ? data(c.vencimento) : null, valor: c.valor })),
           titulos,
         );
         const ja = conferencia.bloqueadas.filter((b) => b.tipo === "ja_na_omie" && b.codigoOmie).map((b) => ({ chave: b.chave, codigo: b.codigoOmie! }));

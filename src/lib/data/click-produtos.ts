@@ -2,6 +2,7 @@
 // mais recente do estoque por produto) e margem negativa / custo suspeito, mais vendidos (a venda do mês por produto).
 // Sem limite: paginadas no banco. A regra das tabelas click_* vale (gerente só a loja dele).
 import { createClient } from "@/lib/supabase/server";
+import { termoDeBusca } from "@/lib/validacao/parametros";
 
 export const ABAS_PRODUTOS = [
   { chave: "falta", rotulo: "Em falta", dica: "Zerados na loja com venda média (demanda) nos últimos 30 dias: o que deixa de vender." },
@@ -83,8 +84,6 @@ const n = (v: unknown) => {
   const x = Number(v ?? 0);
   return Number.isFinite(x) ? x : 0;
 };
-/** Busca sem os caracteres que quebram o filtro do PostgREST. */
-const limparBusca = (s: string) => s.replace(/[,()%*\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
 
 const COLS_FOTO =
   "filial, cdprod, ean, descricao, fabricante, linha, curva, comprador, qtd, estoque, demanda_un, demanda, perda, excesso, qtd_excesso, pendente, dias_parado, ult_venda, ult_entrada, zerado_visto_em, data_foto";
@@ -144,14 +143,15 @@ export const ehListaDaFoto = (aba: AbaProdutos) => aba === "falta" || aba === "p
 /** Uma página de uma lista (de = 0, 50, 100…) e o total de linhas da lista. */
 export async function listarProdutosClick(f: FiltroProdutos, de: number, ate: number): Promise<{ foto: ProdutoFoto[]; mes: ProdutoMes[]; total: number }> {
   const supabase = await createClient();
-  const busca = limparBusca(f.busca);
+  const busca = termoDeBusca(f.busca, 60);
+  const trecho = `%${busca.replace(/ /g, "%")}%`; // "2,5 mg" acha "2.5MG": o que foi tirado do texto vale qualquer coisa
   if (ehListaDaFoto(f.aba)) {
     let q = supabase.from("click_produtos").select(COLS_FOTO, { count: "exact" });
     if (f.filial !== null) q = q.eq("filial", f.filial);
     if (f.aba === "falta") q = q.lte("qtd", 0).gt("demanda_un", 0);
     else if (f.aba === "parados") q = q.gt("qtd", 0).gt("dias_parado", f.diasParado);
     else q = q.gt("excesso", 0);
-    if (busca) q = q.or(`descricao.ilike.%${busca}%,fabricante.ilike.%${busca}%,cdprod.eq.${busca},ean.eq.${busca}`);
+    if (busca) q = q.or(`descricao.ilike.${trecho},fabricante.ilike.${trecho},cdprod.eq.${busca},ean.eq.${busca}`);
     const o = f.ordem;
     if (f.aba === "falta") {
       if (o === "demanda") q = q.order("demanda", { ascending: false });
@@ -177,7 +177,7 @@ export async function listarProdutosClick(f: FiltroProdutos, de: number, ate: nu
     if (f.tipoMargem === "negativa") q = q.lt("margem", 0);
     else if (f.tipoMargem === "suspeito") q = q.gt("margem", 0);
   } else q = q.gt("venda", 0);
-  if (busca) q = q.or(`descricao.ilike.%${busca}%,fabricante.ilike.%${busca}%,cdprod.eq.${busca}`);
+  if (busca) q = q.or(`descricao.ilike.${trecho},fabricante.ilike.${trecho},cdprod.eq.${busca}`);
   const o = f.ordem;
   if (f.aba === "margem") {
     if (o === "venda") q = q.order("venda", { ascending: false });

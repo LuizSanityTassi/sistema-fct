@@ -13,11 +13,12 @@ export function formulario(campos: Record<string, string | Blob>) {
   return fd;
 }
 
-/** O que uma função do banco responde quando recusa ou falha (código do Postgres ou do PostgREST). */
+/** O que uma função do banco responde quando recusa ou falha (código do Postgres ou do PostgREST, e a dica que vai para a tela). */
 export class ErroDoBanco {
   constructor(
     readonly message: string,
     readonly code = "P0001",
+    readonly hint: string | null = null,
   ) {}
 }
 
@@ -36,10 +37,12 @@ type Pessoa = {
   rpc?: Record<string, (a: Linha) => unknown>;
   /** Colunas que o banco ainda não tem: a consulta que pede uma delas é recusada. */
   semColunas?: string[];
+  /** Tabelas que o banco ainda não tem. */
+  semTabelas?: string[];
 } & Omit<Opcoes, "rpc">;
 
 /** Quem está usando o portal e o que há no banco. Função que não está em `rpc` é função que o banco não tem (migração não aplicada). */
-export function entrar({ papel, adminSistema = false, bloqueios = [], telas = [], employeeId, tabelas = {}, rpc = {}, semColunas = [], ...opcoes }: Pessoa) {
+export function entrar({ papel, adminSistema = false, bloqueios = [], telas = [], employeeId, tabelas = {}, rpc = {}, semColunas = [], semTabelas = [], ...opcoes }: Pessoa) {
   const chamadas: { pela: "pessoa" | "servico"; funcao: string; valores: Linha }[] = [];
   const falso = supabaseFalso({
     ...opcoes,
@@ -50,6 +53,7 @@ export function entrar({ papel, adminSistema = false, bloqueios = [], telas = []
     }),
   });
   const from = (tabela: string) => {
+    if (semTabelas.includes(tabela)) return consultaRecusada({ message: `Could not find the table 'public.${tabela}' in the schema cache`, code: "PGRST205" });
     const consulta = falso.from(tabela);
     const select = consulta.select.bind(consulta);
     return Object.assign(consulta, {
@@ -69,7 +73,7 @@ export function entrar({ papel, adminSistema = false, bloqueios = [], telas = []
     rpc: (nome: string, args: Linha = {}) => {
       chamadas.push({ pela, funcao: nome, valores: args });
       const r = rpc[nome] ? rpc[nome](args) : new ErroDoBanco(`Could not find the function public.${nome} in the schema cache`, "PGRST202");
-      if (r instanceof ErroDoBanco) return Promise.resolve({ data: null, count: null, error: { message: r.message, code: r.code } });
+      if (r instanceof ErroDoBanco) return Promise.resolve({ data: null, count: null, error: { message: r.message, code: r.code, hint: r.hint } });
       return supabaseFalso({ rpc: { [nome]: () => r } }).rpc(nome, args);
     },
   });

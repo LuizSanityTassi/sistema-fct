@@ -2,13 +2,15 @@
 
 import * as React from "react";
 import { useActionState } from "react";
-import { Camera, Check, Crosshair, LocateFixed, MapPin, Search } from "lucide-react";
+import { Check, Crosshair, LocateFixed, MapPin, Search } from "lucide-react";
 import { AvisoAtencao, AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { CampoArquivo } from "@/components/form/campo-arquivo";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { reduzirFoto } from "@/lib/caixa/foto";
 import { BUSCAS_EMPRESAS, PAGINAS_POR_BUSCA } from "@/lib/micromarketing/google";
-import { ETAPAS, ORDEM_ETAPAS, RESULTADOS, type Resultado } from "@/lib/micromarketing/regras";
+import { ETAPAS, FOTO_VISITA, ORDEM_ETAPAS, RESULTADOS, type Resultado } from "@/lib/micromarketing/regras";
 import { apagarEmpresa, apagarVisita, buscarEmpresasGoogle, registrarVisita, salvarEmpresa, salvarLocalLoja, salvarMeta, type EstadoMkt } from "./actions";
 
 type Posicao = { lat: number; lng: number; precisao: number };
@@ -25,29 +27,10 @@ function pegarPosicao(): Promise<Posicao> {
   });
 }
 
-/** Diminui a foto no próprio celular (até 1600 px, JPG): sobe rápido e ocupa pouco. */
-async function reduzirFoto(arquivo: File): Promise<File> {
-  try {
-    const bmp = await createImageBitmap(arquivo);
-    const escala = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bmp.width * escala);
-    canvas.height = Math.round(bmp.height * escala);
-    canvas.getContext("2d")?.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.82));
-    return blob ? new File([blob], "visita.jpg", { type: "image/jpeg" }) : arquivo;
-  } catch {
-    return arquivo;
-  }
-}
-
-const enviarSemLimpar = (enviar: (fd: FormData) => void, antes?: (fd: FormData) => Promise<void>) => (e: React.FormEvent<HTMLFormElement>) => {
+const enviarSemLimpar = (enviar: (fd: FormData) => void) => (e: React.FormEvent<HTMLFormElement>) => {
   e.preventDefault();
   const fd = new FormData(e.currentTarget);
-  void (async () => {
-    if (antes) await antes(fd);
-    React.startTransition(() => enviar(fd));
-  })();
+  React.startTransition(() => enviar(fd));
 };
 
 function Mensagens({ estado }: { estado: EstadoMkt }) {
@@ -266,7 +249,6 @@ export function VisitaForm({ empresaId, hoje }: { empresaId: string; hoje: strin
   const [resultado, setResultado] = React.useState<Resultado>("apresentou");
   const [pos, setPos] = React.useState<Posicao | null>(null);
   const [gpsMsg, setGpsMsg] = React.useState("Pegando a localização…");
-  const [nomeFoto, setNomeFoto] = React.useState("");
   const form = React.useRef<HTMLFormElement>(null);
   const e = estado.erros ?? {};
   const atualizarGps = React.useCallback(() => {
@@ -296,22 +278,18 @@ export function VisitaForm({ empresaId, hoje }: { empresaId: string; hoje: strin
       vivo = false;
     };
   }, []);
-  // visita lançada: limpa o formulário (o nome da foto ajusta já no render; o reset do form é no DOM)
+  // visita lançada: limpa o formulário (o campo da foto recomeça já no render; o reset do form é no DOM)
   const [estadoVisto, setEstadoVisto] = React.useState(estado);
+  const [lancadas, setLancadas] = React.useState(0);
   if (estado !== estadoVisto) {
     setEstadoVisto(estado);
-    if (estado.ok) setNomeFoto("");
+    if (estado.ok) setLancadas(lancadas + 1);
   }
   React.useEffect(() => {
     if (estado.ok) form.current?.reset();
   }, [estado]);
-  const antes = async (fd: FormData) => {
-    const f = fd.get("foto");
-    if (f instanceof File && f.size > 0) fd.set("foto", await reduzirFoto(f));
-    else fd.delete("foto");
-  };
   return (
-    <form ref={form} onSubmit={enviarSemLimpar(enviar, antes)} className="space-y-4">
+    <form ref={form} onSubmit={enviarSemLimpar(enviar)} className="space-y-4">
       <input type="hidden" name="empresa_id" value={empresaId} />
       <input type="hidden" name="resultado" value={resultado} />
       {pos && (
@@ -352,12 +330,8 @@ export function VisitaForm({ empresaId, hoje }: { empresaId: string; hoje: strin
         <Campo id="vis-obs" label="Como foi" className="sm:col-span-2 lg:col-span-3">
           <Input id="vis-obs" name="observacao" maxLength={1000} placeholder="o que conversaram, condições, objeções…" />
         </Campo>
-        <Campo id="vis-foto" label="Foto" erro={e.foto} dica={nomeFoto || "Fachada ou a conversa (opcional)."}>
-          <label className="flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed px-3 text-sm hover:bg-muted">
-            <Camera className="size-4" aria-hidden />
-            {nomeFoto ? "Trocar foto" : "Tirar / escolher"}
-            <input id="vis-foto" name="foto" type="file" accept="image/*" capture="environment" className="sr-only" onChange={(ev) => setNomeFoto(ev.target.files?.[0]?.name ?? "")} />
-          </label>
+        <Campo id="vis-foto" label="Foto" erro={e.foto} dica="Fachada ou a conversa (opcional).">
+          <CampoArquivo key={lancadas} id="vis-foto" name="foto" regra={FOTO_VISITA} preparar={reduzirFoto} capture="environment" aria-invalid={!!e.foto} />
         </Campo>
       </div>
       <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

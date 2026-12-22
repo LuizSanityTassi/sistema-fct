@@ -162,6 +162,12 @@ describe("ações dos comprovantes", () => {
     expect(banco.gravou()).toEqual([]);
   });
 
+  it("centavos com três casas não são gravados: a pessoa corrige", async () => {
+    const banco = usar([]);
+    expect((await cadastrarComprovante({}, formulario({ ...novo, valor: "48,210" }))).erros).toHaveProperty("valor");
+    expect(banco.gravou()).toEqual([]);
+  });
+
   it("sem conseguir ver se já existe um igual, não cadastra outro", async () => {
     const banco = usar([venda(1)], cai("venda_comprovantes"));
     const r = await cadastrarComprovante({}, formulario(novo));

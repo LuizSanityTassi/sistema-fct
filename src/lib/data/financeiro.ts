@@ -272,8 +272,9 @@ export async function listarLotes(limite = 50) {
   const ids = [...new Set(data.map((l) => l.created_by).filter((v): v is string => !!v))];
   const nomes = new Map<string, string>();
   if (ids.length) {
-    const { data: perfis } = await supabase.from("profiles").select("id, nome").in("id", ids);
-    for (const p of perfis ?? []) nomes.set(p.id, p.nome);
+    const { data: perfis, error: erroNosNomes } = await supabase.from("profiles").select("id, nome").in("id", ids);
+    if (erroNosNomes) throw erroNosNomes;
+    for (const p of perfis) nomes.set(p.id, p.nome);
   }
   return data
     .filter((l): l is typeof l & { lote_id: string; origem: FinOrigem; criado_em: string; qtd: number; total: number; de: string; ate: string; unidades: number } => !!l.lote_id && !!l.origem && !!l.criado_em)

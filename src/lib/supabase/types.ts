@@ -999,6 +999,7 @@ export type Database = {
           grupo: string | null
           motivo_desfazer: string | null
           omie_codigo: string | null
+          outras_chaves: string[]
           valor: number | null
           vencimento: string | null
           via: string
@@ -1018,6 +1019,7 @@ export type Database = {
           grupo?: string | null
           motivo_desfazer?: string | null
           omie_codigo?: string | null
+          outras_chaves?: string[]
           valor?: number | null
           vencimento?: string | null
           via?: string
@@ -1037,6 +1039,7 @@ export type Database = {
           grupo?: string | null
           motivo_desfazer?: string | null
           omie_codigo?: string | null
+          outras_chaves?: string[]
           valor?: number | null
           vencimento?: string | null
           via?: string
@@ -3207,6 +3210,45 @@ export type Database = {
             columns: ["jornada_padrao_id"]
             isOneToOne: false
             referencedRelation: "ponto_jornadas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ponto_fechamento_espelhos: {
+        Row: {
+          competencia: string
+          dados: Json
+          employee_id: string
+          fechamento_id: string
+          gravado_em: string
+        }
+        Insert: {
+          competencia: string
+          dados: Json
+          employee_id: string
+          fechamento_id: string
+          gravado_em?: string
+        }
+        Update: {
+          competencia?: string
+          dados?: Json
+          employee_id?: string
+          fechamento_id?: string
+          gravado_em?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ponto_fechamento_espelhos_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ponto_fechamento_espelhos_fechamento_id_fkey"
+            columns: ["fechamento_id"]
+            isOneToOne: false
+            referencedRelation: "ponto_fechamentos"
             referencedColumns: ["id"]
           },
         ]
@@ -9750,6 +9792,7 @@ export type Database = {
         Args: {
           p_branch: string
           p_competencia: string
+          p_espelhos?: Json
           p_resumo: Json
           p_saldos: Json
         }
@@ -9863,6 +9906,7 @@ export type Database = {
       ponto_leitor_conferir: { Args: { p_leitor: string }; Returns: undefined }
       recursos_ligados: { Args: never; Returns: string[] }
       robo_execucao_abrir: { Args: { p_rotina: string }; Returns: string }
+      esc_publicar: { Args: { p_id: string; p_continua: boolean; p_lida_em: string }; Returns: string | null }
       equipamentos_resumo: { Args: { p_filial?: string; p_funcionario?: string; p_id?: string }; Returns: { id: string; branch_id: string; unidade_codigo: string; unidade_nome: string; tipo: string; descricao: string; patrimonio: string | null; numero_serie: string | null; status: Database["public"]["Enums"]["it_asset_status"]; garantia_ate: string | null; responsavel_employee_id: string | null }[] }
       chamado_equipamento: { Args: { p_chamado: string }; Returns: { id: string; tipo: string; descricao: string; patrimonio: string | null; status: Database["public"]["Enums"]["it_asset_status"]; garantia_ate: string | null }[] }
       robo_saude: { Args: never; Returns: { rotina: string; ultima_em: string; ultima_situacao: string; ultimo_resumo: string | null; ultimo_sucesso_em: string | null; falhas_seguidas: number; rodadas_7d: number; falhas_7d: number }[] }
@@ -10237,6 +10281,10 @@ export type Database = {
         }[]
       }
       compras_pode_escrever: { Args: never; Returns: boolean }
+      conc_pendencias_dos_codigos: {
+        Args: { p_codigos: string[] }
+        Returns: Database["public"]["Tables"]["conc_pendencias"]["Row"][]
+      }
       conc_boletos_da_raiz: {
         Args: { p_raizes: string[] }
         Returns: {

@@ -66,7 +66,7 @@ export async function montarRelatorioPonto(sessao: Sessao, p: ParamsRelatorioPon
     });
     return { titulo, relatorios: [relatorioMarcacoes(new Map(funcs.map((f) => [f.id, f])), ms, periodo)], funcionarios: funcs.length };
   }
-  const aps = await apurar(funcs, de, ate);
+  const aps = await apurar(funcs, de, ate, { comoFechado: true });
   if (p.relatorio === "espelho") return { titulo, relatorios: aps.map((a) => relatorioEspelho(a, periodo)), funcionarios: funcs.length };
   if (p.relatorio === "horas") return { titulo, relatorios: [relatorioHoras(aps, periodo)], funcionarios: funcs.length };
   return { titulo, relatorios: [relatorioDias(aps, periodo, p.relatorio)], funcionarios: funcs.length };

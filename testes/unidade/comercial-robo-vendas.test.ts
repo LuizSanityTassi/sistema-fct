@@ -55,6 +55,8 @@ const MEDIDAS = ["Qtd. Vendas", "Qtd. Itens", "Qtd. Unidades", "Valor Bruto", "V
 /** Vendas por data de uma filial, com a venda líquida informada. */
 const porFilial = (venda: unknown) => excel([["", "TOTAL VENDAS"], ...MEDIDAS.map((x) => [x, null]), ["FILIAL: 1 F001 - LOJA"], ["TOTAL FILIAL:"], ...MEDIDAS.map((x) => [x, x === "Valor Líquido" ? venda : 1])]);
 const CORTADO = excel([["o relatório veio pela metade"]]);
+/** Receita do mês fechado (Vendas Produtos) de uma filial. */
+const RECEITA = excel([["Data", "Total Vlr. Vend.", "Total Vlr. Custo"], ["Filial:", 1, "F001 - LOJA"], ["05/11/2026", 100, 60], ["Total Filial", 100, 60], ["Total Geral", 100, 60]]);
 
 let coletas: Linha[] = [];
 let vendas: Linha[] = [];
@@ -282,6 +284,29 @@ describe("buscar do Trier em várias rodadas", () => {
   });
 });
 
+describe("DRE: valores que não eram do Trier", () => {
+  const com = (gravado: Linha, coletadas: Linha[] = []) => (montar({ tabelas: { vendas_coletas: coletadas }, rpc: { dre_receita_trier_gravar: () => ({ linhas: 1, ...gravado }) } }), (t.trier = () => ({ xlsx: RECEITA })));
+  const buscar = () => {
+    const fd = new FormData();
+    for (const [k, v] of [["de", "2026-11-01"], ["ate", "2026-11-30"], ["relatorio", "receita"]]) fd.append(k, v);
+    return buscarVendasAgora({}, fd);
+  };
+  const TROCA = "Venda e custo de 11/2026 na DRE: 3 valores que já estavam lançados (digitados, do Omie ou da planilha) foram trocados pelos do Trier; os de antes estão em Auditoria.";
+
+  it("a busca pela tela diz quantos foram trocados e quantos ficaram; sem a migração 0330, nada muda", async () => {
+    com({ trocados: 3, mantidos: 0 });
+    expect(await buscar()).toMatchObject({ ok: "1 relatório(s) guardado(s) e lido(s). Pronto.", avisos: [TROCA] });
+    com({ trocados: 0, mantidos: 1 });
+    expect((await buscar()).avisos).toEqual(["Venda e custo de 11/2026 na DRE: 1 valor digitado ficou como estava."]);
+    com({});
+    expect((await buscar()).avisos).toEqual([]);
+  });
+  it("ler de novo o Excel guardado também diz", async () => {
+    com({ trocados: 3 }, [{ relatorio: "receita", de: "2026-11-01", ate: "2026-11-30", arquivo_b64: RECEITA.toString("base64") }]);
+    expect(await relerVendas({}, new FormData())).toMatchObject({ ok: "1 de 1 busca(s) lida(s). Pronto.", avisos: [TROCA] });
+  });
+});
+
 describe("registro das rodadas", () => {
   const rodar = async (rota: (r: Request) => Promise<Response>) => {
     const r = await rota(new Request("https://portal.teste/api/cron/x", { headers: { authorization: `Bearer ${SEGREDO}` } }));
@@ -299,6 +324,12 @@ describe("registro das rodadas", () => {
     expect(rodadas.map((r) => [r.rotina, r.situacao])).toEqual([["vendas-hoje", "ok"], ["vendas-hoje", "parcial"], ["vendas-hoje", "erro"]]);
     expect(rodadas[1].resumo).toMatch(/grupos: o Trier não respondeu/);
     expect(rodadas[2].resumo).toMatch(/recusou o usuário/);
+  });
+  it("vendas de hoje: valor da DRE trocado na madrugada do dia 1º aparece no resumo da rodada", async () => {
+    montar({ rpc: { dre_receita_trier_gravar: () => ({ linhas: 1, trocados: 1 }) } });
+    t.trier = (p) => (p.relatorio === "receita" && p.de === "2026-11-01" ? { xlsx: RECEITA } : { semMovimento: true });
+    await rodar(rotaHoje);
+    expect(rodadas[0]).toMatchObject({ situacao: "ok", resumo: expect.stringMatching(/Venda e custo de 11\/2026 na DRE: 1 valor que já estava lançado .* foi trocado pelo do Trier; o de antes está em Auditoria\.$/) });
   });
   it("vendas fechadas: nenhum relatório ter vindo é erro, e o robô da Vercel recebe 500 quando não entra", async () => {
     montar();

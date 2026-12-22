@@ -10,7 +10,7 @@ import { coletarVendas, ehRelatorioVendas, naoTentados, ontemNoBrasil, pedidosDo
 import { relerColetas } from "@/lib/vendas/leitura";
 
 /** A busca em andamento, de uma rodada para a outra: o que foi pedido, quando começou e o que já deu. */
-type BuscaEmCurso = { pedido: string; desde: string; lidos: number; vazios: number; erros: number; avisos: string[] };
+type BuscaEmCurso = { pedido: string; desde: string; lidos: number; vazios: number; erros: number; avisos: string[]; trocas: string[] };
 export type EstadoBuscaVendas = { erro?: string; ok?: string; avisos?: string[]; restantes?: number; rodada?: number; busca?: BuscaEmCurso };
 
 const DIAS_MAX = 800;
@@ -59,8 +59,9 @@ export async function buscarVendasAgora(prev: EstadoBuscaVendas, fd: FormData): 
     vazios: (emCurso?.vazios ?? 0) + r.vazios,
     erros: (emCurso?.erros ?? 0) + r.erros.length,
     avisos: [...(emCurso?.avisos ?? []), ...r.erros.map((e) => `${e.relatorio} ${e.de}${e.de !== e.ate ? ` a ${e.ate}` : ""}: ${e.erro}`)].slice(0, 8),
+    trocas: [...(emCurso?.trocas ?? []), ...r.avisos],
   };
-  const avisos = busca.erros > busca.avisos.length ? [...busca.avisos, `… e mais ${busca.erros - busca.avisos.length} erro(s).`] : busca.avisos;
+  const avisos = [...busca.trocas, ...busca.avisos, ...(busca.erros > busca.avisos.length ? [`… e mais ${busca.erros - busca.avisos.length} erro(s).`] : [])];
   const parou = r.restantes.length > 0 && r.ok + r.vazios === 0;
   if (parou) return { erro: "O Trier não devolveu nenhum relatório nesta rodada.", avisos };
   const fim = busca.erros ? ` Terminou, mas ${busca.erros} não deu certo: veja abaixo.` : " Pronto.";
@@ -87,7 +88,7 @@ export async function relerVendas(prev: EstadoReler, fd: FormData): Promise<Esta
     revalidatePath("/vendas/robo");
     if (!r.total) return { ok: depoisDe ? "Pronto: não faltava mais nada." : todas ? "Não há Excel guardado para ler de novo." : "Nada para ler: tudo que foi buscado já está lido." };
     const fim = r.faltam ? ` O tempo acabou e faltam ${r.faltam}: clique de novo para continuar de onde parou.` : r.erros.length ? "" : " Pronto.";
-    return { ok: `${r.lidas} de ${r.total} busca(s) lida(s).${fim}`, avisos: r.erros.slice(0, 8), ...(r.parou && { parou: { todas, ...r.parou } }) };
+    return { ok: `${r.lidas} de ${r.total} busca(s) lida(s).${fim}`, avisos: [...r.avisos, ...r.erros.slice(0, 8)], ...(r.parou && { parou: { todas, ...r.parou } }) };
   } catch (e) {
     return { erro: e instanceof Error ? e.message : String(e) };
   }

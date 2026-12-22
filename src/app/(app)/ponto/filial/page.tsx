@@ -114,7 +114,7 @@ export default async function PontoFilialPage({ searchParams }: PageProps<"/pont
   const p = lerParamsPontoFilial(sp, sessao);
   const filial = filiais.find((f) => f.id === p.filial) ?? (filiais.length === 1 ? filiais[0] : undefined);
   const colaboradores = filial ? (await colaboradoresDaFolha(filial.id, p.de)).filter((f) => !f.data_admissao || f.data_admissao <= p.ate) : [];
-  const [aps, fechamentos] = colaboradores.length ? await Promise.all([apurar(colaboradores, p.de, p.ate), listarFechamentos(competenciasDoPeriodo(p.de, p.ate))]) : [[] as ApuracaoFunc[], []];
+  const [aps, fechamentos] = colaboradores.length ? await Promise.all([apurar(colaboradores, p.de, p.ate, { comoFechado: true }), listarFechamentos(competenciasDoPeriodo(p.de, p.ate))]) : [[] as ApuracaoFunc[], []];
   const fechado = filial ? fechamentos.filter((f) => f.branch_id === filial.id && f.status === "fechado") : [];
   const dias = intervaloDias(p.de, p.ate);
   const at = atalhosPeriodo(p.de);

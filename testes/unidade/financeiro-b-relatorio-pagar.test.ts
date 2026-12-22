@@ -21,9 +21,10 @@ describe("valores do relatório do Omie", () => {
   });
 
   it("valor que não dá para ler fica de fora com aviso, e não some calado", () => {
-    const r = relatorio([-100, "1.23.4", null, 0, "#N/D"], -100);
+    // "-1,234" pode ser mil duzentos e trinta e quatro ou um e pouco: não adivinha
+    const r = relatorio([-100, "1.23.4", null, 0, "#N/D", "-1,234"], -100);
     expect(valores(r)).toEqual([100]);
-    expect(r.avisos).toEqual(["2 contas ficaram de fora porque não entendi o valor: linha 4 (“1.23.4”) e linha 7 (“#N/D”)."]);
+    expect(r.avisos).toEqual(["3 contas ficaram de fora porque não entendi o valor: linha 4 (“1.23.4”), linha 7 (“#N/D”) e linha 8 (“-1,234”)."]);
   });
 
   it("muitos valores ilegíveis viram um aviso só", () => {

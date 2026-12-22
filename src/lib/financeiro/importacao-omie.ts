@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import * as XLSX from "xlsx";
 import { registrarAuditoria } from "@/lib/auditoria";
+import { dados } from "@/lib/data/consulta";
 import type { Database } from "@/lib/supabase/types";
 import { pluralizar } from "@/lib/formatos";
 import { ehData } from "@/lib/validacao/datas";
@@ -225,13 +226,12 @@ export type Analise = {
 
 /** Classifica cada item: novo / repetido no arquivo / já no banco / mês fechado / inválido. Não grava nada. */
 export async function analisarImportacao(supabase: Cliente, itens: ItemImportado[], admin: boolean): Promise<Analise> {
-  const [{ data: cats, error: eCat }, { data: fechados }, { data: travados }] = await Promise.all([
-    supabase.from("fin_categorias").select("id, tipo, grupo, nome, ativo"),
-    supabase.from("fin_meses_fechados").select("competencia"),
-    supabase.from("contabil_meses_travados").select("competencia"),
+  const [cats, fechados, travados] = await Promise.all([
+    dados(supabase.from("fin_categorias").select("id, tipo, grupo, nome, ativo")),
+    dados(supabase.from("fin_meses_fechados").select("competencia")),
+    dados(supabase.from("contabil_meses_travados").select("competencia")),
   ]);
-  if (eCat) throw new Error(eCat.message);
-  const categorias = (cats ?? []) as Categoria[];
+  const categorias = cats as Categoria[];
   const porChave = new Map<string, Categoria>();
   const porNome = new Map<string, Categoria>();
   for (const c of categorias) {
@@ -239,9 +239,9 @@ export async function analisarImportacao(supabase: Cliente, itens: ItemImportado
     const k = `${c.tipo}|${norm(c.nome)}`;
     if (!porNome.has(k) || (!porNome.get(k)!.ativo && c.ativo)) porNome.set(k, c);
   }
-  const mesesFechados = new Set((fechados ?? []).map((m) => m.competencia.trim()));
+  const mesesFechados = new Set(fechados.map((m) => m.competencia.trim()));
   // travado pelo contador: nem o administrador lança (o banco recusa)
-  const mesesTravados = new Set((travados ?? []).map((m) => m.competencia.slice(0, 7)));
+  const mesesTravados = new Set(travados.map((m) => m.competencia.slice(0, 7)));
 
   // lançamentos já existentes no período (para a proteção anti-duplicidade)
   const existentes = new Set<string>();

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => "/conciliacao/1" }));
 
+import { ChatAssistente } from "@/app/(app)/assistente/chat";
 import { EnvioOmie } from "@/app/(app)/conciliacao/[id]/envio-omie";
 
 type Props = ComponentProps<typeof EnvioOmie>;
@@ -36,5 +37,16 @@ describe("login que vence com a tela aberta", () => {
     expect(chamadas.filter((c) => c === "/api/conciliacao/omie-existentes")).toHaveLength(1);
     expect(screen.getByText(/Seu login venceu/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Entrar de novo" }).getAttribute("href")).toMatch(/^\/login\?voltar=/);
+  });
+
+  it("assistente: diz que o login venceu, leva para entrar de novo e devolve a pergunta ao campo", async () => {
+    render(<ChatAssistente conversaInicial={null} mensagensIniciais={[]} sugestoes={[]} gastoHoje={0} limiteDia={1} maxCaracteres={500} />);
+    const campo = screen.getByRole("textbox", { name: "Sua pergunta" }) as HTMLTextAreaElement;
+    fireEvent.change(campo, { target: { value: "Quanto vendeu ontem?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    await passar(0);
+    expect(screen.getByRole("alert").textContent).toMatch(/Seu login venceu/);
+    expect(screen.getByRole("link", { name: "Entrar de novo" }).getAttribute("href")).toMatch(/^\/login\?voltar=/);
+    expect(campo.value).toBe("Quanto vendeu ontem?");
   });
 });
