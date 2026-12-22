@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { infoDaTela, perfisQueAbrem, ROTA_VALIDA } from "@/lib/acesso/pedidos";
 import { getSessao } from "@/lib/auth/session";
 import { formatarDataHora } from "@/lib/formatos";
-import { PAPEL_LABEL } from "@/lib/roles";
+import { rotuloCargo } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { pedirAcesso } from "./actions";
 import { PedirAcessoForm } from "./pedir-acesso-form";
@@ -44,7 +44,7 @@ export default async function SemAcessoPage({ searchParams }: PageProps<"/sem-ac
         <>
           <h1 className="mt-6 text-2xl text-balance">Você não tem acesso a {info?.tela ?? "esta tela"}</h1>
           <p className="mt-2 text-sm text-balance text-muted-foreground">
-            Seu perfil ({PAPEL_LABEL[sessao.papel]}) não abre esta tela{perfis ? `. Quem usa: ${perfis}` : ""}. Se você precisa dela no seu trabalho, peça ao administrador.
+            Seu perfil ({rotuloCargo(sessao.cargo, sessao.adminSistema, sessao.equipeManutencao)}) não abre esta tela{perfis ? `. Quem usa: ${perfis}` : ""}. Se você precisa dela no seu trabalho, peça ao administrador.
           </p>
 
           <div className="mt-8 rounded-xl border bg-card p-5 text-left">

@@ -244,7 +244,7 @@ export function UsuarioForm({ action, unidades, regionais = [], modo, valores, e
               </span>
             </label>
           )}
-          {papel !== "admin" && papel !== "manutencao" && papel !== "relogio" && (
+          {papel !== "admin" && !ehCargoAdmin(papel) && papel !== "manutencao" && papel !== "relogio" && (
             <label className="flex items-start gap-2.5 rounded-lg border bg-muted/30 p-3 text-sm sm:col-span-2">
               <input type="checkbox" name="equipe_manutencao" defaultChecked={valores.equipeManutencao ?? false} className="mt-0.5 size-4" />
               <span>

@@ -82,8 +82,8 @@ if (process.env.FCT_ACCESS_TOKEN && process.env.FCT_REFRESH_TOKEN) {
   if (erroLogin) falhar(`Login falhou: ${erroLogin.message}`);
   uid = login.user.id;
 }
-const { data: perfil } = await supabase.from("profiles").select("nome, papel").eq("id", uid).maybeSingle();
-if (perfil?.papel !== "admin") falhar(`O usuário ${email} não é administrador (papel: ${perfil?.papel ?? "?"}). A migração cria unidades, então precisa de admin.`);
+const { data: perfil } = await supabase.from("profiles").select("nome, papel, admin_sistema").eq("id", uid).maybeSingle();
+if (perfil?.papel !== "admin" && !perfil?.admin_sistema) falhar(`O usuário ${email} não é administrador (papel: ${perfil?.papel ?? "?"}). A migração cria unidades, então precisa de admin.`);
 log(`✔ Logado como ${perfil.nome} (admin)`);
 
 // ---------- legado ----------

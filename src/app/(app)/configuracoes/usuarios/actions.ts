@@ -465,6 +465,7 @@ export async function excluirUsuario(id: string, _prev: EstadoExclusao, fd: Form
   redirect("/configuracoes/usuarios?excluido=1");
 }
 
+/** Administrador (e os cargos que valem como ele) não tem o subcargo Equipe de manutenção. */
 function podeTerEquipeManutencao(papel: string) {
-  return papel !== "admin" && papel !== "manutencao" && papel !== "relogio";
+  return papel !== "admin" && !ehCargoAdmin(papel) && papel !== "manutencao" && papel !== "relogio";
 }

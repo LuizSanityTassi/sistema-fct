@@ -17,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { STATUS_CHAMADO_LABEL, type StatusChamado } from "@/lib/chamados/rotulos";
 import { ACCEPT_ARQUIVO } from "@/lib/rh/arquivos";
+import { PAPEL_LABEL, type AppRole } from "@/lib/roles";
 import type { EstadoChamado } from "./actions";
 
 type Acao = (prev: EstadoChamado, fd: FormData) => Promise<EstadoChamado>;
@@ -122,7 +123,7 @@ export function AtribuirChamado({
   responsavelAtual,
 }: {
   action: Acao;
-  atendentes: { id: string; nome: string; papel: string }[];
+  atendentes: { id: string; nome: string; papel: AppRole }[];
   responsavelAtual: string | null;
 }) {
   const [estado, formAction] = useActionState(action, {});
@@ -137,7 +138,7 @@ export function AtribuirChamado({
             <option value="">Escolher…</option>
             {atendentes.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.nome} ({a.papel})
+                {a.nome} ({PAPEL_LABEL[a.papel]})
               </option>
             ))}
           </SelectNativo>
