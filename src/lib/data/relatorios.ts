@@ -1,11 +1,16 @@
 import type { Sessao } from "@/lib/auth/session";
-import { CATEGORIA_CHAMADO_LABEL, type CategoriaChamado } from "@/lib/chamados/rotulos";
+import { CATEGORIA_CHAMADO_LABEL, type CategoriaChamado, type StatusChamado } from "@/lib/chamados/rotulos";
+import { ehUrgente, naSituacao, STATUS_EM_ABERTO, type LinhaChamado } from "@/lib/chamados/situacoes";
+import { lerTudo } from "@/lib/data/consulta";
 import { ehUuid } from "@/lib/data/filiais";
+import { formatarData } from "@/lib/formatos";
+import { asoDoFuncionario, ORDEM_ASO, type SituacaoAso } from "@/lib/rh/aso";
 import { competenciaAtual, competenciaValida } from "@/lib/rh/competencia";
-import { ASO_TIPO_LABEL, situacaoAso, STATUS_LABEL } from "@/lib/rh/rotulos";
+import { ASO_TIPO_LABEL, STATUS_LABEL, type TipoAso } from "@/lib/rh/rotulos";
 import type { Linha, Relatorio } from "@/lib/relatorios/csv";
 import { createClient } from "@/lib/supabase/server";
-import { ehData, hojeBrasil } from "@/lib/validacao/datas";
+import { hojeBrasil, lerPeriodo, limitesDoPeriodo, somarDias } from "@/lib/validacao/datas";
+import { ehChaveDe, textoDe, type Parametros } from "@/lib/validacao/parametros";
 
 export const TIPOS_RELATORIO = {
   funcionarios: "Quadro de funcionários",
@@ -16,7 +21,7 @@ export const TIPOS_RELATORIO = {
 export type TipoRelatorio = keyof typeof TIPOS_RELATORIO;
 
 export function tipoRelatorioValido(v: unknown): v is TipoRelatorio {
-  return typeof v === "string" && v in TIPOS_RELATORIO;
+  return ehChaveDe(TIPOS_RELATORIO, v);
 }
 
 export type FiltrosRelatorio = {
@@ -25,25 +30,22 @@ export type FiltrosRelatorio = {
   situacao?: string;
   de: string;
   ate: string;
+  /** O que foi ignorado no período pedido (data que não existe, início depois do fim). */
+  avisoPeriodo?: string | null;
   competencia: string;
 };
 
-function somarDias(iso: string, dias: number) {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + dias);
-  return d.toISOString().slice(0, 10);
-}
-
-export function lerFiltrosRelatorio(sp: Record<string, string | string[] | undefined>): FiltrosRelatorio {
-  const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
+export function lerFiltrosRelatorio(sp: Parametros): FiltrosRelatorio {
+  const [tipo, filial, competencia] = [textoDe(sp, "tipo"), textoDe(sp, "filial"), textoDe(sp, "competencia")];
   const hoje = hojeBrasil();
-  const competencia = s("competencia");
+  const { de, ate, aviso } = lerPeriodo(textoDe(sp, "de"), textoDe(sp, "ate"), { de: somarDias(hoje, -30), ate: hoje });
   return {
-    tipo: tipoRelatorioValido(s("tipo")) ? (s("tipo") as TipoRelatorio) : "funcionarios",
-    filial: ehUuid(s("filial")) ? s("filial") : undefined,
-    situacao: s("situacao") || undefined,
-    de: ehData(s("de")) ? s("de") : somarDias(hoje, -30),
-    ate: ehData(s("ate")) ? s("ate") : hoje,
+    tipo: tipoRelatorioValido(tipo) ? tipo : "funcionarios",
+    filial: ehUuid(filial) ? filial : undefined,
+    situacao: textoDe(sp, "situacao") || undefined,
+    de,
+    ate,
+    avisoPeriodo: aviso,
     competencia: competenciaValida(competencia) ? competencia : competenciaAtual(),
   };
 }
@@ -57,16 +59,15 @@ export async function relatorioFuncionarios(sessao: Sessao, f: FiltrosRelatorio)
   const comSalario = podeVerSalario(sessao);
   const [unidades, funcionarios, salarios] = await Promise.all([
     supabase.from("branches").select("id, codigo, nome, regional, ativo, organizations(nome_fantasia)").order("codigo"),
-    supabase.from("employees").select("id, status, branch_id"),
-    comSalario ? supabase.from("employee_current_salary").select("employee_id, salario") : Promise.resolve({ data: [], error: null }),
+    lerTudo((de, ate) => supabase.from("employees").select("id, status, branch_id").order("id").range(de, ate)),
+    comSalario ? lerTudo((de, ate) => supabase.from("employee_current_salary").select("employee_id, salario").order("employee_id").range(de, ate)) : [],
   ]);
   if (unidades.error) throw unidades.error;
-  if (funcionarios.error) throw funcionarios.error;
 
-  const salarioDe = new Map((salarios.data ?? []).map((s) => [s.employee_id ?? "", Number(s.salario ?? 0)]));
+  const salarioDe = new Map(salarios.map((s) => [s.employee_id ?? "", Number(s.salario ?? 0)]));
   type Acum = { ativos: number; afastados: number; ferias: number; desligados: number; folha: number };
   const porUnidade = new Map<string, Acum>();
-  for (const e of funcionarios.data) {
+  for (const e of funcionarios) {
     const a = porUnidade.get(e.branch_id) ?? { ativos: 0, afastados: 0, ferias: 0, desligados: 0, folha: 0 };
     if (e.status === "ativo") a.ativos += 1;
     else if (e.status === "afastado") a.afastados += 1;
@@ -127,43 +128,35 @@ export async function relatorioFuncionarios(sessao: Sessao, f: FiltrosRelatorio)
 
 export async function relatorioAso(_sessao: Sessao, f: FiltrosRelatorio): Promise<Relatorio[]> {
   const supabase = await createClient();
-  let consultaFunc = supabase
-    .from("employees")
-    .select("id, nome, cargo, branch_id, branches!employees_branch_id_fkey(codigo, nome)")
-    .neq("status", "desligado")
-    .order("nome");
-  if (f.filial) consultaFunc = consultaFunc.eq("branch_id", f.filial);
+  const funcionariosDe = () => {
+    const q = supabase.from("employees").select("id, nome, cargo, branch_id, branches!employees_branch_id_fkey(codigo, nome)").neq("status", "desligado");
+    return f.filial ? q.eq("branch_id", f.filial) : q;
+  };
+  type Exame = { employee_id: string; tipo: TipoAso; data_realizacao: string | null; data_validade: string | null; created_at: string };
   const [funcionarios, asos, documentos] = await Promise.all([
-    consultaFunc,
-    supabase.from("employee_aso").select("employee_id, tipo, data_realizacao, data_validade").eq("ativo", true),
-    supabase.from("employee_documents").select("employee_id").eq("ativo", true),
+    lerTudo((de, ate) => funcionariosDe().order("nome").order("id").range(de, ate)),
+    lerTudo<Exame>((de, ate) => supabase.from("employee_aso").select("employee_id, tipo, data_realizacao, data_validade, created_at").eq("ativo", true).order("id").range(de, ate)),
+    lerTudo((de, ate) => supabase.from("employee_documents").select("employee_id").eq("ativo", true).order("id").range(de, ate)),
   ]);
-  if (funcionarios.error) throw funcionarios.error;
-  if (asos.error) throw asos.error;
-  if (documentos.error) throw documentos.error;
 
-  // ASO mais recente por funcionário (maior validade; sem validade fica por último)
-  const ultimo = new Map<string, { tipo: string; data_realizacao: string | null; data_validade: string | null }>();
-  for (const a of asos.data) {
-    const atual = ultimo.get(a.employee_id);
-    if (!atual || (a.data_validade ?? "") > (atual.data_validade ?? "")) ultimo.set(a.employee_id, a);
-  }
+  const exames = new Map<string, Exame[]>();
+  for (const a of asos) exames.set(a.employee_id, [...(exames.get(a.employee_id) ?? []), a]);
   const docs = new Map<string, number>();
-  for (const d of documentos.data) docs.set(d.employee_id, (docs.get(d.employee_id) ?? 0) + 1);
+  for (const d of documentos) docs.set(d.employee_id, (docs.get(d.employee_id) ?? 0) + 1);
 
   const linhas: Linha[] = [];
-  const resumo = { vencido: 0, vencendo: 0, valido: 0, sem_aso: 0 };
-  for (const e of funcionarios.data) {
-    const a = ultimo.get(e.id);
-    const sit = a ? situacaoAso(a.data_validade) : { codigo: "sem_aso" as const, rotulo: "Sem ASO" };
-    resumo[sit.codigo === "sem_validade" ? "valido" : sit.codigo] += 1;
-    if (f.situacao && f.situacao !== "todos" && sit.codigo !== f.situacao) continue;
+  const resumo: Record<SituacaoAso, number> = { vencido: 0, sem_aso: 0, vencendo: 0, sem_validade: 0, valido: 0 };
+  const situacao = ORDEM_ASO.find((s) => s === f.situacao);
+  for (const e of funcionarios) {
+    const { exame: a, ...sit } = asoDoFuncionario(exames.get(e.id) ?? []);
+    resumo[sit.codigo] += 1;
+    if (situacao && sit.codigo !== situacao) continue;
     linhas.push({
       codigo: e.branches?.codigo ?? "",
       unidade: e.branches?.nome ?? "",
       funcionario: e.nome,
       cargo: e.cargo ?? "",
-      tipo_aso: a ? ASO_TIPO_LABEL[a.tipo as keyof typeof ASO_TIPO_LABEL] : "",
+      tipo_aso: a ? ASO_TIPO_LABEL[a.tipo] : "",
       data_exame: a?.data_realizacao ?? null,
       validade: a?.data_validade ?? null,
       situacao: sit.rotulo,
@@ -172,7 +165,7 @@ export async function relatorioAso(_sessao: Sessao, f: FiltrosRelatorio): Promis
   }
   return [
     {
-      titulo: `ASO e documentos (${resumo.vencido} vencidos · ${resumo.vencendo} vencendo · ${resumo.valido} válidos · ${resumo.sem_aso} sem ASO)`,
+      titulo: `ASO e documentos (${resumo.vencido} vencidos · ${resumo.sem_aso} sem ASO · ${resumo.vencendo} vencendo · ${resumo.sem_validade} sem validade · ${resumo.valido} válidos)`,
       colunas: [
         { chave: "codigo", titulo: "Código" },
         { chave: "unidade", titulo: "Unidade" },
@@ -193,29 +186,32 @@ export async function relatorioAso(_sessao: Sessao, f: FiltrosRelatorio): Promis
 
 export async function relatorioChamados(_sessao: Sessao, f: FiltrosRelatorio): Promise<Relatorio[]> {
   const supabase = await createClient();
-  const inicio = `${f.de}T00:00:00-03:00`;
-  const fim = `${f.ate}T23:59:59-03:00`;
-  const { data, error } = await supabase
-    .from("tickets")
-    .select("categoria, status, prioridade, created_at, resolved_at, branch_id, branches(codigo, nome)")
-    .or(`created_at.gte.${inicio},resolved_at.gte.${inicio},status.not.in.(resolvido,cancelado)`);
-  if (error) throw error;
+  const { inicio, fim } = limitesDoPeriodo(f.de, f.ate);
+  const noPeriodo = (instante: string | null) => !!instante && Date.parse(instante) >= Date.parse(inicio) && Date.parse(instante) < Date.parse(fim);
+  type Ticket = LinhaChamado & { categoria: CategoriaChamado; status: StatusChamado; branch_id: string | null; branches: { codigo: string; nome: string } | null };
+  const chamadosDe = () => {
+    const q = supabase
+      .from("tickets")
+      .select("categoria, status, prioridade, responsavel, primeira_resposta_em, created_at, resolved_at, branch_id, branches(codigo, nome)")
+      .or(`created_at.gte.${inicio},resolved_at.gte.${inicio},status.in.(${STATUS_EM_ABERTO.join(",")})`);
+    return f.filial ? q.eq("branch_id", f.filial) : q;
+  };
+  const data = await lerTudo<Ticket>((de, ate) => chamadosDe().order("id").range(de, ate));
 
   type Acum = { abertos: number; resolvidos: number; pendentes: number; horas: number; urgentes: number };
   const novo = (): Acum => ({ abertos: 0, resolvidos: 0, pendentes: 0, horas: 0, urgentes: 0 });
   const porCategoria = new Map<string, Acum>();
   const porUnidade = new Map<string, Acum & { codigo: string; unidade: string }>();
   for (const t of data) {
-    if (f.filial && t.branch_id !== f.filial) continue;
     const cat = porCategoria.get(t.categoria) ?? novo();
     const chaveU = t.branch_id ?? "sem";
     const uni = porUnidade.get(chaveU) ?? { ...novo(), codigo: t.branches?.codigo ?? "—", unidade: t.branches?.nome ?? "Sem unidade" };
-    const abertoNoPeriodo = t.created_at >= inicio && t.created_at <= fim;
-    const resolvidoNoPeriodo = t.status === "resolvido" && !!t.resolved_at && t.resolved_at >= inicio && t.resolved_at <= fim;
-    const pendente = t.status !== "resolvido" && t.status !== "cancelado";
+    const abertoNoPeriodo = noPeriodo(t.created_at);
+    const resolvidoNoPeriodo = t.status === "resolvido" && noPeriodo(t.resolved_at);
+    const pendente = naSituacao("abertos", t);
     for (const a of [cat, uni]) {
       if (abertoNoPeriodo) a.abertos += 1;
-      if (abertoNoPeriodo && (t.prioridade === "alta" || t.prioridade === "critica")) a.urgentes += 1;
+      if (abertoNoPeriodo && ehUrgente(t.prioridade)) a.urgentes += 1;
       if (resolvidoNoPeriodo) {
         a.resolvidos += 1;
         a.horas += (Date.parse(t.resolved_at!) - Date.parse(t.created_at)) / 3_600_000;
@@ -248,7 +244,7 @@ export async function relatorioChamados(_sessao: Sessao, f: FiltrosRelatorio): P
     .map((u) => linhaDe(u, { codigo: u.codigo, unidade: u.unidade }));
   return [
     {
-      titulo: `Chamados por categoria — ${f.de} a ${f.ate}`,
+      titulo: `Chamados por categoria — ${formatarData(f.de)} a ${formatarData(f.ate)}`,
       colunas: [{ chave: "categoria", titulo: "Categoria" }, ...colunasBase],
       linhas: categorias,
     },
@@ -265,11 +261,14 @@ export async function relatorioChamados(_sessao: Sessao, f: FiltrosRelatorio): P
 export async function relatorioFolha(sessao: Sessao, f: FiltrosRelatorio): Promise<Relatorio[]> {
   if (!podeVerSalario(sessao)) return [];
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("payroll_records")
-    .select("status, salario_base, horas_extras, adicionais, inss, irrf, outros_descontos, valor_liquido, fgts, employees!inner(branch_id, branches!employees_branch_id_fkey(codigo, nome, regional))")
-    .eq("competencia", f.competencia);
-  if (error) throw error;
+  const data = await lerTudo((de, ate) =>
+    supabase
+      .from("payroll_records")
+      .select("status, salario_base, horas_extras, adicionais, inss, irrf, outros_descontos, valor_liquido, fgts, employees!inner(branch_id, branches!employees_branch_id_fkey(codigo, nome, regional))")
+      .eq("competencia", f.competencia)
+      .order("id")
+      .range(de, ate),
+  );
 
   type Acum = { codigo: string; unidade: string; regional: string; funcionarios: number; bruto: number; inss: number; irrf: number; outros: number; liquido: number; fgts: number; fechados: number };
   const por = new Map<string, Acum>();

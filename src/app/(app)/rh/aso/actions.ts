@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import type { ResultadoAcao } from "@/components/layout/confirmar-acao";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { BUCKET_DOCUMENTOS, caminhoArquivo, validarArquivo } from "@/lib/rh/arquivos";
@@ -96,19 +97,19 @@ export async function salvarAso(employeeId: string, _prev: EstadoArquivo, fd: Fo
 }
 
 /** Exclusão lógica do ASO. Só admin/RH. */
-export async function removerAso(fd: FormData) {
+export async function removerAso(fd: FormData): Promise<ResultadoAcao> {
   const sessao = await exigirRh();
-  if (!sessao) return;
+  if (!sessao) return { erro: "Só Administrador e RH podem remover ASO." };
   const id = String(fd.get("id") ?? "");
   const supabase = await createClient();
-  const { data: aso } = await supabase
+  const { data: aso, error: erroLeitura } = await supabase
     .from("employee_aso")
     .select("id, employee_id, tipo, data_realizacao")
     .eq("id", id)
     .maybeSingle();
-  if (!aso) return;
+  if (erroLeitura || !aso) return { erro: erroLeitura ? `Não consegui ler o ASO: ${erroLeitura.message}` : "Esse ASO não existe mais. Atualize a página." };
   const { error } = await supabase.from("employee_aso").update({ ativo: false }).eq("id", id);
-  if (error) return;
+  if (error) return { erro: `Não foi possível remover o ASO: ${error.message}` };
   await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: "inativar",

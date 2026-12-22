@@ -8,6 +8,8 @@ import { PROBLEMA_LABEL, type Problema } from "@/lib/conciliacao/rotulos";
 import { podeAcessar } from "@/lib/nav";
 import { perguntaPorId, type Pergunta } from "@/lib/perguntas/catalogo";
 import type { Linha, Relatorio } from "@/lib/relatorios/csv";
+import { formatarData } from "@/lib/formatos";
+import { asoDoFuncionario, type ExameAso } from "@/lib/rh/aso";
 import { competenciaAtual, rotuloCompetencia, somarMeses } from "@/lib/rh/competencia";
 import { STATUS_LABEL } from "@/lib/rh/rotulos";
 import { createClient } from "@/lib/supabase/server";
@@ -397,20 +399,22 @@ async function asoPendente(supabase: Cliente, filial?: string): Promise<Relatori
   if (filial) q = q.eq("branch_id", filial);
   const [funcs, asos] = await Promise.all([
     todas<{ id: string; nome: string; cargo: string | null; branch_id: string; status: "ativo" | "afastado" | "ferias" | "desligado" }>((de, ate) => q.range(de, ate)),
-    todas<{ employee_id: string; data_validade: string | null }>((de, ate) => supabase.from("employee_aso").select("employee_id, data_validade").eq("ativo", true).range(de, ate)),
+    todas<ExameAso & { employee_id: string }>((de, ate) => supabase.from("employee_aso").select("employee_id, data_realizacao, data_validade, created_at").eq("ativo", true).order("id").range(de, ate)),
   ]);
-  const validade = new Map<string, string>();
-  for (const a of asos) if (a.data_validade && (!validade.has(a.employee_id) || a.data_validade > validade.get(a.employee_id)!)) validade.set(a.employee_id, a.data_validade);
-  const out: Linha[] = funcs
-    .filter((f) => !validade.has(f.id) || validade.get(f.id)! < hoje)
-    .map((f) => ({
+  const exames = somarPor(asos, (a) => a.employee_id);
+  const out: Linha[] = funcs.flatMap((f) => {
+    const { codigo, exame } = asoDoFuncionario(exames.get(f.id) ?? [], hoje);
+    // exame sem validade entra: não dá para dizer que está em dia
+    if (codigo !== "vencido" && codigo !== "sem_aso" && codigo !== "sem_validade") return [];
+    return {
       nome: f.nome,
       cargo: f.cargo ?? "",
       loja: un(f.branch_id)?.codigo ?? "—",
       situacao: STATUS_LABEL[f.status],
-      aso: validade.has(f.id) ? `vencido em ${validade.get(f.id)!.split("-").reverse().join("/")}` : "sem ASO cadastrado",
+      aso: codigo === "vencido" ? `vencido em ${formatarData(exame!.data_validade)}` : codigo === "sem_aso" ? "sem ASO cadastrado" : "ASO sem validade informada",
       _href: `/rh/funcionarios/${f.id}?aba=documentos`,
-    }));
+    };
+  });
   return {
     titulo: "ASO vencido ou sem ASO",
     colunas: [

@@ -1,7 +1,7 @@
 import { ehUuid } from "@/lib/data/filiais";
-import type { CategoriaDocumento, TipoAso } from "@/lib/rh/rotulos";
+import { CATEGORIA_DOC_LABEL, type CategoriaDocumento } from "@/lib/rh/rotulos";
 import { createClient } from "@/lib/supabase/server";
-import { hojeBrasil } from "@/lib/validacao/datas";
+import { ehChaveDe, lerPagina, termoDeBusca, textoDe, type Parametros } from "@/lib/validacao/parametros";
 
 export const TAMANHO_PAGINA = 25;
 
@@ -87,7 +87,7 @@ export async function obterArquivo(tipo: TipoArquivo, id: string, opcoes: { orig
   return data?.storage_path ? { nome: `ASO ${data.tipo}`, storage_path: data.storage_path } : null;
 }
 
-// ---------- listas gerais (menu Documentos / ASO) ----------
+// ---------- lista geral (menu Documentos) ----------
 
 export type FiltrosDocumentos = {
   q?: string;
@@ -96,15 +96,13 @@ export type FiltrosDocumentos = {
   pagina: number;
 };
 
-export function lerFiltrosDocumentos(sp: Record<string, string | string[] | undefined>): FiltrosDocumentos {
-  const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
-  const pagina = Number.parseInt(s("pagina"), 10);
-  const categoria = s("categoria");
+export function lerFiltrosDocumentos(sp: Parametros): FiltrosDocumentos {
+  const [filial, categoria] = [textoDe(sp, "filial"), textoDe(sp, "categoria")];
   return {
-    q: s("q") || undefined,
-    filial: ehUuid(s("filial")) ? s("filial") : undefined,
-    categoria: categoria ? (categoria as CategoriaDocumento) : undefined,
-    pagina: Number.isFinite(pagina) && pagina > 0 ? pagina : 1,
+    q: textoDe(sp, "q") || undefined,
+    filial: ehUuid(filial) ? filial : undefined,
+    categoria: ehChaveDe(CATEGORIA_DOC_LABEL, categoria) ? categoria : undefined,
+    pagina: lerPagina(sp.pagina),
   };
 }
 
@@ -120,12 +118,11 @@ export async function listarDocumentos(f: FiltrosDocumentos) {
     .eq("ativo", true);
   if (f.categoria) consulta = consulta.eq("categoria", f.categoria);
   if (f.filial) consulta = consulta.eq("employees.branch_id", f.filial);
-  if (f.q) {
-    const termo = f.q.replace(/[%_,().]/g, " ").trim();
-    if (termo) consulta = consulta.ilike("employees.nome", `%${termo}%`);
-  }
+  const termo = termoDeBusca(f.q);
+  if (termo) consulta = consulta.ilike("employees.nome", `%${termo}%`);
   const { data, error, count } = await consulta
     .order("created_at", { ascending: false })
+    .order("id")
     .range(de, de + TAMANHO_PAGINA - 1);
   if (error) throw error;
   const total = count ?? 0;
@@ -164,86 +161,4 @@ export async function carregarAssinaturaDoSocio(organizationId: string) {
   const supabase = await createClient();
   const { data } = await supabase.from("rh_assinatura_socio").select("imagem").eq("organization_id", organizationId).maybeSingle();
   return data?.imagem ?? null;
-}
-
-export type SituacaoAsoFiltro = "vencidos" | "proximos" | "validos" | "todos";
-export type FiltrosAso = {
-  q?: string;
-  filial?: string;
-  tipo?: TipoAso;
-  situacao: SituacaoAsoFiltro;
-  pagina: number;
-};
-
-export function lerFiltrosAso(sp: Record<string, string | string[] | undefined>): FiltrosAso {
-  const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
-  const pagina = Number.parseInt(s("pagina"), 10);
-  const situacao = s("situacao");
-  const tipo = s("tipo");
-  return {
-    q: s("q") || undefined,
-    filial: ehUuid(s("filial")) ? s("filial") : undefined,
-    tipo: tipo ? (tipo as TipoAso) : undefined,
-    situacao: situacao === "vencidos" || situacao === "proximos" || situacao === "validos" ? situacao : "todos",
-    pagina: Number.isFinite(pagina) && pagina > 0 ? pagina : 1,
-  };
-}
-
-function somarDias(iso: string, dias: number) {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + dias);
-  return d.toISOString().slice(0, 10);
-}
-
-export async function listarAsos(f: FiltrosAso) {
-  const supabase = await createClient();
-  const de = (f.pagina - 1) * TAMANHO_PAGINA;
-  const hoje = hojeBrasil();
-  let consulta = supabase
-    .from("employee_aso")
-    .select(
-      "id, tipo, data_realizacao, data_validade, storage_path, observacoes, employees!inner(id, nome, status, branch_id, branches!employees_branch_id_fkey(id, codigo, nome))",
-      { count: "exact" },
-    )
-    .eq("ativo", true)
-    .neq("employees.status", "desligado");
-  if (f.tipo) consulta = consulta.eq("tipo", f.tipo);
-  if (f.filial) consulta = consulta.eq("employees.branch_id", f.filial);
-  if (f.situacao === "vencidos") consulta = consulta.lt("data_validade", hoje);
-  if (f.situacao === "proximos") consulta = consulta.gte("data_validade", hoje).lte("data_validade", somarDias(hoje, 30));
-  if (f.situacao === "validos") consulta = consulta.gt("data_validade", somarDias(hoje, 30));
-  if (f.q) {
-    const termo = f.q.replace(/[%_,().]/g, " ").trim();
-    if (termo) consulta = consulta.ilike("employees.nome", `%${termo}%`);
-  }
-  const { data, error, count } = await consulta
-    .order("data_validade", { ascending: true, nullsFirst: false })
-    .range(de, de + TAMANHO_PAGINA - 1);
-  if (error) throw error;
-  const total = count ?? 0;
-  return { itens: data, total, pagina: f.pagina, paginas: Math.max(1, Math.ceil(total / TAMANHO_PAGINA)) };
-}
-
-/** Painel do ASO: vencidos, vencendo em 30 dias, válidos e funcionários ativos sem nenhum ASO. */
-export async function resumoAso() {
-  const supabase = await createClient();
-  const hoje = hojeBrasil();
-  const limite = somarDias(hoje, 30);
-  const [{ data: asos, error: e1 }, { data: ativos, error: e2 }] = await Promise.all([
-    supabase.from("employee_aso").select("employee_id, data_validade, employees!inner(status)").eq("ativo", true).neq("employees.status", "desligado"),
-    supabase.from("employees").select("id").neq("status", "desligado"),
-  ]);
-  if (e1) throw e1;
-  if (e2) throw e2;
-  const resumo = { vencidos: 0, proximos: 0, validos: 0, semAso: 0 };
-  const comAso = new Set<string>();
-  for (const a of asos) {
-    comAso.add(a.employee_id);
-    if (!a.data_validade) continue;
-    if (a.data_validade < hoje) resumo.vencidos += 1;
-    else if (a.data_validade <= limite) resumo.proximos += 1;
-    else resumo.validos += 1;
-  }
-  resumo.semAso = ativos.filter((e) => !comAso.has(e.id)).length;
-  return resumo;
 }

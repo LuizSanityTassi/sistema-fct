@@ -9,6 +9,7 @@ import { exigirAcesso } from "@/lib/auth/session";
 import { listarUnidadesParaSelecao } from "@/lib/data/funcionarios";
 import { gerarRelatorio, lerFiltrosRelatorio, TIPOS_RELATORIO, type TipoRelatorio } from "@/lib/data/relatorios";
 import { formatarData, formatarMoeda } from "@/lib/formatos";
+import { ORDEM_ASO, SITUACAO_ASO } from "@/lib/rh/aso";
 import { competenciaAtual, rotuloCompetencia, somarMeses } from "@/lib/rh/competencia";
 import type { Coluna, Valor } from "@/lib/relatorios/csv";
 
@@ -85,10 +86,11 @@ export default async function RelatoriosPage({ searchParams }: PageProps<"/relat
         {filtros.tipo === "aso" && (
           <SelectNativo name="situacao" defaultValue={filtros.situacao ?? "todos"} aria-label="Situação" className="lg:w-44">
             <option value="todos">Todas as situações</option>
-            <option value="vencido">Vencidos</option>
-            <option value="vencendo">Vencem em 30 dias</option>
-            <option value="valido">Válidos</option>
-            <option value="sem_aso">Sem ASO</option>
+            {ORDEM_ASO.map((s) => (
+              <option key={s} value={s}>
+                {SITUACAO_ASO[s].rotulo}
+              </option>
+            ))}
           </SelectNativo>
         )}
         {filtros.tipo === "chamados" && (

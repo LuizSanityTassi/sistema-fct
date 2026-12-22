@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import type { ResultadoAcao } from "@/components/layout/confirmar-acao";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { BUCKET_DOCUMENTOS, caminhoArquivo, validarArquivo } from "@/lib/rh/arquivos";
@@ -115,19 +116,21 @@ export async function devolverAssinado(documentoId: string, employeeId: string, 
 }
 
 /** Exclusão lógica do documento (o arquivo fica guardado). Só admin/RH. */
-export async function removerDocumento(fd: FormData) {
+export async function removerDocumento(fd: FormData): Promise<ResultadoAcao> {
   const sessao = await exigirRh();
-  if (!sessao) return;
+  if (!sessao) return { erro: "Só Administrador e RH removem documentos." };
   const id = String(fd.get("id") ?? "");
   const supabase = await createClient();
-  const { data: doc } = await supabase
+  const { data: doc, error: erroLeitura } = await supabase
     .from("employee_documents")
     .select("id, employee_id, nome, categoria")
     .eq("id", id)
     .maybeSingle();
-  if (!doc) return;
-  const { error } = await supabase.from("employee_documents").update({ ativo: false }).eq("id", id);
-  if (error) return;
+  if (erroLeitura) return { erro: "Não consegui consultar o documento agora. Tente de novo." };
+  if (!doc) return { erro: "Documento não encontrado (pode já ter sido removido)." };
+  // com a RLS, alterar o que não se pode ver não dá erro: só não muda nada
+  const { data: removido, error } = await supabase.from("employee_documents").update({ ativo: false }).eq("id", id).select("id");
+  if (error || !removido.length) return { erro: "Não consegui remover o documento. Nada foi alterado." };
   await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: "inativar",
