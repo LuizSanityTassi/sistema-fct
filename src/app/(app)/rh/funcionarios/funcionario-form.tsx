@@ -303,7 +303,7 @@ export function FuncionarioForm({ action, unidades, gerentes, valores = {}, pode
       </section>
 
       <section className="rounded-xl border bg-card p-5">
-        <Campo id="observacoes" label="Observações" erro={erro("observacoes")}>
+        <Campo id="observacoes" label="Observações" erro={erro("observacoes")} dica="Aparecem também para o gerente, o coordenador e o diretor de compras que abrem a ficha.">
           <textarea
             id="observacoes"
             name="observacoes"

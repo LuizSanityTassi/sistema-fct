@@ -25,7 +25,6 @@ import { PAPEL_LABEL, ehPapel } from "@/lib/roles";
 import { STATUS_ATIVO_LABEL, TIPO_ATIVO_LABEL } from "@/lib/ti/rotulos";
 import { anosDesde, descreverPeriodo, formatarData, formatarDataHora, formatarMoeda } from "@/lib/formatos";
 import { TEXTO } from "@/lib/tons";
-import { mascararCpf } from "@/lib/validacao/cpf";
 import { diasEntre, hojeLocal, somarDias } from "@/lib/ponto/calculo";
 import { createClient } from "@/lib/supabase/server";
 import { cancelarExtra, liberarExtraDias } from "@/app/(app)/ponto/equipe/actions";
@@ -313,7 +312,7 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
             <section className="rounded-xl border bg-card p-5">
               <h2 className="mb-4 text-sm font-semibold">Dados pessoais</h2>
               <dl className="grid gap-4">
-                <Dado rotulo="CPF" valor={podeEditar ? (f.cpf ?? null) : mascararCpf(f.cpf)} mono />
+                <Dado rotulo="CPF" valor={podeEditar ? f.cpf : f.cpf_mascarado} mono />
                 <Dado rotulo="Nascimento" valor={f.data_nascimento ? `${formatarData(f.data_nascimento)}${idade !== null ? ` · ${idade} anos` : ""}` : null} />
                 <Dado rotulo="E-mail" valor={f.email} />
                 <Dado rotulo="Telefone" valor={f.telefone} />

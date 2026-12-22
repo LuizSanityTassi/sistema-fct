@@ -2,7 +2,6 @@
 // papéis que abrem a ficha leem só o que a visão geral mostra a eles, com o CPF mascarado e sem salário, documentos e endereço.
 import type { FuncionarioDetalhe } from "@/lib/data/funcionarios";
 import { CONTRATO_LABEL, STATUS_LABEL } from "@/lib/rh/rotulos";
-import { mascararCpf } from "@/lib/validacao/cpf";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -19,7 +18,7 @@ function visaoGeral(d: FuncionarioDetalhe) {
   return {
     nome: d.nome,
     matricula: d.matricula,
-    cpf: mascararCpf(d.cpf),
+    cpf: d.cpf_mascarado,
     nascimento: d.data_nascimento,
     email: d.email,
     telefone: d.telefone,

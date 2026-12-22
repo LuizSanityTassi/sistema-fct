@@ -8,6 +8,7 @@ import type { ResultadoAcao } from "@/components/layout/confirmar-acao";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
 import { SEM_PERMISSAO } from "@/lib/auth/session";
 import { mensagemDoErro } from "@/lib/data/consulta";
+import { obterFuncionario } from "@/lib/data/funcionarios";
 import { sessaoDoRh } from "@/lib/rh/acesso";
 import { lerNumero } from "@/lib/validacao/numeros";
 import { diasEntre, hojeLocal, somarDias } from "@/lib/ponto/calculo";
@@ -244,7 +245,8 @@ export async function salvarFuncionario(
   let mudouFilial = false;
 
   if (id) {
-    const { data: atual } = await supabase.from("employees").select("*").eq("id", id).maybeSingle();
+    const atual = await obterFuncionario(id).catch((e) => void console.error("[rh/funcionarios] ler a ficha:", mensagemDoErro(e)));
+    if (atual === undefined) return { erro: "Não foi possível ler a ficha agora, e nada foi salvo. Tente de novo." };
     if (!atual) return { erro: "Funcionário não encontrado." };
     // trocar a filial leva junto todos os lançamentos da folha da pessoa (gatilho do banco, migrações 0058/0059)
     const { error } = await supabase.from("employees").update(registro).eq("id", id);

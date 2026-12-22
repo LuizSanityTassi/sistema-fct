@@ -13,10 +13,13 @@ export function formulario(campos: Record<string, string | Blob>) {
   return fd;
 }
 
-type Pessoa = { papel: AppRole; bloqueios?: string[]; rpc?: Record<string, (a: Linha) => unknown> } & Omit<Opcoes, "rpc">;
+type Pessoa = { papel: AppRole; bloqueios?: string[]; rpc?: Record<string, (a: Linha) => unknown>; semFuncao?: string[] } & Omit<Opcoes, "rpc">;
 
-/** Quem está usando o portal e o que há no banco. `mudancas()` diz o que a ação gravou (tabela ou função do banco). */
-export function entrar({ papel, bloqueios = [], tabelas = {}, rpc = {}, ...opcoes }: Pessoa) {
+/**
+ * Quem está usando o portal e o que há no banco. `mudancas()` diz o que a ação gravou (tabela ou função do banco); `semFuncao` são as
+ * funções de uma migração que ainda não foi aplicada.
+ */
+export function entrar({ papel, bloqueios = [], tabelas = {}, rpc = {}, semFuncao = [], ...opcoes }: Pessoa) {
   const chamadas: { funcao: string; valores: Linha }[] = [];
   const falso = supabaseFalso({
     ...opcoes,
@@ -30,6 +33,8 @@ export function entrar({ papel, bloqueios = [], tabelas = {}, rpc = {}, ...opcoe
   });
   const banco = {
     ...falso,
+    rpc: (nome: string, a: Linha = {}) =>
+      semFuncao.includes(nome) ? Promise.resolve({ data: null, count: null, error: { code: "PGRST202", message: `Could not find the function public.${nome} in the schema cache` } }) : falso.rpc(nome, a),
     auth: {
       getClaims: async () => ({ data: { claims: { sub: EU, email: "pessoa@teste.local" } } }),
       getUser: async () => ({ data: { user: { id: EU } } }),

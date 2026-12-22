@@ -9,7 +9,7 @@ const SEGREDOS = {
   reservista: "RESERVISTA-SECRETA", horario_trabalho: "HORARIO-SECRETO", periodo_experiencia: "EXPERIENCIA-SECRETA", adicionais: "ADICIONAIS-SECRETOS",
 };
 const pessoa = {
-  ...SEGREDOS, nome: "Pessoa Fictícia", matricula: "123", data_nascimento: "1990-01-01", email: "pessoa@exemplo.test", telefone: "0000", cargo: "Atendente", departamento: { nome: "Loja" }, unidade: { codigo: "T01" },
+  ...SEGREDOS, cpf_mascarado: "***.***.**7-25", nome: "Pessoa Fictícia", matricula: "123", data_nascimento: "1990-01-01", email: "pessoa@exemplo.test", telefone: "0000", cargo: "Atendente", departamento: { nome: "Loja" }, unidade: { codigo: "T01" },
   tipo_contrato: "clt", data_admissao: "2020-01-01", data_desligamento: null, status: "ativo", horas_mes: 220, num_filhos: 0, num_dependentes: 0, observacoes: null,
 } as unknown as FuncionarioDetalhe;
 const salarios = [{ salario: 1999.999, vigencia_inicio: "2026-01-01", vigencia_fim: null }];

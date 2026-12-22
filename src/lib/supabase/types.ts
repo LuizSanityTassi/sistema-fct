@@ -8845,6 +8845,7 @@ export type Database = {
       }
       tickets: {
         Row: {
+          asset_id: string | null
           primeira_resposta_em: string | null
           branch_id: string | null
           categoria: Database["public"]["Enums"]["ticket_category"]
@@ -8862,6 +8863,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          asset_id?: string | null
           primeira_resposta_em?: string | null
           branch_id?: string | null
           categoria?: Database["public"]["Enums"]["ticket_category"]
@@ -8879,6 +8881,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          asset_id?: string | null
           primeira_resposta_em?: string | null
           branch_id?: string | null
           categoria?: Database["public"]["Enums"]["ticket_category"]
@@ -8896,6 +8899,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "tickets_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "it_assets"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "tickets_branch_id_fkey"
             columns: ["branch_id"]
@@ -9827,6 +9837,8 @@ export type Database = {
       ponto_leitor_conferir: { Args: { p_leitor: string }; Returns: undefined }
       recursos_ligados: { Args: never; Returns: string[] }
       robo_execucao_abrir: { Args: { p_rotina: string }; Returns: string }
+      equipamentos_resumo: { Args: { p_filial?: string; p_funcionario?: string; p_id?: string }; Returns: { id: string; branch_id: string; unidade_codigo: string; unidade_nome: string; tipo: string; descricao: string; patrimonio: string | null; numero_serie: string | null; status: Database["public"]["Enums"]["it_asset_status"]; garantia_ate: string | null; responsavel_employee_id: string | null }[] }
+      chamado_equipamento: { Args: { p_chamado: string }; Returns: { id: string; tipo: string; descricao: string; patrimonio: string | null; status: Database["public"]["Enums"]["it_asset_status"]; garantia_ate: string | null }[] }
       robo_saude: { Args: never; Returns: { rotina: string; ultima_em: string; ultima_situacao: string; ultimo_resumo: string | null; ultimo_sucesso_em: string | null; falhas_seguidas: number; rodadas_7d: number; falhas_7d: number }[] }
       sangrias_totais: { Args: { p_de: string; p_ate: string; p_filial?: string; p_conta?: string }; Returns: { situacao: string; qtd: number; valor: number }[] }
       rh_socio_da_empresa: { Args: { p_empresa: string }; Returns: { nome: string | null; cpf: string | null }[] }
@@ -9940,6 +9952,8 @@ export type Database = {
           ultimo_login: string | null
         }[]
       }
+      vendas_trocar: { Args: { p_coleta: string; p_linhas: Json }; Returns: number }
+      vendas_trocar_horas: { Args: { p_branch: string; p_data: string; p_linhas: Json }; Returns: number }
       vendas_divergencias_horario: {
         Args: {
           p_de: string
