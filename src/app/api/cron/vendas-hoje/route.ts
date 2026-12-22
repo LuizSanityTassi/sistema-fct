@@ -1,6 +1,8 @@
-import { after, NextResponse } from "next/server";
+import { after } from "next/server";
+import { mensagemDoErro } from "@/lib/data/consulta";
 import { credenciaisTrierServico, motivoSemTrier } from "@/lib/integracoes/segredos";
-import { entrarRobo } from "@/lib/seguranca/cron";
+import { comRegistro, type ResultadoRodada } from "@/lib/robos/execucao";
+import { entrarRobo, responder } from "@/lib/seguranca/cron";
 import { coletarVendas, lerReceitasGuardadas, pedidosDeHoje, receitaPendente } from "@/lib/vendas/coleta";
 import { coletarHorario, lerHorarioGuardados, pedidosHorario } from "@/lib/vendas/horario";
 
@@ -9,64 +11,84 @@ import { coletarHorario, lerHorarioGuardados, pedidosHorario } from "@/lib/venda
 // token fica no Vault do Supabase e sistema_config 'vendas_hoje_token' guarda só o hash (o CRON_SECRET também vale).
 // Responde na hora e busca depois (after), para o pg_net não ficar esperando.
 export const maxDuration = 300;
-const semCache = { "Cache-Control": "no-store" };
+const ROTINA = "vendas-hoje";
+
+type Admin = Parameters<typeof coletarVendas>[0];
+type Credenciais = Parameters<typeof coletarVendas>[1];
+
+async function rodar(admin: Admin, cred: Credenciais): Promise<ResultadoRodada> {
+  const agora = new Date();
+  /** O que não deu certo fora do dia de hoje: não para o resto, mas a rodada fica como parcial. */
+  const problemas: string[] = [];
+  const tentar = async <T>(oque: string, fazer: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await fazer();
+    } catch (e) {
+      problemas.push(`${oque}: ${mensagemDoErro(e)}`);
+      return null;
+    }
+  };
+
+  // receita do mês que fechou (DRE) ainda não guardada: vai antes, com no máximo 2 minutos; o dia de hoje vem depois
+  // com o tempo que sobrar (e na rodada seguinte, se não couber). Erro na receita não para o dia de hoje.
+  let prazo = 240_000;
+  const receita = await tentar("receita da DRE", async () => {
+    // receita já guardada mas ainda não lida (leitor novo ou erro de leitura): lê de novo o Excel guardado
+    const relidas = await lerReceitasGuardadas(admin, agora);
+    problemas.push(...relidas.erros);
+    const pedidos = await receitaPendente(admin, agora);
+    if (!pedidos.length) return { relidas: relidas.lidas, buscadas: 0 };
+    const r = await coletarVendas(admin, cred, pedidos, null, 120_000);
+    prazo = Math.max(60_000, prazo - r.ms);
+    problemas.push(...r.erros.map((e) => `${e.relatorio} ${e.de}: ${e.erro}`));
+    return { relidas: relidas.lidas, buscadas: r.ok + r.vazios };
+  });
+
+  const pedidos = await pedidosDeHoje(admin, agora);
+  // leituras parciais de dias que já passaram: os números ficaram nas tabelas e a madrugada busca o dia inteiro
+  const { error: sobraram } = await admin.from("vendas_coletas").delete().eq("parcial", true).lt("ate", pedidos[0].ate);
+  if (sobraram) console.error("[cron vendas-hoje] não consegui apagar as leituras parciais antigas:", mensagemDoErro(sobraram)); // sai na próxima rodada
+  const hoje = await coletarVendas(admin, cred, pedidos, null, prazo, true);
+  const vieram = hoje.ok + hoje.vazios;
+
+  // venda por horário (Rel_0212): uma filial por vez, com o tempo que sobrou da rodada; o resto fica para a próxima
+  const sobra = prazo - hoje.ms - 10_000;
+  const horario =
+    sobra > 40_000
+      ? await tentar("venda por horário", async () => {
+          // Excel já guardado e ainda não lido (leitor novo ou erro de leitura): lê antes de buscar mais
+          const inicio = Date.now();
+          const relidas = await lerHorarioGuardados(admin, 60);
+          const resta = sobra - (Date.now() - inicio);
+          const ph = resta > 40_000 ? await pedidosHorario(admin, agora) : [];
+          const h = ph.length ? await coletarHorario(admin, cred, ph, resta, agora) : { ok: 0, vazios: 0, erros: [], faltam: 0, ms: 0 };
+          // uma filial que falha é buscada de novo na rodada seguinte; nenhuma ter vindo é problema da rotina
+          if (h.erros.length && !h.ok && !h.vazios) problemas.push(`venda por horário: nenhuma filial veio (${h.erros[0]})`);
+          return { relidas: relidas.lidas, ok: h.ok, vazios: h.vazios, faltam: h.faltam, ms: h.ms, erros: [...relidas.erros, ...h.erros].slice(0, 5) };
+        })
+      : null;
+
+  const erros = hoje.erros.map((e) => `${e.relatorio}: ${e.erro}`);
+  const falhas = [...erros, ...problemas];
+  return {
+    situacao: !vieram ? "erro" : falhas.length || hoje.restantes.length ? "parcial" : "ok",
+    resumo: `${vieram} de ${pedidos.length} relatório(s) de hoje${hoje.restantes.length ? ` (o tempo acabou em ${hoje.restantes.length})` : ""}${falhas.length ? `. Não deu certo: ${falhas.slice(0, 2).join("; ")}${falhas.length > 2 ? ` e mais ${falhas.length - 2}` : ""}` : ""}.`,
+    detalhes: { ok: hoje.ok, vazios: hoje.vazios, faltam: hoje.restantes.length, ms: hoje.ms, falhas: falhas.slice(0, 10), receita, horario },
+  };
+}
 
 export async function GET(req: Request) {
   const { admin, recusa } = await entrarRobo(req, { peloBanco: true });
   if (recusa) return recusa;
 
   const cred = await credenciaisTrierServico(admin);
-  if (cred.erro) {
-    console.error("[cron vendas-hoje]", cred.erro);
-    return NextResponse.json({ erro: motivoSemTrier(cred) }, { status: 503, headers: semCache });
+  if (cred.erro || !cred.usuario || !cred.senha) {
+    const motivo = motivoSemTrier(cred);
+    await comRegistro(admin, ROTINA, async () => ({ situacao: cred.erro ? ("erro" as const) : ("pulada" as const), resumo: motivo }));
+    if (cred.erro) console.error("[cron vendas-hoje]", cred.erro);
+    return cred.erro ? responder({ erro: motivo }, 503) : responder({ pulado: motivo });
   }
-  if (!cred.usuario || !cred.senha) return NextResponse.json({ pulado: motivoSemTrier(cred) }, { headers: semCache });
 
-  after(async () => {
-    try {
-      const agora = new Date();
-      // receita do mês que fechou (DRE) ainda não guardada: vai antes, com no máximo 2 minutos; o dia de hoje vem depois
-      // com o tempo que sobrar (e na rodada seguinte, se não couber). Erro na receita não para o dia de hoje.
-      let prazo = 240_000;
-      try {
-        // receita já guardada mas ainda não lida (leitor novo ou erro de leitura): lê de novo o Excel guardado
-        const lidas = await lerReceitasGuardadas(admin);
-        if (lidas.length) console.log("[cron vendas-hoje] receita relida", JSON.stringify(lidas.map((l) => ({ mes: l.de, erro: l.erro?.slice(0, 160) ?? null }))));
-        const receita = await receitaPendente(admin, agora);
-        if (receita.length) {
-          const r = await coletarVendas(admin, cred, receita, null, 120_000);
-          prazo = Math.max(60_000, prazo - r.ms);
-          console.log("[cron vendas-hoje] receita", JSON.stringify({ meses: receita.map((p) => p.de), ok: r.ok, vazios: r.vazios, erros: r.erros.map((e) => e.erro), ms: r.ms }));
-        }
-      } catch (e) {
-        console.error("[cron vendas-hoje] receita", e instanceof Error ? e.message : String(e));
-      }
-      const pedidos = await pedidosDeHoje(admin, agora);
-      // leituras parciais de dias que já passaram: os números ficaram nas tabelas e a madrugada busca o dia inteiro
-      await admin.from("vendas_coletas").delete().eq("parcial", true).lt("ate", pedidos[0].ate);
-      const r = await coletarVendas(admin, cred, pedidos, null, prazo, true);
-      console.log("[cron vendas-hoje]", JSON.stringify({ pedidos: pedidos.map((p) => p.relatorio), ok: r.ok, vazios: r.vazios, erros: r.erros.map((e) => `${e.relatorio}: ${e.erro}`), faltam: r.restantes.length, ms: r.ms }));
-      // venda por horário (Rel_0212): uma filial por vez, com o tempo que sobrou da rodada; o resto fica para a próxima
-      const sobra = prazo - r.ms - 10_000;
-      if (sobra > 40_000) {
-        try {
-          // Excel já guardado e ainda não lido (leitor novo ou erro de leitura): lê antes de buscar mais
-          const inicio = Date.now();
-          const relidas = await lerHorarioGuardados(admin, 60);
-          if (relidas.lidas || relidas.erros.length) console.log("[cron vendas-hoje] horario relido", JSON.stringify({ lidas: relidas.lidas, erros: relidas.erros.slice(0, 5) }));
-          const resta = sobra - (Date.now() - inicio);
-          const ph = resta > 40_000 ? await pedidosHorario(admin, agora) : [];
-          if (ph.length) {
-            const h = await coletarHorario(admin, cred, ph, resta, agora);
-            console.log("[cron vendas-hoje] horario", JSON.stringify({ pedidos: ph.length, ok: h.ok, vazios: h.vazios, erros: h.erros.slice(0, 5), faltam: h.faltam, ms: h.ms }));
-          }
-        } catch (e) {
-          console.error("[cron vendas-hoje] horario", e instanceof Error ? e.message : String(e));
-        }
-      }
-    } catch (e) {
-      console.error("[cron vendas-hoje]", e instanceof Error ? e.message : String(e));
-    }
-  });
-  return NextResponse.json({ aceito: true }, { status: 202, headers: semCache });
+  after(() => comRegistro(admin, ROTINA, () => rodar(admin, cred)).catch(() => {})); // o erro já ficou registrado
+  return responder({ aceito: true }, 202);
 }
