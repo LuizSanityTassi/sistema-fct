@@ -73,6 +73,14 @@ describe("planilha das perguntas prontas", () => {
   });
 });
 
+it("se o banco não responder, a planilha não sai pela metade", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  entrar({ papel: "rh" }, { falhar: (c) => (c.tabela === "employees" ? "canceling statement due to statement timeout" : undefined) });
+  const r = await baixar("funcionarios-por-loja");
+  expect(r.status).toBe(500);
+  expect(await r.text()).toBe("Não consegui montar a planilha agora. Volte e tente de novo.");
+});
+
 describe("tela liberada para a pessoa", () => {
   const comprador = (...extras: string[]): Pessoa => ({ papel: "diretor_compras", extras });
 

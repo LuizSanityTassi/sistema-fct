@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
+import { mensagemDoErro } from "@/lib/data/consulta";
 import { responderPergunta } from "@/lib/data/perguntas";
 import { perguntaPorId, podeFazerPergunta } from "@/lib/perguntas/catalogo";
 import { gerarCsv } from "@/lib/relatorios/csv";
@@ -12,7 +13,13 @@ export async function GET(req: Request, ctx: RouteContext<"/api/perguntas/[id]">
   const pergunta = perguntaPorId(id);
   if (!pergunta || !podeFazerPergunta(sessao, pergunta)) return new NextResponse("Pergunta inexistente", { status: 404 });
   const sp = new URL(req.url).searchParams;
-  const resposta = await responderPergunta(sessao, id, { mes: sp.get("mes") ?? undefined, filial: sp.get("filial") ?? undefined });
+  let resposta: Awaited<ReturnType<typeof responderPergunta>>;
+  try {
+    resposta = await responderPergunta(sessao, id, { mes: sp.get("mes") ?? undefined, filial: sp.get("filial") ?? undefined });
+  } catch (e) {
+    console.error(`[perguntas] planilha de ${id}:`, mensagemDoErro(e));
+    return new NextResponse("Não consegui montar a planilha agora. Volte e tente de novo.", { status: 500 });
+  }
   if (!resposta) return new NextResponse("Pergunta inexistente", { status: 404 });
   const nome = `${id}${resposta.mes ? `-${resposta.mes}` : ""}.csv`;
   return new NextResponse(gerarCsv([resposta.relatorio]), {
