@@ -6,9 +6,10 @@ const estado = vi.hoisted(() => ({ banco: null as unknown, sincronias: 0 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => estado.banco }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => estado.banco }));
 vi.mock("@/lib/fluxo-caixa/sincronizar-pagar", () => ({
-  sincronizarPagarOmie: async () => {
+  sincroniaEmAndamento: async () => null,
+  rodarSincronia: async () => {
     estado.sincronias++;
-    return { modo: "proximos", simulado: false, feitos: [], erros: [], faltaram: [] };
+    return { situacao: "ok", resumo: "Atualizado.", sincronia: { modo: "proximos", simulado: false, feitos: [], erros: [], faltaram: [] } };
   },
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));

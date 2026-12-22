@@ -12,9 +12,13 @@ export function SincronizarPagar({ podeEditar, ultima }: { podeEditar: boolean; 
 
   const rodar = async () => {
     setEstado({ tipo: "lendo" });
-    const r = await sincronizarPagarAgora();
-    setEstado(r.erro ? { tipo: "erro", texto: r.erro } : { tipo: "ok", texto: r.mensagem });
-    if (!r.erro) router.refresh();
+    try {
+      const r = await sincronizarPagarAgora();
+      setEstado(r.erro ? { tipo: "erro", texto: r.erro } : { tipo: "ok", texto: r.mensagem });
+    } catch {
+      setEstado({ tipo: "erro", texto: "A leitura não respondeu. Ela pode ter terminado mesmo assim: atualize a página em alguns minutos e confira a hora da última sincronização." });
+    }
+    router.refresh(); // mesmo com erro, uma parte pode ter sido gravada
   };
 
   return (
@@ -22,7 +26,7 @@ export function SincronizarPagar({ podeEditar, ultima }: { podeEditar: boolean; 
       <h2 className="font-semibold">A pagar direto do Omie</h2>
       <p className="text-sm text-muted-foreground">
         O sistema lê no Omie, sozinho, as contas a pagar em aberto (por data de previsão) da VARELA e da NAZÁRIO: os próximos 45 dias às 6h15 e às 12h15, e o resto até 24 meses de madrugada.
-        {ultima ? ` Última sincronização: ${ultima}.` : " Ainda não sincronizou."} A importação do relatório abaixo continua valendo como alternativa.
+        {ultima ? ` Última sincronização: ${ultima}.` : " Ainda não sincronizou."} Conta que venceu e continua em aberto não passa para o dia de hoje. A importação do relatório abaixo continua valendo como alternativa.
       </p>
       {podeEditar && (
         <Button type="button" variant="outline" size="sm" onClick={rodar} disabled={estado?.tipo === "lendo"}>

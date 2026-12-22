@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { sincronizarPagarOmie } from "@/lib/fluxo-caixa/sincronizar-pagar";
+import { rodarSincronia, sincronizarPagarOmie } from "@/lib/fluxo-caixa/sincronizar-pagar";
 import { entrarRobo } from "@/lib/seguranca/cron";
 import { ehData } from "@/lib/validacao/datas";
 
@@ -25,13 +25,6 @@ export async function GET(req: Request) {
     const r = await sincronizarPagarOmie(admin, { modo, prazoMs: 240_000, simular: true, janela: de && ate && ate >= de ? [de, ate] : undefined });
     return NextResponse.json(r, { headers: semCache });
   }
-  after(async () => {
-    try {
-      const r = await sincronizarPagarOmie(admin, { modo, prazoMs: 270_000 });
-      console.log("[cron pagar-omie]", JSON.stringify({ modo, feitos: r.feitos.map((f) => `${f.empresa} ${f.de}..${f.ate} ${f.titulos}t ${f.total}`), erros: r.erros.slice(0, 6), proximo: r.proximo }));
-    } catch (e) {
-      console.error("[cron pagar-omie]", e instanceof Error ? e.message : String(e));
-    }
-  });
+  after(() => rodarSincronia(admin, { modo, prazoMs: 270_000 }).catch(() => {})); // o erro já ficou registrado
   return NextResponse.json({ aceito: true, modo }, { status: 202, headers: semCache });
 }

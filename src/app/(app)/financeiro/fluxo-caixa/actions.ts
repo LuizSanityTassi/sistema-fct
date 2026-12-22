@@ -10,10 +10,10 @@ import { COLUNAS, LINHAS_EDITAVEIS } from "@/lib/fluxo-caixa/mensal";
 import { ehEmpresaFluxo, type LinhaPagar } from "@/lib/fluxo-caixa/omie-pivot";
 import { somaDias } from "@/lib/fluxo-caixa/periodos";
 import { lerNumero } from "@/lib/validacao/numeros";
-import { sincronizarPagarOmie } from "@/lib/fluxo-caixa/sincronizar-pagar";
+import { rodarSincronia, sincroniaEmAndamento } from "@/lib/fluxo-caixa/sincronizar-pagar";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { ehData, ehMes } from "@/lib/validacao/datas";
+import { ehData, ehMes, FUSO_BRASIL } from "@/lib/validacao/datas";
 import type { RespostaCelula } from "../caixa-contabil/actions";
 
 export type Resposta = { ok?: boolean; erro?: string; mensagem?: string };
@@ -102,13 +102,21 @@ export async function sincronizarPagarAgora(): Promise<Resposta> {
   const { sessao, erro } = await quemEdita();
   if (!sessao) return { erro };
   const admin = createAdminClient();
-  if (!admin) return { erro: "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor." };
-  const r = await sincronizarPagarOmie(admin, { modo: "proximos", prazoMs: 240_000 });
-  await registrarAuditoria(await createClient(), { userId: sessao.id, acao: "importar", entidade: "fin_fluxo_pagar", novo: { feitos: r.feitos.length, erros: r.erros.length } });
-  revalidatePath(ROTA_FLUXO);
-  const resumo = r.feitos.length ? [...new Set(r.feitos.map((f) => f.empresa))].join(" e ") : "";
-  if (r.erros.length) return { erro: r.erros.slice(0, 3).join(" · ") + (resumo ? ` (${resumo} atualizada)` : "") };
-  return { ok: true, mensagem: `A pagar do Omie atualizado (${resumo}) para os próximos 45 dias.` };
+  if (!admin) return { erro: "A leitura do Omie não está configurada no servidor. Avise a TI." };
+  const desde = await sincroniaEmAndamento(admin);
+  if (desde) {
+    const hora = new Date(desde).toLocaleTimeString("pt-BR", { timeZone: FUSO_BRASIL, hour: "2-digit", minute: "2-digit" });
+    return { erro: `O Omie já está sendo lido desde ${hora}, pelo robô ou por outra pessoa. Espere uns 5 minutos e clique de novo.` };
+  }
+  try {
+    const { situacao, resumo, sincronia } = await rodarSincronia(admin, { modo: "proximos", prazoMs: 240_000 });
+    await registrarAuditoria(await createClient(), { userId: sessao.id, acao: "importar", entidade: "fin_fluxo_pagar", novo: { feitos: sincronia.feitos.length, faltaram: sincronia.faltaram.length, erros: sincronia.erros.length } });
+    revalidatePath(ROTA_FLUXO);
+    return situacao === "ok" ? { ok: true, mensagem: resumo } : { erro: `${resumo} Tente de novo em alguns minutos; o robô também lê às 6h15 e às 12h15.` };
+  } catch (e) {
+    console.error("[fluxo de caixa] sincronizarPagarAgora:", mensagemDoErro(e));
+    return { erro: "Não foi possível ler o Omie agora. Tente de novo em alguns minutos." };
+  }
 }
 
 /** A pagar lido do relatório do Omie (no navegador): troca, por empresa, os dias que o relatório cobre. */

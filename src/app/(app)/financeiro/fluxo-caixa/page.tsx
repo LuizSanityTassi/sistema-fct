@@ -2,12 +2,13 @@ import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
 import { fluxoDiario } from "@/lib/data/caixa";
-import { acessoFluxo, ajustesMensais, categoriasDespesaOmie, empresasComPagarImportado, feriadosDoPeriodo, fluxoDoPeriodo, notasFluxo, realizadoPorCategoria, regrasFluxo, ROTA_FLUXO, type DiaFluxo } from "@/lib/data/fluxo-caixa";
+import { acessoFluxo, ajustesMensais, categoriasDespesaOmie, empresasComPagarImportado, falhasLeituraOmie, feriadosDoPeriodo, fluxoDoPeriodo, notasFluxo, realizadoPorCategoria, regrasFluxo, ROTA_FLUXO, type DiaFluxo } from "@/lib/data/fluxo-caixa";
 import { classificador, corBloco, FORA, LUGARES, NAO_CLASSIFICADA, ROTULO_BLOCO, rotuloLugar } from "@/lib/fluxo-caixa/classes";
 import { EMPRESAS_FLUXO, ehEmpresaFluxo, type EmpresaFluxo } from "@/lib/fluxo-caixa/omie-pivot";
 import { podeFecharMes } from "@/lib/financeiro/permissoes";
 import { ddmm, ddmmaaaa, diasEntre, fimDeSemana, mesesDoAno, nomeDiaSemana, nomeMes, semanasDoMes, somaDias, ultimoDia } from "@/lib/fluxo-caixa/periodos";
 import { Anotacoes } from "./anotacoes";
+import { AvisoOmie } from "./aviso-omie";
 import { CartaoDia } from "./cartao-dia";
 import { GradePrevisoes, type DiaPrevisao } from "./grade-previsoes";
 import { ANO_INICIO_MEDIA, autoDoAno, efetivoDoAno, montarMensal, type SerieLinha } from "@/lib/fluxo-caixa/mensal";
@@ -73,13 +74,14 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
   const [de, ate] = visao === "diario" ? [dia, dia] : visao === "mensal" ? [`${ano}-01-01`, `${ano}-12-31`] : [`${mes}-01`, ultimoDia(mes)];
   // o semanal carrega também as pontas das semanas que passam do mês
   const [deCarga, ateCarga] = visao === "semanal" ? [semanas[0].de, semanas[semanas.length - 1].ate] : [de, ate];
-  const [fluxo, feriados, acesso, notas, regras, categoriasOmie] = await Promise.all([
+  const [fluxo, feriados, acesso, notas, regras, categoriasOmie, falhasOmie] = await Promise.all([
     fluxoDoPeriodo(empresas, deCarga, ateCarga),
     feriadosDoPeriodo(deCarga, ateCarga),
     acessoFluxo(sessao.id, sessao.papel),
     notasFluxo(empresas),
     regrasFluxo(),
     categoriasDespesaOmie(),
+    falhasLeituraOmie(),
   ]);
   // mensal: por empresa, o a pagar do Omie do ano, o pago de verdade (lançamentos já importados no sistema) e o que foi digitado
   const [fluxoAno, realizadoAno, ajustes] =
@@ -209,6 +211,7 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
           )
         }
       />
+      <AvisoOmie falhas={falhasOmie} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {VISOES.map((v) => (
