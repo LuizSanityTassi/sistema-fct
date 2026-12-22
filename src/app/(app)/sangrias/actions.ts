@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { BUCKET_ANEXOS_CAIXA, MAX_ANEXOS_POR_ENVIO, TAMANHO_MAXIMO_ANEXO, TIPOS_ANEXO, type AnexoEnviado } from "@/lib/caixa/anexos";
+import { recadoDoBanco } from "@/lib/comprovantes/recado";
 import type { AppRole } from "@/lib/roles";
 import { enviarSangriasAoOmie, INICIO_SANGRIAS_NO_OMIE, MAX_SANGRIAS_POR_ENVIO, resumoDoEnvio, vincularSangriaAoOmie, type ResultadoSangria } from "@/lib/sangrias/envio-omie";
 import { caminhoDaSangria, lerValor } from "@/lib/sangrias/rotulos";
@@ -70,7 +71,7 @@ export async function cadastrarSangria(_prev: EstadoSangria, fd: FormData): Prom
   if (error) {
     if (error.code === "23505") return { erro: "Esse comprovante (banco + nº do depósito) já foi cadastrado.", erros: { numero_deposito: "Já cadastrado." } };
     if (error.code === "42501" || /row-level security/i.test(error.message)) return { erro: "Você não pode cadastrar sangria nessa filial." };
-    return { erro: `Não consegui cadastrar: ${error.message}` };
+    return { erro: recadoDoBanco("sangrias: cadastrar", error, "Não consegui cadastrar a sangria agora. Tente de novo em instantes.") };
   }
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "criar", entidade: "caixa_sangrias", registroId: data.id, novo: { branch_id, conta_id, data_retirada, data_deposito, numero_deposito, valor } });
   revalidar();
@@ -90,12 +91,15 @@ export async function registrarComprovantes(id: string, lista: AnexoEnviado[]): 
     if (!(Number(a.tamanho) > 0 && Number(a.tamanho) <= TAMANHO_MAXIMO_ANEXO)) return { erro: "Arquivo com tamanho inválido." };
   }
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("sangria_anexos")
-    .insert(lista.map((a) => ({ sangria_id: id, nome: String(a.nome).trim().slice(0, 160) || "comprovante", storage_path: a.caminho, mime: a.mime, tamanho: Number(a.tamanho), enviado_por: sessao.id, enviado_por_nome: sessao.nome })));
+  // o mesmo envio pode chegar duas vezes (a resposta se perdeu): o que já está registrado fica como está
+  const { error } = await supabase.from("sangria_anexos").upsert(
+    lista.map((a) => ({ sangria_id: id, nome: String(a.nome).trim().slice(0, 160) || "comprovante", storage_path: a.caminho, mime: a.mime, tamanho: Number(a.tamanho), enviado_por: sessao.id, enviado_por_nome: sessao.nome })),
+    { onConflict: "storage_path", ignoreDuplicates: true },
+  );
   if (error) {
-    await supabase.storage.from(BUCKET_ANEXOS_CAIXA).remove(lista.map((a) => a.caminho));
-    return { erro: `Não consegui registrar o comprovante: ${error.message}` };
+    // sem código, o banco nem respondeu: pode ter gravado, então o arquivo fica
+    if (error.code) await supabase.storage.from(BUCKET_ANEXOS_CAIXA).remove(lista.map((a) => a.caminho));
+    return { erro: recadoDoBanco("sangrias: registrar comprovante", error, "Não consegui registrar o comprovante. Anexe de novo.") };
   }
   revalidar(id);
   return { ok: "Comprovante anexado." };
@@ -122,7 +126,7 @@ export async function mudarSituacao(id: string, _prev: EstadoAcao, fd: FormData)
   // administrador com o Financeiro bloqueado age como a loja: só no que ele mesmo cadastrou, antes da conferência
   if (!financeiro) alterar = alterar.eq("criada_por", sessao.id).eq("situacao", "pendente");
   const { data, error } = await alterar.select("situacao").maybeSingle();
-  if (error) return { erro: error.message };
+  if (error) return { erro: recadoDoBanco("sangrias: mudar a situação", error, "Não consegui mudar a sangria agora. Tente de novo em instantes.") };
   if (!data) return { erro: "Você não pode mudar esta sangria (ou ela já mudou)." };
   await registrarAuditoria(supabase, { userId: sessao.id, acao: acao === "cancelar" ? "inativar" : "editar", entidade: "caixa_sangrias", registroId: id, novo: { situacao: data.situacao, nota: nota || null } });
   if (acao === "conferir") {
@@ -181,7 +185,7 @@ export async function enviarPendentesAoOmie(): Promise<EstadoAcao> {
     .gte("criada_em", INICIO_SANGRIAS_NO_OMIE)
     .order("data_deposito")
     .limit(MAX_SANGRIAS_POR_ENVIO);
-  if (error) return { erro: error.message };
+  if (error) return { erro: recadoDoBanco("sangrias: ler as conferidas", error, "Não consegui ler as sangrias conferidas. Nada foi enviado; tente de novo em instantes.") };
   if (!data.length) return { ok: "Nada para enviar: as conferidas já estão no Omie (ou esperam decisão na própria sangria)." };
   const porId = await enviarSangriasAoOmie(supabase, data.map((s) => s.id), { id: sessao.id, nome: sessao.nome });
   await auditarEnvio(supabase, sessao.id, porId);
@@ -199,7 +203,7 @@ export async function conferirSangrias(_prev: EstadoAcao, fd: FormData): Promise
   if (ids.length > 200) return { erro: "No máximo 200 por vez." };
   const supabase = await createClient();
   const { data, error } = await supabase.from("caixa_sangrias").update({ situacao: "conferida" }).in("id", ids).eq("situacao", "pendente").select("id");
-  if (error) return { erro: error.message };
+  if (error) return { erro: recadoDoBanco("sangrias: conferir em lote", error, "Não consegui conferir agora. Tente de novo em instantes.") };
   const n = data?.length ?? 0;
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "caixa_sangrias", novo: { conferidas_em_lote: n } });
   const conferidas = n === 1 ? "1 sangria conferida" : `${n} sangrias conferidas`;

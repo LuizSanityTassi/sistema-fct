@@ -14,6 +14,7 @@ import {
   normOmie,
   type EmpresaOmie,
 } from "@/lib/conciliacao/omie-api";
+import { dados } from "@/lib/data/consulta";
 import type { Database } from "@/lib/supabase/types";
 import { hojeBrasil } from "@/lib/validacao/datas";
 import { codigoIntegracaoSangria, conferirSangriaNoOmie, dataOmie, lancamentoDaSangria, SANGRIA_NO_OMIE, type TituloSangriaOmie } from "./omie";
@@ -36,7 +37,9 @@ export type ResultadoSangria =
   | { tipo: "lancada"; codigo: string }
   | { tipo: "ja_estava"; codigo: string }
   | { tipo: "barrada" | "parecida"; codigo: string; motivo: string }
-  | { tipo: "erro"; motivo: string };
+  | { tipo: "erro"; motivo: string }
+  /** Nem foi tentada: nada é gravado nela, continua "A enviar" e vai na próxima leva. */
+  | { tipo: "nao_enviada"; motivo: string };
 
 const somarDias = (iso: string, dias: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10);
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -93,11 +96,13 @@ async function marcarNoOmie(supabase: Cliente, id: string, emp: EmpresaOmie, cod
 }
 
 async function anotarFalha(supabase: Cliente, id: string, situacao: "barrada" | "parecida" | "erro", motivo: string, sugerido?: string) {
-  await supabase
+  const { error } = await supabase
     .from("caixa_sangrias")
     .update({ omie_situacao: situacao, omie_mensagem: motivo.slice(0, 1000), omie_sugerido: sugerido ? Number(sugerido) : null })
     .eq("id", id)
     .is("omie_codigo", null);
+  // o motivo já volta para a tela no resultado; aqui só não ficou guardado na sangria
+  if (error) console.error(`[sangrias] não consegui anotar "${situacao}" na sangria ${id}:`, error.message);
 }
 
 /**
@@ -108,7 +113,19 @@ export async function enviarSangriasAoOmie(supabase: Cliente, ids: string[], que
   const porId = new Map<string, ResultadoSangria>();
   const prazo = Date.now() + PRAZO_MS;
   const hoje = hojeBrasil();
-  const lidas = (await lerSangrias(supabase, ids.slice(0, MAX_SANGRIAS_POR_ENVIO))).filter((s) => s.situacao === "conferida" && s.omie_codigo == null);
+  const daLeva = ids.slice(0, MAX_SANGRIAS_POR_ENVIO);
+  let lidas: SangriaLida[];
+  let contaOmie: Map<string, { omie_varela: number | null; omie_nazario: number | null }>;
+  try {
+    lidas = (await lerSangrias(supabase, daLeva)).filter((s) => s.situacao === "conferida" && s.omie_codigo == null);
+    const contaIds = [...new Set(lidas.map((s) => s.conta_id))];
+    const contas = contaIds.length ? await dados(supabase.from("fin_contas_bancarias").select("id, omie_varela, omie_nazario").in("id", contaIds)) : [];
+    contaOmie = new Map(contas.map((c) => [c.id, c]));
+  } catch (e) {
+    console.error("[sangrias] ler antes de mandar ao Omie:", mensagem(e));
+    for (const id of daLeva) porId.set(id, { tipo: "nao_enviada", motivo: "não consegui ler os dados dela no portal; envie de novo em instantes" });
+    return porId;
+  }
 
   const falhar = async (s: SangriaLida, r: Extract<ResultadoSangria, { tipo: "barrada" | "parecida" | "erro" }>) => {
     porId.set(s.id, r);
@@ -124,10 +141,6 @@ export async function enviarSangriasAoOmie(supabase: Cliente, ids: string[], que
     }
     porEmpresa.set(emp, [...(porEmpresa.get(emp) ?? []), s]);
   }
-
-  const contaIds = [...new Set(lidas.map((s) => s.conta_id))];
-  const { data: contas } = contaIds.length ? await supabase.from("fin_contas_bancarias").select("id, omie_varela, omie_nazario").in("id", contaIds) : { data: [] };
-  const contaOmie = new Map((contas ?? []).map((c) => [c.id, c]));
 
   for (const [emp, grupo] of porEmpresa) {
     const nomeEmp = EMPRESAS_OMIE[emp];
@@ -149,7 +162,7 @@ export async function enviarSangriasAoOmie(supabase: Cliente, ids: string[], que
       continue;
     }
 
-    for (const s of grupo) {
+    for (const [i, s] of grupo.entries()) {
       if (Date.now() > prazo) {
         await falhar(s, { tipo: "erro", motivo: "não deu tempo nesta leva: clique em Enviar ao Omie de novo" });
         continue;
@@ -202,7 +215,11 @@ export async function enviarSangriasAoOmie(supabase: Cliente, ids: string[], que
         porId.set(s.id, { tipo: "lancada", codigo });
       } catch (e) {
         await falhar(s, { tipo: "erro", motivo: mensagem(e) });
-        if (/bloqueada/i.test(mensagem(e))) break;
+        if (/bloqueada/i.test(mensagem(e))) {
+          // insistir só aumenta o bloqueio
+          for (const resto of grupo.slice(i + 1)) porId.set(resto.id, { tipo: "nao_enviada", motivo: "o Omie bloqueou os envios por agora; tente mais tarde" });
+          break;
+        }
       }
       await dormir(300);
     }
@@ -253,6 +270,7 @@ export function resumoDoEnvio(porId: Map<string, ResultadoSangria>) {
     conta("barrada") && `${conta("barrada")} barrada(s): já existe igual no Omie`,
     conta("parecida") && `${conta("parecida")} parecida(s) com outra do Omie, à espera da sua decisão`,
     conta("erro") && `${conta("erro")} com erro`,
+    conta("nao_enviada") && `${conta("nao_enviada")} não enviada(s) desta vez: continuam “A enviar”, mande de novo mais tarde`,
   ].filter(Boolean);
-  return { texto: partes.join(" · "), problemas: conta("barrada") + conta("parecida") + conta("erro") };
+  return { texto: partes.join(" · "), problemas: conta("barrada") + conta("parecida") + conta("erro") + conta("nao_enviada") };
 }
