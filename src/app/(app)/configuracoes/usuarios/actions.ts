@@ -10,7 +10,8 @@ import { getSessao } from "@/lib/auth/session";
 import { ehUuid } from "@/lib/data/filiais";
 import { convitesPendentes } from "@/lib/data/usuarios";
 import { filtrarTelasEscolhiveis, MODULOS_BLOQUEAVEIS, PAPEL_TELAS_ESCOLHIDAS, papeisDeLeitura } from "@/lib/nav";
-import { ehCargoAdmin, PAPEIS } from "@/lib/roles";
+import { contar, mensagemDoErro } from "@/lib/data/consulta";
+import { ehCargoAdmin, PAPEIS, temPoderesDeAdmin } from "@/lib/roles";
 import { randomBytes } from "node:crypto";
 import { createClient as createClientPublico } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -51,10 +52,20 @@ async function regionalDoPapel(papel: string, bruto: string | undefined): Promis
   if (papel !== "coordenador") return { regional: null };
   if (!bruto) return { erro: "Escolha a regional que ele coordena." };
   const supabase = await createClient();
-  const { count } = await supabase.from("branches").select("id", { count: "exact", head: true }).eq("regional", bruto);
-  if (!count) return { erro: "Nenhuma loja nessa regional." };
-  return { regional: bruto };
+  try {
+    const lojas = await contar(supabase.from("branches").select("id", { count: "exact", head: true }).eq("regional", bruto));
+    return lojas ? { regional: bruto } : { erro: "Nenhuma loja nessa regional." };
+  } catch (e) {
+    return { erro: `Não foi possível conferir a regional: ${mensagemDoErro(e)}` };
+  }
 }
+
+/** Quem passa a ter todos os poderes de administrador precisa da confirmação marcada na tela; sem ela, nada é gravado. */
+const PEDIR_CONFIRMACAO: EstadoUsuario = {
+  erro: "Confira os campos destacados.",
+  erros: { confirma_admin: "Marque esta confirmação para dar todos os poderes de administrador." },
+};
+const faltaConfirmar = (fd: FormData) => fd.get("confirma_admin") !== "on";
 
 /**
  * Diretor de Compras: as telas marcadas viram as linhas de acesso_telas da pessoa (só consulta). Tira as desmarcadas e
@@ -138,6 +149,8 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
     branch_id: texto(fd, "branch_id"),
   });
   if (!r.success) return { erro: "Confira os campos destacados.", erros: errosDoZod(r.error) };
+  const adminSistema = ehCargoAdmin(r.data.papel) || (r.data.papel !== "admin" && fd.get("admin_sistema") === "on");
+  if (temPoderesDeAdmin(r.data.papel, adminSistema) && faltaConfirmar(fd)) return PEDIR_CONFIRMACAO;
   const reg = await regionalDoPapel(r.data.papel, texto(fd, "regional"));
   if ("erro" in reg) return { erro: "Confira os campos destacados.", erros: { regional: reg.erro } };
   const filiaisConvite = [...new Set(fd.getAll("filiais").filter((v): v is string => typeof v === "string" && ehUuid(v)))];
@@ -179,7 +192,7 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
   const perfil = {
     nome: r.data.nome,
     papel: r.data.papel,
-    admin_sistema: ehCargoAdmin(r.data.papel) || (r.data.papel !== "admin" && fd.get("admin_sistema") === "on"),
+    admin_sistema: adminSistema,
     equipe_manutencao: podeTerEquipeManutencao(r.data.papel) && fd.get("equipe_manutencao") === "on",
     branch_id: r.data.branch_id ?? null,
     regional: reg.regional,
@@ -269,11 +282,13 @@ export async function salvarUsuario(id: string, _prev: EstadoUsuario, fd: FormDa
   }
 
   const supabase = await createClient();
-  const [{ data: atual }, { data: acessosAtuais }] = await Promise.all([
+  const [{ data: atual, error: erroAtual }, { data: acessosAtuais, error: erroAcessos }] = await Promise.all([
     supabase.from("profiles").select("id, nome, papel, admin_sistema, equipe_manutencao, branch_id, ativo, employee_id, regional, modulos_bloqueados, papeis_leitura").eq("id", id).maybeSingle(),
     supabase.from("user_branch_access").select("branch_id").eq("user_id", id),
   ]);
+  if (erroAtual || erroAcessos) return { erro: `Não foi possível ler o cadastro atual, e nada foi alterado: ${(erroAtual ?? erroAcessos)?.message}` };
   if (!atual) return { erro: "Usuário não encontrado." };
+  if (temPoderesDeAdmin(r.data.papel, admin_sistema) && !temPoderesDeAdmin(atual.papel, atual.admin_sistema) && faltaConfirmar(fd)) return PEDIR_CONFIRMACAO;
 
   const empTexto = texto(fd, "employee_id") ?? "";
   const employee_id = fd.has("employee_id") ? (ehUuid(empTexto) ? empTexto : null) : atual.employee_id;
@@ -462,8 +477,13 @@ export async function excluirUsuario(id: string, _prev: EstadoExclusao, fd: Form
   const confirmacao = (texto(fd, "confirmacao") ?? "").toLowerCase();
   if (confirmacao !== (alvo.email || alvo.nome).trim().toLowerCase()) return { erro: "Digite o e-mail do usuário exatamente como aparece para confirmar." };
   if (alvo.papel === "admin" || alvo.admin_sistema) {
-    const { count } = await supabase.from("profiles").select("id", { count: "exact", head: true }).eq("ativo", true).or("papel.eq.admin,admin_sistema.eq.true").neq("id", id);
-    if (!count) return { erro: "Este é o último administrador ativo: cadastre outro antes de excluir." };
+    let outros: number;
+    try {
+      outros = await contar(supabase.from("profiles").select("id", { count: "exact", head: true }).eq("ativo", true).or("papel.eq.admin,admin_sistema.eq.true").neq("id", id));
+    } catch (e) {
+      return { erro: `Não foi possível conferir se há outro administrador, e nada foi excluído: ${mensagemDoErro(e)}` };
+    }
+    if (!outros) return { erro: "Este é o último administrador ativo: cadastre outro antes de excluir." };
   }
   const admin = createAdminClient();
   if (!admin) return { erro: "Falta a variável SUPABASE_SERVICE_ROLE_KEY no servidor para excluir o login." };

@@ -1,10 +1,14 @@
-// Supabase em memória para testar as funções de leitura sem banco: aplica os filtros do PostgREST que o portal usa, corta a
-// resposta em 1.000 linhas como o servidor de verdade e deixa simular tabela fora do ar. Não substitui os testes com Postgres
-// (RLS, funções SQL e tipos do banco ficam em testes/banco).
+// Supabase em memória para testar leituras e Server Actions sem banco: aplica os filtros do PostgREST que o portal usa, corta a
+// resposta em 1.000 linhas como o servidor de verdade, grava nas tabelas do teste e deixa simular tabela fora do ar, chave
+// repetida e linha que a RLS não deixa alterar. Não substitui os testes com Postgres (RLS, funções SQL e tipos do banco ficam em
+// testes/banco).
 
 export type Linha = Record<string, unknown>;
 type Condicao = (l: Linha) => boolean;
-type Consulta = { tabela: string; colunas: string; contagem: boolean; filtros: string[] };
+type Operacao = "ler" | "inserir" | "alterar" | "gravar" | "excluir";
+type Consulta = { tabela: string; colunas: string; contagem: boolean; filtros: string[]; operacao: Operacao };
+/** O que uma ação mandou gravar, na ordem (para o teste conferir). Só entra aqui o que o banco aceitou. */
+export type Gravacao = { tabela: string; operacao: Operacao; valores: Linha[]; filtros: string[]; linhas: number };
 type Resposta = { data: unknown; count: number | null; error: { message: string; code: string } | null };
 
 export type Opcoes = {
@@ -16,6 +20,10 @@ export type Opcoes = {
   rpc?: Record<string, (args: Linha) => unknown>;
   /** Teto de linhas por resposta (o do Supabase é 1.000). */
   teto?: number;
+  /** Chaves únicas por tabela: repetir uma delas devolve o erro 23505, como no banco. */
+  unicos?: Record<string, string[][]>;
+  /** Linhas que a RLS esconde da alteração ou da exclusão: nada muda e não vem erro. */
+  escondida?: (c: Consulta, linha: Linha) => boolean;
 };
 
 const ler = (l: Linha, coluna: string): unknown => coluna.split(".").reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Linha)[k] : undefined), l);
@@ -96,14 +104,32 @@ class ConsultaFalsa implements PromiseLike<Resposta> {
   private modo: "lista" | "um" | "talvez" = "lista";
   private sem = false;
   private registro: Consulta;
+  private valores: Linha[] = [];
+  private conflito: string[] = ["id"];
+  private ignorar = false;
+  private devolver = false;
 
-  constructor(tabela: string, private linhas: Linha[], private o: Opcoes) {
-    this.registro = { tabela, colunas: "*", contagem: false, filtros: [] };
+  constructor(tabela: string, private linhas: Linha[], private o: Opcoes, private gravacoes: Gravacao[] = []) {
+    this.registro = { tabela, colunas: "*", contagem: false, filtros: [], operacao: "ler" };
   }
   select(colunas = "*", op: { count?: string; head?: boolean } = {}) {
-    this.registro = { ...this.registro, colunas, contagem: !!op.count };
+    this.registro = { ...this.registro, colunas, contagem: this.registro.contagem || !!op.count };
     this.sem = !!op.head;
+    this.devolver = true;
     return this;
+  }
+  private escrever(operacao: Operacao, v: Linha | Linha[], op: { count?: string } = {}) {
+    this.registro = { ...this.registro, operacao, contagem: !!op.count };
+    this.valores = (Array.isArray(v) ? v : [v]).map((l) => ({ ...l }));
+    return this;
+  }
+  insert = (v: Linha | Linha[], op?: { count?: string }) => this.escrever("inserir", v, op);
+  update = (v: Linha, op?: { count?: string }) => this.escrever("alterar", v, op);
+  delete = (op?: { count?: string }) => this.escrever("excluir", [], op);
+  upsert(v: Linha | Linha[], op: { onConflict?: string; ignoreDuplicates?: boolean; count?: string } = {}) {
+    this.conflito = (op.onConflict ?? "id").split(",").map((c) => c.trim());
+    this.ignorar = !!op.ignoreDuplicates;
+    return this.escrever("gravar", v, op);
   }
   private com(op: string, coluna: string, valor: unknown, negar = false) {
     const c = operador(op, coluna, valor);
@@ -153,10 +179,46 @@ class ConsultaFalsa implements PromiseLike<Resposta> {
     this.modo = "talvez";
     return this;
   }
+  /** Aplica a gravação na tabela do teste e devolve as linhas mexidas. Um erro desfaz tudo, como no banco. */
+  private aplicar(): Linha[] | { message: string; code: string } {
+    const { tabela, operacao, filtros } = this.registro;
+    const alvo = () => this.linhas.filter((l) => this.condicoes.every((c) => c(l)) && !this.o.escondida?.(this.registro, l));
+    const mesma = (a: Linha, b: Linha, chave: string[]) => chave.every((c) => !nulo(a[c]) && String(a[c]) === String(b[c]));
+    const antes = this.linhas.map((l) => ({ ...l }));
+    let mexidas: Linha[] = [];
+    if (operacao === "excluir") {
+      mexidas = alvo();
+      this.linhas.splice(0, this.linhas.length, ...this.linhas.filter((l) => !mexidas.includes(l)));
+    } else if (operacao === "alterar") {
+      mexidas = alvo();
+      for (const l of mexidas) Object.assign(l, this.valores[0]);
+    } else
+      for (const v of this.valores) {
+        const existe = operacao === "gravar" ? this.linhas.find((l) => mesma(l, v, this.conflito)) : undefined;
+        if (existe && this.ignorar) continue;
+        if (existe) Object.assign(existe, v);
+        else this.linhas.push({ id: `novo-${this.linhas.length + 1}`, ...v });
+        mexidas.push(existe ?? this.linhas[this.linhas.length - 1]);
+      }
+    for (const chave of this.o.unicos?.[tabela] ?? [])
+      if (mexidas.some((m) => this.linhas.some((l) => l !== m && mesma(l, m, chave)))) {
+        this.linhas.splice(0, this.linhas.length, ...antes);
+        return { message: `duplicate key value violates unique constraint "${tabela}_${chave.join("_")}_key"`, code: "23505" };
+      }
+    this.gravacoes.push({ tabela, operacao, valores: this.valores, filtros, linhas: mexidas.length });
+    return mexidas;
+  }
   private responder(): Resposta {
     const falha = this.o.falhar?.(this.registro);
     if (falha) return { data: null, count: null, error: { message: falha, code: "57014" } };
-    let r = this.linhas.filter((l) => this.condicoes.every((c) => c(l)));
+    let r: Linha[];
+    if (this.registro.operacao === "ler") r = this.linhas.filter((l) => this.condicoes.every((c) => c(l)));
+    else {
+      const mexidas = this.aplicar();
+      if (!Array.isArray(mexidas)) return { data: null, count: null, error: mexidas };
+      if (!this.devolver) return { data: null, count: this.registro.contagem ? mexidas.length : null, error: null };
+      r = mexidas;
+    }
     const total = r.length;
     if (this.ordens.length)
       r = [...r].sort((a, b) => {
@@ -171,6 +233,7 @@ class ConsultaFalsa implements PromiseLike<Resposta> {
     r = r.slice(0, Math.min(this.maximo ?? Infinity, this.o.teto ?? 1000));
     const count = this.registro.contagem && !this.o.semNumero?.(this.registro) ? total : null;
     if (this.sem) return { data: null, count, error: null };
+    r = structuredClone(r); // como na rede: quem leu não vê mudar o que já tem na mão
     if (this.modo === "lista") return { data: r, count, error: null };
     if (r.length === 1) return { data: r[0], count, error: null };
     if (r.length === 0 && this.modo === "talvez") return { data: null, count, error: null };
@@ -184,14 +247,17 @@ class ConsultaFalsa implements PromiseLike<Resposta> {
 }
 
 export function supabaseFalso(o: Opcoes) {
+  const tabelas = (o.tabelas ??= {});
+  const gravacoes: Gravacao[] = [];
   return {
-    from: (tabela: string) => new ConsultaFalsa(tabela, o.tabelas?.[tabela] ?? [], o),
+    gravacoes,
+    from: (tabela: string) => new ConsultaFalsa(tabela, (tabelas[tabela] ??= []), o, gravacoes),
     rpc: (nome: string, args: Linha = {}) => {
       const r = o.rpc?.[nome]?.(args);
       const linhas = Array.isArray(r) ? (r as Linha[]) : [];
       const c = new ConsultaFalsa(`rpc:${nome}`, linhas, o);
       if (Array.isArray(r)) return c;
-      return Promise.resolve(o.falhar?.({ tabela: `rpc:${nome}`, colunas: "*", contagem: false, filtros: [] })).then((m) => (m ? { data: null, count: null, error: { message: m, code: "57014" } } : { data: r ?? null, count: null, error: null }));
+      return Promise.resolve(o.falhar?.({ tabela: `rpc:${nome}`, colunas: "*", contagem: false, filtros: [], operacao: "ler" })).then((m) => (m ? { data: null, count: null, error: { message: m, code: "57014" } } : { data: r ?? null, count: null, error: null }));
     },
   };
 }

@@ -9,7 +9,7 @@ import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MODULOS_BLOQUEAVEIS, PAPEL_TELAS_ESCOLHIDAS, TELAS_ESCOLHIVEIS } from "@/lib/nav";
-import { cuidaDaLoja, ehCargoAdmin, PAPEIS, PAPEL_LABEL, type AppRole } from "@/lib/roles";
+import { cuidaDaLoja, ehCargoAdmin, PAPEIS, PAPEL_LABEL, temPoderesDeAdmin, type AppRole } from "@/lib/roles";
 import type { FichaParaVinculo } from "@/lib/data/usuarios";
 import type { EstadoUsuario } from "./actions";
 
@@ -66,6 +66,12 @@ const DESCRICAO_PAPEL: Record<AppRole, string> = {
   usuario: "Abre e acompanha os próprios chamados.",
   relogio: "Só o relógio de ponto da filial (matrícula e PIN). Crie em Ponto Eletrônico → Relógio da filial.",
 };
+
+/** Na lista de papéis, os que podem tudo ficam separados e por último: um clique errado no topo não cria administrador. */
+const GRUPOS_PAPEL = [
+  { titulo: "Acesso conforme o papel", papeis: PAPEIS.filter((p) => !temPoderesDeAdmin(p, false)) },
+  { titulo: "Todos os poderes de administrador", papeis: PAPEIS.filter((p) => temPoderesDeAdmin(p, false)) },
+];
 
 const MAX_SUGESTOES = 8;
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -178,6 +184,7 @@ export function UsuarioForm({ action, unidades, regionais = [], modo, valores, e
   const erro = (c: string) => estado.erros?.[c];
   const [papel, setPapel] = React.useState<AppRole>(valores.papel ?? "usuario");
   const [adminSistema, setAdminSistema] = React.useState(!ehCargoAdmin(valores.papel) && (valores.adminSistema ?? false));
+  const ganhaPoderes = temPoderesDeAdmin(papel, adminSistema) && !temPoderesDeAdmin(valores.papel ?? "usuario", valores.adminSistema ?? false);
   // no próprio usuário, trocar de cargo mantém os poderes de administrador (senão a pessoa se trancaria para fora)
   const travarAdminSistema = !!ehProprioUsuario && papel !== "admin" && !ehCargoAdmin(papel);
   const grupos = new Map<string, OpcaoUnidade[]>();
@@ -218,10 +225,14 @@ export function UsuarioForm({ action, unidades, regionais = [], modo, valores, e
           )}
           <Campo id="papel" label="Papel" obrigatorio erro={erro("papel")} dica={DESCRICAO_PAPEL[papel]}>
             <SelectNativo id="papel" name="papel" value={papel} onChange={(e) => setPapel(e.target.value as AppRole)}>
-              {PAPEIS.map((p) => (
-                <option key={p} value={p}>
-                  {PAPEL_LABEL[p]}
-                </option>
+              {GRUPOS_PAPEL.map((g) => (
+                <optgroup key={g.titulo} label={g.titulo}>
+                  {g.papeis.map((p) => (
+                    <option key={p} value={p}>
+                      {PAPEL_LABEL[p]}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </SelectNativo>
           </Campo>
@@ -242,6 +253,26 @@ export function UsuarioForm({ action, unidades, regionais = [], modo, valores, e
                   Todos os poderes do Administrador (usuários, permissões, integrações, salários, folha, auditoria), mantendo o cargo {PAPEL_LABEL[papel]}. Só para quem cuida do sistema.
                   {travarAdminSistema && " No seu próprio usuário fica sempre marcado, para você não perder o acesso."}
                 </span>
+              </span>
+            </label>
+          )}
+          {ganhaPoderes && (
+            <label className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 sm:col-span-2">
+              <input
+                type="checkbox"
+                name="confirma_admin"
+                aria-invalid={!!erro("confirma_admin")}
+                aria-describedby={erro("confirma_admin") ? "confirma_admin-erro" : undefined}
+                className="mt-0.5 size-4"
+              />
+              <span>
+                <span className="font-medium">Confirmo que esta pessoa terá todos os poderes de administrador</span>
+                <span className="block text-xs">Ela vai ver e alterar tudo: salários, folha, financeiro, usuários, permissões e integrações.</span>
+                {erro("confirma_admin") && (
+                  <span id="confirma_admin-erro" role="alert" className="mt-1 block text-xs font-medium text-destructive">
+                    {erro("confirma_admin")}
+                  </span>
+                )}
               </span>
             </label>
           )}

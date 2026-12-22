@@ -54,7 +54,7 @@ describe("Formulario", () => {
     await quem.click(screen.getByRole("button", { name: "Salvar" }));
     await screen.findByText("Nome repetido");
     expect([nome().value, tipo().value, ligado().checked]).toEqual(["Texto digitado", "b", true]);
-    expect(document.activeElement).toBe(nome());
+    await waitFor(() => expect(document.activeElement).toBe(nome()));
     await quem.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(recebidos).toHaveLength(2));
     expect(recebidos[1]).toEqual(recebidos[0]);
