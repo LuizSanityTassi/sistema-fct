@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { unstable_rethrow } from "next/navigation";
+import { useAcao, type AcaoDeBotao } from "@/components/form/usar-acao";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,8 +13,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-/** O que a Server Action pode devolver: com `erro`, o diálogo continua aberto e mostra a mensagem. */
-export type ResultadoAcao = { erro?: string | null } | void;
+/** Com `erro`, o diálogo continua aberto e mostra a mensagem. */
+export type { ResultadoAcao } from "@/components/form/usar-acao";
 
 type Props = {
   titulo: string;
@@ -25,8 +25,10 @@ type Props = {
   /** "xs" ou "sm" para o botão dentro de tabela e lista. */
   tamanho?: "default" | "sm" | "xs";
   /** Server Action que recebe os campos ocultos. */
-  action: (formData: FormData) => Promise<ResultadoAcao>;
+  action: AcaoDeBotao;
   campos?: Record<string, string>;
+  /** Frase do aviso rápido quando dá certo (a ação também pode devolver `ok`). */
+  sucesso?: string;
   /** Campos extras dentro do formulário (ex.: uma opção marcável). */
   children?: React.ReactNode;
 };
@@ -41,15 +43,15 @@ export function ConfirmarAcao({
   tamanho = "default",
   action,
   campos = {},
+  sucesso,
   children,
 }: Props) {
   const [aberto, setAberto] = React.useState(false);
-  const [erro, setErro] = React.useState<string | null>(null);
-  const [pendente, iniciar] = React.useTransition();
+  const { rodar, pendente, erro, limparErro } = useAcao(action, { sucesso, aoTerminar: () => setAberto(false) });
 
   const abrir = (v: boolean) => {
     if (pendente) return; // enquanto grava, fechar esconderia o resultado
-    setErro(null);
+    limparErro();
     setAberto(v);
   };
 
@@ -65,19 +67,10 @@ export function ConfirmarAcao({
             <DialogDescription>{descricao}</DialogDescription>
           </DialogHeader>
           <form
-            action={(fd) =>
-              iniciar(async () => {
-                setErro(null);
-                try {
-                  const r = await action(fd);
-                  if (r?.erro) setErro(r.erro);
-                  else setAberto(false);
-                } catch (e) {
-                  unstable_rethrow(e); // redirect() e notFound() seguem o caminho do Next
-                  setErro("Não deu para confirmar se terminou. Atualize a página e confira antes de tentar de novo.");
-                }
-              })
-            }
+            onSubmit={(e) => {
+              e.preventDefault(); // sem `action` no <form>: o React limparia as opções marcadas mesmo quando dá erro
+              rodar(new FormData(e.currentTarget));
+            }}
           >
             {Object.entries(campos).map(([nome, valor]) => (
               <input key={nome} type="hidden" name={nome} value={valor} />
