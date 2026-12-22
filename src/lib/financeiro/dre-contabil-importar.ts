@@ -6,6 +6,7 @@ import * as XLSX from "xlsx";
 import { dados } from "@/lib/data/consulta";
 import type { Database, Json } from "@/lib/supabase/types";
 import { montarImportacao, type Importacao } from "./dre-contabil";
+import { Recado } from "./erros";
 
 type Cliente = SupabaseClient<Database>;
 
@@ -80,23 +81,24 @@ export async function previaDre(supabase: Cliente, buf: Buffer): Promise<PreviaD
  */
 export async function importarDre(supabase: Cliente, buf: Buffer, arquivo: string, somenteMeses?: string[]) {
   const { imp, porCodigo, filiais, empresas, foraDaDre } = await prepararDre(supabase, buf);
-  if (empresas.length !== 1) throw new Error("Confira a planilha de novo: não deu para saber de qual empresa ela é.");
+  if (empresas.length !== 1) throw new Recado("Confira a planilha de novo: não deu para saber de qual empresa ela é.");
   const semCadastro = filiais.filter((f) => !f.nome);
-  if (semCadastro.length) throw new Error(`Abas sem filial no cadastro: ${semCadastro.map((f) => f.aba).join(", ")}.`);
-  if (!imp.meses.length) throw new Error("Nenhum mês com vendas na planilha.");
+  if (semCadastro.length) throw new Recado(`Abas sem filial no cadastro: ${semCadastro.map((f) => f.aba).join(", ")}.`);
+  if (!imp.meses.length) throw new Recado("Nenhum mês com vendas na planilha.");
   const meses = somenteMeses ? imp.meses.filter((m) => somenteMeses.includes(m)) : imp.meses;
-  if (!meses.length) throw new Error("O mês escolhido não está na planilha (ou ainda não tem vendas nela).");
+  if (!meses.length) throw new Recado("O mês escolhido não está na planilha (ou ainda não tem vendas nela).");
   const valores = imp.valores
     .filter((v) => meses.includes(v.mes) && !(v.codigo && foraDaDre.includes(v.codigo)))
     .map((v) => ({ branch_id: v.codigo ? porCodigo.get(v.codigo)!.id : null, competencia: `${v.mes}-01`, linha: v.linha, valor: v.valor }));
   const avisos = { mesesSemVendas: imp.mesesSemVendas, diferencas: imp.diferencas, abasIgnoradas: imp.abasIgnoradas };
-  const { data, error } = await supabase.rpc("dre_contabil_importar", {
-    p_empresa: empresas[0],
-    p_arquivo: arquivo,
-    p_meses: meses.map((m) => `${m}-01`),
-    p_valores: valores as unknown as Json,
-    p_avisos: avisos as unknown as Json,
-  });
-  if (error) throw new Error(error.message);
-  return { id: data, empresa: empresas[0], meses, filiais: filiais.length - foraDaDre.length, valores: valores.length, foraDaDre };
+  const id = await dados(
+    supabase.rpc("dre_contabil_importar", {
+      p_empresa: empresas[0],
+      p_arquivo: arquivo,
+      p_meses: meses.map((m) => `${m}-01`),
+      p_valores: valores as unknown as Json,
+      p_avisos: avisos as unknown as Json,
+    }),
+  );
+  return { id, empresa: empresas[0], meses, filiais: filiais.length - foraDaDre.length, valores: valores.length, foraDaDre };
 }

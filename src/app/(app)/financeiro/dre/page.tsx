@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FileUp, ScrollText, Trash2 } from "lucide-react";
+import { FileUp, ScrollText } from "lucide-react";
 import { ColunasResultado } from "@/components/graficos";
 import { SelectNativo } from "@/components/form/campo";
 import { PageHeader } from "@/components/layout/page-header";
@@ -741,12 +741,17 @@ function Rateio({ s, base, empresas, todas, anos, mesesDoAno, mapa, rateios, fil
                   {r.observacao ? ` · ${r.observacao}` : ""}
                 </span>
                 {podeEditar && (
-                  <form action={excluirRateio}>
-                    <input type="hidden" name="id" value={r.id} />
-                    <Button type="submit" variant="ghost" size="icon-sm" aria-label={`Tirar ${r.item} do rateio`} title="Tirar do rateio">
-                      <Trash2 />
-                    </Button>
-                  </form>
+                  <ConfirmarAcao
+                    titulo={`Tirar ${r.item} do rateio de ${rotuloCompetencia(mes)}?`}
+                    descricao={`${moedaFin(r.valor)} em ${ROTULO_LINHA[r.linha].replace(/^\(−\) /, "")} deixa de ser dividido entre as filiais: o resultado de cada uma em ${rotuloCompetencia(mes)} muda na hora. Para voltar atrás, é preciso lançar o rateio de novo.`}
+                    rotuloBotao="Tirar"
+                    rotuloAcessivel={`Tirar ${r.item} do rateio`}
+                    rotuloConfirmar="Tirar do rateio"
+                    variant="ghost"
+                    tamanho="xs"
+                    action={excluirRateio}
+                    campos={{ id: r.id }}
+                  />
                 )}
               </li>
             ))}

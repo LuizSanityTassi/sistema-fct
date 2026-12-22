@@ -20,6 +20,8 @@ type Props = {
   titulo: string;
   descricao: string;
   rotuloBotao: string;
+  /** Nome completo para leitor de tela quando o mesmo botão se repete na lista (ex.: "Tirar ICMS do rateio"). */
+  rotuloAcessivel?: string;
   rotuloConfirmar?: string;
   variant?: "outline" | "destructive" | "ghost";
   /** "xs" ou "sm" para o botão dentro de tabela e lista. */
@@ -38,6 +40,7 @@ export function ConfirmarAcao({
   titulo,
   descricao,
   rotuloBotao,
+  rotuloAcessivel,
   rotuloConfirmar,
   variant = "outline",
   tamanho = "default",
@@ -57,7 +60,7 @@ export function ConfirmarAcao({
 
   return (
     <>
-      <Button type="button" variant={variant} size={tamanho} onClick={() => abrir(true)}>
+      <Button type="button" variant={variant} size={tamanho} aria-label={rotuloAcessivel} onClick={() => abrir(true)}>
         {rotuloBotao}
       </Button>
       <Dialog open={aberto} onOpenChange={abrir}>

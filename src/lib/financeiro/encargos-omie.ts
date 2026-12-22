@@ -1,7 +1,7 @@
 // Juros, multas e descontos do Omie no Caixa contábil (pedido do Luiz em 10/12/2026).
 // A planilha do Fluxo de Caixa do Omie traz o valor do TÍTULO: sem os juros e a multa pagos e sem abater o desconto
-// obtido (conferido em nov/2026: ICMS da Nazário pago 188.738,05 com 8.644,49 de multa entrou 180.093,56; aluguel da
-// F101 pago 12.828,87 com 292,67 de desconto entrou 13.121,54). Esses valores nascem na baixa do título.
+// obtido (conferido em nov/2026 com um imposto pago com multa e um aluguel pago com desconto). Esses valores nascem na
+// baixa do título.
 //
 // 1) O robô do caixa (madrugada) lê, dia a dia, as baixas de contas a pagar (BXCP) pela data de pagamento e guarda cada
 //    juro, multa e desconto em fin_encargos_omie, por baixa e filial (divisão da baixa; sem ela, a do título). O dia só é
@@ -10,12 +10,15 @@
 //    uma vez (um lote, desfazível). A descrição do lançamento é a trava contra duplicidade.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { registrarAuditoria } from "@/lib/auditoria";
+import { dados } from "@/lib/data/consulta";
 import { baixasPagarDoDia, departamentosDoTitulo, EMPRESAS_OMIE, listarDepartamentosOmie, OmieErro, type BaixaPagarOmie, type Chaves, type EmpresaOmie } from "@/lib/conciliacao/omie-api";
 import { chavesOmieServico } from "@/lib/integracoes/segredos";
 import type { Database } from "@/lib/supabase/types";
 import { instanteBrasil } from "@/lib/validacao/datas";
 import { br, diaBrasil, DIAS_RELIDOS, resolvedorFilial, somarDias, TempoEsgotado } from "./caixa-omie";
 import { CATEGORIA_ENCARGO, idBaixa, montarEncargos, TIPOS_ENCARGO, valoresDa, type Cadastros, type Departamentos, type TipoEncargo } from "./encargos-omie-regras";
+import { Recado } from "./erros";
+import { gravarLote } from "./importacao-omie";
 
 export { CATEGORIA_ENCARGO, montarEncargos, repartirCentavos, TIPOS_ENCARGO, type TipoEncargo } from "./encargos-omie-regras";
 
@@ -191,24 +194,23 @@ export async function resumoEncargosMes(supabase: Cliente, mes: string): Promise
 /** Lança no Caixa contábil, num lote só, o que foi lido do mês e ainda não está lá. Recusa mês incompleto, travado
  *  ou fechado (fechado: só o administrador) e departamento sem filial. */
 export async function lancarEncargosMes(supabase: Cliente, userId: string, mes: string, admin: boolean) {
-  const [{ data: fechado }, { data: travado }, { data: cats, error: eCat }] = await Promise.all([
-    supabase.from("fin_meses_fechados").select("competencia").eq("competencia", mes).maybeSingle(),
-    supabase.from("contabil_meses_travados").select("competencia").eq("competencia", `${mes}-01`).maybeSingle(),
-    supabase.from("fin_categorias").select("id, tipo, grupo, nome, ativo"),
+  const [fechado, travado, cats] = await Promise.all([
+    dados(supabase.from("fin_meses_fechados").select("competencia").eq("competencia", mes).maybeSingle()),
+    dados(supabase.from("contabil_meses_travados").select("competencia").eq("competencia", `${mes}-01`).maybeSingle()),
+    dados(supabase.from("fin_categorias").select("id, tipo, grupo, nome, ativo")),
   ]);
-  if (eCat) throw new Error(eCat.message);
-  if (travado) throw new Error("Este mês está travado pelo contador: nada pode ser lançado nele.");
-  if (fechado && !admin) throw new Error("Este mês está fechado: só o administrador lança nele.");
+  if (travado) throw new Recado("Este mês está travado pelo contador: nada pode ser lançado nele.");
+  if (fechado && !admin) throw new Recado("Este mês está fechado: só o administrador lança nele.");
   const categoria = new Map<TipoEncargo, string>();
   for (const t of TIPOS_ENCARGO) {
     const c = CATEGORIA_ENCARGO[t];
-    const achada = (cats ?? []).find((x) => x.tipo === c.tipo && x.grupo === c.grupo && x.nome === c.nome);
-    if (!achada) throw new Error(`Falta a categoria "${c.grupo} → ${c.nome}" no Caixa contábil.`);
+    const achada = cats.find((x) => x.tipo === c.tipo && x.grupo === c.grupo && x.nome === c.nome);
+    if (!achada) throw new Recado(`Falta a categoria "${c.grupo} → ${c.nome}" no Caixa contábil. Cadastre em Financeiro → Categorias e tente de novo.`);
     categoria.set(t, achada.id);
   }
   const resumo = await resumoEncargosMes(supabase, mes);
-  if (!resumo.completo) throw new Error("O mês ainda não foi lido inteiro no Omie (o robô lê de madrugada). Tente de novo depois.");
-  if (resumo.semFilial.length) throw new Error(`Departamento sem filial no portal: ${resumo.semFilial.join(", ")}. Acerte o cadastro e espere a próxima leitura.`);
+  if (!resumo.completo) throw new Recado("O mês ainda não foi lido inteiro no Omie (o robô lê de madrugada). Tente de novo depois.");
+  if (resumo.semFilial.length) throw new Recado(`Departamento sem filial no portal: ${resumo.semFilial.join(", ")}. Acerte o cadastro e espere a próxima leitura.`);
   const { guardadas, lancadas } = await carregarMes(supabase, mes);
   const novas = guardadas.filter((g): g is Guardada & { branch_id: string } => !!g.branch_id && !lancadas.has(g.descricao));
   if (!novas.length) return { inseridos: 0, pulados: guardadas.length, lote: null as string | null };
@@ -225,15 +227,7 @@ export async function lancarEncargosMes(supabase: Cliente, userId: string, mes: 
     lote_id: lote,
     created_by: userId,
   }));
-  let inseridos = 0;
-  for (let i = 0; i < linhas.length; i += 500) {
-    const { error } = await supabase.from("fin_lancamentos").insert(linhas.slice(i, i + 500));
-    if (error) {
-      if (inseridos > 0) await supabase.from("fin_lancamentos").delete().eq("lote_id", lote); // nada pela metade
-      throw new Error(error.message);
-    }
-    inseridos += Math.min(500, linhas.length - i);
-  }
+  const inseridos = await gravarLote(supabase, lote, linhas);
   const total = (t: "pagar" | "receber") => Math.round(linhas.filter((l) => l.tipo === t).reduce((s, l) => s + l.valor, 0) * 100) / 100;
   await registrarAuditoria(supabase, {
     userId,

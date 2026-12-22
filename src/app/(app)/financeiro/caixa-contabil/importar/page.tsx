@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { TriangleAlert } from "lucide-react";
 import { AvisoSucesso } from "@/components/form/campo";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
+import { contar, dados } from "@/lib/data/consulta";
+import { INICIO_ENCARGOS_OMIE, resumoEncargosMes, type ResumoEncargosMes } from "@/lib/financeiro/encargos-omie";
+import { recadoDe } from "@/lib/financeiro/erros";
 import { podeExcluirLancamento, podeLancar } from "@/lib/financeiro/permissoes";
 import { formatarDataHora, formatarMoeda, pluralizar } from "@/lib/formatos";
-import { INICIO_ENCARGOS_OMIE, resumoEncargosMes, type ResumoEncargosMes } from "@/lib/financeiro/encargos-omie";
 import { rotuloCompetencia, somarMeses } from "@/lib/rh/competencia";
 import { createClient } from "@/lib/supabase/server";
 import { ehMes, hojeBrasil } from "@/lib/validacao/datas";
@@ -29,18 +30,17 @@ export default async function ImportarCaixaContabilPage({ searchParams }: PagePr
   const [sessao, sp] = await Promise.all([exigirAcesso("/financeiro/caixa-contabil"), searchParams]);
   if (!podeLancar(sessao.papel)) redirect("/financeiro/caixa-contabil");
   const supabase = await createClient();
-  const { data: ultimoLanc } = await supabase.from("fin_lancamentos").select("competencia").order("competencia", { ascending: false }).limit(1).maybeSingle();
+  const ultimoLanc = await dados(supabase.from("fin_lancamentos").select("competencia").order("competencia", { ascending: false }).limit(1).maybeSingle());
   const ultimo = ultimoLanc?.competencia?.trim() ?? null;
   const hoje = hojeBrasil();
   // sugestão: o mês seguinte ao último com lançamentos, sem passar do mês passado (o mês corrente ainda não fechou)
   const mesPassado = somarMeses(hoje.slice(0, 7), -1);
   const sugerido = ultimo ? (somarMeses(ultimo, 1) <= mesPassado ? somarMeses(ultimo, 1) : mesPassado) : mesPassado;
-  const { count: qtdUltimo } = ultimo ? await supabase.from("fin_lancamentos").select("id", { count: "exact", head: true }).eq("competencia", ultimo) : { count: 0 };
+  const qtdUltimo = ultimo ? await contar(supabase.from("fin_lancamentos").select("id", { count: "exact", head: true }).eq("competencia", ultimo)) : 0;
 
   const inseridos = typeof sp.inseridos === "string" ? Number(sp.inseridos) : null;
   const desfeito = typeof sp.desfeito === "string" ? Number(sp.desfeito) : null;
   const mesImportado = typeof sp.mes === "string" && ehMes(sp.mes) ? sp.mes : null;
-  const erro = typeof sp.erro === "string" ? sp.erro : null;
 
   // juros, multas e descontos do Omie (lidos pelo robô do caixa): o mês passado, ou o escolhido
   const mesEncargos = typeof sp.encargos === "string" && ehMes(sp.encargos) && sp.encargos >= INICIO_ENCARGOS_OMIE.slice(0, 7) && sp.encargos <= mesPassado ? sp.encargos : mesPassado;
@@ -49,7 +49,7 @@ export default async function ImportarCaixaContabilPage({ searchParams }: PagePr
   try {
     encargos = await resumoEncargosMes(supabase, mesEncargos);
   } catch (e) {
-    erroEncargos = e instanceof Error ? e.message : "falha ao ler";
+    erroEncargos = recadoDe(e, "juros e multas do Omie", "Não foi possível consultar os juros e multas lidos do Omie. Atualize a página.");
   }
 
   return (
@@ -64,7 +64,7 @@ export default async function ImportarCaixaContabilPage({ searchParams }: PagePr
       <section aria-label="Situação" className="mb-4 rounded-xl border bg-card p-4 text-sm">
         {ultimo ? (
           <p>
-            Último mês com lançamentos: <span className="font-semibold">{rotuloCompetencia(ultimo)}</span> ({pluralizar(qtdUltimo ?? 0, "lançamento", "lançamentos")}) · próximo a importar:{" "}
+            Último mês com lançamentos: <span className="font-semibold">{rotuloCompetencia(ultimo)}</span> ({pluralizar(qtdUltimo, "lançamento", "lançamentos")}) · próximo a importar:{" "}
             <span className="font-semibold">{rotuloCompetencia(somarMeses(ultimo, 1))}</span>.
           </p>
         ) : (
@@ -97,12 +97,6 @@ export default async function ImportarCaixaContabilPage({ searchParams }: PagePr
       {desfeito !== null && (
         <div className="mb-4">
           <AvisoSucesso mensagem={`Importação desfeita: ${pluralizar(desfeito, "lançamento removido", "lançamentos removidos")}.`} />
-        </div>
-      )}
-      {erro && (
-        <div role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <p>{erro}</p>
         </div>
       )}
 
@@ -147,7 +141,11 @@ function EncargosOmie({ resumo, erro, mes, mesMaximo }: { resumo: ResumoEncargos
         </form>
       </div>
 
-      {erro && <p className="mt-3 text-red-700">{erro}</p>}
+      {erro && (
+        <p role="alert" className="mt-3 text-red-700">
+          {erro}
+        </p>
+      )}
       {resumo && (
         <>
           <div className="mt-3 overflow-x-auto">

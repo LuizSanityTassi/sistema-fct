@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { TriangleAlert } from "lucide-react";
 import { AvisoSucesso } from "@/components/form/campo";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { PageHeader } from "@/components/layout/page-header";
@@ -21,7 +20,6 @@ export default async function ImportarPage({ searchParams }: PageProps<"/finance
   const [sessao, sp] = await Promise.all([exigirAcesso("/financeiro/importar"), searchParams]);
   if (!podeLancar(sessao.papel)) redirect("/financeiro");
   const lotes = await listarLotes();
-  const erro = typeof sp.erro === "string" ? sp.erro : null;
   const inseridos = typeof sp.inseridos === "string" ? Number(sp.inseridos) : null;
   const desfeito = typeof sp.desfeito === "string" ? Number(sp.desfeito) : null;
   const hoje = hojeBrasil();
@@ -47,12 +45,6 @@ export default async function ImportarPage({ searchParams }: PageProps<"/finance
       {desfeito !== null && (
         <div className="mb-4">
           <AvisoSucesso mensagem={`Importação desfeita: ${pluralizar(desfeito, "lançamento removido", "lançamentos removidos")}.`} />
-        </div>
-      )}
-      {erro && (
-        <div role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <p>{erro}</p>
         </div>
       )}
 

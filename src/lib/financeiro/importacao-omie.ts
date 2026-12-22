@@ -11,7 +11,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import * as XLSX from "xlsx";
 import { registrarAuditoria } from "@/lib/auditoria";
 import type { Database } from "@/lib/supabase/types";
+import { pluralizar } from "@/lib/formatos";
 import { ehData } from "@/lib/validacao/datas";
+import { Recado, recadoDe } from "./erros";
 import type { FinTipo } from "./rotulos";
 
 type Cliente = SupabaseClient<Database>;
@@ -298,12 +300,36 @@ export async function analisarImportacao(supabase: Cliente, itens: ItemImportado
   };
 }
 
+/**
+ * Grava os lançamentos de um lote, de 500 em 500. Se parar no meio, tira o que já tinha entrado; quando não consegue tirar (o
+ * contador não exclui lançamento), diz quantos ficaram, para o lote ser desfeito.
+ */
+export async function gravarLote(supabase: Cliente, lote: string, linhas: Database["public"]["Tables"]["fin_lancamentos"]["Insert"][]) {
+  let inseridos = 0;
+  for (let i = 0; i < linhas.length; i += 500) {
+    const { error } = await supabase.from("fin_lancamentos").insert(linhas.slice(i, i + 500));
+    if (error) {
+      const { count, error: erroAoTirar } = inseridos ? await supabase.from("fin_lancamentos").delete({ count: "exact" }).eq("lote_id", lote) : { count: 0, error: null };
+      if (erroAoTirar) console.error("[gravar lote] tirar o que já tinha entrado:", erroAoTirar.message);
+      const ficaram = inseridos - (count ?? 0);
+      const motivo = recadoDe(error, "gravar lote", "Não consegui gravar os lançamentos.");
+      throw new Recado(
+        ficaram
+          ? `${motivo} Atenção: ${pluralizar(ficaram, "lançamento deste lote ficou gravado", "lançamentos deste lote ficaram gravados")}. Peça ao financeiro para desfazer o lote em Importar do Omie antes de tentar de novo.`
+          : `${motivo} Nenhum lançamento deste lote ficou no sistema.`,
+      );
+    }
+    inseridos += Math.min(500, linhas.length - i);
+  }
+  return inseridos;
+}
+
 /** Grava os itens "novo" (e os duplicados, se pedido) num lote; cria as categorias que faltam. */
 export async function executarImportacao(supabase: Cliente, userId: string, analise: Analise, incluirDuplicados: boolean, arquivos: string[]) {
   const permitidas = new Set<ItemAnalisado["situacao"]>(["novo", ...(incluirDuplicados ? (["dup_arquivo", "dup_banco"] as const) : [])]);
   const itens = analise.itens.filter((i) => permitidas.has(i.situacao));
-  if (!itens.length) throw new Error("Nada para importar.");
-  if (itens.length > 20_000) throw new Error("Máximo de 20.000 lançamentos por importação.");
+  if (!itens.length) throw new Recado("Nada para importar.");
+  if (itens.length > 20_000) throw new Recado("Máximo de 20.000 lançamentos por importação.");
 
   // categorias novas
   const idPorChave = new Map<string, string>();
@@ -312,14 +338,14 @@ export async function executarImportacao(supabase: Cliente, userId: string, anal
       .from("fin_categorias")
       .upsert(analise.categoriasNovas.map((c) => ({ tipo: c.tipo, grupo: c.grupo, nome: c.nome })), { onConflict: "tipo,grupo,nome" })
       .select("id, tipo, grupo, nome");
-    if (error) throw new Error(`Categorias: ${error.message}`);
+    if (error) throw new Error(`Categorias: ${error.message}`, { cause: error });
     for (const c of data) idPorChave.set(`${c.tipo}|${norm(c.grupo)}|${norm(c.nome)}`, c.id);
   }
 
   const loteId = randomUUID();
   const linhas = itens.map((i) => {
     const categoriaId = i.categoriaId ?? idPorChave.get(`${i.tipo}|${norm(i.grupoFinal)}|${norm(i.categoria)}`);
-    if (!categoriaId) throw new Error(`Categoria não resolvida: ${i.categoria}`);
+    if (!categoriaId) throw new Recado(`Não consegui ligar a categoria "${i.categoria}". Nada foi gravado; confira a categoria e tente de novo.`);
     return {
       branch_id: i.branchId!,
       tipo: i.tipo,
@@ -333,15 +359,7 @@ export async function executarImportacao(supabase: Cliente, userId: string, anal
       created_by: userId,
     };
   });
-  let inseridos = 0;
-  for (let i = 0; i < linhas.length; i += 500) {
-    const { error } = await supabase.from("fin_lancamentos").insert(linhas.slice(i, i + 500));
-    if (error) {
-      if (inseridos > 0) await supabase.from("fin_lancamentos").delete().eq("lote_id", loteId); // nada pela metade
-      throw new Error(`Não consegui gravar (${error.message}). Nenhum lançamento deste lote ficou no sistema.`);
-    }
-    inseridos += Math.min(500, linhas.length - i);
-  }
+  const inseridos = await gravarLote(supabase, loteId, linhas);
   const pulados = analise.itens.length - itens.length - analise.invalidos - analise.mesFechado;
   await registrarAuditoria(supabase, {
     userId,
@@ -357,9 +375,9 @@ export async function executarImportacao(supabase: Cliente, userId: string, anal
 export async function desfazerLote(supabase: Cliente, userId: string, loteId: string) {
   const { data, error } = await supabase.from("fin_lancamentos").select("id, valor, data").eq("lote_id", loteId);
   if (error) throw new Error(error.message);
-  if (!data.length) throw new Error("Nenhum lançamento encontrado para este lote (talvez já desfeito).");
+  if (!data.length) throw new Recado("Esta importação já não tem lançamentos: outra pessoa pode ter desfeito. Atualize a página.");
   const { error: eDel } = await supabase.from("fin_lancamentos").delete().eq("lote_id", loteId);
-  if (eDel) throw new Error(eDel.message);
+  if (eDel) throw new Error(eDel.message, { cause: eDel });
   await registrarAuditoria(supabase, { userId, acao: "excluir", entidade: "fin_lancamentos", registroId: loteId, anterior: { lote: loteId, removidos: data.length, total: r2(data.reduce((s, l) => s + Number(l.valor), 0)) } });
   return data.length;
 }

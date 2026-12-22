@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { importarDre, previaDre, type PreviaDre } from "@/lib/financeiro/dre-contabil-importar";
+import { recadoDe } from "@/lib/financeiro/erros";
+import { PAPEIS_LANCAR } from "@/lib/financeiro/permissoes";
 import { createClient } from "@/lib/supabase/server";
 import { ehMes } from "@/lib/validacao/datas";
 
@@ -11,7 +13,6 @@ export type ResultadoDre = { empresa: string; meses: string[]; filiais: number; 
 export type EstadoDre = { erro?: string; previa?: PreviaDre; resultado?: ResultadoDre; nomeArquivo?: string };
 
 const TAMANHO_MAXIMO = 4 * 1024 * 1024; // a Vercel aceita até 4,5 MB por envio; a planilha tem ~300 KB
-const podeImportar = (papel: string) => papel === "admin" || papel === "financeiro" || papel === "contador";
 
 async function lerEnvio(fd: FormData) {
   const arquivo = fd.get("arquivo");
@@ -23,15 +24,15 @@ async function lerEnvio(fd: FormData) {
 
 /** Passo 1: lê a planilha e mostra o que vai entrar (filiais, meses, conferência com o lucro da planilha). Não grava. */
 export async function conferirPlanilhaDre(_prev: EstadoDre, fd: FormData): Promise<EstadoDre> {
-  const sessao = await getSessao();
-  if (!podeImportar(sessao.papel)) return { erro: "Só Administrador, Financeiro e Contador importam a DRE." };
+  const sessao = await sessaoPara("/financeiro/dre", PAPEIS_LANCAR);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const envio = await lerEnvio(fd);
   if ("erro" in envio) return { erro: envio.erro };
   try {
     const previa = await previaDre(await createClient(), envio.buf);
     return { previa, nomeArquivo: envio.nome };
   } catch (e) {
-    return { erro: e instanceof Error ? e.message : "Não consegui ler a planilha." };
+    return { erro: recadoDe(e, "conferir a planilha da DRE", "Não consegui conferir a planilha. Veja se é o arquivo do contador e tente de novo.") };
   }
 }
 
@@ -40,8 +41,8 @@ export async function conferirPlanilhaDre(_prev: EstadoDre, fd: FormData): Promi
  * arquivo. Os meses gravados substituem os mesmos meses já importados daquela empresa.
  */
 export async function importarPlanilhaDre(_prev: EstadoDre, fd: FormData): Promise<EstadoDre> {
-  const sessao = await getSessao();
-  if (!podeImportar(sessao.papel)) return { erro: "Só Administrador, Financeiro e Contador importam a DRE." };
+  const sessao = await sessaoPara("/financeiro/dre", PAPEIS_LANCAR);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const envio = await lerEnvio(fd);
   if ("erro" in envio) return { erro: envio.erro };
   const todos = fd.get("modo") === "todos";
@@ -54,6 +55,6 @@ export async function importarPlanilhaDre(_prev: EstadoDre, fd: FormData): Promi
     revalidatePath("/financeiro/dre");
     return { resultado: { empresa: r.empresa, meses: r.meses, filiais: r.filiais, valores: r.valores, foraDaDre: r.foraDaDre } };
   } catch (e) {
-    return { erro: e instanceof Error ? e.message : "Não consegui importar." };
+    return { erro: recadoDe(e, "importar a planilha da DRE", "Não consegui importar a planilha. Nada mudou na DRE; tente de novo.") };
   }
 }

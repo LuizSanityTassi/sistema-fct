@@ -4,15 +4,16 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { ehTipoConta } from "@/lib/financeiro/carteira";
+import { recadoDe } from "@/lib/financeiro/erros";
+import { PAPEIS_FINANCEIRO } from "@/lib/financeiro/permissoes";
 import { ehGrupoFinanceiro } from "@/lib/financeiro/rotulos";
 import { createClient } from "@/lib/supabase/server";
 
 export type EstadoConta = { erro?: string; erros?: Record<string, string> };
 
 const ROTA = "/financeiro/carteira";
-const podeEditar = (papel: string) => papel === "admin" || papel === "financeiro";
 
 function texto(fd: FormData, nome: string) {
   const v = fd.get(nome);
@@ -36,8 +37,8 @@ const CAMPOS = ["apelido", "banco", "agencia", "conta", "tipo", "grupo", "observ
 
 /** Cadastra (id null) ou altera uma conta da carteira. */
 export async function salvarConta(id: string | null, _prev: EstadoConta, fd: FormData): Promise<EstadoConta> {
-  const sessao = await getSessao();
-  if (!podeEditar(sessao.papel)) return { erro: "Só Administrador e Financeiro alteram a carteira." };
+  const sessao = await sessaoPara(ROTA, PAPEIS_FINANCEIRO);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const r = esquema.safeParse(Object.fromEntries(CAMPOS.map((c) => [c, texto(fd, c)])));
   if (!r.success) {
     const erros: Record<string, string> = {};
@@ -60,17 +61,20 @@ export async function salvarConta(id: string | null, _prev: EstadoConta, fd: For
   };
 
   const supabase = await createClient();
-  const repetido = (codigo?: string) => (codigo === "23505" ? "Já existe uma conta com esse apelido." : null);
+  const naoSalvou = (error: { message: string; code?: string }) => ({
+    erro: error.code === "23505" ? "Já existe uma conta com esse apelido." : recadoDe(error, "salvar conta da carteira", "Não foi possível salvar a conta. Tente de novo."),
+  });
   if (id) {
-    const { data: atual } = await supabase.from("fin_contas_bancarias").select("apelido, banco, agencia, conta, tipo, grupo, observacao, ativa, aceita_sangria, omie_varela, omie_nazario").eq("id", id).maybeSingle();
+    const { data: atual, error: erroAoLer } = await supabase.from("fin_contas_bancarias").select("apelido, banco, agencia, conta, tipo, grupo, observacao, ativa, aceita_sangria, omie_varela, omie_nazario").eq("id", id).maybeSingle();
+    if (erroAoLer) return naoSalvou(erroAoLer);
     if (!atual) return { erro: "Conta não encontrada." };
     const { error } = await supabase.from("fin_contas_bancarias").update(registro).eq("id", id);
-    if (error) return { erro: repetido(error.code) ?? `Não foi possível salvar: ${error.message}` };
+    if (error) return naoSalvou(error);
     const dif = diferencas(atual, registro);
     await registrarAuditoria(supabase, { userId: sessao.id, acao: atual.ativa && !registro.ativa ? "inativar" : !atual.ativa && registro.ativa ? "reativar" : "editar", entidade: "fin_contas_bancarias", registroId: id, anterior: dif.anterior, novo: dif.novo });
   } else {
     const { data: criada, error } = await supabase.from("fin_contas_bancarias").insert(registro).select("id").single();
-    if (error) return { erro: repetido(error.code) ?? `Não foi possível salvar: ${error.message}` };
+    if (error) return naoSalvou(error);
     await registrarAuditoria(supabase, { userId: sessao.id, acao: "criar", entidade: "fin_contas_bancarias", registroId: criada.id, novo: registro });
   }
   revalidatePath(ROTA);

@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { PAPEIS_TRAVA } from "@/lib/financeiro/permissoes";
 import type { AppRole } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 
@@ -8,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 // para a tela mostrar e avisar antes.
 
 /** Travar e liberar: contador e administrador. */
-export const podeTravarContabil = (papel: AppRole) => papel === "admin" || papel === "contador";
+export const podeTravarContabil = (papel: AppRole) => PAPEIS_TRAVA.includes(papel);
 
 export type MesTravado = { competencia: string; travadoEm: string; por: string | null };
 
