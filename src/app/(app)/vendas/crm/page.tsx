@@ -6,7 +6,7 @@ import { EstadoVazio, Painel } from "@/components/layout/painel";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
-import { crmPorLoja, crmPorVendedor, diasComCrm, indiceCrm, pctFaturamentoCrm, somarCrm, ultimasImportacoesCrm } from "@/lib/data/crm";
+import { crmPorLoja, crmPorVendedor, diasComCrm, diasIncompletosCrm, indiceCrm, pctFaturamentoCrm, somarCrm, ultimasImportacoesCrm } from "@/lib/data/crm";
 import { ehRegionalVendas, faixasDeDias, hojeNoBrasil, REGIONAIS_VENDAS, somarDias } from "@/lib/data/vendas";
 import { formatarDataHora } from "@/lib/formatos";
 import { cn } from "cn";
@@ -52,7 +52,12 @@ export default async function CrmPage({ searchParams }: PageProps<"/vendas/crm">
   const filialPedida = /^(F\d{3}|TLV-[A-Z]+)$/i.test(s("filial")) ? s("filial").toUpperCase() : "";
   const envia = sessao.papel === "admin" || sessao.papel === "financeiro";
 
-  const [vendedores, dias, importacoes] = await Promise.all([crmPorVendedor(de, ate), diasComCrm(de, ate), envia ? ultimasImportacoesCrm() : Promise.resolve([])]);
+  const [vendedores, dias, importacoes, incompletos] = await Promise.all([
+    crmPorVendedor(de, ate),
+    diasComCrm(de, ate),
+    envia ? ultimasImportacoesCrm() : Promise.resolve([]),
+    envia ? diasIncompletosCrm(de, ate) : Promise.resolve([]),
+  ]);
   const lojasTodas = await crmPorLoja(vendedores);
   const lojas = lojasTodas.filter((l) => !regional || l.regional === regional);
   const rede = somarCrm(lojas);
@@ -115,6 +120,19 @@ export default async function CrmPage({ searchParams }: PageProps<"/vendas/crm">
       {faltam.length > 0 && (
         <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <strong className="font-semibold">Período incompleto:</strong> {faltam.length === 1 ? "falta o dia" : `faltam ${faltam.length} dias`} ({faixasDeDias(faltam)}) — o CRM desses dias ainda não foi enviado.
+        </div>
+      )}
+
+      {incompletos.length > 0 && (
+        <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <strong className="font-semibold">{incompletos.length === 1 ? "Um dia veio pela metade" : `${incompletos.length} dias vieram pela metade`}:</strong> os números abaixo contam só o que chegou. Busque de novo em “Buscar o CRM no Bunker”.
+          <ul className="mt-1 list-disc pl-5">
+            {incompletos.map((d) => (
+              <li key={d.dia}>
+                {faixasDeDias([d.dia])}: {d.motivo}.
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

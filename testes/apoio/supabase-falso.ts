@@ -30,7 +30,7 @@ export type Opcoes = {
   falharArquivo?: (operacao: "upload" | "download" | "remove" | "createSignedUrl" | "list", alvo: string) => string | undefined;
 };
 
-const ler = (l: Linha, coluna: string): unknown => coluna.split(".").reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Linha)[k] : undefined), l);
+const ler = (l: Linha, coluna: string): unknown => coluna.split(/->>|->|\./).reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Linha)[k] : undefined), l);
 const nulo = (v: unknown) => v === null || v === undefined;
 const comparar = (a: unknown, b: unknown) => {
   if (typeof a === "number" || typeof b === "number") return Number(a) - Number(b);
@@ -66,6 +66,8 @@ function operador(op: string, coluna: string, valor: unknown): Condicao {
     case "ilike":
     case "like":
       return com((v) => padrao(String(valor)).test(String(v)));
+    case "ov":
+      return com((v) => Array.isArray(v) && Array.isArray(valor) && v.some((x) => valor.map(String).includes(String(x))));
     default:
       throw new Error(`supabase-falso: operador "${op}" não previsto`);
   }
@@ -151,6 +153,7 @@ class ConsultaFalsa implements PromiseLike<Resposta> {
   ilike = (c: string, v: string) => this.com("ilike", c, v);
   like = (c: string, v: string) => this.com("like", c, v);
   is = (c: string, v: unknown) => this.com("is", c, v);
+  overlaps = (c: string, v: unknown[]) => this.com("ov", c, v);
   match(chave: Linha) {
     for (const [c, v] of Object.entries(chave)) this.com("eq", c, v);
     return this;

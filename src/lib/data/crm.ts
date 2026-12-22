@@ -1,5 +1,6 @@
 // CRM (índice de fidelização do Bunker) por loja e por vendedor, somado no período. A regra de leitura da tabela vale
 // (admin, financeiro, coordenador; gerente só a filial dele).
+import { dados } from "@/lib/data/consulta";
 import { createClient } from "@/lib/supabase/server";
 
 export type LinhaCrmVendedor = {
@@ -76,6 +77,22 @@ export async function diasComCrm(de: string, ate: string) {
   const { data, error } = await supabase.rpc("crm_dias", { p_de: de, p_ate: ate });
   if (error) throw new Error(`Não consegui ler os dias do CRM: ${error.message}`);
   return new Set((data ?? []).map((d) => String(d)));
+}
+
+/**
+ * Dias do período gravados pela metade: o Bunker entregou menos vendas do que anunciou, ou a cesta não terminou de gravar. Só vale a
+ * última importação do dia (buscar de novo tira a marca). Só admin e financeiro leem as importações.
+ */
+export async function diasIncompletosCrm(de: string, ate: string): Promise<{ dia: string; motivo: string }[]> {
+  const supabase = await createClient();
+  const marcadas = await dados(supabase.from("crm_importacoes").select("dias").eq("resumo->>incompleto", "true").order("criado_em", { ascending: false }).limit(200));
+  const dias = [...new Set(marcadas.flatMap((i) => i.dias))].filter((d) => d >= de && d <= ate);
+  if (!dias.length) return [];
+  const todas = await dados(supabase.from("crm_importacoes").select("dias, resumo").overlaps("dias", dias).order("criado_em", { ascending: false }).limit(1000));
+  return dias.sort().flatMap((dia) => {
+    const r = todas.find((i) => i.dias.includes(dia))?.resumo as { incompleto?: boolean; motivo?: string } | undefined;
+    return r?.incompleto ? [{ dia, motivo: r.motivo ?? "veio incompleto do Bunker" }] : [];
+  });
 }
 
 /** Últimos envios (só admin e financeiro leem). */
