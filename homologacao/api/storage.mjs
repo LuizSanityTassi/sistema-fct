@@ -103,8 +103,34 @@ export function criarStorage({ banco }) {
     return { conteudo: Buffer.from(await arquivo.arrayBuffer()), tipo: form.get("contentType") ?? (arquivo.type || "application/octet-stream"), cache: `max-age=${form.get("cacheControl") ?? 3600}` };
   }
 
-  async function enviar(pedido, bucketId, nome) {
+  /** Endereço assinado para envio: quem pede precisa poder criar o arquivo; quem usa o endereço não precisa de mais nada. */
+  async function assinarEnvio(pedido, bucketId, nome) {
     const quem = quemPede(pedido);
+    if (!nome || !CHAVE_VALIDA.test(nome)) throw new ErroStorage(400, "InvalidKey", `Invalid key: ${nome}`);
+    if (!(await transacao(null, (db) => lerBucket(db, bucketId)))) throw new ErroStorage(404, "Bucket not found", "Bucket not found");
+    if (await transacao(null, (db) => lerObjeto(db, bucketId, nome))) throw new ErroStorage(409, "Duplicate", "The resource already exists");
+    const DESFEITO = Symbol("desfeito");
+    await transacao(quem, async (db) => {
+      await db.query("insert into storage.objects (bucket_id, name, owner, owner_id, version) values ($1, $2, $3::uuid, $4, 'teste')", [bucketId, nome, UUID.test(quem.sub ?? "") ? quem.sub : null, quem.sub ?? null]);
+      throw DESFEITO; // só testa a permissão
+    }).catch((e) => {
+      if (e !== DESFEITO) throw e;
+    });
+    const iat = Math.floor(Date.now() / 1000);
+    const token = assinarJwt({ url: `${bucketId}/${nome}`, owner: quem.sub ?? null, upsert: pedido.cabecalhos["x-upsert"] === "true", iat, exp: iat + 2 * 3600 }, chaves().jwt);
+    return { json: { url: `/object/upload/sign/${bucketId}/${nome}?token=${token}`, token } };
+  }
+
+  async function enviarAssinado(pedido, bucketId, nome) {
+    const { claims, erro } = lerJwt(pedido.params.get("token"));
+    if (erro) throw new ErroStorage(400, "InvalidJWT", erro === "expirado" ? '"exp" claim timestamp check failed' : "signature verification failed");
+    if (claims.url !== `${bucketId}/${nome}`) throw new ErroStorage(400, "InvalidSignature", "Invalid signature");
+    pedido.quem = "envio-assinado";
+    return enviar(pedido, bucketId, nome, { sub: claims.owner, role: "service_role", substituir: !!claims.upsert });
+  }
+
+  async function enviar(pedido, bucketId, nome, assinado = null) {
+    const quem = assinado ?? quemPede(pedido);
     if (!nome || !CHAVE_VALIDA.test(nome)) throw new ErroStorage(400, "InvalidKey", `Invalid key: ${nome}`);
     const bucket = await transacao(null, (db) => lerBucket(db, bucketId));
     if (!bucket) throw new ErroStorage(404, "Bucket not found", "Bucket not found");
@@ -113,7 +139,7 @@ export function criarStorage({ banco }) {
     const aceitos = bucket.allowed_mime_types;
     if (aceitos?.length && !aceitos.some((a) => a === "*/*" || a === mime || (a.endsWith("/*") && mime.startsWith(a.slice(0, -1))))) throw new ErroStorage(415, "invalid_mime_type", `mime type ${mime} is not supported`);
     if (conteudo.length > Math.min(Number(bucket.file_size_limit ?? LIMITE_GERAL), LIMITE_GERAL)) throw new ErroStorage(413, "Payload too large", "The object exceeded the maximum allowed size");
-    const substituir = pedido.metodo === "PUT" || pedido.cabecalhos["x-upsert"] === "true";
+    const substituir = assinado ? assinado.substituir : pedido.metodo === "PUT" || pedido.cabecalhos["x-upsert"] === "true";
     const { versao, metadados } = gravarNoDisco(bucketId, conteudo, tipo, cache);
     try {
       const antes = await transacao(null, (db) => lerObjeto(db, bucketId, nome));
@@ -249,6 +275,11 @@ export function criarStorage({ banco }) {
       }
     };
     if (raiz !== "object") throw naoCoberto(`${m} /${partes.join("/")} (buckets, TUS, transformação de imagem e afins)`);
+    if (a === "upload" && b === "sign" && partes[3]) {
+      const nome = partes.slice(4).join("/");
+      if (m === "POST") return assinarEnvio(pedido, partes[3], nome);
+      if (m === "PUT") return enviarAssinado(pedido, partes[3], nome);
+    }
     if (["copy", "move", "info", "upload", "list-v2"].includes(a) && partes.length > 1) throw naoCoberto(`/object/${a}`);
     if (a === "sign") {
       const nome = partes.slice(3).join("/");

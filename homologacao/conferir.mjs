@@ -449,6 +449,21 @@ async function conferir() {
     igual(bom(await cofre(servico).remove([extrato])).length, 1);
   });
 
+  await teste("endereço assinado de envio: quem recebe não precisa de permissão, e só vale para aquele arquivo", async () => {
+    const entrada = (c) => c.storage.from("entrada");
+    const caminho = `pessoa/${crypto.randomUUID()}/${crypto.randomUUID()}`;
+    ruim(await entrada(admin).createSignedUploadUrl(caminho), "403", null, "row-level security");
+    const { token } = bom(await entrada(servico).createSignedUploadUrl(caminho));
+    ruim(await entrada(anon).uploadToSignedUrl(`${caminho}-outro`, token, pdf), "400");
+    ruim(await entrada(anon).uploadToSignedUrl(caminho, "token.inventado.x", pdf), "400");
+    bom(await entrada(anon).uploadToSignedUrl(caminho, token, pdf, { contentType: "application/pdf" }));
+    ruim(await entrada(anon).uploadToSignedUrl(caminho, token, pdf), "409", null, "already exists");
+    verdade((await entrada(admin).download(caminho)).error, "o administrador leu a área de chegada pela API");
+    const lido = bom(await entrada(servico).download(caminho));
+    igual([lido.type, await lido.text()], ["application/pdf", "%PDF-1.4 conferir"]);
+    igual(bom(await entrada(servico).remove([caminho])).length, 1);
+  });
+
   secao("Limites da homologação");
   await teste("o que não é coberto responde 501, e net.* nunca sai para a rede", async () => {
     igual((await fetch(`${URL_TESTE}/functions/v1/qualquer`, { method: "POST" })).status, 501);

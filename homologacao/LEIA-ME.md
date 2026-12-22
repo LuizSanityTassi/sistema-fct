@@ -81,7 +81,7 @@ export async function semear(db, ctx) {
 |---|---|
 | Postgres 17, com pgcrypto, pg_trgm e unaccent | `/rest/v1` (PostgREST): roda SQL no Postgres com o papel, as claims e os limites de tempo do Supabase |
 | Todas as migrações de `supabase/migrations` | `/auth/v1` (login, renovação, convite, recuperação, administração de contas) |
-| RLS, gatilhos, funções e views | `/storage/v1` (envio, download, URL assinada, listar, apagar), com o RLS de `storage.objects` |
+| RLS, gatilhos, funções e views | `/storage/v1` (envio, envio com endereço assinado, download, URL assinada, listar, apagar), com o RLS de `storage.objects` |
 | O portal e o `@supabase/supabase-js` | `cron.*` e `net.*`: só anotam em tabela, nunca executam nem usam a rede |
 | Corte de 1.000 linhas por resposta | `vault.*`: guarda os segredos cifrados com uma chave local |
 

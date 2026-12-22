@@ -24,6 +24,10 @@ export type Opcoes = {
   unicos?: Record<string, string[][]>;
   /** Linhas que a RLS esconde da alteração ou da exclusão: nada muda e não vem erro. */
   escondida?: (c: Consulta, linha: Linha) => boolean;
+  /** Arquivos do Storage: "bucket/caminho" → conteúdo. O teste confere aqui o que foi enviado e apagado. */
+  arquivos?: Record<string, Blob>;
+  /** Mensagem de erro para a operação no Storage (ou undefined para responder normalmente). */
+  falharArquivo?: (operacao: "upload" | "download" | "remove" | "createSignedUrl" | "list", alvo: string) => string | undefined;
 };
 
 const ler = (l: Linha, coluna: string): unknown => coluna.split(".").reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Linha)[k] : undefined), l);
@@ -246,11 +250,43 @@ class ConsultaFalsa implements PromiseLike<Resposta> {
   }
 }
 
+/** Um bucket do Storage em memória, com as respostas que o portal usa. */
+function bucketFalso(bucket: string, arquivos: Record<string, Blob>, falhar: NonNullable<Opcoes["falharArquivo"]>) {
+  const erro = (message: string) => ({ data: null, error: { message, name: "StorageApiError" } });
+  const chave = (caminho: string) => `${bucket}/${caminho}`;
+  const operar = async <T>(op: Parameters<typeof falhar>[0], alvo: string, fn: () => T | { falta: string }) => {
+    const f = falhar(op, chave(alvo));
+    if (f) return erro(f);
+    const r = fn();
+    return r && typeof r === "object" && "falta" in r ? erro(r.falta) : { data: r as T, error: null };
+  };
+  return {
+    upload: (caminho: string, corpo: Blob | ArrayBuffer | Uint8Array<ArrayBuffer>, op: { upsert?: boolean; contentType?: string } = {}) =>
+      operar("upload", caminho, () => {
+        if (chave(caminho) in arquivos && !op.upsert) return { falta: "The resource already exists" };
+        arquivos[chave(caminho)] = corpo instanceof Blob ? corpo : new Blob([corpo], { type: op.contentType });
+        return { path: caminho };
+      }),
+    download: (caminho: string) => operar("download", caminho, () => arquivos[chave(caminho)] ?? { falta: "Object not found" }),
+    remove: (caminhos: string[]) =>
+      operar("remove", caminhos[0] ?? "", () => {
+        const achados = caminhos.filter((c) => chave(c) in arquivos);
+        for (const c of achados) delete arquivos[chave(c)];
+        return achados.map((name) => ({ name }));
+      }),
+    createSignedUrl: (caminho: string) => operar("createSignedUrl", caminho, () => (chave(caminho) in arquivos ? { signedUrl: `https://arquivo.local/${chave(caminho)}` } : { falta: "Object not found" })),
+    list: (pasta = "") => operar("list", pasta, () => Object.keys(arquivos).filter((c) => c.startsWith(`${chave(pasta)}/`)).map((c) => ({ name: c.slice(chave(pasta).length + 1), created_at: "2026-01-01T00:00:00Z" }))),
+  };
+}
+
 export function supabaseFalso(o: Opcoes) {
   const tabelas = (o.tabelas ??= {});
   const gravacoes: Gravacao[] = [];
+  const arquivos = (o.arquivos ??= {});
   return {
     gravacoes,
+    arquivos,
+    storage: { from: (bucket: string) => bucketFalso(bucket, arquivos, o.falharArquivo ?? (() => undefined)) },
     from: (tabela: string) => new ConsultaFalsa(tabela, (tabelas[tabela] ??= []), o, gravacoes),
     rpc: (nome: string, args: Linha = {}) => {
       const r = o.rpc?.[nome]?.(args);
