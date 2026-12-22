@@ -2,7 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
+import { receberArquivos } from "@/lib/arquivos/receber";
+import { erroDoArquivo } from "@/lib/arquivos/regras";
 import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
+import { BANCO_ANTERIOR } from "@/lib/financeiro/arquivos";
 import { Recado, recadoDe } from "@/lib/financeiro/erros";
 import { executarMigracao, lerLegado, planejarMigracao, type Legado, type Plano, type ResultadoMigracao, type Seeds } from "@/lib/financeiro/migracao-legado";
 import { SO_ADMIN } from "@/lib/financeiro/permissoes";
@@ -10,11 +13,15 @@ import { createClient } from "@/lib/supabase/server";
 
 export type EstadoMigracao = { erro?: string; plano?: Plano; resultado?: ResultadoMigracao; arquivos?: string[] };
 
-async function lerArquivos(fd: FormData): Promise<{ legado: Legado; seeds: Seeds; nomes: string[] }> {
-  const arquivos = fd.getAll("arquivos").filter((f): f is File => f instanceof File && f.size > 0);
+async function lerArquivos(fd: FormData): Promise<{ legado: Legado; seeds: Seeds; nomes: string[]; descartar: () => Promise<void> }> {
+  const { arquivos, erro, descartar } = await receberArquivos(fd, "arquivos");
+  if (erro) throw new Recado(erro);
   const db = arquivos.find((f) => /\.db$|\.sqlite3?$/i.test(f.name));
   if (!db) throw new Recado("Envie o arquivo fluxo-caixa.db (banco do sistema anterior).");
-  if (db.size > 60 * 1024 * 1024) throw new Recado("O banco é maior que 60 MB.");
+  for (const f of arquivos) {
+    const problema = erroDoArquivo(f, BANCO_ANTERIOR);
+    if (problema) throw new Recado(`${f.name}: ${problema}`);
+  }
   const seeds: Seeds = {};
   for (const f of arquivos) {
     if (!/\.json$/i.test(f.name)) continue;
@@ -28,7 +35,7 @@ async function lerArquivos(fd: FormData): Promise<{ legado: Legado; seeds: Seeds
     }
   }
   const legado = await lerLegado(Buffer.from(await db.arrayBuffer()));
-  return { legado, seeds, nomes: arquivos.map((a) => a.name) };
+  return { legado, seeds, nomes: arquivos.map((a) => a.name), descartar };
 }
 
 /** Etapa "analisar" mostra o plano; "executar" grava (os arquivos vêm de novo). Só administrador. */
@@ -49,6 +56,7 @@ export async function migrarLegado(_prev: EstadoMigracao, fd: FormData): Promise
       return { plano, arquivos: lidos.nomes };
     }
     const resultado = await executarMigracao(supabase, sessao.id, lidos.legado, lidos.seeds);
+    await lidos.descartar();
     revalidatePath("/financeiro");
     revalidatePath("/financeiro/lancamentos");
     revalidatePath("/financeiro/categorias");

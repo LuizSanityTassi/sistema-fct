@@ -4,9 +4,11 @@ import * as React from "react";
 import { useActionState } from "react";
 import Link from "next/link";
 import { CircleCheckBig, TriangleAlert } from "lucide-react";
-import { ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { CampoArquivo } from "@/components/form/campo-arquivo";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PLANILHA } from "@/lib/arquivos/regras";
 import { moedaFin } from "@/lib/financeiro/formatos";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import type { EstadoDre } from "./actions";
@@ -19,7 +21,7 @@ const mesCurto = (m: string) => rotuloCompetencia(m).replace(/^(\w{3})\w* de (\d
  * O que gravar da planilha: só o mês novo (padrão: o mais recente que ainda não está no sistema) ou todos os meses
  * (substitui os que já estão). O contador manda a planilha do ano inteiro todo mês; o normal é gravar só o mês novo.
  */
-function EscolhaDoMes({ meses, jaNoSistema, desabilitado, importando }: { meses: string[]; jaNoSistema: string[]; desabilitado: boolean; importando: boolean }) {
+function EscolhaDoMes({ meses, jaNoSistema, desabilitado, mudou, importando }: { meses: string[]; jaNoSistema: string[]; desabilitado: boolean; mudou: boolean; importando: boolean }) {
   const novos = meses.filter((m) => !jaNoSistema.includes(m));
   const [modo, setModo] = React.useState<"mes" | "todos">("mes");
   const [mes, setMes] = React.useState(novos.at(-1) ?? meses.at(-1) ?? "");
@@ -49,7 +51,9 @@ function EscolhaDoMes({ meses, jaNoSistema, desabilitado, importando }: { meses:
         <Button type="submit" name="passo" value="importar" disabled={desabilitado}>
           {importando ? "Importando…" : modo === "mes" ? `Importar ${mesCurto(mes)}` : "Importar todos os meses"}
         </Button>
-        <p className="text-xs text-muted-foreground">{substitui.length ? `Substitui o que já está no sistema em ${substitui.map(mesCurto).join(", ")}.` : "Mês novo: nada é substituído."}</p>
+        <p role="status" className="text-xs text-muted-foreground">
+          {mudou ? "Você trocou a planilha: confira de novo antes de importar." : substitui.length ? `Substitui o que já está no sistema em ${substitui.map(mesCurto).join(", ")}.` : "Mês novo: nada é substituído."}
+        </p>
       </div>
     </div>
   );
@@ -58,7 +62,8 @@ function EscolhaDoMes({ meses, jaNoSistema, desabilitado, importando }: { meses:
 export function ImportarDreForm({ conferir, importar }: { conferir: Acao; importar: Acao }) {
   const [conf, enviarConferir, conferindo] = useActionState(conferir, {});
   const [imp, enviarImportar, importando] = useActionState(importar, {});
-  const [arquivoNome, setArquivoNome] = React.useState("");
+  /** trocou a planilha depois de conferir (o contador manda todo mês com o mesmo nome) */
+  const [mudou, setMudou] = React.useState(false);
   const previa = conf.previa;
   const ocupado = conferindo || importando;
 
@@ -67,26 +72,19 @@ export function ImportarDreForm({ conferir, importar }: { conferir: Acao; import
     e.preventDefault();
     const botao = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const fd = new FormData(e.currentTarget);
+    if (botao?.value !== "importar") setMudou(false);
     React.startTransition(() => (botao?.value === "importar" ? enviarImportar(fd) : enviarConferir(fd)));
   };
 
-  const podeImportar = !!previa && !previa.erro && previa.semCadastro.length === 0 && conf.nomeArquivo === arquivoNome;
+  const podeImportar = !!previa && !previa.erro && previa.semCadastro.length === 0 && !mudou;
 
   return (
     <form onSubmit={submeter} className="space-y-4">
       <section className="rounded-xl border bg-card p-5">
         <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Planilha “DRE POR FILIAIS” do contador</span>
-            <input
-              type="file"
-              name="arquivo"
-              accept=".xlsx,.xls"
-              required
-              onChange={(e) => setArquivoNome(e.target.files?.[0]?.name ?? "")}
-              className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-foreground hover:file:bg-primary/90"
-            />
-          </label>
+          <Campo id="arquivo" label="Planilha “DRE POR FILIAIS” do contador" obrigatorio>
+            <CampoArquivo id="arquivo" name="arquivo" regra={PLANILHA} required aoMudar={() => setMudou(true)} />
+          </Campo>
           <Button type="submit" name="passo" value="conferir" variant="outline" disabled={ocupado}>
             {conferindo ? "Conferindo…" : "Conferir"}
           </Button>
@@ -119,7 +117,7 @@ export function ImportarDreForm({ conferir, importar }: { conferir: Acao; import
                 {previa.empresa} · {previa.filiais.length} filiais · {previa.meses.map(mesCurto).join(", ")}
               </h2>
             </header>
-            <EscolhaDoMes key={`${conf.nomeArquivo}|${previa.meses.join()}`} meses={previa.meses} jaNoSistema={previa.substitui} desabilitado={ocupado || !podeImportar} importando={importando} />
+            <EscolhaDoMes key={`${conf.nomeArquivo}|${previa.meses.join()}`} meses={previa.meses} jaNoSistema={previa.substitui} desabilitado={ocupado || !podeImportar} mudou={mudou} importando={importando} />
             <Table>
               <TableHeader>
                 <TableRow>

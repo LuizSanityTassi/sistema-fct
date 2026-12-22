@@ -3,9 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { ResultadoAcao } from "@/components/form/usar-acao";
+import { receberArquivos } from "@/lib/arquivos/receber";
+import { erroDoArquivo } from "@/lib/arquivos/regras";
 import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { ehUuid } from "@/lib/data/filiais";
 import { listarUnidadesFinanceiro } from "@/lib/data/financeiro";
+import { MAX_PLANILHAS_OMIE, PLANILHA_OMIE } from "@/lib/financeiro/arquivos";
 import { Recado, recadoDe } from "@/lib/financeiro/erros";
 import { analisarImportacao, executarImportacao, desfazerLote, lerPlanilhaOmie, type Analise, type LeituraArquivo, type ResolverUnidade } from "@/lib/financeiro/importacao-omie";
 import { PAPEIS_FINANCEIRO, PAPEIS_LANCAR } from "@/lib/financeiro/permissoes";
@@ -27,7 +30,6 @@ export type EstadoImportacao = {
 const ROTA = "/financeiro/importar";
 const VOLTAS = new Set([ROTA, "/financeiro/caixa-contabil/importar"]);
 
-const MAX_ARQUIVO = 25 * 1024 * 1024;
 const ESPECIAIS: Record<string, string> = { TERCEIRIZADAS: "TERC", TELEVENDAS: "TLV", "423 - ADMINISTRATIVO 20-82": "F423" };
 
 function texto(fd: FormData, nome: string) {
@@ -76,9 +78,10 @@ async function montarResolvedor(): Promise<{ resolver: ResolverUnidade; rotulo: 
 }
 
 async function lerArquivos(fd: FormData) {
-  const arquivos = fd.getAll("arquivos").filter((f): f is File => f instanceof File && f.size > 0);
+  const { arquivos, erro, descartar } = await receberArquivos(fd, "arquivos");
+  if (erro) throw new Recado(erro);
   if (!arquivos.length) throw new Recado("Escolha pelo menos um arquivo .xlsx do Omie.");
-  if (arquivos.length > 10) throw new Recado("Envie até 10 arquivos por vez.");
+  if (arquivos.length > MAX_PLANILHAS_OMIE) throw new Recado(`Envie até ${MAX_PLANILHAS_OMIE} arquivos por vez.`);
   const anoTxt = texto(fd, "ano");
   const ano = anoTxt && /^\d{4}$/.test(anoTxt) ? Number(anoTxt) : Number(hojeBrasil().slice(0, 4));
   const ref = texto(fd, "referencia");
@@ -89,8 +92,9 @@ async function lerArquivos(fd: FormData) {
   const leituras: LeituraArquivo[] = [];
   const itens = [];
   for (const f of arquivos) {
-    if (f.size > MAX_ARQUIVO) {
-      leituras.push({ nome: f.name, formato: "desconhecido", lidos: 0, avisos: ["maior que 25 MB"], semUnidade: [], usaramReferencia: 0 });
+    const problema = erroDoArquivo(f, PLANILHA_OMIE);
+    if (problema) {
+      leituras.push({ nome: f.name, formato: "desconhecido", lidos: 0, avisos: [problema], semUnidade: [], usaramReferencia: 0 });
       continue;
     }
     try {
@@ -98,10 +102,11 @@ async function lerArquivos(fd: FormData) {
       leituras.push(r.leitura);
       itens.push(...r.itens);
     } catch (e) {
-      leituras.push({ nome: f.name, formato: "desconhecido", lidos: 0, avisos: [e instanceof Error ? e.message : "erro ao ler"], semUnidade: [], usaramReferencia: 0 });
+      const aviso = recadoDe(e, "abrir planilha do Omie", "Não consegui abrir este arquivo. Exporte de novo do Omie em Excel (.xlsx).");
+      leituras.push({ nome: f.name, formato: "desconhecido", lidos: 0, avisos: [aviso], semUnidade: [], usaramReferencia: 0 });
     }
   }
-  return { leituras, itens, rotulo, nomes: arquivos.map((a) => a.name) };
+  return { leituras, itens, rotulo, nomes: arquivos.map((a) => a.name), descartar };
 }
 
 /** Uma ação para as duas etapas: "analisar" mostra a prévia; "importar" grava (os mesmos arquivos vêm de novo). */
@@ -145,6 +150,7 @@ export async function importarOmie(_prev: EstadoImportacao, fd: FormData): Promi
     } catch (e) {
       return { erro: recadoDe(e, "importar do Omie", "Não foi possível importar. Veja em Importações recentes se algum lote entrou antes de tentar de novo."), leituras: lidos.leituras };
     }
+    await lidos.descartar();
     revalidatePath("/financeiro");
     revalidatePath("/financeiro/lancamentos");
     revalidatePath("/financeiro/importar");

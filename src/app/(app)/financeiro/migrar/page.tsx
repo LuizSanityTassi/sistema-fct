@@ -30,7 +30,7 @@ export default async function MigrarPage({ searchParams }: PageProps<"/financeir
         </div>
       )}
       <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-        Em produção (Vercel) o envio de arquivo é limitado a 4,5 MB. Se o banco antigo for maior que isso, rode o sistema na sua máquina (<code className="rounded bg-white/70 px-1 text-xs">npm run dev</code>) e use esta tela em <code className="rounded bg-white/70 px-1 text-xs">localhost:3000</code>, ou use o script <code className="rounded bg-white/70 px-1 text-xs">scripts/migrar-financeiro.mjs</code> (ver README). Reexecutar não duplica lançamentos.
+        Esta tela aceita o banco antigo até 40 MB. Acima disso, use o script <code className="rounded bg-white/70 px-1 text-xs">scripts/migrar-financeiro.mjs</code> (ver README). Reexecutar não duplica lançamentos.
       </p>
       <MigrarForm action={migrarLegado} />
     </>

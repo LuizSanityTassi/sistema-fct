@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { receberArquivo } from "@/lib/arquivos/receber";
+import { erroDoArquivo, PLANILHA } from "@/lib/arquivos/regras";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { importarDre, previaDre, type PreviaDre } from "@/lib/financeiro/dre-contabil-importar";
@@ -12,13 +14,13 @@ import { ehMes } from "@/lib/validacao/datas";
 export type ResultadoDre = { empresa: string; meses: string[]; filiais: number; valores: number; foraDaDre: string[] };
 export type EstadoDre = { erro?: string; previa?: PreviaDre; resultado?: ResultadoDre; nomeArquivo?: string };
 
-const TAMANHO_MAXIMO = 4 * 1024 * 1024; // a Vercel aceita até 4,5 MB por envio; a planilha tem ~300 KB
-
+/** A planilha fica na área de chegada mesmo depois de importar um mês: serve para importar outro em seguida, e some em um dia. */
 async function lerEnvio(fd: FormData) {
-  const arquivo = fd.get("arquivo");
-  if (!(arquivo instanceof File) || !arquivo.size) return { erro: "Escolha a planilha (.xlsx)." } as const;
-  if (!/\.xlsx?$/i.test(arquivo.name)) return { erro: "Envie a planilha do Excel (.xlsx)." } as const;
-  if (arquivo.size > TAMANHO_MAXIMO) return { erro: "Planilha acima de 4 MB." } as const;
+  const { arquivo, erro } = await receberArquivo(fd, "arquivo");
+  if (erro) return { erro } as const;
+  if (!arquivo) return { erro: "Escolha a planilha (.xlsx)." } as const;
+  const problema = erroDoArquivo(arquivo, PLANILHA);
+  if (problema) return { erro: problema } as const;
   return { buf: Buffer.from(await arquivo.arrayBuffer()), nome: arquivo.name } as const;
 }
 
