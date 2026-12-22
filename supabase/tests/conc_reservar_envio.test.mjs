@@ -1,4 +1,4 @@
-// Quem pode reservar contas para o envio ao Omie (conc_reservar_envio, migração 0222): o robô do servidor passa, quem não
+// Quem pode reservar contas para o envio ao Omie (conc_reservar_envio, migração 0223): o robô do servidor passa, quem não
 // tem o papel e o acesso anônimo seguem recusados. Usa as migrações do projeto num Postgres descartável, em memória:
 // não toca no banco de produção.
 //
@@ -67,12 +67,12 @@ before(async () => {
 after(() => db.close());
 beforeEach(() => db.exec("truncate public.conc_envio_reservas"));
 
-test("antes da 0222 o robô era recusado", async () => {
+test("antes da 0223 o robô era recusado", async () => {
   await assert.rejects(reservar(ROBO), RECUSA);
 });
 
-test("com a 0222", async (t) => {
-  await db.exec(migracao("0222_omie_reserva_robo.sql"));
+test("com a 0223", async (t) => {
+  await db.exec(migracao("0223_omie_reserva_robo.sql"));
   t.beforeEach(() => db.exec("truncate public.conc_envio_reservas"));
 
   await t.test("o robô reserva, e um segundo envio não pega as mesmas contas", async () => {

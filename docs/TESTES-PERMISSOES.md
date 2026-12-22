@@ -98,8 +98,8 @@ select jsonb_pretty(private.teste_leitura((
 ## Reserva do envio ao Omie (22/12/2026)
 
 Todo envio de conta conciliada pela API do Omie, da tela ou automático, começa em `conc_reservar_envio`. Desde a migração
-0222 ela aceita também o robô do servidor. Testado num banco descartável (PGlite) com o SQL das migrações 0130, 0131, 0209 e
-0222:
+0223 ela aceita também o robô do servidor. Testado num banco descartável (PGlite) com o SQL das migrações 0130, 0131, 0209 e
+0223:
 
 | Quem chama                                            | Reserva?                         |
 |-------------------------------------------------------|----------------------------------|
