@@ -10,7 +10,7 @@ import { getSessao } from "@/lib/auth/session";
 import { ehUuid } from "@/lib/data/filiais";
 import { convitesPendentes } from "@/lib/data/usuarios";
 import { filtrarTelasEscolhiveis, MODULOS_BLOQUEAVEIS, PAPEL_TELAS_ESCOLHIDAS, papeisDeLeitura } from "@/lib/nav";
-import { ehDiretor, PAPEIS } from "@/lib/roles";
+import { ehCargoAdmin, PAPEIS } from "@/lib/roles";
 import { randomBytes } from "node:crypto";
 import { createClient as createClientPublico } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -179,7 +179,7 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
   const perfil = {
     nome: r.data.nome,
     papel: r.data.papel,
-    admin_sistema: ehDiretor(r.data.papel) || (r.data.papel !== "admin" && fd.get("admin_sistema") === "on"),
+    admin_sistema: ehCargoAdmin(r.data.papel) || (r.data.papel !== "admin" && fd.get("admin_sistema") === "on"),
     equipe_manutencao: podeTerEquipeManutencao(r.data.papel) && fd.get("equipe_manutencao") === "on",
     branch_id: r.data.branch_id ?? null,
     regional: reg.regional,
@@ -246,7 +246,7 @@ export async function salvarUsuario(id: string, _prev: EstadoUsuario, fd: FormDa
   const filiais = fd.getAll("filiais").filter((v): v is string => typeof v === "string" && ehUuid(v));
 
   // cargo Administrador já tem tudo; nos outros cargos vale a marcação "Administrador do sistema"
-  const admin_sistema = ehDiretor(r.data.papel) || (r.data.papel !== "admin" && fd.get("admin_sistema") === "on");
+  const admin_sistema = ehCargoAdmin(r.data.papel) || (r.data.papel !== "admin" && fd.get("admin_sistema") === "on");
   if (id === sessao.id) {
     if (r.data.papel !== "admin" && !admin_sistema) return { erro: "Para trocar o seu próprio cargo, mantenha marcado “Administrador do sistema” (senão você perde o acesso de administrador)." };
     if (!ativo) return { erro: "Você não pode desativar o seu próprio usuário." };

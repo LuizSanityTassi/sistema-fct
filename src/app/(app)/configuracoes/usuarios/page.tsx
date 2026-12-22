@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { exigirAcesso } from "@/lib/auth/session";
 import { contarPorPapel, convitesPendentes, funcionariosSemLogin, lerFiltrosUsuarios, listarUsuarios, situacaoAcesso, TAMANHO_PAGINA } from "@/lib/data/usuarios";
 import { formatarData, formatarDataHora } from "@/lib/formatos";
-import { ehDiretor, PAPEIS, PAPEL_LABEL } from "@/lib/roles";
+import { ehCargoAdmin, PAPEIS, PAPEL_LABEL } from "@/lib/roles";
 import { enviarConvites, enviarRedefinicaoSenha } from "./actions";
 import { EnviarConviteLinha, EnviarConvitesForm } from "./convites";
 
@@ -178,7 +178,7 @@ export default async function UsuariosPage({ searchParams }: PageProps<"/configu
                   </TableCell>
                   <TableCell>
                     <Badge variant="secondary">{PAPEL_LABEL[u.papel]}</Badge>
-                    {u.admin_sistema && u.papel !== "admin" && !ehDiretor(u.papel) && (
+                    {u.admin_sistema && u.papel !== "admin" && !ehCargoAdmin(u.papel) && (
                       <Badge variant="outline" className="ml-1" title="Tem todos os poderes de administrador">
                         administrador do sistema
                       </Badge>
