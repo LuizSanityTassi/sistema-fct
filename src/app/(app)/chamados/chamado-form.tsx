@@ -51,7 +51,8 @@ export function ChamadoForm({ action, unidades, unidadePadrao, inicial = {} }: P
   const [tipo, setTipo] = React.useState(tipoInicial);
   const [preparando, setPreparando] = React.useState(false);
   const escolhido = tipoDoValor(tipo);
-  const lojaObrigatoria = escolhido?.categoria === "manutencao";
+  // loja obrigatória e urgência são só da manutenção
+  const manutencao = escolhido?.categoria === "manutencao";
 
   return (
     <form action={formAction} onSubmit={enviarSemLimpar(formAction)} noValidate className="space-y-6">
@@ -79,7 +80,7 @@ export function ChamadoForm({ action, unidades, unidadePadrao, inicial = {} }: P
               ))}
             </SelectNativo>
           </Campo>
-          <Campo id="branch_id" label="Unidade" obrigatorio={lojaObrigatoria} erro={erro("branch_id")} dica={lojaObrigatoria ? "A loja que precisa do reparo" : undefined}>
+          <Campo id="branch_id" label="Unidade" obrigatorio={manutencao} erro={erro("branch_id")} dica={manutencao ? "A loja que precisa do reparo" : undefined}>
             <SelectNativo id="branch_id" name="branch_id" defaultValue={unidadePadrao ?? ""}>
               <option value="">—</option>
               {[...grupos.entries()].map(([grupo, lista]) => (
@@ -93,15 +94,17 @@ export function ChamadoForm({ action, unidades, unidadePadrao, inicial = {} }: P
               ))}
             </SelectNativo>
           </Campo>
-          <Campo id="prioridade" label="Urgência" erro={erro("prioridade")}>
-            <SelectNativo id="prioridade" name="prioridade" defaultValue="normal">
-              {URGENCIAS.map((u) => (
-                <option key={u.valor} value={u.valor}>
-                  {u.rotulo}
-                </option>
-              ))}
-            </SelectNativo>
-          </Campo>
+          {manutencao && (
+            <Campo id="prioridade" label="Urgência" erro={erro("prioridade")}>
+              <SelectNativo id="prioridade" name="prioridade" defaultValue="normal">
+                {URGENCIAS.map((u) => (
+                  <option key={u.valor} value={u.valor}>
+                    {u.rotulo}
+                  </option>
+                ))}
+              </SelectNativo>
+            </Campo>
+          )}
           <Campo id="arquivo" label="Fotos e anexos (opcional)" erro={erro("arquivo")} dica={DICA_ANEXOS}>
             <CampoAnexos id="arquivo" name="arquivo" aria-invalid={!!erro("arquivo")} aoPreparar={setPreparando} />
           </Campo>

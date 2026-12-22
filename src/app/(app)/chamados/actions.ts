@@ -124,17 +124,19 @@ const esquemaAbertura = z.object({
 
 export async function abrirChamado(_prev: EstadoChamado, fd: FormData): Promise<EstadoChamado> {
   const sessao = await getSessao();
+  const manutencao = tipoDoValor(texto(fd, "tipo") ?? "")?.categoria === "manutencao";
   const r = esquemaAbertura.safeParse({
     titulo: texto(fd, "titulo"),
     descricao: texto(fd, "descricao"),
     tipo: texto(fd, "tipo"),
-    prioridade: texto(fd, "prioridade") ?? "normal",
+    // só a manutenção pergunta a urgência; nos outros setores o chamado nasce normal e quem atende muda
+    prioridade: (manutencao && texto(fd, "prioridade")) || "normal",
     branch_id: texto(fd, "branch_id"),
   });
   const erros = r.success ? {} : errosDoZod(r.error);
   const arq = conferirAnexos(fd.getAll("arquivo"));
   if (arq.erro) erros.arquivo = arq.erro;
-  if (!erros.branch_id && !texto(fd, "branch_id") && tipoDoValor(texto(fd, "tipo") ?? "")?.categoria === "manutencao") erros.branch_id = "Escolha a loja que precisa do reparo.";
+  if (!erros.branch_id && !texto(fd, "branch_id") && manutencao) erros.branch_id = "Escolha a loja que precisa do reparo.";
   if (!r.success || Object.keys(erros).length > 0) return { erro: "Confira os campos destacados.", erros };
 
   // o tipo decide o setor (categoria), que decide quem atende e quem vê

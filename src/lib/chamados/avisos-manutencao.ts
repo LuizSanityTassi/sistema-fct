@@ -1,4 +1,4 @@
-// Avisos dos chamados no sino (SÓ SERVIDOR). Quem fez a ação não recebe o próprio aviso.
+// Avisos dos chamados de manutenção no sino (SÓ SERVIDOR). Os outros setores não geram aviso. Quem fez a ação não recebe o próprio aviso.
 // - avisarManutencao: a equipe toda (cargo Manutenção ou subcargo Equipe de manutenção), quando abrem um chamado ou lançam um gasto.
 // - avisarEnvolvidos: quem abriu e quem atende o chamado, a cada comentário, situação ou troca de responsável.
 // O aviso para os outros só o servidor cria (service_role): pelo RLS cada pessoa só insere aviso para si.
@@ -27,7 +27,6 @@ async function avisar(a: AvisoManutencao, quem: { ids: (string | null)[]; equipe
     const { error: erroAviso } = await admin.from("avisos").insert(
       pessoas.map((p) => ({
         user_id: p.id,
-        // tipo aceito pelo banco desde a 0216; vale para os avisos de chamado de qualquer setor
         tipo: "chamado_manutencao",
         severidade: a.severidade ?? "atencao",
         titulo: a.titulo.slice(0, 300),
@@ -45,6 +44,8 @@ export const avisarManutencao = (a: AvisoManutencao) => avisar(a, { ids: [], equ
 
 type ChamadoAviso = { id: string; solicitante: string | null; responsavel: string | null; categoria: string };
 
-/** Avisa quem abriu e quem atende. `equipe`: também a manutenção toda, quando o chamado é dela (ex.: reaberto ou ainda sem responsável). */
-export const avisarEnvolvidos = (t: ChamadoAviso, a: Omit<AvisoManutencao, "href">, equipe = false) =>
-  avisar({ ...a, href: `/chamados/${t.id}` }, { ids: [t.solicitante, t.responsavel], equipe: equipe && t.categoria === "manutencao" });
+/** Avisa quem abriu e quem atende um chamado de manutenção. `equipe`: também a manutenção toda (ex.: reaberto ou ainda sem responsável). */
+export async function avisarEnvolvidos(t: ChamadoAviso, a: Omit<AvisoManutencao, "href">, equipe = false) {
+  if (t.categoria !== "manutencao") return;
+  await avisar({ ...a, href: `/chamados/${t.id}` }, { ids: [t.solicitante, t.responsavel], equipe });
+}

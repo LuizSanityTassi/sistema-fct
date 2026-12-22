@@ -387,14 +387,15 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
     tarefas.push(
       (async () => {
         const abertos = () => supabase.from("tickets").select("id", { count: "exact", head: true }).not("status", "in", "(resolvido,cancelado)");
-        // só cobra o que a pessoa atende; quem não atende nenhum setor (gerente, coordenador) segue avisado dos críticos que vê
+        // quem só atende manutenção é cobrado só dela; os outros setores contam todos os chamados que a pessoa vê
         const setores = categoriasQueAtende(sessao);
         const atende = setores.length > 0;
-        const daFila = () => abertos().in("categoria", setores);
-        const doSetor = sessao.papel === "admin" || !atende ? "" : `&categoria=${setores.join(",")}`;
+        const soManutencao = setores.length === 1 && setores[0] === "manutencao";
+        const daFila = () => (soManutencao ? abertos().eq("categoria", "manutencao") : abertos());
+        const doSetor = soManutencao ? "&categoria=manutencao" : "";
         const [slaEstourado, criticos, semResponsavel, aguardandoMim, meusAtendimentos] = await Promise.all([
           atende ? contar(daFila().is("primeira_resposta_em", null).or(filtroSlaEstourado())) : Promise.resolve(0),
-          contar((atende ? daFila() : abertos()).eq("prioridade", "critica")),
+          contar(daFila().eq("prioridade", "critica")),
           atende ? contar(daFila().is("responsavel", null)) : Promise.resolve(0),
           contar(abertos().eq("status", "aguardando_usuario").eq("solicitante", sessao.id)),
           contar(abertos().eq("responsavel", sessao.id)),

@@ -76,7 +76,7 @@ export default async function ChamadoPage({ params, searchParams }: PageProps<"/
 
       {sp.aberto === "1" && (
         <div className="mb-6 space-y-2">
-          <AvisoSucesso mensagem={`Chamado #${t.numero} aberto. Cada atualização aparece aqui e no sino, no alto da tela.`} />
+          <AvisoSucesso mensagem={`Chamado #${t.numero} aberto. ${t.categoria === "manutencao" ? "Cada atualização aparece aqui e no sino, no alto da tela." : "Acompanhe as atualizações por aqui."}`} />
           {typeof sp.faltou === "string" && /^[1-9]$/.test(sp.faltou) && (
             <AvisoAtencao mensagem={`${sp.faltou === "1" ? "Um arquivo não foi enviado" : `${sp.faltou} arquivos não foram enviados`}. Confira na linha do tempo e envie de novo na caixa de comentário.`} />
           )}
