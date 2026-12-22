@@ -6,6 +6,7 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
+import { COLUNAS_EMPRESA } from "@/lib/data/filiais";
 import { createClient } from "@/lib/supabase/server";
 import { cnpjValido, formatarCnpj } from "@/lib/validacao/cnpj";
 
@@ -229,7 +230,8 @@ export async function salvarOrganizacao(
   const registro = { ...r.data, cnpj: r.data.cnpj ?? null };
 
   const supabase = await createClient();
-  const { data: atual } = await supabase.from("organizations").select("*").eq("id", id).maybeSingle();
+  const { data: atual, error: erroAtual } = await supabase.from("organizations").select(COLUNAS_EMPRESA).eq("id", id).maybeSingle();
+  if (erroAtual) return { erro: mensagemErroBanco(erroAtual) };
   if (!atual) return { erro: "Grupo não encontrado." };
 
   const { error } = await supabase.from("organizations").update(registro).eq("id", id);

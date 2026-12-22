@@ -49,9 +49,12 @@ export function lerFiltros(sp: Record<string, string | string[] | undefined>): F
   };
 }
 
+/** Todas as colunas da empresa, menos as do sócio: essas só abrem para Administrador e RH (carregarSocioDaEmpresa). */
+export const COLUNAS_EMPRESA = "id, razao_social, nome_fantasia, cnpj, ativo, created_at, updated_at, razao_declaracao, endereco_declaracao";
+
 export const listarOrganizacoes = cache(async () => {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("organizations").select("*").order("nome_fantasia");
+  const { data, error } = await supabase.from("organizations").select(COLUNAS_EMPRESA).order("nome_fantasia");
   if (error) throw error;
   return data;
 });
@@ -180,7 +183,7 @@ function codigoUnidade(u: unknown): string | null {
 export const obterOrganizacao = cache(async (id: string) => {
   if (!ehUuid(id)) return null;
   const supabase = await createClient();
-  const { data, error } = await supabase.from("organizations").select("*").eq("id", id).maybeSingle();
+  const { data, error } = await supabase.from("organizations").select(COLUNAS_EMPRESA).eq("id", id).maybeSingle();
   if (error) throw error;
   return data;
 });

@@ -1,3 +1,4 @@
+import { FUNCAO_NAO_EXISTE } from "@/lib/data/consulta";
 import { ehUuid } from "@/lib/data/filiais";
 import { CATEGORIA_DOC_LABEL, type CategoriaDocumento } from "@/lib/rh/rotulos";
 import { createClient } from "@/lib/supabase/server";
@@ -149,11 +150,23 @@ export async function carregarEmpresaDaFilial(branchId: string | null) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("branches")
-    .select("razao_social, cnpj, organizations(id, razao_social, cnpj, razao_declaracao, endereco_declaracao, socio_nome, socio_cpf)")
+    .select("razao_social, cnpj, organizations(id, razao_social, cnpj, razao_declaracao, endereco_declaracao)")
     .eq("id", branchId)
     .maybeSingle();
   if (error) throw error;
   return data;
+}
+
+/** Nome e CPF do sócio para a declaração do banco: a função do banco só responde para Administrador e RH (migração 0235). */
+export async function carregarSocioDaEmpresa(organizationId: string): Promise<{ nome: string | null; cpf: string | null }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("rh_socio_da_empresa", { p_empresa: organizationId });
+  if (!error) return data?.[0] ?? { nome: null, cpf: null };
+  if (error.code !== FUNCAO_NAO_EXISTE) throw error;
+  // enquanto a migração 0235 não é aplicada, as colunas ainda abrem direto na tabela
+  const antes = await supabase.from("organizations").select("socio_nome, socio_cpf").eq("id", organizationId).maybeSingle();
+  if (antes.error) throw antes.error;
+  return { nome: antes.data?.socio_nome ?? null, cpf: antes.data?.socio_cpf ?? null };
 }
 
 /** Assinatura do sócio para a declaração do banco (o RLS só libera para Admin e RH). */

@@ -30,6 +30,7 @@ import { CATEGORIA_DOC_LABEL, CONTRATO_LABEL, STATUS_LABEL } from "@/lib/rh/rotu
 import { createClient } from "@/lib/supabase/server";
 import { ehData, hojeBrasil } from "@/lib/validacao/datas";
 import type { Ferramenta } from "./agente";
+import { DESCRICAO_FICHA_COMPLETA, DESCRICAO_FICHA_RESUMIDA, fichaParaIa, veFichaCompleta } from "./ficha";
 
 const MAX_LINHAS = 80;
 /** Materiais de estudo carregados em ia_materiais (chave → título). */
@@ -391,7 +392,7 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
       nome: "ficha_funcionario",
       rota: "/rh/funcionarios",
       status: "Abrindo a ficha do funcionário",
-      descricao: "Ficha completa de quem bate com a busca (até 5 pessoas): CPF, RG, PIS, nascimento, endereço, e-mail, telefone, cargo, departamento, filial, contrato, admissão, desligamento, filhos, dependentes, observações e histórico de salário. Fica registrado na auditoria.",
+      descricao: veFichaCompleta(sessao.papel) ? DESCRICAO_FICHA_COMPLETA : DESCRICAO_FICHA_RESUMIDA,
       esquema: z.object({ busca: z.string().min(2).max(60).describe("Parte do nome ou a matrícula."), filial: CODIGO_FILIAL.optional() }),
       executar: async ({ busca, filial }) => {
         const r = await listarFuncionarios({ q: busca, filial: filial ? (await idDaFilial(filial)).id : undefined, situacao: "todos", pagina: 1 });
@@ -399,44 +400,8 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
         await anotarConsulta(sessao, "ficha_funcionario", { busca, funcionarios: escolhidos.map((f) => f.id) });
         const fichas = await Promise.all(
           escolhidos.map(async (f) => {
-            const [d, salarios] = await Promise.all([obterFuncionario(f.id), listarSalarios(f.id)]);
-            if (!d) return null;
-            return {
-              nome: d.nome,
-              matricula: d.matricula,
-              cpf: d.cpf,
-              nascimento: d.data_nascimento,
-              email: d.email,
-              telefone: d.telefone,
-              cargo: d.cargo,
-              departamento: d.departamento?.nome ?? null,
-              filial: d.unidade?.codigo ?? null,
-              contrato: d.tipo_contrato ? CONTRATO_LABEL[d.tipo_contrato] : null,
-              admissao: d.data_admissao,
-              desligamento: d.data_desligamento,
-              situacao: STATUS_LABEL[d.status],
-              horas_mes: d.horas_mes,
-              filhos: d.num_filhos,
-              dependentes: d.num_dependentes,
-              observacoes: d.observacoes,
-              pis: d.pis,
-              mae: d.nome_mae,
-              pai: d.nome_pai,
-              endereco: [d.endereco, d.endereco_numero, d.bairro, d.cidade, d.uf, d.cep].filter(Boolean).join(", ") || null,
-              celular: d.celular,
-              escolaridade: d.escolaridade,
-              estado_civil: d.estado_civil,
-              rg: d.rg,
-              raca_cor: d.raca_cor,
-              titulo_eleitor: d.titulo_eleitor,
-              cnh: d.cnh,
-              cnh_vencimento: d.cnh_vencimento,
-              reservista: d.reservista,
-              horario_trabalho: d.horario_trabalho,
-              periodo_experiencia: d.periodo_experiencia,
-              adicionais: d.adicionais,
-              salarios: salarios.map((s) => ({ salario: r2(Number(s.salario)), de: s.vigencia_inicio, ate: s.vigencia_fim })),
-            };
+            const [d, salarios] = await Promise.all([obterFuncionario(f.id), veFichaCompleta(sessao.papel) ? listarSalarios(f.id) : []]);
+            return d && fichaParaIa(d, sessao.papel, salarios);
           }),
         );
         return { encontrados: r.total, fichas: fichas.filter(Boolean) };
