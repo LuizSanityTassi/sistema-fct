@@ -3,12 +3,13 @@
 import { redirect } from "next/navigation";
 import { createClient as createClientPublico } from "@supabase/supabase-js";
 import { getSessao } from "@/lib/auth/session";
+import { papelDoPerfil } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 
 export type EstadoSair = { erro?: string };
 
 /** Quem pode desconectar o relógio da loja com o próprio login (o relógio aberto pelo link não tem senha conhecida). */
-const PAPEIS_GESTOR = ["admin", "diretor_geral", "diretor_comercial", "rh", "ti", "gerente", "lider_loja", "coordenador"];
+const PAPEIS_GESTOR = ["admin", "rh", "ti", "gerente", "lider_loja", "coordenador"];
 
 /**
  * Sair do relógio só com a senha da conta que está aberta nele, ou (login do relógio) com o e-mail e a senha de um
@@ -45,9 +46,9 @@ export async function sairDoRelogio(
   if (error) return { erro: porGestor ? "E-mail ou senha incorretos." : "Senha incorreta." };
   if (porGestor) {
     // o gestor precisa estar ativo e ter papel de gestão (funcionário comum não desconecta o relógio)
-    const { data: perfil } = await conferencia.from("profiles").select("papel, ativo").eq("id", entrou.user.id).maybeSingle();
+    const { data: perfil } = await conferencia.from("profiles").select("papel, admin_sistema, ativo").eq("id", entrou.user.id).maybeSingle();
     await conferencia.auth.signOut({ scope: "local" });
-    if (!perfil?.ativo || !PAPEIS_GESTOR.includes(String(perfil.papel)))
+    if (!perfil?.ativo || !PAPEIS_GESTOR.includes(papelDoPerfil(perfil)))
       return { erro: "Só gerente, coordenador, RH, TI ou administrador desconectam o relógio." };
   } else {
     await conferencia.auth.signOut({ scope: "local" });

@@ -9,6 +9,7 @@ import { podeConciliar } from "@/lib/conciliacao/permissoes";
 import { ehStatusPendencia } from "@/lib/conciliacao/rotulos";
 import { executarConciliacao, guardarArquivo, type ResultadoUpload } from "@/lib/conciliacao-gi/servico";
 import { ehUuid } from "@/lib/data/filiais";
+import { papelDoPerfil } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
 
@@ -151,8 +152,8 @@ export async function atribuirPendencias(fd: FormData) {
   const supabase = await createClient();
   let nomeResp = "";
   if (responsavel) {
-    const { data: perfil } = await supabase.from("profiles").select("nome, papel, ativo").eq("id", responsavel).maybeSingle();
-    if (!perfil || !perfil.ativo || !podeConciliar(perfil.papel)) redirect(`${voltar}${voltar.includes("?") ? "&" : "?"}erro=${encodeURIComponent("Responsável inválido.")}`);
+    const { data: perfil } = await supabase.from("profiles").select("nome, papel, admin_sistema, ativo").eq("id", responsavel).maybeSingle();
+    if (!perfil || !perfil.ativo || !podeConciliar(papelDoPerfil(perfil))) redirect(`${voltar}${voltar.includes("?") ? "&" : "?"}erro=${encodeURIComponent("Responsável inválido.")}`);
     nomeResp = perfil.nome;
   }
   const { data: atuais } = await supabase.from("gi_conc_pendencias").select("*").in("chave", chaves.slice(0, 500));
