@@ -42,8 +42,11 @@ export function diferencas(
   return { anterior: a, novo: n };
 }
 
-/** Grava o registro de auditoria em nome do usuário logado. Falha não interrompe a operação principal. */
-export async function registrarAuditoria(supabase: SupabaseClient<Database>, r: RegistroAuditoria) {
+/**
+ * Grava o registro de auditoria em nome do usuário logado. Falha não interrompe a operação principal; a resposta diz se gravou,
+ * para quem não pode seguir sem o registro.
+ */
+export async function registrarAuditoria(supabase: SupabaseClient<Database>, r: RegistroAuditoria): Promise<boolean> {
   const { error } = await supabase.from("audit_logs").insert({
     user_id: r.userId,
     acao: r.acao,
@@ -53,4 +56,5 @@ export async function registrarAuditoria(supabase: SupabaseClient<Database>, r: 
     valor_novo: limpar(r.novo),
   });
   if (error) console.error("[auditoria] falha ao registrar:", error.message);
+  return !error;
 }

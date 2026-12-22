@@ -18,6 +18,8 @@ export type Pergunta = {
   /** Só estes papéis (além da regra da tela). */
   papeis?: AppRole[];
   parametros: ParametroPergunta[];
+  /** A resposta traz nome de gente: pelo assistente, fica registrada na auditoria. */
+  pessoas?: true;
 };
 
 export const AREAS_PERGUNTA: AreaPergunta[] = ["Caixa", "DDA x Trier", "Financeiro", "Pessoas", "Chamados", "Tecnologia"];
@@ -40,6 +42,7 @@ export const PERGUNTAS: Pergunta[] = [
     rota: "/caixa",
     papeis: ["admin", "financeiro", "coordenador"],
     parametros: ["mes", "filial"],
+    pessoas: true,
   },
   {
     id: "quebras-sem-justificativa",
@@ -48,6 +51,7 @@ export const PERGUNTAS: Pergunta[] = [
     descricao: "Quebras pendentes de qualquer mês, das mais antigas para as mais novas, com quantos dias estão em aberto.",
     rota: "/caixa",
     parametros: ["filial"],
+    pessoas: true,
   },
   {
     id: "pendencias-por-fornecedor",
@@ -104,6 +108,7 @@ export const PERGUNTAS: Pergunta[] = [
     descricao: "Admissões e desligamentos do mês, com cargo e unidade.",
     rota: "/rh/funcionarios",
     parametros: ["mes", "filial"],
+    pessoas: true,
   },
   {
     id: "aso-pendente",
@@ -112,6 +117,7 @@ export const PERGUNTAS: Pergunta[] = [
     descricao: "Funcionários ativos sem ASO cadastrado ou com o último ASO vencido.",
     rota: "/rh/aso",
     parametros: ["filial"],
+    pessoas: true,
   },
   {
     id: "horas-extras-por-loja",

@@ -37,6 +37,7 @@ export const ENTIDADES_AUDITADAS: Record<string, string> = {
   ponto_feriados: "Ponto · feriados",
   ponto_pins: "Ponto · PIN",
   ponto_relatorios: "Ponto · exportações",
+  ia_consulta: "Consultas do assistente",
 };
 
 export const ACOES_AUDITADAS: Record<string, string> = {
