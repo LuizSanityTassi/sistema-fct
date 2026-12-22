@@ -24,7 +24,7 @@ export default defineConfig({
       },
       {
         extends: true,
-        test: { name: "banco", environment: "node", include: ["testes/banco/**/*.test.ts"], fileParallelism: false, testTimeout: 60_000, hookTimeout: 120_000, env: { TZ: "UTC" } },
+        test: { name: "banco", environment: "node", include: ["testes/banco/**/*.test.ts"], globalSetup: ["testes/apoio/banco-global.ts"], fileParallelism: false, testTimeout: 60_000, hookTimeout: 120_000, env: { TZ: "UTC" } },
       },
     ],
   },

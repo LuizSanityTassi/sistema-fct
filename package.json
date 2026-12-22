@@ -6,7 +6,15 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "tipos": "next typegen && tsc --noEmit",
+    "test": "vitest run --project unidade --project componentes",
+    "test:banco": "vitest run --project banco",
+    "homolog": "node homologacao/iniciar.mjs",
+    "homolog:app": "node homologacao/iniciar.mjs --app",
+    "homolog:limpar": "node homologacao/iniciar.mjs --limpar",
+    "homolog:parar": "node homologacao/parar.mjs",
+    "homolog:conferir": "node homologacao/conferir.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.4.0",

@@ -76,7 +76,7 @@ declare
   v_conc   record;
 begin
   if p_chaves is null then
-    delete from public.conc_boletos_atuais;
+    delete from public.conc_boletos_atuais where true; -- o Supabase recusa DELETE sem WHERE no que vem pela API
     perform private.conc_boletos_atuais_guardar(array(
       select distinct on (b.chave) b.item_id
         from private.conc_itens_boleto b
@@ -148,7 +148,7 @@ end $$;
 create or replace function private.conc_boletos_atuais_esvaziou()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  delete from public.conc_boletos_atuais;
+  delete from public.conc_boletos_atuais where true;
   return null;
 end $$;
 
