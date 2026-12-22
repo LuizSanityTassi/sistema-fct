@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Download, Search, TriangleAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, TriangleAlert } from "lucide-react";
 import { AvisoSucesso, SelectNativo } from "@/components/form/campo";
+import { BarraFiltros, BuscaFiltro } from "@/components/form/filtros";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { PageHeader } from "@/components/layout/page-header";
 import { Paginacao } from "@/components/layout/paginacao";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import {
@@ -169,12 +169,9 @@ export default async function FolhaPage({ searchParams }: PageProps<"/rh/folha">
       </section>
 
       {/* Filtros */}
-      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center">
+      <BarraFiltros limpar={Boolean(filtros.q || filtros.filial) && `/rh/folha?competencia=${competencia}`}>
         <input type="hidden" name="competencia" value={competencia} />
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input name="q" defaultValue={filtros.q ?? ""} placeholder="Nome do funcionário" className="pl-8" aria-label="Buscar funcionário" />
-        </div>
+        <BuscaFiltro defaultValue={filtros.q ?? ""} placeholder="Nome do funcionário" aria-label="Buscar funcionário" />
         <SelectNativo name="filial" defaultValue={filtros.filial ?? ""} aria-label="Unidade" className="sm:w-52">
           <option value="">Todas as unidades</option>
           {unidades.map((u) => (
@@ -183,17 +180,7 @@ export default async function FolhaPage({ searchParams }: PageProps<"/rh/folha">
             </option>
           ))}
         </SelectNativo>
-        <Button type="submit" variant="outline">
-          Filtrar
-        </Button>
-        {filtros.q || filtros.filial ? (
-          <Button type="button" variant="ghost" nativeButton={false} render={<Link href={`/rh/folha?competencia=${competencia}`} />}>
-            Limpar
-          </Button>
-        ) : (
-          <span />
-        )}
-      </form>
+      </BarraFiltros>
 
       <div className="rounded-xl border bg-card">
         <Table>

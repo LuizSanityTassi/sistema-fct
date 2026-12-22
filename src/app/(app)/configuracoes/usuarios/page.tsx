@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { MailWarning, Plus, Search, TriangleAlert } from "lucide-react";
+import { MailWarning, Plus, TriangleAlert } from "lucide-react";
 import { AvisoSucesso, SelectNativo } from "@/components/form/campo";
+import { BarraFiltros, BuscaFiltro } from "@/components/form/filtros";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { PageHeader } from "@/components/layout/page-header";
 import { Paginacao } from "@/components/layout/paginacao";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import { contarPorPapel, convitesPendentes, funcionariosSemLogin, lerFiltrosUsuarios, listarUsuarios, situacaoAcesso, TAMANHO_PAGINA } from "@/lib/data/usuarios";
@@ -115,11 +115,8 @@ export default async function UsuariosPage({ searchParams }: PageProps<"/configu
         ))}
       </section>
 
-      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-[1fr_auto_auto_auto_auto] sm:items-center">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input name="q" defaultValue={filtros.q ?? ""} placeholder="Nome ou e-mail" className="pl-8" aria-label="Buscar usuário" />
-        </div>
+      <BarraFiltros limpar={temFiltro && "/configuracoes/usuarios"}>
+        <BuscaFiltro defaultValue={filtros.q ?? ""} placeholder="Nome ou e-mail" aria-label="Buscar usuário" />
         <SelectNativo name="papel" defaultValue={filtros.papel ?? ""} aria-label="Papel" className="sm:w-40">
           <option value="">Todos os papéis</option>
           {PAPEIS.map((p) => (
@@ -133,17 +130,7 @@ export default async function UsuariosPage({ searchParams }: PageProps<"/configu
           <option value="inativos">Inativos</option>
           <option value="todos">Todos</option>
         </SelectNativo>
-        <Button type="submit" variant="outline">
-          Filtrar
-        </Button>
-        {temFiltro ? (
-          <Button type="button" variant="ghost" nativeButton={false} render={<Link href="/configuracoes/usuarios" />}>
-            Limpar
-          </Button>
-        ) : (
-          <span />
-        )}
-      </form>
+      </BarraFiltros>
 
       <div className="rounded-xl border bg-card">
         <Table>

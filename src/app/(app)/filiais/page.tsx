@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { Building2, FileCheck2, Plus, Search, TriangleAlert } from "lucide-react";
+import { Building2, FileCheck2, Plus, TriangleAlert } from "lucide-react";
 import { AvisoSucesso, SelectNativo } from "@/components/form/campo";
+import { BarraFiltros, BuscaFiltro } from "@/components/form/filtros";
 import { BadgeAtivo } from "@/components/layout/badge-status";
 import { PageHeader } from "@/components/layout/page-header";
 import { Paginacao } from "@/components/layout/paginacao";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import {
@@ -64,20 +64,21 @@ export default async function FiliaisPage({ searchParams }: PageProps<"/filiais"
       )}
 
       {/* Grupos (empresas) */}
-      <section className="mb-6 grid gap-3 sm:grid-cols-2">
+      <section className="mb-6 grid grid-cols-1 gap-3 md:grid-cols-2">
         {organizacoes.map((o) => {
           const c = porOrganizacao.get(o.id) ?? { total: 0, ativas: 0 };
           const filtrando = filtros.grupo === o.id;
           return (
             <div key={o.id} className={`rounded-xl border bg-card p-4 ${filtrando ? "border-primary/40" : ""}`}>
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3">
+              {/* nome comprido quebra a linha, e os botões descem quando não cabem ao lado: nada empurra a página nem some */}
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-1 basis-60 items-start gap-3">
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-fct-tinta/6 text-fct-tinta">
                     <Building2 className="size-4" aria-hidden />
                   </span>
                   <div className="min-w-0">
-                    <p className="font-semibold">{o.nome_fantasia ?? o.razao_social}</p>
-                    <p className="truncate text-sm text-muted-foreground">{o.razao_social}</p>
+                    <p className="font-semibold break-words">{o.nome_fantasia ?? o.razao_social}</p>
+                    <p className="text-sm break-words text-muted-foreground">{o.razao_social}</p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {o.cnpj ? <span className="font-mono">{o.cnpj}</span> : "CNPJ não informado"} ·{" "}
                       {pluralizar(c.ativas, "unidade ativa", "unidades ativas")}
@@ -102,11 +103,8 @@ export default async function FiliaisPage({ searchParams }: PageProps<"/filiais"
       </section>
 
       {/* Filtros */}
-      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-[1fr_auto_auto_auto_auto_auto] sm:items-center">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input name="q" defaultValue={filtros.q ?? ""} placeholder="Código, nome, razão social ou CNPJ" className="pl-8" aria-label="Buscar unidade" />
-        </div>
+      <BarraFiltros limpar={temFiltro && "/filiais"}>
+        <BuscaFiltro defaultValue={filtros.q ?? ""} placeholder="Código, nome, razão social ou CNPJ" aria-label="Buscar unidade" />
         <SelectNativo name="grupo" defaultValue={filtros.grupo ?? ""} aria-label="Grupo" className="sm:w-40">
           <option value="">Todos os grupos</option>
           {organizacoes.map((o) => (
@@ -128,17 +126,7 @@ export default async function FiliaisPage({ searchParams }: PageProps<"/filiais"
           <option value="inativas">Inativas</option>
           <option value="todas">Todas</option>
         </SelectNativo>
-        <Button type="submit" variant="outline">
-          Filtrar
-        </Button>
-        {temFiltro ? (
-          <Button type="button" variant="ghost" nativeButton={false} render={<Link href="/filiais" />}>
-            Limpar
-          </Button>
-        ) : (
-          <span />
-        )}
-      </form>
+      </BarraFiltros>
 
       {/* Lista */}
       <div className="rounded-xl border bg-card">
@@ -170,11 +158,11 @@ export default async function FiliaisPage({ searchParams }: PageProps<"/filiais"
                       {b.codigo}
                     </Link>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="min-w-40 whitespace-normal">
                     <Link href={`/filiais/${b.id}`} className="font-medium hover:underline">
                       {b.nome}
                     </Link>
-                    {b.razao_social && <p className="truncate text-xs text-muted-foreground">{b.razao_social}</p>}
+                    {b.razao_social && <p className="text-xs text-muted-foreground">{b.razao_social}</p>}
                   </TableCell>
                   <TableCell className="hidden md:table-cell">{b.organizations?.nome_fantasia ?? "—"}</TableCell>
                   <TableCell className="hidden md:table-cell">{b.regional ?? "—"}</TableCell>
