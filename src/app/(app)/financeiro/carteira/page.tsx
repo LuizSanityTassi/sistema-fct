@@ -7,6 +7,7 @@ import { Status } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
+import { dados } from "@/lib/data/consulta";
 import { nomeBanco, TIPOS_CONTA, type ContaBancaria, type TipoConta } from "@/lib/financeiro/carteira";
 import { createClient } from "@/lib/supabase/server";
 import { RotuloGrupo } from "../badges-fin";
@@ -18,8 +19,7 @@ export default async function CarteiraPage({ searchParams }: PageProps<"/finance
   const escreve = sessao.papel === "admin" || sessao.papel === "financeiro";
   const verInativas = sp.inativas === "1";
   const supabase = await createClient();
-  const { data } = await supabase.from("fin_contas_bancarias").select("id, apelido, banco, agencia, conta, tipo, grupo, ativa, aceita_sangria, observacao, atualizado_em").order("apelido");
-  const todas = (data ?? []) as ContaBancaria[];
+  const todas = (await dados(supabase.from("fin_contas_bancarias").select("id, apelido, banco, agencia, conta, tipo, grupo, ativa, aceita_sangria, observacao, atualizado_em").order("apelido"))) as ContaBancaria[];
   const inativas = todas.filter((c) => !c.ativa).length;
   const lista = verInativas ? todas : todas.filter((c) => c.ativa);
 

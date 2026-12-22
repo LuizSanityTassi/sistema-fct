@@ -97,7 +97,9 @@ export default async function DrePage({ searchParams }: PageProps<"/financeiro/d
 
   const todosIds = [...mapa.keys()].filter(Boolean);
   const supabase = await createClient();
-  const { data: lojas } = todosIds.length ? await supabase.from("branches").select("id, codigo, nome").in("id", todosIds) : { data: [] };
+  const { data: lojas, error: erroNasLojas } = todosIds.length ? await supabase.from("branches").select("id, codigo, nome").in("id", todosIds) : { data: [], error: null };
+  // o recorte por empresa usa o código da filial: sem ele, a conta somaria filial de outro recorte ou nenhuma
+  if (erroNasLojas) throw new Error(erroNasLojas.message, { cause: erroNasLojas });
   const porId = new Map((lojas ?? []).map((l) => [l.id, l]));
   // recorte escolhido: só as filiais dele (e o valor da empresa, a depreciação, quando o recorte é da empresa-mãe)
   if (recorte) {

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { BellRing } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
+import { dados } from "@/lib/data/consulta";
 import { empresasDre } from "@/lib/data/dre-contabil";
 import { CHAVE_LEMBRETE_DRE, lerLembreteDre, mesesAtrasadosDre } from "@/lib/financeiro/dre-lembrete";
 import { rotuloCompetencia, somarMeses } from "@/lib/rh/competencia";
@@ -20,7 +21,7 @@ export default async function ImportarDrePage() {
   const sessao = await exigirAcesso("/financeiro/dre");
   if (sessao.papel !== "admin" && sessao.papel !== "financeiro" && sessao.papel !== "contador") redirect("/financeiro/dre");
   const supabase = await createClient();
-  const [{ data: cfg }, empresas] = await Promise.all([supabase.from("sistema_config").select("valor").eq("chave", CHAVE_LEMBRETE_DRE).maybeSingle(), empresasDre()]);
+  const [cfg, empresas] = await Promise.all([dados(supabase.from("sistema_config").select("valor").eq("chave", CHAVE_LEMBRETE_DRE).maybeSingle()), empresasDre()]);
   const lembrete = lerLembreteDre(cfg?.valor);
   const hoje = hojeBrasil();
 
