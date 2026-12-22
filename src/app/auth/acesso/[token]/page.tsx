@@ -5,6 +5,7 @@ import { TelaAcesso } from "@/components/layout/tela-acesso";
 import { Button } from "@/components/ui/button";
 import { linkDoToken } from "@/lib/auth/acesso-link";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ehChaveDe } from "@/lib/validacao/parametros";
 import { abrirAcesso } from "../actions";
 
 // Link do e-mail de criar/redefinir senha (não expira). Abrir a página não gasta nada: o antivírus do e-mail pode
@@ -60,7 +61,7 @@ export default async function AcessoPage({ params, searchParams }: { params: Pro
     <TelaAcesso titulo={convite ? "Criar minha senha" : "Criar nova senha"} descricao={`Olá, ${link.nome.split(/\s+/)[0]}. Clique em continuar para escolher a senha de ${link.email ?? "seu acesso"}.`} rodape={linksRodape}>
       <form action={abrirAcesso} className="space-y-4">
         <input type="hidden" name="token" value={token} />
-        <ErroFormulario mensagem={sp.erro ? (ERROS[sp.erro] ?? ERROS.sessao) : undefined} />
+        <ErroFormulario mensagem={sp.erro ? ERROS[ehChaveDe(ERROS, sp.erro) ? sp.erro : "sessao"] : undefined} />
         <Button type="submit" className="h-10 w-full text-base">
           <KeyRound data-icon="inline-start" />
           Continuar
