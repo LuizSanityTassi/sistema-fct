@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 export type EstadoSair = { erro?: string };
 
 /** Quem pode desconectar o relógio da loja com o próprio login (o relógio aberto pelo link não tem senha conhecida). */
-const PAPEIS_GESTOR = ["admin", "rh", "ti", "gerente", "lider_loja", "coordenador"];
+const PAPEIS_GESTOR = ["admin", "diretor_geral", "diretor_comercial", "rh", "ti", "gerente", "lider_loja", "coordenador"];
 
 /**
  * Sair do relógio só com a senha da conta que está aberta nele, ou (login do relógio) com o e-mail e a senha de um

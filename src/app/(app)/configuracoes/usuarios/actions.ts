@@ -10,7 +10,7 @@ import { getSessao } from "@/lib/auth/session";
 import { ehUuid } from "@/lib/data/filiais";
 import { convitesPendentes } from "@/lib/data/usuarios";
 import { filtrarTelasEscolhiveis, MODULOS_BLOQUEAVEIS, PAPEL_TELAS_ESCOLHIDAS, papeisDeLeitura } from "@/lib/nav";
-import { PAPEIS } from "@/lib/roles";
+import { ehDiretor, PAPEIS } from "@/lib/roles";
 import { randomBytes } from "node:crypto";
 import { createClient as createClientPublico } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -179,7 +179,7 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
   const perfil = {
     nome: r.data.nome,
     papel: r.data.papel,
-    admin_sistema: r.data.papel !== "admin" && fd.get("admin_sistema") === "on",
+    admin_sistema: ehDiretor(r.data.papel) || (r.data.papel !== "admin" && fd.get("admin_sistema") === "on"),
     equipe_manutencao: podeTerEquipeManutencao(r.data.papel) && fd.get("equipe_manutencao") === "on",
     branch_id: r.data.branch_id ?? null,
     regional: reg.regional,
@@ -246,7 +246,7 @@ export async function salvarUsuario(id: string, _prev: EstadoUsuario, fd: FormDa
   const filiais = fd.getAll("filiais").filter((v): v is string => typeof v === "string" && ehUuid(v));
 
   // cargo Administrador já tem tudo; nos outros cargos vale a marcação "Administrador do sistema"
-  const admin_sistema = r.data.papel !== "admin" && fd.get("admin_sistema") === "on";
+  const admin_sistema = ehDiretor(r.data.papel) || (r.data.papel !== "admin" && fd.get("admin_sistema") === "on");
   if (id === sessao.id) {
     if (r.data.papel !== "admin" && !admin_sistema) return { erro: "Para trocar o seu próprio cargo, mantenha marcado “Administrador do sistema” (senão você perde o acesso de administrador)." };
     if (!ativo) return { erro: "Você não pode desativar o seu próprio usuário." };
@@ -268,9 +268,9 @@ export async function salvarUsuario(id: string, _prev: EstadoUsuario, fd: FormDa
   // módulos tirados da pessoa (o próprio usuário não mexe nos dele: o campo nem aparece)
   const modulos_bloqueados = id === sessao.id ? atual.modulos_bloqueados : [...new Set(fd.getAll("modulos_bloqueados").filter((v): v is string => typeof v === "string" && MODULOS_BLOQUEAVEIS.includes(v)))];
   // Diretor de Compras: o que ele vê são as telas marcadas; os dados que pode LER saem delas (papeis_leitura)
-  const ehDiretor = r.data.papel === PAPEL_TELAS_ESCOLHIDAS;
-  const telas = ehDiretor ? filtrarTelasEscolhiveis(fd.getAll("telas")) : [];
-  const papeis_leitura = ehDiretor ? papeisDeLeitura(telas) : [];
+  const ehDiretorCompras = r.data.papel === PAPEL_TELAS_ESCOLHIDAS;
+  const telas = ehDiretorCompras ? filtrarTelasEscolhiveis(fd.getAll("telas")) : [];
+  const papeis_leitura = ehDiretorCompras ? papeisDeLeitura(telas) : [];
   // subcargo Equipe de manutenção: não se aplica a quem já é Administrador, Manutenção ou relógio
   const equipe_manutencao = podeTerEquipeManutencao(r.data.papel) && fd.get("equipe_manutencao") === "on";
   const patch = { nome: r.data.nome, papel: r.data.papel, admin_sistema, equipe_manutencao, branch_id: r.data.branch_id ?? null, ativo, employee_id, regional: reg.regional, modulos_bloqueados, papeis_leitura };
@@ -279,7 +279,7 @@ export async function salvarUsuario(id: string, _prev: EstadoUsuario, fd: FormDa
 
   // telas: no diretor, grava as marcadas; deixando de ser diretor, as telas dele saem junto
   let telasAntes: string[] = [];
-  if (ehDiretor || atual.papel === PAPEL_TELAS_ESCOLHIDAS) {
+  if (ehDiretorCompras || atual.papel === PAPEL_TELAS_ESCOLHIDAS) {
     const t = await gravarTelas(supabase, id, telas, sessao.id);
     if (t.erro) return { erro: `Perfil salvo, mas as telas falharam: ${t.erro}` };
     telasAntes = t.antes;
@@ -307,7 +307,7 @@ export async function salvarUsuario(id: string, _prev: EstadoUsuario, fd: FormDa
     await registrarAuditoria(supabase, { userId: sessao.id, acao: querComite ? "criar" : "excluir", entidade: "denuncia_responsaveis", registroId: id, novo: { comite: querComite } });
   }
 
-  const dif = diferencas({ ...atual, filiais_adicionais: antes, telas: telasAntes }, { ...patch, filiais_adicionais: depois, telas: ehDiretor || telasAntes.length ? telas : telasAntes });
+  const dif = diferencas({ ...atual, filiais_adicionais: antes, telas: telasAntes }, { ...patch, filiais_adicionais: depois, telas: ehDiretorCompras || telasAntes.length ? telas : telasAntes });
   await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: !atual.ativo && ativo ? "reativar" : atual.ativo && !ativo ? "inativar" : "editar",
