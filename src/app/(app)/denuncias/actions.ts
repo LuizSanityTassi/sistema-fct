@@ -157,5 +157,6 @@ export async function responderDenuncia(id: string, _prev: EstadoResposta, fd: F
   }
   revalidatePath(`/denuncias/recebidas/${id}`);
   revalidatePath("/denuncias/recebidas");
-  return { ok: mensagem && status !== atual.status ? "Mensagem enviada e situação atualizada." : mensagem ? (interna ? "Anotação interna gravada." : "Mensagem enviada a quem denunciou.") : "Situação atualizada." };
+  if (!mensagem) return { ok: "Situação atualizada." };
+  return { ok: `${interna ? "Anotação interna gravada" : "Mensagem enviada a quem denunciou"}${status !== atual.status ? " e situação atualizada" : ""}.` };
 }
