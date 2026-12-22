@@ -20,7 +20,7 @@ vi.mock("@/lib/integracoes/segredos", async (original) => {
 });
 vi.mock("@/lib/click/coleta", () => ({ MESES_CLICK: 14, coletarClick: chamou("click", { ok: true, mensagem: "Certo.", erros: [], meses: 1, dias: 1, linhas: 1, estoque: 1 }) }));
 vi.mock("@/lib/click/produtos", () => ({ coletarProdutosClick: chamou("click-produtos", { ok: true, mensagem: "Certo.", erros: [], lojas: 1, faltam: 0, produtos: 1 }) }));
-vi.mock("@/lib/crm/bunker-api", () => ({ importarDiaBunker: chamou("bunker", { ok: true, mensagem: "Certo." }) }));
+vi.mock("@/lib/crm/bunker-api", async (original) => ({ ...(await original<object>()), importarDiaBunker: chamou("bunker", { ok: true, mensagem: "Certo." }) }));
 vi.mock("@/lib/vendas/coleta", async (original) => ({ ...(await original<object>()), coletarVendas: chamou("trier", { ok: 1, vazios: 0, erros: [], restantes: [], ms: 1000 }) }));
 vi.mock("@/lib/vendas/leitura", async (original) => ({ ...(await original<object>()), relerColetas: chamou("reler", { total: 1, lidas: 1, erros: [], restantes: 0 }) }));
 vi.mock("@/lib/micromarketing/google", async (original) => ({

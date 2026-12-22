@@ -1,5 +1,7 @@
 // Micromarketing: etapas do funil, resultados de visita e contas de distância. Sem banco (tela, ações e testes).
+import type { RegraArquivo } from "@/lib/arquivos/regras";
 import { ehMes } from "@/lib/validacao/datas";
+import { ehChaveDe } from "@/lib/validacao/parametros";
 
 export const ETAPAS = {
   prospectar: { rotulo: "A visitar", dica: "Achada, ainda sem visita.", tom: "neutro" },
@@ -10,7 +12,7 @@ export const ETAPAS = {
 } as const;
 export type Etapa = keyof typeof ETAPAS;
 export const ORDEM_ETAPAS = Object.keys(ETAPAS) as Etapa[];
-export const ehEtapa = (v: string): v is Etapa => v in ETAPAS;
+export const ehEtapa = (v: string): v is Etapa => ehChaveDe(ETAPAS, v);
 
 export const RESULTADOS = {
   apresentou: "Apresentei o convênio",
@@ -20,7 +22,10 @@ export const RESULTADOS = {
   fechou: "Fechou o convênio",
 } as const;
 export type Resultado = keyof typeof RESULTADOS;
-export const ehResultado = (v: string): v is Resultado => v in RESULTADOS;
+export const ehResultado = (v: string): v is Resultado => ehChaveDe(RESULTADOS, v);
+
+/** Foto da visita: a tela e o servidor conferem a mesma regra. */
+export const FOTO_VISITA = { extensoes: [".jpg", ".jpeg", ".png", ".webp"], tipos: ["image/jpeg", "image/png", "image/webp"], maximo: 10 * 1024 * 1024 } as const satisfies RegraArquivo;
 
 /** A etapa da empresa depois de uma visita. Só anda para a frente, menos "sem interesse" e "fechou", que valem sempre. */
 export function etapaDepoisDaVisita(atual: Etapa, r: Resultado): Etapa {
