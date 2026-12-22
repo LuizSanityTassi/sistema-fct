@@ -183,7 +183,8 @@ export async function listarSalarios(employeeId: string) {
     .from("employee_salaries")
     .select("id, salario, vigencia_inicio, vigencia_fim, origem, created_at")
     .eq("employee_id", employeeId)
-    .order("vigencia_inicio", { ascending: false });
+    .order("vigencia_inicio", { ascending: false })
+    .order("created_at", { ascending: false });
   if (error) throw error;
   return data;
 }

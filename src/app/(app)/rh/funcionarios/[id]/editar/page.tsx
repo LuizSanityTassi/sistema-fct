@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { Aviso } from "@/components/layout/aviso";
 import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
 import { listarGerentesOpcoes, listarSalarios, listarUnidadesParaSelecao, obterFuncionario } from "@/lib/data/funcionarios";
@@ -7,8 +8,8 @@ import { FuncionarioForm } from "../../funcionario-form";
 
 export const metadata = { title: "Editar funcionário" };
 
-export default async function EditarFuncionarioPage({ params }: PageProps<"/rh/funcionarios/[id]/editar">) {
-  const [sessao, { id }] = await Promise.all([exigirAcesso("/rh/funcionarios"), params]);
+export default async function EditarFuncionarioPage({ params, searchParams }: PageProps<"/rh/funcionarios/[id]/editar">) {
+  const [sessao, { id }, sp] = await Promise.all([exigirAcesso("/rh/funcionarios"), params, searchParams]);
   if (sessao.papel !== "admin" && sessao.papel !== "rh") redirect(`/rh/funcionarios/${id}`);
 
   const f = await obterFuncionario(id);
@@ -19,6 +20,11 @@ export default async function EditarFuncionarioPage({ params }: PageProps<"/rh/f
   return (
     <>
       <PageHeader eyebrow="Pessoas" titulo={`Editar ${f.nome}`} />
+      {sp.salario === "falhou" && !vigente && (
+        <Aviso tom="atencao" titulo="O salário não foi gravado" className="mb-4">
+          O cadastro já foi criado com os outros dados. Informe o salário de novo aqui e salve.
+        </Aviso>
+      )}
       <FuncionarioForm
         action={salvarFuncionario.bind(null, f.id)}
         unidades={unidades.filter((u) => u.ativo || u.id === f.branch_id || u.id === f.ponto_branch_id)}
