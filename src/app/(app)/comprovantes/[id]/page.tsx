@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, ClipboardCheck, Download, FileText, ImageIcon, TriangleAlert } from "lucide-react";
 import { AvisoSucesso } from "@/components/form/campo";
+import { AvisoFalhas } from "@/components/layout/aviso";
 import { PageHeader } from "@/components/layout/page-header";
 import { Painel } from "@/components/layout/painel";
 import { Status } from "@/components/layout/status";
@@ -11,6 +12,7 @@ import { BUCKET_ANEXOS_CAIXA, tamanhoLegivel } from "@/lib/caixa/anexos";
 import { CONFERENCIAS, TIPOS_VENDA, TOM_CONFERENCIA, type Conferencia, type TipoVenda } from "@/lib/comprovantes/rotulos";
 import { podeAcessar } from "@/lib/nav";
 import { obterComprovante } from "@/lib/data/comprovantes";
+import { criarLeitor, dados } from "@/lib/data/consulta";
 import { formatarData, formatarDataHora, formatarMoeda } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
 import { formatarCnpj } from "@/lib/validacao/cnpj";
@@ -34,11 +36,12 @@ export default async function ComprovantePage({ params, searchParams }: PageProp
   const minha = c.criada_por === sessao.id;
   const podeCancelar = ativo && !conferido && (minha || financeiro);
   const supabase = await createClient();
+  const { falhas, ler } = criarLeitor("comprovante");
   // anexar: enquanto ativo e não conferido, quem cadastrou ou quem pode cadastrar nesta loja (a mesma regra do banco)
   let podeAnexar = ativo && !conferido && minha;
   if (ativo && !conferido && !minha) {
-    const { data: lojas } = await supabase.rpc("lojas_para_comprovante");
-    podeAnexar = (lojas ?? []).some((l) => l.id === c.branch_id);
+    const lojas = await ler("se você pode anexar nesta loja", () => dados(supabase.rpc("lojas_para_comprovante")));
+    podeAnexar = !!lojas?.some((l) => l.id === c.branch_id);
   }
 
   // foto na própria tela (link assinado de 10 min), para conferir sem baixar
@@ -85,6 +88,7 @@ export default async function ComprovantePage({ params, searchParams }: PageProp
           </>
         }
       />
+      <AvisoFalhas falhas={falhas} className="mb-4" />
       {ativo && conferencia === "divergente" && (
         <div role="alert" className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />

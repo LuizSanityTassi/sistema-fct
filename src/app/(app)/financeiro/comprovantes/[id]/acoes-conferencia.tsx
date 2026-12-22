@@ -14,7 +14,7 @@ type Acao = (prev: EstadoAcao, fd: FormData) => Promise<EstadoAcao>;
 
 /**
  * Conferido (observação opcional) · Com problema (o que a loja precisa corrigir) · Desfazer. Conferido ou com problema,
- * segue para o próximo da fila (se houver), para conferir em sequência sem voltar à lista.
+ * segue para o próximo da fila (o endereço dele, se houver), para conferir em sequência sem voltar à lista.
  */
 export function AcoesConferencia({ action, conferencia, temAnexo, proximo }: { action: Acao; conferencia: string; temAnexo: boolean; proximo: string | null }) {
   const router = useRouter();
@@ -23,7 +23,7 @@ export function AcoesConferencia({ action, conferencia, temAnexo, proximo }: { a
   const [estado, enviar, pendente] = useActionState(async (prev: EstadoAcao, fd: FormData) => {
     const r = await action(prev, fd);
     const acao = fd.get("acao");
-    if (!r.erro && acao !== "desfazer" && seguir && proximo) router.push(`/financeiro/comprovantes/${proximo}`);
+    if (!r.erro && acao !== "desfazer" && seguir && proximo) router.push(proximo);
     return r;
   }, {});
 

@@ -4,8 +4,10 @@ import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { BUCKET_ANEXOS_CAIXA, MAX_ANEXOS_POR_ENVIO, TAMANHO_MAXIMO_ANEXO, TIPOS_ANEXO, type AnexoEnviado } from "@/lib/caixa/anexos";
+import { recadoDoBanco } from "@/lib/comprovantes/recado";
 import { caminhoDoComprovante, ehTipoVenda, MAX_PARCELAS } from "@/lib/comprovantes/rotulos";
 import { comprovanteParecido } from "@/lib/data/comprovantes";
+import { lerTudo } from "@/lib/data/consulta";
 import type { AppRole } from "@/lib/roles";
 import { lerValor } from "@/lib/sangrias/rotulos";
 import { createClient } from "@/lib/supabase/server";
@@ -77,7 +79,12 @@ export async function cadastrarComprovante(_prev: EstadoComprovante, fd: FormDat
     observacao,
   };
   if (!mesmoAssim) {
-    const parecido = await comprovanteParecido(novo);
+    let parecido: string | null;
+    try {
+      parecido = await comprovanteParecido(novo);
+    } catch (e) {
+      return { erro: recadoDoBanco("comprovantes: procurar repetido", e, "Não consegui conferir se essa venda já foi cadastrada. Nada foi gravado; tente de novo em instantes.") };
+    }
     if (parecido) return { erro: "Já existe um comprovante ativo desta loja com a mesma data, cliente e valor.", parecido };
   }
 
@@ -86,7 +93,7 @@ export async function cadastrarComprovante(_prev: EstadoComprovante, fd: FormDat
   if (error) {
     if (error.code === "23505") return { erro: "Essa venda (loja + nº da venda) já foi cadastrada.", erros: { numero_venda: "Já cadastrada." } };
     if (error.code === "42501" || /row-level security/i.test(error.message)) return { erro: "Você não pode cadastrar comprovante nessa filial." };
-    return { erro: `Não consegui cadastrar: ${error.message}` };
+    return { erro: recadoDoBanco("comprovantes: cadastrar", error, "Não consegui cadastrar o comprovante agora. Tente de novo em instantes.") };
   }
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "criar", entidade: "venda_comprovantes", registroId: data.id, novo: { ...novo, mesmo_assim: mesmoAssim || undefined } });
   revalidar();
@@ -106,7 +113,8 @@ export async function registrarAnexos(id: string, lista: AnexoEnviado[]): Promis
     if (!(Number(a.tamanho) > 0 && Number(a.tamanho) <= TAMANHO_MAXIMO_ANEXO)) return { erro: "Arquivo com tamanho inválido." };
   }
   const supabase = await createClient();
-  const { error } = await supabase.from("venda_comprovante_anexos").insert(
+  // o mesmo envio pode chegar duas vezes (a resposta se perdeu): o que já está registrado fica como está
+  const { error } = await supabase.from("venda_comprovante_anexos").upsert(
     lista.map((a) => ({
       comprovante_id: id,
       nome: String(a.nome).trim().slice(0, 160) || "comprovante",
@@ -116,10 +124,12 @@ export async function registrarAnexos(id: string, lista: AnexoEnviado[]): Promis
       enviado_por: sessao.id,
       enviado_por_nome: sessao.nome,
     })),
+    { onConflict: "storage_path", ignoreDuplicates: true },
   );
   if (error) {
-    await supabase.storage.from(BUCKET_ANEXOS_CAIXA).remove(lista.map((a) => a.caminho));
-    return { erro: `Não consegui registrar o anexo: ${error.message}` };
+    // sem código, o banco nem respondeu: pode ter gravado, então o arquivo fica
+    if (error.code) await supabase.storage.from(BUCKET_ANEXOS_CAIXA).remove(lista.map((a) => a.caminho));
+    return { erro: recadoDoBanco("comprovantes: registrar anexo", error, "Não consegui registrar o anexo. Envie de novo.") };
   }
   revalidar(id);
   return { ok: "Anexo enviado." };
@@ -138,7 +148,7 @@ export async function cancelarComprovante(id: string, _prev: EstadoAcao, fd: For
   // administrador com o Financeiro bloqueado age como a loja: só no que ele mesmo cadastrou
   if (!financeiro) alterar = alterar.eq("criada_por", sessao.id);
   const { data, error } = await alterar.select("id").maybeSingle();
-  if (error) return { erro: error.message };
+  if (error) return { erro: recadoDoBanco("comprovantes: cancelar", error, "Não consegui cancelar agora. Tente de novo em instantes.") };
   if (!data) return { erro: "Você não pode cancelar este comprovante (ou ele já foi cancelado)." };
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "inativar", entidade: "venda_comprovantes", registroId: id, anterior: { situacao: "ativo" }, novo: { situacao: "cancelado", motivo } });
   revalidar(id);
@@ -164,9 +174,10 @@ export async function conferirComprovante(id: string, _prev: EstadoAcao, fd: For
   else return { erro: "Ação inválida." };
 
   const supabase = await createClient();
-  const { data: antes } = await supabase.from("venda_comprovantes").select("conferencia, conferencia_obs").eq("id", id).maybeSingle();
+  const { data: antes, error: erroAntes } = await supabase.from("venda_comprovantes").select("conferencia, conferencia_obs").eq("id", id).maybeSingle();
+  if (erroAntes) return { erro: recadoDoBanco("comprovantes: ler antes de conferir", erroAntes, "Não consegui ler o comprovante agora. Nada foi alterado; tente de novo.") };
   const { data, error } = await supabase.from("venda_comprovantes").update(patch).eq("id", id).eq("situacao", "ativo").select("conferencia").maybeSingle();
-  if (error) return { erro: error.message };
+  if (error) return { erro: recadoDoBanco("comprovantes: conferir", error, "Não consegui gravar a conferência agora. Tente de novo em instantes.") };
   if (!data) return { erro: "Este comprovante não pode ser conferido (foi cancelado?)." };
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "venda_comprovantes", registroId: id, anterior: antes ?? undefined, novo: { conferencia: data.conferencia, conferencia_obs: patch.conferencia_obs ?? null } });
   revalidar(id);
@@ -182,8 +193,13 @@ export async function conferirComprovantes(_prev: EstadoAcao, fd: FormData): Pro
   if (ids.length > 200) return { erro: "No máximo 200 por vez." };
   const supabase = await createClient();
   // só os que têm anexo: conferir sem ver o comprovante não vale
-  const { data: comAnexo } = await supabase.from("venda_comprovante_anexos").select("comprovante_id").in("comprovante_id", ids);
-  const validos = [...new Set((comAnexo ?? []).map((a) => a.comprovante_id))];
+  let validos: string[];
+  try {
+    const comAnexo = await lerTudo((de, ate) => supabase.from("venda_comprovante_anexos").select("comprovante_id").in("comprovante_id", ids).order("id").range(de, ate));
+    validos = [...new Set(comAnexo.map((a) => a.comprovante_id))];
+  } catch (e) {
+    return { erro: recadoDoBanco("comprovantes: ver quais têm anexo", e, "Não consegui ver quais têm anexo. Nada foi conferido; tente de novo em instantes.") };
+  }
   if (!validos.length) return { erro: "Nenhum dos marcados tem anexo." };
   const { data, error } = await supabase
     .from("venda_comprovantes")
@@ -193,7 +209,7 @@ export async function conferirComprovantes(_prev: EstadoAcao, fd: FormData): Pro
     .eq("situacao", "ativo")
     .eq("conferencia", "pendente")
     .select("id");
-  if (error) return { erro: error.message };
+  if (error) return { erro: recadoDoBanco("comprovantes: conferir em lote", error, "Não consegui conferir agora. Tente de novo em instantes.") };
   const n = data?.length ?? 0;
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "venda_comprovantes", novo: { conferidos_em_lote: (data ?? []).map((c) => c.id) } });
   revalidar();

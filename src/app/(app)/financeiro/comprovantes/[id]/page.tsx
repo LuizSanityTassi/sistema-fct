@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, ChevronRight, Download, FileText, ImageIcon } from "lucide-react";
+import { AvisoFalhas } from "@/components/layout/aviso";
 import { PageHeader } from "@/components/layout/page-header";
 import { Painel } from "@/components/layout/painel";
 import { Status } from "@/components/layout/status";
@@ -8,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { exigirAcesso } from "@/lib/auth/session";
 import { BUCKET_ANEXOS_CAIXA, tamanhoLegivel } from "@/lib/caixa/anexos";
 import { CONFERENCIAS, TIPOS_VENDA, TOM_CONFERENCIA, type Conferencia, type TipoVenda } from "@/lib/comprovantes/rotulos";
-import { obterComprovante, proximoAConferir } from "@/lib/data/comprovantes";
+import { lerFiltrosComprovantes, obterComprovante, proximoAConferir, urlDosFiltros } from "@/lib/data/comprovantes";
+import { criarLeitor } from "@/lib/data/consulta";
 import { formatarData, formatarDataHora, formatarMoeda } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
 import { formatarCnpj } from "@/lib/validacao/cnpj";
@@ -21,20 +23,24 @@ export const metadata = { title: "Conferir comprovante" };
 type FilialDoComprovante = { codigo: string; nome: string; cnpj: string | null; rede: { nome_fantasia: string | null } | null } | null;
 
 /** Conferência de um comprovante: a foto aparece grande, ao lado do que a loja informou. */
-export default async function ConferirComprovantePage({ params }: PageProps<"/financeiro/comprovantes/[id]">) {
-  const [sessao, { id }] = await Promise.all([exigirAcesso("/financeiro/comprovantes"), params]);
+export default async function ConferirComprovantePage({ params, searchParams }: PageProps<"/financeiro/comprovantes/[id]">) {
+  const [sessao, { id }, sp] = await Promise.all([exigirAcesso("/financeiro/comprovantes"), params, searchParams]);
   const c = await obterComprovante(id);
   if (!c) notFound();
   const financeiro = sessao.papel === "admin" || sessao.papel === "financeiro";
   const filial = c.filial as FilialDoComprovante;
   const conferencia = c.conferencia as Conferencia;
   const ativo = c.situacao === "ativo";
+  // da lista, a pessoa chega com os filtros na URL (sempre com o período); de outra tela, sem eles: vale a fila inteira
+  const filtros = sp.de ? lerFiltrosComprovantes(sp) : null;
+  const naLista = filtros ? `?${urlDosFiltros(filtros, { pagina: String(filtros.pagina) })}` : "";
 
   const supabase = await createClient();
+  const { falhas, ler } = criarLeitor("conferência de comprovante");
   const previas = new Map<string, string>();
   // foto na própria tela (link assinado de 10 min) e o próximo da fila, ao mesmo tempo
-  const [proximo] = await Promise.all([
-    financeiro ? proximoAConferir(c.id) : Promise.resolve(null),
+  const [idProximo] = await Promise.all([
+    financeiro ? ler("o próximo a conferir", () => proximoAConferir(c, filtros)) : null,
     Promise.all(
       c.anexos
         .filter((a) => a.mime?.startsWith("image/"))
@@ -44,6 +50,7 @@ export default async function ConferirComprovantePage({ params }: PageProps<"/fi
         }),
     ),
   ]);
+  const proximo = idProximo && `/financeiro/comprovantes/${idProximo}${naLista}`;
 
   const campos: [string, React.ReactNode][] = [
     ["Filial", `${filial?.codigo ?? "—"} · ${filial?.nome ?? ""}`],
@@ -66,18 +73,19 @@ export default async function ConferirComprovantePage({ params }: PageProps<"/fi
         acoes={
           <>
             {proximo && (
-              <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/financeiro/comprovantes/${proximo}`} />}>
+              <Button variant="outline" size="sm" nativeButton={false} render={<Link href={proximo} />}>
                 Próximo
                 <ChevronRight data-icon="inline-end" />
               </Button>
             )}
-            <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/financeiro/comprovantes" />}>
+            <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/financeiro/comprovantes${naLista}`} />}>
               <ChevronLeft data-icon="inline-start" />
               Conferência
             </Button>
           </>
         }
       />
+      <AvisoFalhas falhas={falhas} className="mb-4" />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <div className="space-y-4">
           <Painel
