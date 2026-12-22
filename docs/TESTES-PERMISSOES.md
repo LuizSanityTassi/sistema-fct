@@ -94,3 +94,24 @@ select jsonb_pretty(private.teste_leitura((
                          'consultoria', 'coordenadora_marketing'))
      order by papel, ultimo_acesso desc nulls last) x)));
 ```
+
+## Reserva do envio ao Omie (22/12/2026)
+
+Todo envio de conta conciliada pela API do Omie, da tela ou automático, começa em `conc_reservar_envio`. Desde a migração
+0223 ela aceita também o robô do servidor. Testado num banco descartável (PGlite) com o SQL das migrações 0130, 0131, 0209 e
+0223:
+
+| Quem chama                                            | Reserva?                         |
+|-------------------------------------------------------|----------------------------------|
+| Robô do servidor (`service_role`, sem usuário)        | sim                              |
+| Administrador e Financeiro                            | sim                              |
+| Usuário logado sem o papel, ou Financeiro desativado  | não                              |
+| Token sem papel                                       | não                              |
+| Acesso anônimo                                        | não (sem permissão de executar)  |
+
+Para repetir (o PGlite não fica no `package.json`):
+
+```bash
+npm i --no-save @electric-sql/pglite@0.6.4
+node --test supabase/tests/conc_reservar_envio.test.mjs
+```
