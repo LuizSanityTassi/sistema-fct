@@ -11,6 +11,8 @@ export type Opcoes = {
   tabelas?: Record<string, Linha[]>;
   /** Mensagem de erro para a consulta (ou undefined para responder normalmente). */
   falhar?: (c: Consulta) => string | undefined;
+  /** Contagem que volta sem número e sem erro: é o que a biblioteca faz quando o HEAD dá 404 sem corpo. */
+  semNumero?: (c: Consulta) => boolean;
   rpc?: Record<string, (args: Linha) => unknown>;
   /** Teto de linhas por resposta (o do Supabase é 1.000). */
   teto?: number;
@@ -167,7 +169,7 @@ class ConsultaFalsa implements PromiseLike<Resposta> {
       });
     if (this.faixa) r = r.slice(this.faixa[0], this.faixa[1] + 1);
     r = r.slice(0, Math.min(this.maximo ?? Infinity, this.o.teto ?? 1000));
-    const count = this.registro.contagem ? total : null;
+    const count = this.registro.contagem && !this.o.semNumero?.(this.registro) ? total : null;
     if (this.sem) return { data: null, count, error: null };
     if (this.modo === "lista") return { data: r, count, error: null };
     if (r.length === 1) return { data: r[0], count, error: null };

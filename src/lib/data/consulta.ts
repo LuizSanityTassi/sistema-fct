@@ -14,6 +14,45 @@ export function mensagemDoErro(erro: unknown) {
   return String(erro ?? "erro desconhecido");
 }
 
+/** O tipo dos dados quando a consulta dá certo (só maybeSingle pode ser null). */
+type Sucesso<Q> = Q extends PromiseLike<infer R> ? (R extends { error: null; data: infer D } ? D : never) : never;
+
+/** Os dados de uma consulta. Erro do banco vira exceção, para não ser lido como lista vazia. */
+export async function dados<Q extends PromiseLike<{ data: unknown; error: Erro | null }>>(consulta: Q): Promise<Sucesso<Q>> {
+  const { data, error } = await consulta;
+  if (error) throw new Error(error.message || "A consulta falhou", { cause: error });
+  return data as Sucesso<Q>;
+}
+
+/**
+ * Para telas que juntam várias leituras independentes: a que falhar volta null e fica anotada em `falhas` pelo nome que a pessoa
+ * conhece. A tela mostra "—" nesse bloco e avisa o que não deu para consultar (AvisoFalhas); nunca zero nem lista vazia.
+ */
+export function criarLeitor(tela: string) {
+  const falhas: string[] = [];
+  const ler = async <T>(oque: string, consulta: () => PromiseLike<T>): Promise<T | null> => {
+    try {
+      return await consulta();
+    } catch (e) {
+      if (!falhas.includes(oque)) falhas.push(oque);
+      console.error(`[${tela}] ${oque}:`, mensagemDoErro(e));
+      return null;
+    }
+  };
+  return { falhas, ler };
+}
+
+/**
+ * Total de uma consulta com `{ count: "exact", head: true }`. Sem número é falha, não zero: a resposta de HEAD não traz o corpo
+ * do erro e, quando a tabela não existe (404), a biblioteca devolve `count` nulo com `error` também nulo.
+ */
+export async function contar(consulta: PromiseLike<{ count: number | null; error: Erro | null }>): Promise<number> {
+  const { count, error } = await consulta;
+  if (error) throw new Error(error.message || "A contagem falhou", { cause: error });
+  if (count === null) throw new Error("A contagem voltou sem número");
+  return count;
+}
+
 /**
  * Lê todas as linhas de uma consulta, de 1.000 em 1.000 (o Supabase corta a resposta nesse tamanho, mesmo com um limit maior).
  * A consulta precisa vir ordenada por uma chave que não se repete; sem isso, uma página pode repetir linha da outra.
