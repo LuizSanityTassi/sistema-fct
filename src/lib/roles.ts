@@ -50,6 +50,11 @@ export function papelEfetivo(papel: AppRole): AppRole {
   return papel === "lider_loja" ? "gerente" : papel;
 }
 
+/** Papel que vale para uma pessoa lida do cadastro (profiles), já com a marcação "Administrador do sistema": o mesmo cálculo da sessão. */
+export function papelDoPerfil(perfil: { papel: AppRole; admin_sistema: boolean }): AppRole {
+  return perfil.admin_sistema ? "admin" : papelEfetivo(perfil.papel);
+}
+
 /** Gerente ou líder de loja (quem cuida da loja no dia a dia). */
 export function cuidaDaLoja(papel: string | null | undefined) {
   return papel === "gerente" || papel === "lider_loja";

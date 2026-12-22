@@ -160,13 +160,13 @@ export async function linhaDoTempo(ticketId: string): Promise<ItemLinhaDoTempo[]
   return itens.sort((x, y) => x.quando.localeCompare(y.quando));
 }
 
-/** Pessoas que podem atender (admin, TI e os setores). Vazio para quem não enxerga os perfis. */
+/** Pessoas que podem atender (admin, inclusive pela marcação, TI e os setores). Vazio para quem não enxerga os perfis. */
 export async function listarAtendentes() {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("profiles")
     .select("id, nome, papel")
-    .or("papel.in.(admin,diretor_geral,diretor_comercial,coordenadora_financeira,coordenadora_rh_dp,consultoria,coordenadora_marketing,ti,rh,financeiro,manutencao,compras,marketing),equipe_manutencao.eq.true")
+    .or("papel.in.(admin,ti,rh,financeiro,manutencao,compras,marketing),admin_sistema.eq.true,equipe_manutencao.eq.true")
     .eq("ativo", true)
     .order("nome");
   if (error) return [];
