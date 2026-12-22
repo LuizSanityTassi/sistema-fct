@@ -5,6 +5,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MODULOS_BLOQUEAVEIS, PAPEL_TELAS_ESCOLHIDAS, TELAS_ESCOLHIVEIS } from "@/lib/nav";
@@ -194,7 +195,7 @@ export function UsuarioForm({ action, unidades, regionais = [], modo, valores, e
     });
 
   return (
-    <form action={formAction} noValidate className="space-y-6">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-6">
       <ErroFormulario mensagem={estado.erro} />
       <section className="rounded-xl border bg-card p-5">
         <h2 className="mb-4 text-sm font-semibold">{modo === "convite" ? "Quem você está convidando" : "Dados do usuário"}</h2>
@@ -415,6 +416,6 @@ export function UsuarioForm({ action, unidades, regionais = [], modo, valores, e
           Cancelar
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }

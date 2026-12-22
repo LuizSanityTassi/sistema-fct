@@ -24,7 +24,7 @@ import { BoasVindas, type SituacaoFaixa } from "@/components/layout/boas-vindas"
 import { EstadoVazio, Indicador, LinkPainel, Painel, type VariacaoIndicador } from "@/components/layout/painel";
 import { SetaLink } from "@/components/layout/seta-link";
 import { Status } from "@/components/layout/status";
-import { getSessao } from "@/lib/auth/session";
+import { exigirAcesso } from "@/lib/auth/session";
 import { PRIORIDADE_LABEL, STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
 import { carregarDashboard } from "@/lib/data/dashboard";
 import { carregarComparativos, periodos, type Comparativo } from "@/lib/data/dashboard-comparativos";
@@ -111,7 +111,7 @@ function LinhaAgora({ icone: Icone, rotulo, valor, nota, href, tom }: { icone: L
 }
 
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
-  const [sessao, params] = await Promise.all([getSessao(), searchParams]);
+  const [sessao, params] = await Promise.all([exigirAcesso("/dashboard"), searchParams]);
   const erro = typeof params.erro === "string" ? params.erro : undefined;
   const primeiroNome = sessao.nome.split(" ")[0];
   const veRh = sessao.papel === "admin" || sessao.papel === "rh" || sessao.papel === "gerente";

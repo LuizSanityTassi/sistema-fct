@@ -3,7 +3,7 @@ import { ArrowLeft, Store, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio } from "@/components/layout/painel";
-import { getSessao } from "@/lib/auth/session";
+import { exigirAcesso } from "@/lib/auth/session";
 import { carregarFiliaisOperacao, ehStatusFilial, ORDEM_STATUS, REGRA_STATUS, ROTULO_STATUS } from "@/lib/data/dashboard-filiais";
 import { podeAcessar } from "@/lib/nav";
 import { BarraSituacao, contarStatus, moedaInteira, TabelaFiliais } from "../desempenho-filiais";
@@ -11,7 +11,7 @@ import { BarraSituacao, contarStatus, moedaInteira, TabelaFiliais } from "../des
 export const metadata = { title: "Desempenho por filial" };
 
 export default async function DesempenhoFiliaisPage({ searchParams }: PageProps<"/dashboard/filiais">) {
-  const [sessao, sp] = await Promise.all([getSessao(), searchParams]);
+  const [sessao, sp] = await Promise.all([exigirAcesso("/dashboard"), searchParams]);
   const operacao = await carregarFiliaisOperacao(sessao);
   const pode = (rota: string) => podeAcessar(sessao.papel, rota, sessao.telasExtras, sessao.bloqueios);
   const status = ehStatusFilial(sp.status) ? sp.status : "";

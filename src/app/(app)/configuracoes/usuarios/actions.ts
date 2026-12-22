@@ -115,6 +115,16 @@ async function fichaDoConvite(fichaId: string): Promise<{ ficha: { id: string; n
   return { ficha: { id: ficha.id, nome: ficha.nome } };
 }
 
+/**
+ * O Supabase não criou o login. E-mail que já tem conta vira aviso no próprio campo: a conta pode ser de um convite que
+ * parou no meio, e aí o caminho é completar o cadastro, não convidar de novo.
+ */
+function erroDoConvite(error: { code?: string; message: string } | null): EstadoUsuario {
+  if (error?.code === "email_exists")
+    return { erro: "Confira os campos destacados.", erros: { email: "Este e-mail já tem conta. Procure a pessoa na lista de usuários para completar o cadastro ou enviar o convite." } };
+  return { erro: `Não foi possível convidar: ${error?.message ?? "erro desconhecido"}` };
+}
+
 /** Convida por e-mail (Supabase Auth, chave service_role só no servidor) e define papel/unidade. Só admin. */
 export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promise<EstadoUsuario> {
   const sessao = await exigirAdmin();
@@ -150,13 +160,13 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
   if (admin && linkProprio) {
     // Com a caixa de e-mail do sistema: cria o login sem e-mail do Supabase; o convite (link que não expira) sai no fim
     const { data, error } = await admin.auth.admin.createUser({ email: r.data.email, email_confirm: false, user_metadata: { nome: r.data.nome } });
-    if (error || !data.user) return { erro: `Não foi possível convidar: ${error?.message ?? "erro desconhecido"}` };
+    if (error || !data.user) return erroDoConvite(error);
     userId = data.user.id;
     modo = "convite";
   } else if (admin) {
     // Com a service_role no servidor: convite oficial do Supabase (e-mail "você foi convidado").
     const { data, error } = await admin.auth.admin.inviteUserByEmail(r.data.email, { data: { nome: r.data.nome }, redirectTo: destino });
-    if (error || !data.user) return { erro: `Não foi possível convidar: ${error?.message ?? "erro desconhecido"}` };
+    if (error || !data.user) return erroDoConvite(error);
     userId = data.user.id;
     modo = "convite";
   } else {
@@ -448,7 +458,8 @@ export type EstadoExclusao = { erro?: string };
 /**
  * Exclui o usuário de vez (login e perfil). Lojas extras, gestor de loja, comitê de denúncias e pedidos de acesso
  * dele saem junto; o histórico (chamados, auditoria, lançamentos, justificativas) fica, sem o vínculo com a pessoa.
- * Não exclui a si mesmo nem o último administrador. Nome, e-mail e cargo ficam gravados na auditoria antes.
+ * Não exclui a si mesmo nem o último administrador. Nome, e-mail e cargo ficam gravados na auditoria, só depois que a
+ * exclusão deu certo.
  */
 export async function excluirUsuario(id: string, _prev: EstadoExclusao, fd: FormData): Promise<EstadoExclusao> {
   const sessao = await exigirAdmin();
@@ -468,6 +479,12 @@ export async function excluirUsuario(id: string, _prev: EstadoExclusao, fd: Form
   const admin = createAdminClient();
   if (!admin) return { erro: "Falta a variável SUPABASE_SERVICE_ROLE_KEY no servidor para excluir o login." };
 
+  const { error } = await admin.auth.admin.deleteUser(id);
+  if (error) {
+    // a resposta pode se perder no caminho com a exclusão já feita: só é falha se a pessoa continua no cadastro
+    const { data: ficou, error: erroConferencia } = await supabase.from("profiles").select("id").eq("id", id).maybeSingle();
+    if (ficou || erroConferencia) return { erro: `Não consegui excluir: ${error.message}` };
+  }
   await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: "excluir",
@@ -475,8 +492,6 @@ export async function excluirUsuario(id: string, _prev: EstadoExclusao, fd: Form
     registroId: id,
     anterior: { nome: alvo.nome, email: alvo.email, papel: alvo.papel, admin_sistema: alvo.admin_sistema, ativo: alvo.ativo },
   });
-  const { error } = await admin.auth.admin.deleteUser(id);
-  if (error) return { erro: `Não consegui excluir: ${error.message}` };
   revalidatePath("/configuracoes/usuarios");
   redirect("/configuracoes/usuarios?excluido=1");
 }

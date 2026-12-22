@@ -70,7 +70,8 @@ export default async function AuditoriaPage({ searchParams }: PageProps<"/config
         descricao="Quem alterou o quê e quando, com o valor anterior e o novo. Somente leitura."
       />
 
-      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 lg:grid-cols-[auto_auto_auto_auto_auto_auto_auto] lg:items-center">
+      {/* key: ao limpar, os campos são refeitos com o que está no endereço (senão as caixas ficavam com o filtro antigo) */}
+      <form key={JSON.stringify(params)} method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 lg:grid-cols-[auto_auto_auto_auto_auto_auto_auto] lg:items-center">
         <SelectNativo name="usuario" defaultValue={filtros.usuario ?? ""} aria-label="Usuário" className="lg:w-44">
           <option value="">Todos os usuários</option>
           {autores.map((a) => (
