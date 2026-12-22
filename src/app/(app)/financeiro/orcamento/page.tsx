@@ -139,8 +139,8 @@ export default async function OrcamentoPage({ searchParams }: PageProps<"/financ
                             {l.nome}
                             {estourou ? <Ponto tom="perigo" rotulo="Passou do orçamento" className="ml-1.5" /> : null}
                           </td>
-                          <CelulaEditavel action={salvarOrcamento} campos={{ ...base, categoria_id: l.id, competencia: mes, campo: "valor" }} valorAtual={c.orcado} exibicao={c.orcado == null ? "—" : formatarMoeda(c.orcado)} podeEditar={podeEditar} />
-                          <CelulaEditavel action={salvarOrcamento} campos={{ ...base, categoria_id: l.id, competencia: mes, campo: "realizado" }} valorAtual={c.realizadoInformado} exibicao={formatarMoeda(real)} automatico={formatarMoeda(c.realizado)} ajustado={c.realizadoInformado != null} classe="text-red-700" podeEditar={podeEditar} />
+                          <CelulaEditavel rotulo={`${l.nome}, orçado, ${rotuloCompetencia(mes)}`} action={salvarOrcamento} campos={{ ...base, categoria_id: l.id, competencia: mes, campo: "valor" }} valorAtual={c.orcado} exibicao={c.orcado == null ? "—" : formatarMoeda(c.orcado)} podeEditar={podeEditar} />
+                          <CelulaEditavel rotulo={`${l.nome}, realizado, ${rotuloCompetencia(mes)}`} action={salvarOrcamento} campos={{ ...base, categoria_id: l.id, competencia: mes, campo: "realizado" }} valorAtual={c.realizadoInformado} exibicao={formatarMoeda(real)} automatico={formatarMoeda(c.realizado)} ajustado={c.realizadoInformado != null} classe="text-red-700" podeEditar={podeEditar} />
                           <td className={`px-2 py-1 text-right tabular-nums ${c.orcado == null ? "text-muted-foreground" : real - c.orcado > 0 ? "text-red-700" : "text-emerald-700"}`}>{c.orcado == null ? "—" : `${real - c.orcado > 0 ? "+" : ""}${formatarMoeda(real - c.orcado)}`}</td>
                           <td className={`px-2 py-1 text-right font-semibold tabular-nums ${pctTom(p)}`}>
                             {p !== null && (
@@ -194,7 +194,7 @@ export default async function OrcamentoPage({ searchParams }: PageProps<"/financ
                           <td className="sticky left-0 bg-card px-2 py-1 pl-4">{l.nome}</td>
                           {mesesAno.map((m) => {
                             const c = l.porMes[m];
-                            return <CelulaEditavel key={m} action={salvarOrcamento} campos={{ ...base, categoria_id: l.id, competencia: m, campo: "valor" }} valorAtual={c?.orcado ?? null} exibicao={c?.orcado == null ? "—" : moedaFin(c.orcado)} automatico={`realizado ${moedaFin(realizadoEfetivo(c))}`} podeEditar={podeEditar} classe="text-xs" />;
+                            return <CelulaEditavel key={m} rotulo={`${l.nome}, orçado, ${rotuloCompetencia(m)}`} action={salvarOrcamento} campos={{ ...base, categoria_id: l.id, competencia: m, campo: "valor" }} valorAtual={c?.orcado ?? null} exibicao={c?.orcado == null ? "—" : moedaFin(c.orcado)} automatico={`realizado ${moedaFin(realizadoEfetivo(c))}`} podeEditar={podeEditar} classe="text-xs" />;
                           })}
                           <td className="px-2 py-1 text-right font-semibold tabular-nums">{oa ? moedaFin(oa) : "—"}</td>
                           <td className="px-2 py-1 text-right tabular-nums text-red-700">{moedaFin(ra)}</td>

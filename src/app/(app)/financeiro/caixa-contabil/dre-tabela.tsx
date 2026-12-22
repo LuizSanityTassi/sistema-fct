@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Input } from "@/components/ui/input";
 import { CAMPOS_SALDO, type Dre, type SerieDigitavel } from "@/lib/financeiro/dre";
 import { arred41 } from "@/lib/financeiro/formatos";
+import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { CelulaEditavel } from "./celula-editavel";
 import type { RespostaCelula } from "./actions";
 
@@ -30,6 +31,8 @@ const inteiro = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 const moedaDre = (v: number) => (v ? `${v < 0 ? "-" : ""}${inteiro.format(arred41(Math.abs(v)))}` : "—");
 const MESES_CURTO = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const rotuloMes = (m: string) => `${MESES_CURTO[Number(m.slice(5, 7)) - 1]}/${m.slice(2, 4)}`;
+/** nome da célula para quem usa leitor de tela */
+const nomeCelula = (conta: string, m: string) => `${conta}, ${rotuloCompetencia(m)}`;
 const pctFmt = (v: number, base: number) => (base > 0 ? `${((v / base) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%` : "—");
 const tom = (v: number) => (v < 0 ? "text-red-700" : v > 0 ? "text-emerald-700" : "text-muted-foreground");
 const DICA_SALDO_MES = "Digite o valor do mês. No total do grupo (ou de todas), mês sem valor digitado mostra a soma das filiais.";
@@ -53,9 +56,10 @@ export function DreTabela({ dre, escopo, podeEditar, destacarAjustes, salvarAjus
     ].join("; ") || undefined;
 
   // célula de uma linha de total (família, grupo, saídas, resultado): o digitado vale no lugar da conta
-  const celulaLinha = (s: SerieDigitavel, m: string, classe: string, cats: Cat[]) => (
+  const celulaLinha = (nome: string, s: SerieDigitavel, m: string, classe: string, cats: Cat[]) => (
     <CelulaEditavel
       key={m}
+      rotulo={nomeCelula(nome, m)}
       action={salvarLinha}
       campos={{ ...base, linha: s.chave, competencia: m }}
       base={s.porMes[m] ?? 0}
@@ -76,14 +80,14 @@ export function DreTabela({ dre, escopo, podeEditar, destacarAjustes, salvarAjus
       <td className="px-2 py-1" style={{ paddingLeft: 8 + nivelVisual * 14 }}>
         {nome}
       </td>
-      {dre.meses.map((m) => celulaLinha(serie, m, foraTotal(m) ? (escura ? "opacity-70" : "text-muted-foreground/70") : "", cats))}
+      {dre.meses.map((m) => celulaLinha(nome, serie, m, foraTotal(m) ? (escura ? "opacity-70" : "text-muted-foreground/70") : "", cats))}
       <td className="px-2 py-1 text-right font-semibold tabular-nums">{moedaDre(serie.total)}</td>
       <td className={`px-2 py-1 text-right tabular-nums ${escura ? "" : "text-muted-foreground"}`}>{pctFmt(serie.total, dre.totalReceitas)}</td>
     </tr>
   );
 
   // célula de um resultado digitável guardado nos saldos (acumulado, capacidade, payback)
-  const celulaResultado = (campo: string, m: string, v: number | null, exibicao: string, auto: string | undefined, classe: string) => {
+  const celulaResultado = (nome: string, campo: string, m: string, v: number | null, exibicao: string, auto: string | undefined, classe: string) => {
     if (!podeEditar || !dre.mesesTotal.includes(m))
       return (
         <td key={m} className={`px-2 py-1 text-right tabular-nums ${classe}`}>
@@ -93,6 +97,7 @@ export function DreTabela({ dre, escopo, podeEditar, destacarAjustes, salvarAjus
     return (
       <CelulaEditavel
         key={m}
+        rotulo={nomeCelula(nome, m)}
         action={salvarSaldo}
         campos={{ ...base, campo, competencia: m }}
         base={v}
@@ -118,6 +123,7 @@ export function DreTabela({ dre, escopo, podeEditar, destacarAjustes, salvarAjus
         return (
           <CelulaEditavel
             key={m}
+            rotulo={nomeCelula(c.nome, m)}
             action={salvarAjuste}
             campos={{ ...base, categoria_id: c.id, competencia: m }}
             base={cel.valor}
@@ -158,6 +164,7 @@ export function DreTabela({ dre, escopo, podeEditar, destacarAjustes, salvarAjus
           return (
             <CelulaEditavel
               key={m}
+              rotulo={nomeCelula(rotulo, m)}
               action={salvarSaldo}
               campos={{ ...base, campo, competencia: m }}
               base={v}
@@ -263,6 +270,7 @@ export function DreTabela({ dre, escopo, podeEditar, destacarAjustes, salvarAjus
                 return (
                   <CelulaEditavel
                     key={m}
+                    rotulo={nomeCelula("Resultado realizado do mês", m)}
                     action={salvarLinha}
                     campos={{ ...base, linha: aj.chave, competencia: m }}
                     base={proprio ?? 0}
@@ -299,12 +307,13 @@ Clique para somar um ajuste ao resultado (ex.: 2928,45 ou -100); a conta continu
                 const classe = v == null ? "text-muted-foreground" : tom(v);
                 // acumulado digitado à moda antiga (no lugar da conta; só nos meses travados) ou mês ainda sem saldo: como antes
                 if (dre.saldosDigitados.acumulado?.[m] != null || v == null || auto == null || !podeEditar || !dre.mesesTotal.includes(m))
-                  return celulaResultado("acumulado", m, v, v == null ? "—" : moedaDre(v), auto == null ? undefined : moedaDre(auto), classe);
+                  return celulaResultado("Resultado acumulado", "acumulado", m, v, v == null ? "—" : moedaDre(v), auto == null ? undefined : moedaDre(auto), classe);
                 const proprio = dre.saldosDigitados.ajuste_acumulado?.[m] ?? null;
                 const conta = moedaDre(auto);
                 return (
                   <CelulaEditavel
                     key={m}
+                    rotulo={nomeCelula("Resultado acumulado", m)}
                     action={salvarSaldo}
                     campos={{ ...base, campo: "ajuste_acumulado", competencia: m }}
                     base={proprio ?? 0}
@@ -339,7 +348,7 @@ Clique para somar um ajuste ao acumulado (ex.: 270,61 ou -100); a conta continua
               </td>
               {dre.meses.map((m) => {
                 const v = dre.capacidade[m];
-                return celulaResultado("capacidade", m, v, v == null ? "—" : `${fmt2(v)}%`, undefined, v == null ? "text-muted-foreground" : tom(v));
+                return celulaResultado("Capacidade de geração de caixa", "capacidade", m, v, v == null ? "—" : `${fmt2(v)}%`, undefined, v == null ? "text-muted-foreground" : tom(v));
               })}
               <td className="px-2 py-1 text-right text-muted-foreground">—</td>
               <td className="px-2 py-1 text-right text-muted-foreground">—</td>
@@ -350,7 +359,7 @@ Clique para somar um ajuste ao acumulado (ex.: 270,61 ou -100); a conta continua
               </td>
               {dre.meses.map((m) => {
                 const v = dre.payback[m];
-                return celulaResultado("payback", m, v, v == null ? "—" : fmt2(v), undefined, "");
+                return celulaResultado("Payback em meses", "payback", m, v, v == null ? "—" : fmt2(v), undefined, "");
               })}
               <td className="px-2 py-1 text-right text-muted-foreground">—</td>
               <td className="px-2 py-1 text-right text-muted-foreground">—</td>

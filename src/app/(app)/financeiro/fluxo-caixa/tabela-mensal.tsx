@@ -30,6 +30,7 @@ function Valor({ cel, linha, coluna, empresa, mes, fundo }: { cel: Celula; linha
   if (!cel.editavel) return <td className={`px-2 py-0.5 text-right tabular-nums ${base}`}>{exibicao}</td>;
   return (
     <CelulaEditavel
+      rotulo={`${linha.def.rotulo}, ${CABECALHO[coluna]}, ${MESES[Number(mes.slice(5, 7)) - 1]}, ${empresa}`}
       action={salvarMensalCelula}
       campos={{ empresa, mes, linha: linha.def.chave, coluna }}
       valorAtual={cel.manual}
