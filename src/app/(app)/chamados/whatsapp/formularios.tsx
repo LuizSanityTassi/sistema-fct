@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { Check, CircleCheck, Copy, KeyRound, TriangleAlert } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
+import { enviarSemLimpar } from "@/components/form/enviar-sem-limpar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EstadoWpp } from "./actions";
@@ -62,7 +63,7 @@ type Linha = { categoria: string; setor: string; grupo: string | null; ativo: bo
 export function FormDestinos({ acao, linhas, grupos }: { acao: Acao; linhas: Linha[]; grupos: { jid: string; nome: string }[] }) {
   const [estado, enviar, pendente] = useActionState(acao, {});
   return (
-    <form action={enviar} className="space-y-3">
+    <form action={enviar} onSubmit={enviarSemLimpar(enviar)} className="space-y-3">
       <div className="divide-y rounded-lg border">
         {linhas.map((l) => (
           <div key={l.categoria} className="grid items-center gap-2 px-3 py-2.5 sm:grid-cols-[10rem_minmax(0,1fr)_auto]">

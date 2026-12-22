@@ -169,15 +169,20 @@ export async function comentarChamado(ticketId: string, _prev: EstadoChamado, fd
     .maybeSingle();
   if (!t) return { erro: "Chamado não encontrado." };
 
+  // o anexo vai primeiro: é o que mais falha, e o texto continua na tela; se o comentário já estivesse gravado, reenviar o repetiria
+  if (arq.arquivo) {
+    const erroAnexo = await anexarArquivo(supabase, ticketId, sessao.id, arq.arquivo);
+    if (erroAnexo) return { erro: erroAnexo };
+  }
   if (comentario) {
     const { error } = await supabase
       .from("ticket_comments")
       .insert({ ticket_id: ticketId, author_id: sessao.id, comentario });
-    if (error) return { erro: `Não foi possível comentar: ${error.message}` };
-  }
-  if (arq.arquivo) {
-    const erroAnexo = await anexarArquivo(supabase, ticketId, sessao.id, arq.arquivo);
-    if (erroAnexo) return { erro: erroAnexo };
+    if (error) {
+      if (!arq.arquivo) return { erro: `Não foi possível comentar: ${error.message}` };
+      revalidatePath(`/chamados/${ticketId}`);
+      return { erro: `O anexo foi enviado, mas o comentário não: ${error.message}. Tire o arquivo antes de tentar de novo.` };
+    }
   }
   // Resposta do solicitante tira o chamado de "aguardando solicitante".
   if (t.status === "aguardando_usuario" && t.solicitante === sessao.id) {

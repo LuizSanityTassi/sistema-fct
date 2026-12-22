@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { enviarSemLimpar } from "@/components/form/enviar-sem-limpar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -29,7 +30,7 @@ export function EditarGasto({ gasto, action }: { gasto: GastoEditavel; action: A
     return resultado;
   }, {});
   const id = `gasto-${gasto.id}`;
-  // campos controlados: o React 19 zera campos soltos depois de a ação terminar, mesmo com erro, e a pessoa perderia o que digitou
+  // campos controlados: abrir() recarrega os valores atuais do gasto a cada vez
   const [secao, setSecao] = React.useState<string>(gasto.secao);
   const [valor, setValor] = React.useState(gasto.valor.toFixed(2).replace(".", ","));
   const [data, setData] = React.useState(gasto.dataGasto);
@@ -54,7 +55,7 @@ export function EditarGasto({ gasto, action }: { gasto: GastoEditavel; action: A
             <DialogTitle>Editar gasto</DialogTitle>
             <DialogDescription>Mude a seção, o valor, a data ou a descrição. A alteração fica registrada na auditoria.</DialogDescription>
           </DialogHeader>
-          <form action={formAction} noValidate className="space-y-4">
+          <form action={formAction} onSubmit={enviarSemLimpar(formAction)} noValidate className="space-y-4">
             <ErroFormulario mensagem={estado.erro} />
             <AvisoSucesso mensagem={aviso} />
             <div className="grid gap-3 sm:grid-cols-3">

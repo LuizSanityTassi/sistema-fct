@@ -5,6 +5,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { enviarSemLimpar } from "@/components/form/enviar-sem-limpar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CATEGORIA_CHAMADO_LABEL, type CategoriaChamado } from "@/lib/chamados/rotulos";
@@ -43,7 +44,7 @@ export function ChamadoForm({ action, unidades, unidadePadrao, inicial = {} }: P
   const escolhido = tipoDoValor(tipo);
 
   return (
-    <form action={formAction} noValidate className="space-y-6">
+    <form action={formAction} onSubmit={enviarSemLimpar(formAction)} noValidate className="space-y-6">
       <ErroFormulario mensagem={estado.erro} />
       <section className="rounded-xl border bg-card p-5">
         <div className="grid gap-4 sm:grid-cols-2">

@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { enviarSemLimpar } from "@/components/form/enviar-sem-limpar";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,7 +32,7 @@ export function ComentarioForm({ action }: { action: Acao }) {
   }, [estado]);
 
   return (
-    <form ref={ref} action={formAction} noValidate className="space-y-3">
+    <form ref={ref} action={formAction} onSubmit={enviarSemLimpar(formAction)} noValidate className="space-y-3">
       <ErroFormulario mensagem={estado.erro} />
       <textarea
         name="comentario"
@@ -85,7 +86,7 @@ export function AlterarStatusChamado({
             <DialogTitle>{rotulo}</DialogTitle>
             <DialogDescription>Situação atual: {STATUS_CHAMADO_LABEL[statusAtual]}.</DialogDescription>
           </DialogHeader>
-          <form action={formAction} noValidate className="space-y-4">
+          <form action={formAction} onSubmit={enviarSemLimpar(formAction)} noValidate className="space-y-4">
             <ErroFormulario mensagem={estado.erro} />
             <Campo id="status-chamado" label="Nova situação" obrigatorio>
               <SelectNativo id="status-chamado" name="status" defaultValue={opcoes[0]}>
@@ -129,12 +130,13 @@ export function AtribuirChamado({
   const [estado, formAction] = useActionState(action, {});
   if (atendentes.length === 0) return null;
   return (
-    <form action={formAction} noValidate className="space-y-2">
+    <form action={formAction} onSubmit={enviarSemLimpar(formAction)} noValidate className="space-y-2">
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={estado.ok} />
       <Campo id="responsavel" label="Atribuir a">
         <div className="flex gap-2">
-          <SelectNativo id="responsavel" name="responsavel" defaultValue={responsavelAtual ?? ""}>
+          {/* key: quando o responsável muda (aqui ou em "Assumir"), o campo mostra o novo */}
+          <SelectNativo key={responsavelAtual ?? ""} id="responsavel" name="responsavel" defaultValue={responsavelAtual ?? ""}>
             <option value="">Escolher…</option>
             {atendentes.map((a) => (
               <option key={a.id} value={a.id}>
