@@ -99,7 +99,7 @@ export default async function EmpresaMicromarketingPage({ params }: PageProps<"/
                       <img src={v.fotoUrl} alt={`Foto da visita de ${formatarData(v.data)}`} className="size-20 rounded-lg border object-cover" loading="lazy" />
                     </a>
                   ) : (
-                    <span className="flex size-20 shrink-0 items-center justify-center rounded-lg border border-dashed text-[11px] text-muted-foreground">sem foto</span>
+                    <span className="flex size-20 shrink-0 items-center justify-center rounded-lg border border-dashed p-1 text-center text-[11px] text-muted-foreground">{v.foto_path ? "a foto não abriu agora" : "sem foto"}</span>
                   )}
                   <div className="min-w-0 flex-1 text-sm">
                     <p className="flex flex-wrap items-center gap-x-2">
