@@ -512,6 +512,17 @@ async function jaEnviadas(supabase: Cliente, chaves: string[]) {
   return out;
 }
 
+/** Contas cujo envio uma pessoa desfez: voltam para a tela e o robô não lança de novo por conta própria. */
+async function envioDesfeito(supabase: Cliente, chaves: string[]) {
+  const out = new Set<string>();
+  for (let i = 0; i < chaves.length; i += 500) {
+    const { data, error } = await supabase.from("conc_enviados_omie").select("chave").in("chave", chaves.slice(i, i + 500)).not("desfeito_em", "is", null);
+    if (error) throw new Error(`Não consegui conferir os envios desfeitos: ${error.message}`);
+    for (const e of data) out.add(e.chave);
+  }
+  return out;
+}
+
 /** Trava contra duplicidade: confere com o que está na Omie agora. Se a consulta falhar, o erro sobe e nada é enviado. */
 async function conferirComOmie(ch: Chaves, emp: EmpresaOmie, contas: ContaConferir[], limiteMs: number) {
   const isoDe = (br: string) => `${br.slice(6, 10)}-${br.slice(3, 5)}-${br.slice(0, 2)}`;
@@ -682,7 +693,7 @@ export type ResultadoEnvioAutomatico = { enviadas: number; bloqueadas: number; e
  * Lança na Omie os títulos "Bateu exato" (categoria EXATO do grupo Bateram) de uma conciliação, sem usuário.
  * Usa o mesmo caminho do envio manual (lancarPorApi): valida, confere na Omie e trava duplicidade. Não manda nada
  * enquanto a Omie de alguma empresa estiver sem teste confirmado (a 1ª conta de cada uma espera a pessoa).
- * Conta vencida não sobe, como na tela: em geral já foi paga e lançada à mão.
+ * Conta vencida não sobe, como na tela: em geral já foi paga e lançada à mão. Envio desfeito também não: espera a pessoa.
  * Pára quando passa de `prazoMs` (epoch); o que sobrar fica sem enviado_em e vai na próxima rodada.
  * `tentadas` guarda as contas desta rodada: a mesma conta aparece em várias conciliações e só é tentada uma vez.
  */
@@ -717,7 +728,8 @@ export async function enviarExatosAutomatico(supabase: Cliente, conc: Conciliaca
     }
     if (data.length < 1000) break;
   }
-  const fila = [...vencimento.keys()];
+  const desfeitas = await envioDesfeito(supabase, [...vencimento.keys()]);
+  const fila = [...vencimento.keys()].filter((k) => !desfeitas.has(k));
   if (!fila.length) return { ...zero, motivo: "nenhum 'Bateu exato' novo" };
   const out: ResultadoEnvioAutomatico = { ...zero };
   const motivos = new Set<string>();
