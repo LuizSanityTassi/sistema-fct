@@ -75,7 +75,7 @@ export function TabelaFiliais({ linhas, veConciliacao, abreFicha }: { linhas: Li
                 {veConciliacao && (
                   <TableCell className="hidden text-right sm:table-cell">
                     <span className="block font-semibold tabular-nums">{l.concPct === null ? "—" : pctTexto(l.concPct)}</span>
-                    {l.concVencidas > 0 ? <span className="block text-xs font-medium text-red-700 tabular-nums">{pluralizar(l.concVencidas, "vencida", "vencidas")}</span> : l.concAbertas > 0 ? <span className="block text-xs text-muted-foreground tabular-nums">{pluralizar(l.concAbertas, "em aberto", "em aberto")}</span> : null}
+                    {l.concAbertas > 0 && <span className="block text-xs text-muted-foreground tabular-nums">{pluralizar(l.concAbertas, "em aberto", "em aberto")}</span>}
                   </TableCell>
                 )}
                 <TableCell className="hidden max-w-80 whitespace-normal text-sm text-muted-foreground lg:table-cell">{l.pendencias.slice(0, 3).join(" · ") || "Nada pendente"}</TableCell>

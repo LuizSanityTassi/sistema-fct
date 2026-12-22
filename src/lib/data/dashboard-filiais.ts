@@ -13,8 +13,11 @@ export const ehStatusFilial = (v: unknown): v is StatusFilial => ORDEM_STATUS.in
 export const ROTULO_STATUS: Record<StatusFilial, string> = { critica: "Crítica", atencao: "Atenção", em_dia: "Em dia" };
 export const TOM_STATUS: Record<StatusFilial, Tom> = { critica: "perigo", atencao: "alerta", em_dia: "sucesso" };
 
-/** Limites da situação da filial (a tela de filiais mostra esta regra por extenso). */
-export const REGRA_STATUS = { quebrasValor: 1000, quebrasParadas: 20, concVencidas: 5, ritmoCritico: 70, ritmoAtencao: 95 } as const;
+/**
+ * Limites da situação da filial (a tela de filiais mostra esta regra por extenso). Conciliação não entra: a pendência vencida
+ * saiu das telas (src/lib/operacao.ts), então ninguém teria onde tratar o que deixou a filial crítica.
+ */
+export const REGRA_STATUS = { quebrasValor: 1000, quebrasParadas: 20, ritmoCritico: 70, ritmoAtencao: 95 } as const;
 
 export type LinhaFilialOperacao = {
   id: string;
@@ -28,11 +31,12 @@ export type LinhaFilialOperacao = {
   quebrasAbertas: number;
   quebrasParadas: number;
   quebrasValor: number;
+  /** Só as que vencem de hoje em diante, como na tela de Pendências. */
   concAbertas: number;
-  concVencidas: number;
   /** % da última conciliação; só existe na filial onde estão os títulos do Trier (a matriz de cada empresa). */
   concPct: number | null;
   chamados: number;
+  /** Funcionários com o ASO vencido. */
   asoVencidos: number;
   /** Venda até ontem ÷ o que a meta pedia até ontem (null = filial sem meta no mês). */
   pctRitmo: number | null;
@@ -42,22 +46,21 @@ export type FiliaisOperacao = { linhas: LinhaFilialOperacao[]; erro: boolean; co
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
-function statusDe(l: Pick<LinhaFilialOperacao, "quebrasValor" | "quebrasParadas" | "concVencidas" | "asoVencidos" | "pctRitmo">): StatusFilial {
+function statusDe(l: Pick<LinhaFilialOperacao, "quebrasValor" | "quebrasParadas" | "asoVencidos" | "pctRitmo">): StatusFilial {
   const R = REGRA_STATUS;
-  if (l.quebrasValor >= R.quebrasValor || l.quebrasParadas >= R.quebrasParadas || l.concVencidas >= R.concVencidas || (l.pctRitmo !== null && l.pctRitmo < R.ritmoCritico)) return "critica";
-  if (l.quebrasParadas > 0 || l.concVencidas > 0 || l.asoVencidos > 0 || (l.pctRitmo !== null && l.pctRitmo < R.ritmoAtencao)) return "atencao";
+  if (l.quebrasValor >= R.quebrasValor || l.quebrasParadas >= R.quebrasParadas || (l.pctRitmo !== null && l.pctRitmo < R.ritmoCritico)) return "critica";
+  if (l.quebrasParadas > 0 || l.asoVencidos > 0 || (l.pctRitmo !== null && l.pctRitmo < R.ritmoAtencao)) return "atencao";
   return "em_dia";
 }
 
-function pendenciasDe(l: Pick<LinhaFilialOperacao, "quebrasAbertas" | "quebrasParadas" | "concVencidas" | "concAbertas" | "asoVencidos" | "chamados" | "pctRitmo">) {
+function pendenciasDe(l: Pick<LinhaFilialOperacao, "quebrasAbertas" | "quebrasParadas" | "concAbertas" | "asoVencidos" | "chamados" | "pctRitmo">) {
   const R = REGRA_STATUS;
   return [
     l.pctRitmo !== null && l.pctRitmo < R.ritmoAtencao ? `venda em ${Math.round(l.pctRitmo)}% do ritmo da meta` : null,
-    l.concVencidas ? plural(l.concVencidas, "conciliação vencida", "conciliações vencidas") : null,
     l.quebrasParadas ? plural(l.quebrasParadas, "quebra parada há +5 dias", "quebras paradas há +5 dias") : l.quebrasAbertas ? plural(l.quebrasAbertas, "quebra em aberto", "quebras em aberto") : null,
     l.asoVencidos ? plural(l.asoVencidos, "ASO vencido", "ASOs vencidos") : null,
     l.chamados ? plural(l.chamados, "chamado aberto", "chamados abertos") : null,
-    !l.concVencidas && l.concAbertas ? plural(l.concAbertas, "pendência de conciliação", "pendências de conciliação") : null,
+    l.concAbertas ? plural(l.concAbertas, "pendência de conciliação", "pendências de conciliação") : null,
   ].filter((x): x is string => !!x);
 }
 
@@ -89,8 +92,8 @@ export async function carregarFiliaisOperacao(sessao: Sessao): Promise<FiliaisOp
         quebrasAbertas: Number(r.quebras_abertas),
         quebrasParadas: Number(r.quebras_paradas),
         quebrasValor: Number(r.quebras_valor),
-        concAbertas: Number(r.conc_abertas),
-        concVencidas: Number(r.conc_vencidas),
+        // antes da migração 0240 as vencidas vêm somadas nas abertas; depois dela, conc_vencidas é sempre zero
+        concAbertas: Number(r.conc_abertas) - Number(r.conc_vencidas),
         concPct: r.conc_pct === null ? null : Number(r.conc_pct) * 100,
         chamados: Number(r.chamados_abertos),
         asoVencidos: Number(r.aso_vencidos),
@@ -99,7 +102,7 @@ export async function carregarFiliaisOperacao(sessao: Sessao): Promise<FiliaisOp
       return { ...base, status: statusDe(base), pendencias: pendenciasDe(base) };
     });
     const peso = (s: StatusFilial) => ORDEM_STATUS.indexOf(s);
-    linhas.sort((a, b) => peso(a.status) - peso(b.status) || b.concVencidas + b.quebrasParadas - (a.concVencidas + a.quebrasParadas) || b.quebrasValor - a.quebrasValor);
+    linhas.sort((a, b) => peso(a.status) - peso(b.status) || b.quebrasParadas - a.quebrasParadas || b.quebrasValor - a.quebrasValor);
     const comMeta = linhas.filter((l) => l.pctRitmo !== null);
     return { linhas, erro: false, comMeta: comMeta.length, dentroMeta: comMeta.filter((l) => (l.pctRitmo ?? 0) >= REGRA_STATUS.ritmoAtencao).length };
   } catch (e) {

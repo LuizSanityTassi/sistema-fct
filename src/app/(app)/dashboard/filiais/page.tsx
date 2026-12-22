@@ -91,15 +91,16 @@ export default async function DesempenhoFiliaisPage({ searchParams }: PageProps<
             <p className="font-medium text-foreground">Como a situação é calculada</p>
             <ul className="mt-1.5 list-disc space-y-1 pl-5">
               <li>
-                <strong className="font-medium text-foreground">Crítica:</strong> {moedaInteira(REGRA_STATUS.quebrasValor)} ou mais em quebras abertas, {REGRA_STATUS.quebrasParadas} ou mais quebras paradas há mais de 5 dias, {REGRA_STATUS.concVencidas} ou mais conciliações vencidas, ou venda abaixo de {REGRA_STATUS.ritmoCritico}% do ritmo da meta.
+                <strong className="font-medium text-foreground">Crítica:</strong> {moedaInteira(REGRA_STATUS.quebrasValor)} ou mais em quebras abertas, {REGRA_STATUS.quebrasParadas} ou mais quebras paradas há mais de 5 dias, ou venda abaixo de {REGRA_STATUS.ritmoCritico}% do ritmo da meta.
               </li>
               <li>
-                <strong className="font-medium text-foreground">Atenção:</strong> alguma quebra parada há mais de 5 dias, conciliação ou ASO vencido, ou venda abaixo de {REGRA_STATUS.ritmoAtencao}% do ritmo da meta.
+                <strong className="font-medium text-foreground">Atenção:</strong> alguma quebra parada há mais de 5 dias, funcionário com ASO vencido, ou venda abaixo de {REGRA_STATUS.ritmoAtencao}% do ritmo da meta.
               </li>
               <li>
                 <strong className="font-medium text-foreground">Em dia:</strong> nada disso.
               </li>
             </ul>
+            <p className="mt-2">Pendência de conciliação aparece na tabela, mas não muda a situação da filial. São contadas só as que vencem de hoje em diante, como na tela de Pendências.</p>
             <p className="mt-2">O % de conciliação só existe na matriz de cada empresa (F001 e F301), onde ficam os títulos do Trier; nas outras lojas aparecem só as pendências ligadas a elas.</p>
           </section>
         </>

@@ -585,7 +585,7 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
       rota: "/dashboard",
       pessoas: null,
       status: "Olhando a situação das filiais",
-      descricao: `Situação de cada filial agora, da pior para a melhor: crítica, atenção ou em dia, com os motivos, quebras em aberto, conciliações vencidas e chamados. Regra: crítica com quebras em aberto a partir de R$ ${REGRA_STATUS.quebrasValor}, ${REGRA_STATUS.quebrasParadas}+ quebras paradas, ${REGRA_STATUS.concVencidas}+ conciliações vencidas ou venda abaixo de ${REGRA_STATUS.ritmoCritico}% do ritmo da meta.`,
+      descricao: `Situação de cada filial agora, da pior para a melhor: crítica, atenção ou em dia, com os motivos, quebras em aberto, pendências de conciliação (as que vencem de hoje em diante) e chamados. Regra: crítica com quebras em aberto a partir de R$ ${REGRA_STATUS.quebrasValor}, ${REGRA_STATUS.quebrasParadas}+ quebras paradas ou venda abaixo de ${REGRA_STATUS.ritmoCritico}% do ritmo da meta.`,
       esquema: z.object({}),
       executar: async () => {
         const { linhas, erro } = await carregarFiliaisOperacao(sessao);
@@ -599,7 +599,7 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
           quebras_abertas: l.quebrasAbertas,
           quebras_paradas: l.quebrasParadas,
           quebras_valor: r2(l.quebrasValor),
-          conciliacoes_vencidas: l.concVencidas,
+          pendencias_conciliacao: l.concAbertas,
           chamados_abertos: l.chamados,
           ritmo_da_meta_pct: r2(l.pctRitmo),
         }));

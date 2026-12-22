@@ -130,12 +130,15 @@ async function vendas(): Promise<Comparativo[]> {
 }
 
 async function chamados(supabase: Cliente, p: Periodos): Promise<Comparativo[]> {
-  const linhas = await lerTudo<LinhaChamado>((de, ate) =>
-    supabase.from("tickets").select("created_at, resolved_at, prioridade, status, responsavel, primeira_resposta_em").gte("created_at", instanteBrasil(p.inicioAnt)).order("id").range(de, ate),
-  );
+  const [linhas, resolvidos] = await Promise.all([
+    lerTudo<LinhaChamado>((de, ate) =>
+      supabase.from("tickets").select("created_at, resolved_at, prioridade, status, responsavel, primeira_resposta_em").gte("created_at", instanteBrasil(p.inicioAnt)).order("id").range(de, ate),
+    ),
+    // consulta própria: o chamado pode ter sido aberto muito antes do período lido acima
+    contar(supabase.from("tickets").select("id", { count: "exact", head: true }).eq("status", "resolvido").gte("resolved_at", instanteBrasil(p.inicio))),
+  ]);
   const abertosAtual = linhas.filter((t) => noAtual(diaDe(t.created_at), p));
   const abertosAnt = linhas.filter((t) => noAnterior(diaDe(t.created_at), p));
-  const resolvidos = linhas.filter((t) => t.resolved_at && noAtual(diaDe(t.resolved_at), p)).length;
   const pctSla = (l: typeof linhas) => {
     const avaliados = l.map((t) => situacaoSla(t).estado).filter((e) => e !== "no_prazo" && e !== "perto" && e !== "encerrado");
     return avaliados.length ? (100 * avaliados.filter((e) => e === "respondido").length) / avaliados.length : null;
