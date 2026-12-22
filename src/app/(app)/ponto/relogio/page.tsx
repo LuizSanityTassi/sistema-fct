@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { Clock, Fingerprint, KeyRound, Link2, Maximize } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
+import { AvisoFalhas } from "@/components/layout/aviso";
+import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio, Painel } from "@/components/layout/painel";
+import { Status } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -13,12 +16,14 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
+import { criarLeitor, dados } from "@/lib/data/consulta";
 import { lerUuid } from "@/lib/data/ponto";
+import { recursoLigado } from "@/lib/data/recursos";
 import { formatarDataHora } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
 import { origemDoSistema } from "@/lib/ti/qr";
 import { CopiarLink, FormAcessoRelogio, FormLinkRelogio } from "./acessos-relogio";
-import { desativarLinkRelogio, gerarLinkRelogio, revogarLeitor, salvarAcessoRelogio } from "./actions";
+import { conferirLeitor, desativarLinkRelogio, gerarLinkRelogio, revogarLeitor, salvarAcessoRelogio } from "./actions";
 import { filiaisDoRelogio } from "./filiais";
 
 export const metadata = { title: "Relógio da filial" };
@@ -51,23 +56,26 @@ export default async function RelogioPage({
     ativo: boolean;
     ativado_em: string | null;
     ultimo_uso: string | null;
+    /** null = ninguém conferiu o computador; undefined = o banco ainda não guarda (antes da migração 0236) */
+    conferido_em?: string | null;
   }[] = [];
   let links: { branch_id: string; token: string | null; criado_em: string; ultimo_uso: string | null; usos: number }[] = [];
+  const { falhas, ler } = criarLeitor("ponto/relogio");
+  let aprovarLeitor = false;
   if (admin) {
     const supabase = await createClient();
-    const [{ data }, { data: dadosLeitores }, { data: dadosLinks }] = await Promise.all([
-      supabase
-        .from("profiles")
-        .select("id, email, ativo, ultimo_acesso, branch_id")
-        .eq("papel", "relogio")
-        .order("email"),
-      supabase.rpc("ponto_leitores_lista"),
-      supabase.from("relogio_links").select("branch_id, token, criado_em, ultimo_uso, usos").is("revogado_em", null),
+    const [dadosAcessos, dadosLeitores, dadosLinks, aprovar] = await Promise.all([
+      ler("os logins do relógio", () => dados(supabase.from("profiles").select("id, email, ativo, ultimo_acesso, branch_id").eq("papel", "relogio").order("email"))),
+      ler("os leitores de digital", () => dados(supabase.rpc("ponto_leitores_lista"))),
+      ler("os links do relógio", () => dados(supabase.from("relogio_links").select("branch_id, token, criado_em, ultimo_uso, usos").is("revogado_em", null))),
+      recursoLigado("ponto_aprovar_leitor"),
     ]);
-    acessos = data ?? [];
+    acessos = dadosAcessos ?? [];
     leitores = dadosLeitores ?? [];
     links = dadosLinks ?? [];
+    aprovarLeitor = aprovar;
   }
+  const aConferir = leitores.filter((l) => l.ativo && l.conferido_em === null).length;
   const filialPorId = new Map(opcoes.map((u) => [u.id, u]));
   const comAcesso = new Set(acessos.map((a) => a.branch_id));
   const comLink = new Set(links.map((l) => l.branch_id));
@@ -104,6 +112,7 @@ export default async function RelogioPage({
           )
         }
       />
+      <AvisoFalhas falhas={falhas} className="mb-6" />
       {filial ? (
         <Painel className="mb-6">
           <div className="flex flex-col items-start gap-4 px-5 py-6 sm:flex-row sm:items-center sm:justify-between">
@@ -186,12 +195,16 @@ export default async function RelogioPage({
                           {l.ultimo_uso ? `${formatarDataHora(l.ultimo_uso)} (${l.usos}×)` : "nunca aberto"}
                         </TableCell>
                         <TableCell className="pr-5 text-right">
-                          <form action={desativarLinkRelogio}>
-                            <input type="hidden" name="filial" value={l.branch_id} />
-                            <Button type="submit" size="xs" variant="ghost" title="O link para de funcionar e os computadores com o relógio aberto saem em até 1 hora">
-                              Desativar e desconectar
-                            </Button>
-                          </form>
+                          <ConfirmarAcao
+                            titulo={`Desativar o link do relógio${u ? ` da ${u.codigo}` : ""}`}
+                            descricao="O link para de funcionar e os computadores com o relógio aberto saem em até 1 hora. Para voltar, gere outro link e abra na loja."
+                            rotuloBotao="Desativar e desconectar"
+                            rotuloConfirmar="Desativar"
+                            variant="ghost"
+                            tamanho="xs"
+                            action={desativarLinkRelogio}
+                            campos={{ filial: l.branch_id }}
+                          />
                         </TableCell>
                       </TableRow>
                     );
@@ -270,11 +283,21 @@ export default async function RelogioPage({
 
       {admin && (
         <Painel
+          id="leitores"
           className="mt-6"
           icone={Fingerprint}
           titulo="Leitor de digital de cada filial"
-          descricao="Instale o programa do leitor no computador da loja e abra o relógio: o leitor se ativa sozinho. A pessoa só coloca o dedo; a matrícula com o PIN fica de reserva. Um computador novo em filial que já tem leitor precisa que o RH, a TI ou um administrador abra o relógio nele uma vez."
+          descricao={`Instale o programa do leitor no computador da loja e abra o relógio: o leitor se ativa sozinho. A pessoa só coloca o dedo; a matrícula com o PIN fica de reserva. ${
+            aprovarLeitor
+              ? "Em filial que já tem leitor, um computador novo só ativa depois que o RH, a TI ou um administrador abre o relógio nele uma vez."
+              : "Um computador novo também ativa sozinho: confira se ele é mesmo da filial e desative o que não reconhecer."
+          }`}
         >
+          {aConferir > 0 && (
+            <p className="border-t bg-amber-50 px-5 py-2.5 text-sm text-amber-900">
+              {aConferir === 1 ? "1 computador ativado sem ninguém conferir." : `${aConferir} computadores ativados sem ninguém conferir.`} Confirme com a loja que é dela ou desative.
+            </p>
+          )}
           {leitores.length > 0 && (
             <div className="border-t">
               <Table>
@@ -305,6 +328,11 @@ export default async function RelogioPage({
                           {l.ativo
                             ? `Ativo desde ${formatarDataHora(l.ativado_em ?? "")}`
                             : "Desativado"}
+                          {l.ativo && l.conferido_em === null && (
+                            <Status tom="atencao" className="ml-2">
+                              a conferir
+                            </Status>
+                          )}
                         </TableCell>
                         <TableCell className="text-sm text-muted-foreground">
                           {l.ultimo_uso
@@ -313,12 +341,28 @@ export default async function RelogioPage({
                         </TableCell>
                         <TableCell className="pr-5 text-right">
                           {l.ativo && (
-                            <form action={revogarLeitor}>
-                              <input type="hidden" name="leitor" value={l.id} />
-                              <Button type="submit" size="xs" variant="ghost">
-                                Desativar
-                              </Button>
-                            </form>
+                            <div className="flex justify-end gap-1">
+                              {l.conferido_em === null && (
+                                <ConfirmarAcao
+                                  titulo="Este computador é da filial?"
+                                  descricao={`Confirme com a loja${u ? ` ${u.codigo} ${u.nome}` : ""} que o relógio foi aberto nesse computador em ${formatarDataHora(l.ativado_em ?? "")}. Quem ativa um leitor consegue registrar ponto pela digital da filial.`}
+                                  rotuloBotao="Conferir"
+                                  rotuloConfirmar="É da filial"
+                                  tamanho="xs"
+                                  action={conferirLeitor}
+                                  campos={{ leitor: l.id }}
+                                />
+                              )}
+                              <ConfirmarAcao
+                                titulo="Desativar o leitor deste computador"
+                                descricao="O relógio dele volta a aceitar só a matrícula com o PIN. Para usar o dedo de novo, um administrador, o RH ou a TI abre o relógio nesse computador."
+                                rotuloBotao="Desativar"
+                                variant="ghost"
+                                tamanho="xs"
+                                action={revogarLeitor}
+                                campos={{ leitor: l.id }}
+                              />
+                            </div>
                           )}
                         </TableCell>
                       </TableRow>

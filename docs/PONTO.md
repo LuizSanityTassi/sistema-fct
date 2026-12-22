@@ -63,9 +63,10 @@ A biblioteca do leitor (Hamster DX) só roda no Windows da loja, então a compar
 servidor não ter de confiar no navegador:
 
 1. O leitor se ativa sozinho ao abrir o relógio (`ponto_leitor_garantir`): nasce um segredo que fica cifrado no banco e, no
-   computador, protegido pelo Windows (`leitor.dat`, DPAPI). Cada computador tem o seu. Administrador, TI e RH ativam em qualquer
-   filial; o login do relógio, o gerente e o coordenador só no primeiro computador da filial. Leitor desativado só volta por um dos
-   três primeiros.
+   computador, protegido pelo Windows (`leitor.dat`, DPAPI). Cada computador tem o seu. Administrador, TI, RH e o login do relógio
+   ativam em qualquer computador da filial (0160); o gerente e o coordenador só no primeiro. O que o relógio ativa sozinho aparece
+   nas pendências do administrador até ele conferir ou desativar (0236). Com o recurso "Aprovar computador novo no leitor de
+   digital" ligado em Administração → Recursos, o login do relógio também só ativa o primeiro.
 2. A tela do relógio fica esperando o dedo no programa do leitor (`Desktop\agente-digital`, POST `/esperar`), sem passar pelo
    servidor. Só quando há dedo lido, `ponto_digital_iniciar_filial` devolve as digitais da filial do leitor, cada uma cifrada
    com uma chave que depende do segredo, da leitura e do dono da digital. O navegador só repassa: se trocar o dono de uma

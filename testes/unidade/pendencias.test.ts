@@ -151,3 +151,21 @@ describe("carregarPendencias", () => {
     }
   });
 });
+
+describe("computadores com leitor de digital", () => {
+  const leitor = (extra: Record<string, unknown>) => ({ id: crypto.randomUUID(), branch_id: "b", nome: null, ativo: true, ativado_em: "2026-12-01T12:00:00Z", codigo_expira: null, ultimo_uso: null, ...extra });
+  const itens = async (leitores: unknown[], quem: Partial<Sessao> = {}) => {
+    usar({ rpc: { televendas_sangrias_abertas: () => 0, ponto_leitores_lista: () => leitores } });
+    return (await carregarPendencias(sessao(quem))).itens.filter((i) => i.id === "ponto-leitores").map((i) => [i.quantidade, i.href]);
+  };
+
+  it("o administrador vê os ativos que ninguém conferiu", async () => {
+    expect(await itens([leitor({ conferido_em: null }), leitor({ conferido_em: null, ativo: false }), leitor({ conferido_em: "2026-12-02T12:00:00Z" })])).toEqual([[1, "/ponto/relogio#leitores"]]);
+  });
+  it("sem a coluna no banco (antes da migração) nada aparece", async () => {
+    expect(await itens([leitor({})])).toEqual([]);
+  });
+  it("outros papéis não recebem essa pendência", async () => {
+    expect(await itens([leitor({ conferido_em: null })], { papel: "rh", cargo: "rh" })).toEqual([]);
+  });
+});

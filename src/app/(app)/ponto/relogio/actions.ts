@@ -2,6 +2,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import type { ResultadoAcao } from "@/components/layout/confirmar-acao";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { lerUuid } from "@/lib/data/ponto";
@@ -199,37 +200,51 @@ export async function gerarLinkRelogio(_prev: EstadoLinkRelogio, fd: FormData): 
 }
 
 /** Desliga o link do relógio da filial e desconecta os computadores que estão nele (em até 1 hora). Só admin. */
-export async function desativarLinkRelogio(fd: FormData): Promise<void> {
+export async function desativarLinkRelogio(fd: FormData): Promise<ResultadoAcao> {
   const sessao = await getSessao();
-  if (sessao.papel !== "admin") return;
+  if (sessao.papel !== "admin") return { erro: "Só administradores desativam o link do relógio." };
   const filialId = lerUuid(fd.get("filial"));
-  if (!filialId) return;
+  if (!filialId) return { erro: "Filial inválida. Atualize a página." };
   const admin = createAdminClient();
-  if (!admin) return;
+  if (!admin) return { erro: "Falta a chave de serviço do Supabase no servidor (SUPABASE_SERVICE_ROLE_KEY)." };
   const supabase = await createClient();
-  await admin
+  const { error: erroLink } = await admin
     .from("relogio_links")
     .update({ revogado_em: new Date().toISOString(), revogado_por: sessao.id })
     .eq("branch_id", filialId)
     .is("revogado_em", null);
-  const { data: sessoes } = await supabase.rpc("relogio_desconectar", { p_branch: filialId });
+  if (erroLink) return { erro: `O link continua ativo. ${mensagemBanco(erroLink)}` };
+  const { data: sessoes, error: erroSessoes } = await supabase.rpc("relogio_desconectar", { p_branch: filialId });
   await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: "editar",
     entidade: "relogio_links",
     registroId: filialId,
-    novo: { desativado: true, computadores_desconectados: sessoes ?? 0 },
+    novo: { desativado: true, computadores_desconectados: erroSessoes ? "falhou" : (sessoes ?? 0) },
   });
+  revalidatePath("/ponto/relogio");
+  if (erroSessoes) return { erro: `O link foi desativado, mas não consegui desconectar os computadores que já estavam com o relógio aberto. ${mensagemBanco(erroSessoes, "Tente de novo.")}` };
+}
+
+/** Desativa o leitor de um computador: o relógio dele volta a aceitar só o PIN. Só admin (o banco confere). */
+export async function revogarLeitor(fd: FormData): Promise<ResultadoAcao> {
+  const id = lerUuid(fd.get("leitor"));
+  if (!id) return { erro: "Leitor inválido. Atualize a página." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("ponto_leitor_revogar", { p_leitor: id });
+  if (error) return { erro: mensagemBanco(error, "O leitor continua ativo.") };
   revalidatePath("/ponto/relogio");
 }
 
-/** Desativa o leitor de um computador: o relógio dele volta a aceitar só o PIN. Só admin. */
-export async function revogarLeitor(fd: FormData): Promise<void> {
+/** O administrador confirma que o computador é da filial: sai das pendências. Só admin (o banco confere). */
+export async function conferirLeitor(fd: FormData): Promise<ResultadoAcao> {
   const id = lerUuid(fd.get("leitor"));
-  if (!id) return;
+  if (!id) return { erro: "Leitor inválido. Atualize a página." };
   const supabase = await createClient();
-  await supabase.rpc("ponto_leitor_revogar", { p_leitor: id });
+  const { error } = await supabase.rpc("ponto_leitor_conferir", { p_leitor: id });
+  if (error) return { erro: mensagemBanco(error) };
   revalidatePath("/ponto/relogio");
+  revalidatePath("/pendencias");
 }
 
 export type LeitorGarantido =

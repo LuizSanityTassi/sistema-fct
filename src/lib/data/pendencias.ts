@@ -582,12 +582,24 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
   tarefas.push(
     (async () => {
       const decide = ["admin", "rh", "gerente"].includes(sessao.papel);
-      const [paraDecidir, recusados, justParaDecidir, justRecusadas] = await Promise.all([
+      const [paraDecidir, recusados, justParaDecidir, justRecusadas, leitores] = await Promise.all([
         decide ? quantos("Ponto", "ajustes para decidir", () => supabase.from("ponto_ajustes").select("id", { count: "exact", head: true }).eq("status", "pendente").neq("solicitado_por", sessao.id)) : 0,
         quantos("Ponto", "ajustes seus recusados", () => supabase.from("ponto_ajustes").select("id", { count: "exact", head: true }).eq("status", "recusado").eq("solicitado_por", sessao.id).gte("decidido_em", haDias(7))),
         decide ? quantos("Ponto", "justificativas para decidir", () => supabase.from("ponto_justificativas").select("id", { count: "exact", head: true }).eq("status", "pendente").neq("solicitado_por", sessao.id)) : 0,
         quantos("Ponto", "justificativas suas recusadas", () => supabase.from("ponto_justificativas").select("id", { count: "exact", head: true }).eq("status", "recusado").eq("solicitado_por", sessao.id).gte("decidido_em", haDias(7))),
+        sessao.papel === "admin" ? linhas("Ponto", "leitores de digital a conferir", () => supabase.rpc("ponto_leitores_lista")) : null,
       ]);
+      const aConferir = (leitores?.data ?? []).filter((l) => l.ativo && l.conferido_em === null).length;
+      if (aConferir)
+        out.push({
+          id: "ponto-leitores",
+          severidade: "atencao",
+          area: "Ponto",
+          quantidade: aConferir,
+          href: "/ponto/relogio#leitores",
+          titulo: `${aConferir} ${plural(aConferir, "computador novo com leitor de digital a conferir", "computadores novos com leitor de digital a conferir")}`,
+          detalhe: "Confirme que o computador é da filial ou desative.",
+        });
       if (justParaDecidir)
         out.push({
           id: "ponto-justificativas",
