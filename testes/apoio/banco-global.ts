@@ -2,9 +2,11 @@
 // Cada teste roda numa transação que é sempre desfeita (testes/apoio/banco.ts), então o banco não precisa ser recriado a cada vez.
 import { BANCO_MODELO, copiarBanco, ligarPostgres, marcaDoBanco, prepararModelo } from "../../homologacao/banco.mjs";
 
-export const BANCO_TESTES = "testes";
+/** TESTES_BANCO aponta para um banco que quem chamou já deixou pronto. */
+export const BANCO_TESTES = process.env.TESTES_BANCO ?? "testes";
 
 export default async function preparar() {
+  if (process.env.TESTES_BANCO) return;
   const servidor = await ligarPostgres({ log: console.log });
   try {
     const { hash } = await prepararModelo({ log: console.log });

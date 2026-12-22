@@ -312,8 +312,10 @@ async function criarPapeis() {
 
 // ---------------------------------------------------------------- modelo
 
+/** Todas as migrações, em ordem. Com HOMOLOG_MIGRACOES_ATE=0229 o banco para nessa: serve para testar o código novo com o banco ainda sem as últimas. */
 export function arquivosDeMigracao() {
-  return fs.readdirSync(PASTA_MIGRACOES).filter((f) => f.endsWith(".sql")).sort();
+  const ate = process.env.HOMOLOG_MIGRACOES_ATE;
+  return fs.readdirSync(PASTA_MIGRACOES).filter((f) => f.endsWith(".sql") && (!ate || f.slice(0, 4) <= ate)).sort();
 }
 
 /** Muda quando muda qualquer migração, a base do Supabase ou uma adaptação. */
@@ -355,7 +357,7 @@ async function apagarBanco(db, banco) {
   await db.query(`drop database ${id(banco)} with (force)`);
 }
 
-/** Aplica a base do Supabase e todas as migrações num banco vazio. Cada arquivo em uma transação, como o `apply_migration`. */
+/** Aplica a base do Supabase e todas as migrações num banco vazio. */
 async function montar(banco, log) {
   await comBanco(async (db) => {
     await db.query("begin");
@@ -363,12 +365,21 @@ async function montar(banco, log) {
     await db.query("insert into homologacao.config values ('chave_cofre', $1)", [chaves().chaveCofre]);
     await db.query("commit");
   }, banco, SUPER);
+  const resultado = await aplicarMigracoes(banco, arquivosDeMigracao());
+  await comBanco(async (db) => {
+    for (const h of HIGIENE) await db.query(h.sql);
+  }, banco);
+  log(`${resultado.length} migrações aplicadas (${resultado.filter((r) => r.adaptada.length).length} com adaptação em memória).`);
+  return resultado;
+}
 
+/** Aplica estes arquivos de migração num banco que já existe. Cada um em uma transação, como o `apply_migration`. */
+export async function aplicarMigracoes(banco, arquivos) {
   const resultado = [];
   const db = cliente(banco);
   await db.connect();
   try {
-    for (const arquivo of arquivosDeMigracao()) {
+    for (const arquivo of arquivos) {
       const { sql, trocas } = sqlDaMigracao(arquivo);
       const t0 = performance.now();
       try {
@@ -383,11 +394,9 @@ async function montar(banco, log) {
       await db.query("reset all");
       resultado.push({ arquivo, ms: Math.round(performance.now() - t0), adaptada: trocas.map((t) => ({ tipo: t.tipo, motivo: t.motivo })) });
     }
-    for (const h of HIGIENE) await db.query(h.sql);
   } finally {
     await db.end().catch(() => {});
   }
-  log(`${resultado.length} migrações aplicadas (${resultado.filter((r) => r.adaptada.length).length} com adaptação em memória).`);
   return resultado;
 }
 
