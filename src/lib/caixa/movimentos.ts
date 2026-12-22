@@ -6,6 +6,7 @@
 // Retirada = saída (S) de histórico de retirada de caixa.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buscarMovimentosCaixaTrier, type PedidoCaixaTrier } from "@/lib/conciliacao/trier-robo";
+import { lerTudo } from "@/lib/data/consulta";
 import type { CredenciaisTrier } from "@/lib/integracoes/segredos";
 import type { Database, Json } from "@/lib/supabase/types";
 import { diasAtras } from "@/lib/validacao/datas";
@@ -123,8 +124,8 @@ export async function coletarMovimentosCaixa(admin: Cliente, cred: CredenciaisTr
   const filiais = await filiaisDoTrier(admin);
   const porNumero = new Map(filiais.map((f) => [f.filial, f]));
   const periodo = dias(de, ate);
-  const { data: feitas } = await admin.from("caixa_movimentos_coletas").select("branch_id, dia, erro, coletado_em").gte("dia", de).lte("dia", ate).limit(20000);
-  const ok = new Set((feitas ?? []).filter((f) => !f.erro).map((f) => `${f.branch_id}|${f.dia}`));
+  const feitas = await lerTudo((i, f) => admin.from("caixa_movimentos_coletas").select("branch_id, dia, erro").gte("dia", de).lte("dia", ate).order("dia").order("branch_id").range(i, f));
+  const ok = new Set(feitas.filter((f) => !f.erro).map((f) => `${f.branch_id}|${f.dia}`));
   // dia recente (até 2 dias atrás) sempre de novo: caixa aberto naquele dia pode ter fechado depois da última busca
   const recente = diasAtras(2);
   const pedidos: PedidoCaixaTrier[] = [];
