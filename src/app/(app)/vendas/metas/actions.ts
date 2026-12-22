@@ -8,18 +8,16 @@ import { ehUuid } from "@/lib/data/filiais";
 import { chaveMetaInd, ehIndicadorMeta, INDICADORES_META, metasIndicadoresDoMes, realizadoIndicadores, type IndicadorMeta } from "@/lib/data/metas-indicadores";
 import { createClient } from "@/lib/supabase/server";
 import { ehPrimeiroDiaDoMes } from "@/lib/validacao/datas";
+import { lerCelula } from "@/lib/validacao/numeros";
 
 export type EstadoMetas = { erro?: string; ok?: string };
 
 const podeEditar = (papel: string) => papel === "admin" || papel === "financeiro";
 
-/** "12.345,67", "12345,67", "12345.67", "150.000" ou "R$ 1.000" → número; vazio → null; inválido → NaN. */
+/** Vazio → null (apaga a meta); inválido ou negativo → NaN. */
 function lerValor(bruto: string): number | null {
-  const s = bruto.replace(/R\$|\s/g, "");
-  if (!s) return null;
-  const norm = s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, "") : s;
-  const v = Number(norm);
-  return Number.isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : Number.NaN;
+  const v = lerCelula(bruto);
+  return v !== null && v < 0 ? Number.NaN : v;
 }
 
 /** De onde sai cada chave (filial, televendas, vendedor). */

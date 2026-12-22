@@ -7,8 +7,9 @@ import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario } from "@/components/form/campo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { formatarMoeda, lerDecimal } from "@/lib/formatos";
+import { formatarMoeda } from "@/lib/formatos";
 import { calcularFolha } from "@/lib/rh/calculo-folha";
+import { lerNumero } from "@/lib/validacao/numeros";
 import type { EstadoFolha } from "./actions";
 
 type Props = {
@@ -32,8 +33,6 @@ const br = (n: number) => n.toFixed(2).replace(".", ",");
 
 export function RegistroFolhaForm({ action, salarioBase, horasMes, dependentes, aprendiz, valores, voltarPara }: Props) {
   const [estado, formAction] = useActionState(action, {});
-  const erro = (c: string) => estado.erros?.[c];
-
   const [campos, setCampos] = React.useState({
     qtd_horas_extras_50: br(valores.qtd_horas_extras_50),
     qtd_horas_extras_100: br(valores.qtd_horas_extras_100),
@@ -41,7 +40,11 @@ export function RegistroFolhaForm({ action, salarioBase, horasMes, dependentes, 
     beneficios: br(valores.beneficios),
     outros_descontos: br(valores.outros_descontos),
   });
-  const num = (v: string) => lerDecimal(v) ?? 0;
+  const num = (v: string) => lerNumero(v) ?? 0;
+  // o que não dá para ler não entra como zero na prévia: o campo fica marcado até corrigir
+  const invalido = (c: string) => c in campos && campos[c as keyof typeof campos].trim() !== "" && lerNumero(campos[c as keyof typeof campos]) === null;
+  const temInvalido = Object.keys(campos).some(invalido);
+  const erro = (c: string) => (invalido(c) ? "Número inválido (ex.: 1.234,56)." : estado.erros?.[c]);
   const previa = calcularFolha({
     salarioBase,
     horasMes,
@@ -107,23 +110,29 @@ export function RegistroFolhaForm({ action, salarioBase, horasMes, dependentes, 
         <p className="mb-4 text-xs text-muted-foreground">
           Tabelas 2026 · {dependentes} dependente(s) · {horasMes ?? 220} h/mês{aprendiz ? " · aprendiz (FGTS 2%)" : ""}
         </p>
-        <dl className="space-y-1.5 text-sm">
-          {linhas.map(([rotulo, valor, classe]) => (
-            <div key={rotulo} className={`flex items-baseline justify-between gap-3 ${classe ?? ""}`}>
-              <dt className="text-muted-foreground">{rotulo}</dt>
-              <dd className={`tabular-nums ${valor < 0 ? "text-red-700" : ""}`}>{formatarMoeda(valor)}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="mt-4 border-t pt-3 text-xs text-muted-foreground">
-          FGTS (custo da empresa): <span className="tabular-nums">{formatarMoeda(previa.fgts)}</span>
-          {num(campos.beneficios) > 0 && (
-            <>
-              {" "}
-              · Benefícios: <span className="tabular-nums">{formatarMoeda(num(campos.beneficios))}</span>
-            </>
-          )}
-        </p>
+        {temInvalido ? (
+          <p className="text-sm text-muted-foreground">Corrija o número marcado para ver a prévia.</p>
+        ) : (
+          <>
+            <dl className="space-y-1.5 text-sm">
+              {linhas.map(([rotulo, valor, classe]) => (
+                <div key={rotulo} className={`flex items-baseline justify-between gap-3 ${classe ?? ""}`}>
+                  <dt className="text-muted-foreground">{rotulo}</dt>
+                  <dd className={`tabular-nums ${valor < 0 ? "text-red-700" : ""}`}>{formatarMoeda(valor)}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-4 border-t pt-3 text-xs text-muted-foreground">
+              FGTS (custo da empresa): <span className="tabular-nums">{formatarMoeda(previa.fgts)}</span>
+              {num(campos.beneficios) > 0 && (
+                <>
+                  {" "}
+                  · Benefícios: <span className="tabular-nums">{formatarMoeda(num(campos.beneficios))}</span>
+                </>
+              )}
+            </p>
+          </>
+        )}
       </aside>
     </form>
   );

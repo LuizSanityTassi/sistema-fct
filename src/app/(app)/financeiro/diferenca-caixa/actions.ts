@@ -10,6 +10,7 @@ import { credenciaisTrier } from "@/lib/integracoes/segredos";
 import { semQuebraDeCaixa } from "@/lib/rh/lancamentos";
 import { createClient } from "@/lib/supabase/server";
 import { ehData } from "@/lib/validacao/datas";
+import { lerNumero } from "@/lib/validacao/numeros";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_DIAS = 7;
@@ -171,16 +172,14 @@ export async function lancarQuebraManual(_prev: EstadoManual, fd: FormData): Pro
   const dia = texto(fd, "dia");
   const tipo = texto(fd, "tipo");
   const descricao = texto(fd, "descricao").slice(0, 2000);
-  const valorTexto = texto(fd, "valor").replace(/\s/g, "").replace(/^R\$/i, "");
-  const normal = valorTexto.includes(",") ? valorTexto.replace(/\./g, "").replace(",", ".") : valorTexto;
-  const valor = /^\d+(\.\d{1,2})?$/.test(normal) ? Number(normal) : Number.NaN;
+  const valor = lerNumero(texto(fd, "valor"));
   const erros: Record<string, string> = {};
   if (!UUID.test(employeeId)) erros.employee_id = "Escolha o colaborador.";
   if (!ehData(dia)) erros.dia = "Informe a data.";
   if (tipo !== "falta" && tipo !== "sobra") erros.tipo = "Falta ou sobra?";
-  if (!Number.isFinite(valor) || valor <= 0 || valor > 100_000) erros.valor = "Valor inválido (ex.: 15,40).";
+  if (valor === null || valor <= 0 || valor > 100_000) erros.valor = "Valor inválido (ex.: 15,40).";
   if (descricao.length < 5) erros.descricao = "Conte o motivo da quebra.";
-  if (Object.keys(erros).length) return { erro: "Confira os campos destacados.", erros };
+  if (valor === null || Object.keys(erros).length) return { erro: "Confira os campos destacados.", erros };
 
   const supabase = await createClient();
   const { data: funcionarios, error: e0 } = await supabase.rpc("caixa_funcionarios");

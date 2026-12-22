@@ -5,7 +5,7 @@ import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { podeFecharMes } from "@/lib/financeiro/permissoes";
 import { EMPRESAS_CAIXA } from "@/lib/financeiro/rotulos";
-import { lerDecimal } from "@/lib/formatos";
+import { lerNumero } from "@/lib/validacao/numeros";
 import { competenciaValida } from "@/lib/rh/competencia";
 import { createClient } from "@/lib/supabase/server";
 import { ehData } from "@/lib/validacao/datas";
@@ -22,7 +22,7 @@ export async function salvarFluxoMensal(fd: FormData): Promise<RespostaCelula> {
   const linha = String(fd.get("linha") ?? "").slice(0, 80);
   const campo = fd.get("campo") === "realizado" ? "realizado" : "provisao";
   const bruto = String(fd.get("valor") ?? "").trim();
-  const valor = bruto === "" ? null : lerDecimal(bruto);
+  const valor = bruto === "" ? null : lerNumero(bruto);
   if (!empresaValida(grupo) || !competenciaValida(competencia) || !linha) return { erro: "Dados inválidos." };
   if (bruto !== "" && valor === null) return { erro: "Valor inválido." };
   const supabase = await createClient();
@@ -55,7 +55,7 @@ export async function salvarFluxoDiario(fd: FormData): Promise<RespostaCelula> {
   const bruto = String(fd.get("valor") ?? "").trim();
   if (ehTexto) texto = bruto.slice(0, 300) || null;
   else {
-    valor = bruto === "" ? null : lerDecimal(bruto);
+    valor = bruto === "" ? null : lerNumero(bruto);
     if (bruto !== "" && valor === null) return { erro: "Valor inválido." };
   }
   if (valor === null && texto === null) {
@@ -77,7 +77,7 @@ export async function salvarInadimplencia(fd: FormData): Promise<RespostaCelula>
   const mes = Number(fd.get("mes"));
   const campo = fd.get("campo") === "recebido" ? "recebido" : "atrasado";
   const bruto = String(fd.get("valor") ?? "").trim();
-  const valor = bruto === "" ? null : lerDecimal(bruto);
+  const valor = bruto === "" ? null : lerNumero(bruto);
   if (!["crediario", "convenio"].includes(tipo) || !(ano >= 2000 && ano <= 2100) || !(mes >= 1 && mes <= 12)) return { erro: "Dados inválidos." };
   if (bruto !== "" && valor === null) return { erro: "Valor inválido." };
   const supabase = await createClient();

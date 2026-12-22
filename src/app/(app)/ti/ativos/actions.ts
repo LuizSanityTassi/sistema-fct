@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
-import { lerDecimal } from "@/lib/formatos";
+import { lerNumero } from "@/lib/validacao/numeros";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
 import { EVENTOS_MANUAIS, prefixoPatrimonio, proximoPatrimonio, TIPOS_ATIVO, type TipoEventoAtivo } from "@/lib/ti/rotulos";
@@ -47,7 +47,7 @@ const esquema = z.object({
   responsavel_employee_id: z.uuid({ error: "Responsável inválido." }).optional(),
   data_aquisicao: z.iso.date({ error: "Data inválida." }).optional(),
   valor: z.preprocess(
-    (v) => (v === undefined ? undefined : typeof v === "string" ? (lerDecimal(v) ?? Number.NaN) : v),
+    (v) => (v === undefined ? undefined : typeof v === "string" ? (lerNumero(v) ?? Number.NaN) : v),
     z.number({ error: "Valor inválido." }).min(0, "Não pode ser negativo.").max(10_000_000, "Valor muito alto.").optional(),
   ),
   fornecedor: z.string().trim().max(80, "Máximo de 80 caracteres.").optional(),

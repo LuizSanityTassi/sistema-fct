@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatarTaxa, taxaDivergencia } from "@/lib/auditoria/checklist";
 import { formatarMoeda } from "@/lib/formatos";
+import { lerNumero } from "@/lib/validacao/numeros";
 import { adicionarItemPrecificacao, buscarPreco, excluirItemPrecificacao, finalizarPrecificacao, type EstadoAud } from "../../actions";
 
 type Item = { id: string; codigo: string; produto: string; valor_sistema: number; valor_etiqueta: number; diferenca: number };
@@ -17,13 +18,6 @@ type Props = { id: string; filial: string; itens: Item[] };
 const AREA =
   "w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40";
 
-/** "8,99" → 8.99 (aceita também 8.99). */
-function valor(t: string): number | null {
-  const s = t.trim().replace(/[R$\s]/g, "");
-  if (!s) return null;
-  const n = Number(/,\d{0,2}$/.test(s) ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, ""));
-  return Number.isFinite(n) ? n : null;
-}
 const moeda2 = (n: number) => n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Tela da auditoria aberta: dados da auditoria, lançar os produtos com diferença e finalizar. */
@@ -66,8 +60,8 @@ export function ProdutosPrecificacao({ id, filial, itens }: Props) {
   const ultimoBuscado = React.useRef("");
   const codigoRef = React.useRef<HTMLInputElement>(null);
 
-  const vs = valor(sistema);
-  const ve = valor(etiqueta);
+  const vs = lerNumero(sistema);
+  const ve = lerNumero(etiqueta);
   const diferenca = vs !== null && ve !== null ? Math.round((ve - vs) * 100) / 100 : null;
 
   const buscar = async () => {

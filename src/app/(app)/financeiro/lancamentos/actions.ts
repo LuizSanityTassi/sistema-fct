@@ -8,7 +8,7 @@ import { getSessao } from "@/lib/auth/session";
 import { mesFechado } from "@/lib/data/financeiro";
 import { podeExcluirLancamento, podeFecharMes, podeLancar, podeReabrirMes } from "@/lib/financeiro/permissoes";
 import { TIPO_FIN_LABEL } from "@/lib/financeiro/rotulos";
-import { lerDecimal } from "@/lib/formatos";
+import { lerNumero } from "@/lib/validacao/numeros";
 import { competenciaValida } from "@/lib/rh/competencia";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
@@ -37,7 +37,7 @@ const esquema = z.object({
   tipo: z.enum(Constants.public.Enums.fin_tipo, { error: "Escolha entre receber e pagar." }),
   categoria_id: z.uuid({ error: "Selecione a categoria." }),
   valor: z.preprocess(
-    (v) => (typeof v === "string" ? (lerDecimal(v) ?? Number.NaN) : v),
+    (v) => (typeof v === "string" ? (lerNumero(v) ?? Number.NaN) : v),
     z.number({ error: "Informe o valor." }).gt(0, "O valor precisa ser maior que zero.").max(100_000_000, "Valor muito alto."),
   ),
   data: z.iso.date({ error: "Informe uma data válida." }),

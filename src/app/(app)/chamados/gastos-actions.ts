@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { avisarManutencao } from "@/lib/chamados/avisos-manutencao";
-import { AVISO_APROVACAO_RETIRADA, ehSecaoGasto, paraNumeroBR, podeAprovarGastos, podeExcluirGastos, podeVerGastos, SECAO_GASTO_LABEL, type SecaoGasto } from "@/lib/chamados/gastos";
+import { AVISO_APROVACAO_RETIRADA, ehSecaoGasto, podeAprovarGastos, podeExcluirGastos, podeVerGastos, SECAO_GASTO_LABEL, type SecaoGasto } from "@/lib/chamados/gastos";
 import { coordenaFilialDoChamado } from "@/lib/data/gastos";
 import { createClient } from "@/lib/supabase/server";
 import { formatarMoeda } from "@/lib/formatos";
 import { ehData } from "@/lib/validacao/datas";
+import { lerNumero } from "@/lib/validacao/numeros";
 import type { EstadoChamado } from "./actions";
 
 function texto(fd: FormData, nome: string) {
@@ -18,7 +19,7 @@ function texto(fd: FormData, nome: string) {
 
 function lerCamposGasto(fd: FormData) {
   const secao = texto(fd, "secao");
-  const valor = paraNumeroBR(texto(fd, "valor"));
+  const valor = lerNumero(texto(fd, "valor"));
   const descricao = texto(fd, "descricao");
   const data = texto(fd, "data_gasto");
   const erros: Record<string, string> = {};

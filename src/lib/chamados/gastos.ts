@@ -37,16 +37,6 @@ export function ehSecaoGasto(v: unknown): v is SecaoGasto {
   return typeof v === "string" && v in SECAO_GASTO_LABEL;
 }
 
-/** "1.234,56", "1234,56" ou "1234.56" → número; vazio ou inválido → null. */
-export function paraNumeroBR(texto: string | undefined | null): number | null {
-  if (!texto) return null;
-  let t = texto.replace(/[R$\s]/g, "");
-  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
-  const n = Number(t);
-  return Number.isFinite(n) ? n : null;
-}
-
 /** Mês corrente (fuso de Brasília) no formato AAAA-MM. */
 export function mesAtual() {
   return mesBrasil();

@@ -67,11 +67,3 @@ export function descreverPeriodo(iso: string | null | undefined, ate = new Date(
   return partes.join(" e ");
 }
 
-/** Converte "2.022,02", "2022,02" ou "2022.02" em número; null se inválido. */
-export function lerDecimal(valor: string) {
-  const t = valor.trim();
-  if (!t) return null;
-  const normalizado = /,\d{1,2}$/.test(t) ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "");
-  const n = Number(normalizado);
-  return Number.isFinite(n) ? n : null;
-}

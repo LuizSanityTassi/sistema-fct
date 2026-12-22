@@ -8,7 +8,7 @@ import { ehLugar } from "@/lib/fluxo-caixa/classes";
 import { COLUNAS, LINHAS_EDITAVEIS } from "@/lib/fluxo-caixa/mensal";
 import { ehEmpresaFluxo, type LinhaPagar } from "@/lib/fluxo-caixa/omie-pivot";
 import { somaDias } from "@/lib/fluxo-caixa/periodos";
-import { lerDecimal } from "@/lib/formatos";
+import { lerNumero } from "@/lib/validacao/numeros";
 import { sincronizarPagarOmie } from "@/lib/fluxo-caixa/sincronizar-pagar";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -20,9 +20,8 @@ export type Resposta = { ok?: boolean; erro?: string; mensagem?: string };
 const ehCampo = (c: unknown): c is "receber" | "cartao" => c === "receber" || c === "cartao";
 /** "R$ 263.155,60", "(130.112,46)", "263155.6" → número (sempre positivo: é previsão de entrada) */
 const valorDigitado = (t: string) => {
-  const limpo = t.replace(/R\$|\s|\(|\)/g, "").replace(/^-/, "");
-  // "1.234" ou "1.234.567" sem centavos = milhar (não 1,234)
-  return limpo === "" ? null : lerDecimal(/^\d{1,3}(\.\d{3})+$/.test(limpo) ? limpo.replace(/\./g, "") : limpo);
+  const n = lerNumero(t.replace(/[()]/g, ""), { casas: 4 });
+  return n === null ? null : Math.round(Math.abs(n) * 100) / 100;
 };
 
 async function podeEditar() {
@@ -58,6 +57,9 @@ export async function colarPrevisoes(p: { empresa: string; inicio: string; campo
   const { sessao, editar } = await podeEditar();
   if (!editar) return { erro: "Você só pode ver o fluxo de caixa." };
   if (!ehEmpresaFluxo(p.empresa) || !ehData(p.inicio) || !ehCampo(p.campo) || !Array.isArray(p.linhas) || p.linhas.length > 400) return { erro: "Dados inválidos." };
+  // "Sábado" e linha vazia pulam o dia; um número que não deu para ler não pode sumir calado
+  const ilegivel = p.linhas.findIndex((t) => /\d/.test(t) && /^[\d.,\s()R$−–-]+$/.test(t) && valorDigitado(String(t)) === null);
+  if (ilegivel >= 0) return { erro: `Não entendi o valor “${String(p.linhas[ilegivel]).trim().slice(0, 40)}” (linha ${ilegivel + 1}). Nada foi gravado.` };
   const agora = new Date().toISOString();
   const registros = p.linhas
     .map((t, i) => ({ data: somaDias(p.inicio, i), valor: /\d/.test(t) ? valorDigitado(String(t)) : null }))

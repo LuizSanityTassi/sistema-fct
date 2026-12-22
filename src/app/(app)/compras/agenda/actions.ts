@@ -7,7 +7,7 @@ import { getSessao } from "@/lib/auth/session";
 import { ehAcaoAgenda, situacaoDaAgenda } from "@/lib/compras/agenda";
 import { podeEscreverCompras } from "@/lib/compras/permissao";
 import { hojeNoBrasil } from "@/lib/data/vendas";
-import { lerDecimal } from "@/lib/formatos";
+import { lerNumero } from "@/lib/validacao/numeros";
 import { createClient } from "@/lib/supabase/server";
 import { ehData } from "@/lib/validacao/datas";
 
@@ -47,7 +47,7 @@ export async function salvarAgenda(_prev: EstadoAgenda, fd: FormData): Promise<E
   const seguranca = inteiro(fd, "seguranca_dias", 0, 60, 3);
   if (seguranca === null) erros.seguranca_dias = "De 0 a 60 dias.";
   const minTxt = texto(fd, "pedido_minimo", 20);
-  const minimo = minTxt ? lerDecimal(minTxt) : 0;
+  const minimo = minTxt ? lerNumero(minTxt) : 0;
   if (minimo === null || !Number.isFinite(minimo) || minimo < 0) erros.pedido_minimo = "Valor inválido.";
   const inicio = texto(fd, "inicio", 10) || hojeNoBrasil();
   if (!ehData(inicio)) erros.inicio = "Data inválida.";
@@ -124,7 +124,7 @@ export async function lancarNaAgenda(_prev: EstadoAgenda, fd: FormData): Promise
     if (acao === "comprei") {
       const v = texto(fd, "valor", 20);
       if (v) {
-        valor = lerDecimal(v);
+        valor = lerNumero(v);
         if (valor === null || !Number.isFinite(valor) || valor < 0) return { erro: "Valor inválido.", erros: { valor: "Valor inválido." } };
         valor = Math.round(valor * 100) / 100;
       }

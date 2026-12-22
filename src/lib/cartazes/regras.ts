@@ -11,6 +11,7 @@
 //   III para a substância) com no mínimo 35% do tamanho da maior letra da peça;
 // - art. 11, §4º: preço promocional junto com o preço integral; arts. 5º, 8º, 9º, 10 e 26: expressões proibidas.
 import { hojeBrasil } from "@/lib/validacao/datas";
+import { lerNumero } from "@/lib/validacao/numeros";
 
 export const FORMATOS = {
   a4: { rotulo: "Cartaz A4", dica: "1 por folha A4", porFolha: 1 },
@@ -133,10 +134,8 @@ export const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency
 
 /** "12,90", "R$ 12.90", "1.234,5" → número (null se não é preço). */
 export function lerPreco(v: string): number | null {
-  const t = v.replace(/[R$\s]/g, "");
-  if (!t) return null;
-  const n = Number(/,\d{1,2}$/.test(t) ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, ""));
-  return Number.isFinite(n) && n >= 0 && n < 1_000_000 ? Math.round(n * 100) / 100 : null;
+  const n = lerNumero(v);
+  return n !== null && n >= 0 && n < 1_000_000 ? n : null;
 }
 
 // o que a propaganda de medicamento não pode dizer (bloqueia a impressão)

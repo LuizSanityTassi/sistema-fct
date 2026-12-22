@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
-import { lerDecimal } from "@/lib/formatos";
+import { lerNumero } from "@/lib/validacao/numeros";
 import { BUCKET_DOCUMENTOS, nomeSeguro, validarArquivo } from "@/lib/rh/arquivos";
 import { calcularFolha } from "@/lib/rh/calculo-folha";
 import { competenciaValida } from "@/lib/rh/competencia";
@@ -43,7 +43,7 @@ async function exigirRh() {
 /** Número vindo de texto ("1.234,56"); vazio vira 0. */
 const numero = (max: number, mensagem = "Número inválido.") =>
   z.preprocess(
-    (v) => (v === undefined ? 0 : typeof v === "string" ? (lerDecimal(v) ?? Number.NaN) : v),
+    (v) => (v === undefined ? 0 : typeof v === "string" ? (lerNumero(v) ?? Number.NaN) : v),
     z.number({ error: mensagem }).min(0, "Não pode ser negativo.").max(max, `Máximo: ${max}.`),
   );
 

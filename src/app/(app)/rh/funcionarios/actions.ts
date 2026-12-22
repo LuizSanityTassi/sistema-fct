@@ -6,7 +6,7 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
-import { lerDecimal } from "@/lib/formatos";
+import { lerNumero } from "@/lib/validacao/numeros";
 import { diasEntre, hojeLocal, somarDias } from "@/lib/ponto/calculo";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
@@ -48,13 +48,13 @@ const dataOpcional = z.iso.date({ error: "Data inválida." }).optional();
 /** Número vindo de texto ("2.022,02" / "220"), opcional. */
 const numeroOpcional = (max: number, mensagem = "Número inválido.") =>
   z.preprocess(
-    (v) => (typeof v === "string" ? (lerDecimal(v) ?? Number.NaN) : v),
+    (v) => (typeof v === "string" ? (lerNumero(v) ?? Number.NaN) : v),
     z.number({ error: mensagem }).min(0, "Não pode ser negativo.").max(max, `Máximo: ${max}.`).optional(),
   );
 
 const inteiroOpcional = (max: number) =>
   z.preprocess(
-    (v) => (typeof v === "string" ? (lerDecimal(v) ?? Number.NaN) : v),
+    (v) => (typeof v === "string" ? (lerNumero(v) ?? Number.NaN) : v),
     z.number({ error: "Número inválido." }).int("Use um número inteiro.").min(0).max(max).optional(),
   );
 

@@ -1,14 +1,8 @@
 // Conta digitada numa célula do caixa contábil ("memória de cálculo"), como numa planilha: números no formato
 // brasileiro (1.234,56 · 1234,56 · 1234.56) com + − × ÷ e parênteses. Ex.: "348300+200-100" → 348.400.
+import { lerNumero } from "@/lib/validacao/numeros";
 
 export type LeituraConta = { valor: number; conta: string | null };
-
-/** Número de um pedaço da conta: vírgula = decimal; ponto em grupos de 3 = milhar; senão ponto = decimal. */
-function numeroBr(t: string) {
-  if (t.includes(",")) return Number(t.replace(/\./g, "").replace(",", "."));
-  if (/^\d{1,3}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, ""));
-  return Number(t);
-}
 
 /** Texto do número para continuar a conta na célula (vírgula decimal, sem milhar). */
 export const numeroParaConta = (v: number) => String(Math.round(v * 100) / 100).replace(".", ",");
@@ -42,8 +36,7 @@ export function lerConta(texto: string): LeituraConta | null {
     const m = /^\d[\d.]*(?:,\d+)?/.exec(t.slice(i));
     if (!m) return null;
     i += m[0].length;
-    const n = numeroBr(m[0]);
-    return Number.isFinite(n) ? n : null;
+    return lerNumero(m[0], { casas: null });
   };
   const termo = (): number | null => {
     let v = fator();
