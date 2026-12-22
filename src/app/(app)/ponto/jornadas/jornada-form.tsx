@@ -184,7 +184,7 @@ export function JornadaForm({ action, inicial, filiais }: Props) {
         </div>
       </section>
       <p className="text-xs text-muted-foreground">
-        Mudar um modelo muda o cálculo dos meses ainda abertos de quem usa esta jornada. Para mudar a partir de uma data, crie outro modelo e troque a jornada do funcionário em “Equipe e jornadas”.
+        Mudar um modelo recalcula todos os dias em que ele vale, também os que já passaram. Para mudar a partir de uma data, crie outro modelo e troque a jornada do funcionário em “Equipe e jornadas”.
       </p>
       <BotaoSalvar>Salvar jornada</BotaoSalvar>
     </Formulario>

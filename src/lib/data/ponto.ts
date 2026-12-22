@@ -6,6 +6,7 @@ import {
   limitesMes,
   momentoDe,
   somarDias,
+  somarTotais,
   type ApuracaoDia,
   type Ausencia,
   type ContextoFuncionario,
@@ -16,6 +17,7 @@ import {
   type TipoMarcacao,
   type TotaisPeriodo,
 } from "@/lib/ponto/calculo";
+import { espelhosDoFechamento } from "@/lib/data/ponto-fechados";
 import { createClient } from "@/lib/supabase/server";
 import { ehData, ehMes } from "@/lib/validacao/datas";
 
@@ -299,13 +301,30 @@ export async function listarMarcacoes(ids: string[], de: string, ate: string, { 
 }
 
 // ------------------------------------------------------------------------------------------------ apuração
-export type ApuracaoFunc = { func: FuncPonto; dias: ApuracaoDia[]; totais: TotaisPeriodo; jornadaAtual: string | null; inicioControle: string | null };
+export type ApuracaoFunc = {
+  func: FuncPonto;
+  dias: ApuracaoDia[];
+  totais: TotaisPeriodo;
+  jornadaAtual: string | null;
+  inicioControle: string | null;
+  /** Algum dia do período é a cópia guardada no fechamento, e não o cálculo da hora. */
+  doFechamento: boolean;
+};
+
+type OpcoesApuracao = {
+  agora?: Date;
+  /**
+   * Para ver e imprimir: com o recurso ponto_espelho_congelado ligado, o mês fechado sai como estava no fechamento. Corrigir e fechar
+   * usam sempre o cálculo da hora.
+   */
+  comoFechado?: boolean;
+};
 
 /** Monta o contexto (jornada, escala, feriados, ausências) e apura `de`…`ate` de cada funcionário. */
-export async function apurar(funcs: FuncPonto[], de: string, ate: string, opcoes: { agora?: Date } = {}): Promise<ApuracaoFunc[]> {
+export async function apurar(funcs: FuncPonto[], de: string, ate: string, opcoes: OpcoesApuracao = {}): Promise<ApuracaoFunc[]> {
   if (!funcs.length) return [];
   const ids = funcs.map((f) => f.id);
-  const [jornadas, configs, vinculos, feriados, ausencias, programacao, marcacoes] = await Promise.all([
+  const [jornadas, configs, vinculos, feriados, ausencias, programacao, marcacoes, guardados] = await Promise.all([
     listarJornadas(),
     configFiliais(),
     listarVinculos(ids),
@@ -313,6 +332,7 @@ export async function apurar(funcs: FuncPonto[], de: string, ate: string, opcoes
     listarAusencias(ids, de, ate),
     listarProgramacao(ids, de, ate),
     listarMarcacoes(ids, de, ate),
+    opcoes.comoFechado ? espelhosDoFechamento(ids, de, ate) : null,
   ]);
   const mapaJ = new Map(jornadas.map((j) => [j.id, j as JornadaModelo]));
   const agora = opcoes.agora ?? new Date();
@@ -334,9 +354,18 @@ export async function apurar(funcs: FuncPonto[], de: string, ate: string, opcoes
       admissao: inicioControle ? admissao : f.data_admissao,
       desligamento: f.data_desligamento,
     };
-    const { dias, totais } = apurarPeriodo(ctx, marcacoes.filter((m) => m.employee_id === f.id), de, ate, { hoje, agora });
+    const apurado = apurarPeriodo(ctx, marcacoes.filter((m) => m.employee_id === f.id), de, ate, { hoje, agora });
+    const guardado = guardados?.get(f.id);
+    const dias = guardado ? apurado.dias.map((d) => guardado.get(d.data) ?? d) : apurado.dias;
     const jAtual = vs.find((v) => v.inicio <= hoje && (!v.fim || v.fim >= hoje))?.jornada_id ?? cfg?.jornada_padrao_id ?? null;
-    return { func: f, dias, totais, jornadaAtual: jAtual ? (mapaJ.get(jAtual)?.nome ?? null) : null, inicioControle };
+    return {
+      func: f,
+      dias,
+      totais: guardado ? somarTotais(dias) : apurado.totais,
+      jornadaAtual: jAtual ? (mapaJ.get(jAtual)?.nome ?? null) : null,
+      inicioControle,
+      doFechamento: dias.some((d) => guardado?.has(d.data)),
+    };
   });
 }
 

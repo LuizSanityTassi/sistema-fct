@@ -8,6 +8,7 @@ import { Status } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { exigirAcesso } from "@/lib/auth/session";
 import { apurar, gerePonto, lerData, listarFechamentos, listarJustificativas, meuFuncionario, type JustificativaLinha } from "@/lib/data/ponto";
+import { competenciasDoPeriodo } from "@/lib/data/ponto-filial";
 import { formatarData, formatarDataHora } from "@/lib/formatos";
 import { hojeLocal, somarDias, TIPO_MARCACAO_LABEL } from "@/lib/ponto/calculo";
 import { EFEITO_LABEL, MOTIVO_JUSTIFICATIVA_LABEL, OCORRENCIAS_JUSTIFICAVEIS, type MotivoJustificativa } from "@/lib/ponto/justificativas";
@@ -29,11 +30,6 @@ function situacao(j: JustificativaLinha): [string, Tom] {
 
 function periodoJustificativa(j: Pick<JustificativaLinha, "inicio" | "fim">) {
   return j.inicio === j.fim ? formatarData(j.inicio) : `${formatarData(j.inicio)} a ${formatarData(j.fim)}`;
-}
-
-/** meses (AAAA-MM-01) que o período toca */
-function mesesDoPeriodo(inicio: string, fim: string) {
-  return [...new Set([`${inicio.slice(0, 7)}-01`, `${fim.slice(0, 7)}-01`])];
 }
 
 export default async function JustificativasPage({ searchParams }: PageProps<"/ponto/justificativas">) {
@@ -84,7 +80,7 @@ export default async function JustificativasPage({ searchParams }: PageProps<"/p
     gestor && aba === "equipe" ? listarJustificativas({ limite: 300 }) : Promise.resolve([]),
   ]);
   const paraDecidir = pendentes.filter((j) => j.solicitado_por !== sessao.id && j.employee_id !== eu?.id);
-  const meses = [...new Set(paraDecidir.flatMap((j) => mesesDoPeriodo(j.inicio, j.fim)))];
+  const meses = [...new Set(paraDecidir.flatMap((j) => competenciasDoPeriodo(j.inicio, j.fim)))];
   const fechados = new Set((meses.length ? await listarFechamentos(meses) : []).filter((f) => f.status === "fechado").map((f) => `${f.branch_id}|${f.competencia}`));
   const lista = aba === "decidir" ? paraDecidir : aba === "minhas" ? minhas : historico.filter((j) => j.status !== "pendente");
   const ok = sp.ok === "enviada" ? "Justificativa enviada. O gestor da filial vai decidir; você acompanha aqui e no sino." : null;
@@ -142,7 +138,7 @@ export default async function JustificativasPage({ searchParams }: PageProps<"/p
           <ul>
             {lista.map((j) => {
               const [rotulo, tom] = situacao(j);
-              const mesFechado = mesesDoPeriodo(j.inicio, j.fim).some((m) => fechados.has(`${j.branch_id}|${m}`));
+              const mesFechado = competenciasDoPeriodo(j.inicio, j.fim).some((m) => fechados.has(`${j.branch_id}|${m}`));
               return (
                 <li key={j.id} className="grid gap-3 border-b px-5 py-3 last:border-0 md:grid-cols-[1fr_auto] md:items-center">
                   <div className="min-w-0 space-y-0.5">

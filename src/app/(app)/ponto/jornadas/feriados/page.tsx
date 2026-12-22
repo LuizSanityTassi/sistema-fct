@@ -9,8 +9,10 @@ import { Button } from "@/components/ui/button";
 import { exigirAcesso } from "@/lib/auth/session";
 import { listarUnidadesParaSelecao } from "@/lib/data/funcionarios";
 import { administraPonto, listarFeriados } from "@/lib/data/ponto";
+import { espelhoCongelado, fechadosDesde } from "@/lib/data/ponto-fechados";
 import { formatarData } from "@/lib/formatos";
 import { DIAS_SEMANA, diaSemana, hojeLocal } from "@/lib/ponto/calculo";
+import { avisoMesFechado, mesesAlcancados } from "@/lib/ponto/mes-fechado";
 import { removerFeriado, salvarFeriado } from "../actions";
 import { FeriadoForm } from "./feriado-form";
 
@@ -22,8 +24,13 @@ export default async function FeriadosPage({ searchParams }: PageProps<"/ponto/j
   const [sessao, sp] = await Promise.all([exigirAcesso("/ponto/jornadas/feriados"), searchParams]);
   const anoAtual = Number(hojeLocal().slice(0, 4));
   const ano = typeof sp.ano === "string" && /^\d{4}$/.test(sp.ano) ? Number(sp.ano) : anoAtual;
-  const [feriados, unidades] = await Promise.all([listarFeriados(`${ano}-01-01`, `${ano}-12-31`), listarUnidadesParaSelecao()]);
   const pode = administraPonto(sessao);
+  const [feriados, unidades, fechados, congelado] = await Promise.all([
+    listarFeriados(`${ano}-01-01`, `${ano}-12-31`),
+    listarUnidadesParaSelecao(),
+    pode ? fechadosDesde(`${ano}-01-01`) : [],
+    espelhoCongelado(),
+  ]);
   const filialDe = new Map(unidades.map((u) => [u.id, u]));
 
   return (
@@ -59,6 +66,7 @@ export default async function FeriadosPage({ searchParams }: PageProps<"/ponto/j
           <ul className="border-t">
             {feriados.map((f) => {
               const filial = f.branch_id ? filialDe.get(f.branch_id) : null;
+              const aviso = avisoMesFechado(mesesAlcancados(fechados, [{ desde: f.data, ate: f.data, filial: f.branch_id }]), congelado);
               return (
                 <li key={f.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-5 py-2.5 text-sm last:border-0">
                   <span className="w-24 tabular-nums">{formatarData(f.data)}</span>
@@ -66,7 +74,7 @@ export default async function FeriadosPage({ searchParams }: PageProps<"/ponto/j
                   <span className="min-w-0 flex-1 font-medium">{f.nome}</span>
                   <Status tom={filial ? "info" : "neutro"}>{filial ? `${filial.codigo} ${filial.nome}` : ABRANGENCIA[f.abrangencia] ?? f.abrangencia}</Status>
                   {pode && (
-                    <ConfirmarAcao titulo="Remover feriado?" descricao={`${f.nome} (${formatarData(f.data)}) deixa de ser folga. Meses já fechados não mudam.`} rotuloBotao="Remover" variant="destructive" action={removerFeriado} campos={{ id: f.id }} />
+                    <ConfirmarAcao titulo="Remover feriado?" descricao={`${f.nome} (${formatarData(f.data)}) deixa de ser folga.${aviso ? ` ${aviso}` : ""}`} rotuloBotao="Remover" variant="destructive" action={removerFeriado} campos={{ id: f.id }} />
                   )}
                 </li>
               );

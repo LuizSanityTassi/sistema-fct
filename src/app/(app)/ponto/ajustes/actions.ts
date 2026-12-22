@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getSessao } from "@/lib/auth/session";
 import { ajusteDireto, lerUuid, meuFuncionario, obterFuncPonto } from "@/lib/data/ponto";
 import { MOTIVOS_AJUSTE, momentoDe, somarDias, TIPOS_MARCACAO, TIPOS_NORMAIS } from "@/lib/ponto/calculo";
-import { lerHorario, mensagemBanco, texto, type EstadoPonto } from "@/lib/ponto/form";
+import { lerHorario, mensagemBanco, recusaDoBanco, texto, type EstadoPonto } from "@/lib/ponto/form";
 import { createClient } from "@/lib/supabase/server";
 import { ehData } from "@/lib/validacao/datas";
 
@@ -67,7 +67,7 @@ export async function solicitarAjuste(_prev: EstadoPonto, fd: FormData): Promise
       p_motivo: motivo,
       p_motivo_fechado: texto(fd, "motivo_fechado") ?? null,
     });
-    if (error) return { erro: mensagemBanco(error, "Não foi possível salvar o ajuste.") };
+    if (error) return recusaDoBanco(error, "Não foi possível salvar o ajuste.", sessao.papel === "admin");
     revalidatePath("/ponto", "layout");
     redirect("/ponto/ajustes?aba=historico&ok=direto");
   }
@@ -98,9 +98,9 @@ export async function decidirAjuste(_prev: EstadoPonto, fd: FormData): Promise<E
   const motivoFechado = texto(fd, "motivo_fechado") ?? null;
   if (!id) return { erro: "Pedido inválido." };
   if (!aprovar && !resposta) return { erro: "Para recusar, escreva o motivo para o funcionário." };
-  const supabase = await createClient();
+  const [sessao, supabase] = await Promise.all([getSessao(), createClient()]);
   const { error } = await supabase.rpc("ponto_decidir_ajuste", { p_id: id, p_aprovar: aprovar, p_resposta: resposta, p_motivo_fechado: motivoFechado });
-  if (error) return { erro: mensagemBanco(error, "Não foi possível decidir.") };
+  if (error) return recusaDoBanco(error, "Não foi possível decidir.", sessao.papel === "admin");
   revalidatePath("/ponto", "layout");
   return { ok: aprovar ? "Ajuste aprovado: a marcação já vale no espelho." : "Pedido recusado." };
 }

@@ -31,3 +31,9 @@ export function mensagemBanco(e: { message: string; code?: string } | null | und
   if (e.code === "42501" || /row-level security/i.test(e.message)) return "Você não tem permissão para esta ação.";
   return `${padrao} (${e.message})`;
 }
+
+/** Recusa ao mudar um mês fechado: o administrador pode passar com o motivo, então a tela dele ganha o campo (o banco avisa pela dica). */
+export function recusaDoBanco(e: { message: string; code?: string; hint?: string | null }, padrao: string, admin: boolean): EstadoPonto {
+  const erro = mensagemBanco(e, padrao);
+  return admin && e.hint === "motivo_fechado" ? { erro, erros: { motivo_fechado: "Diga o motivo da exceção." } } : { erro };
+}

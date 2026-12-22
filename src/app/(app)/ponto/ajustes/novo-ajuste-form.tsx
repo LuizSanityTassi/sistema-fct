@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { MOTIVO_AJUSTE_LABEL, TIPO_MARCACAO_LABEL, TIPOS_MARCACAO, TIPOS_NORMAIS, type TipoMarcacao } from "@/lib/ponto/calculo";
 import type { EstadoPonto } from "@/lib/ponto/form";
 import { cn } from "@/lib/utils";
+import { MotivoFechado } from "../_ui/motivo-fechado";
 
 type Props = {
   action: (prev: EstadoPonto, fd: FormData) => Promise<EstadoPonto>;
@@ -109,11 +110,7 @@ export function NovoAjusteForm({ action, employeeId, data, marcacoes, sugestaoTi
           aria-invalid={!!erro("motivo")}
         />
       </Campo>
-      {mesFechado && (
-        <Campo id="aj-fech" label="Motivo da exceção (mês fechado)" obrigatorio dica="O ponto deste mês já foi fechado; o motivo vai para a auditoria.">
-          <Input id="aj-fech" name="motivo_fechado" maxLength={300} />
-        </Campo>
-      )}
+      <MotivoFechado id="aj-fech" mesFechado={mesFechado} estado={estado} />
       <BotaoSalvar rotuloPendente={direto ? "Salvando…" : "Enviando…"}>{direto ? "Salvar ajuste" : "Enviar pedido"}</BotaoSalvar>
     </Formulario>
   );

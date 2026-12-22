@@ -2,15 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { getSessao } from "@/lib/auth/session";
+import { FUNCAO_NAO_EXISTE } from "@/lib/data/consulta";
 import { administraPonto, apurar, lerUuid, listarAjustes, listarEquipe } from "@/lib/data/ponto";
 import { hojeLocal, limitesMes } from "@/lib/ponto/calculo";
+import { guardarEspelho } from "@/lib/ponto/espelho-guardado";
 import { mensagemBanco, texto, type EstadoPonto } from "@/lib/ponto/form";
 import { createClient } from "@/lib/supabase/server";
 import { ehMes } from "@/lib/validacao/datas";
 
 /**
- * Fecha o mês da filial: calcula o saldo de cada funcionário com as regras do espelho, grava o resumo e lança o
- * saldo no banco de horas. Depois disso marcações, ajustes, escalas e ausências do mês ficam travados.
+ * Fecha o mês da filial: calcula o saldo de cada funcionário com as regras do espelho, grava o resumo e o espelho de cada um e
+ * lança o saldo no banco de horas. Depois disso marcações, ajustes, escalas e ausências do mês ficam travados.
  */
 export async function fecharMes(_prev: EstadoPonto, fd: FormData): Promise<EstadoPonto> {
   const sessao = await getSessao();
@@ -43,7 +45,10 @@ export async function fecharMes(_prev: EstadoPonto, fd: FormData): Promise<Estad
   };
   const saldos = aps.filter((a) => a.totais.saldo !== 0).map((a) => ({ employee_id: a.func.id, minutos: a.totais.saldo }));
   const supabase = await createClient();
-  const { error } = await supabase.rpc("ponto_fechar_mes", { p_competencia: `${mes}-01`, p_branch: branch, p_resumo: resumo, p_saldos: saldos });
+  const valores = { p_competencia: `${mes}-01`, p_branch: branch, p_resumo: resumo, p_saldos: saldos };
+  let { error } = await supabase.rpc("ponto_fechar_mes", { ...valores, p_espelhos: aps.map((a) => ({ employee_id: a.func.id, dados: guardarEspelho(a.dias) })) });
+  // enquanto a migração 0261 não é aplicada, o banco fecha sem guardar o espelho
+  if (error?.code === FUNCAO_NAO_EXISTE) ({ error } = await supabase.rpc("ponto_fechar_mes", valores));
   if (error) return { erro: mensagemBanco(error, "Não foi possível fechar.") };
   revalidatePath("/ponto", "layout");
   return { ok: `Mês fechado: ${aps.length} funcionário(s), ${saldos.length} saldo(s) lançado(s) no banco de horas.` };

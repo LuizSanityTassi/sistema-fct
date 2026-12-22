@@ -40,7 +40,7 @@ export function LoteJornadaForm({ action, jornadas, hoje }: Props) {
           Aplicar jornada
         </BotaoSalvar>
       </div>
-      <p className="text-xs text-muted-foreground">A jornada anterior termina na véspera; o histórico fica guardado. Datas no passado recalculam os dias dos meses ainda abertos.</p>
+      <p className="text-xs text-muted-foreground">A jornada anterior termina na véspera; o histórico fica guardado. Com uma data no passado, o espelho é recalculado dali em diante.</p>
     </Formulario>
   );
 }

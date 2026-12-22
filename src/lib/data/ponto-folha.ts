@@ -80,7 +80,7 @@ export async function montarFolhasAssinatura(p: ParamsFolha): Promise<{ empresa:
   const [empresa, lista] = await Promise.all([empresaDaFilial(p.filial), colaboradoresDaFolha(p.filial, p.de)]);
   const funcs = p.funcionario ? lista.filter((f) => f.id === p.funcionario) : lista;
   if (!funcs.length) return { empresa, folhas: [] };
-  const [aps, docs] = await Promise.all([apurar(funcs, p.de, p.ate), documentosDaFolha(funcs.map((f) => f.id))]);
+  const [aps, docs] = await Promise.all([apurar(funcs, p.de, p.ate, { comoFechado: true }), documentosDaFolha(funcs.map((f) => f.id))]);
   // quem bate o ponto aqui mas é registrado em outra filial: o cabeçalho leva a empresa/CNPJ da filial da folha
   const outras = [...new Set([...docs.values()].map((d) => d.filialFolha).filter((b) => b !== p.filial))];
   const empresas = new Map(await Promise.all(outras.map(async (b) => [b, await empresaDaFilial(b)] as const)));
