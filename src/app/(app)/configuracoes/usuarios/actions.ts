@@ -458,7 +458,8 @@ export type EstadoExclusao = { erro?: string };
 /**
  * Exclui o usuário de vez (login e perfil). Lojas extras, gestor de loja, comitê de denúncias e pedidos de acesso
  * dele saem junto; o histórico (chamados, auditoria, lançamentos, justificativas) fica, sem o vínculo com a pessoa.
- * Não exclui a si mesmo nem o último administrador. Nome, e-mail e cargo ficam gravados na auditoria antes.
+ * Não exclui a si mesmo nem o último administrador. Nome, e-mail e cargo ficam gravados na auditoria, só depois que a
+ * exclusão deu certo.
  */
 export async function excluirUsuario(id: string, _prev: EstadoExclusao, fd: FormData): Promise<EstadoExclusao> {
   const sessao = await exigirAdmin();
@@ -478,6 +479,12 @@ export async function excluirUsuario(id: string, _prev: EstadoExclusao, fd: Form
   const admin = createAdminClient();
   if (!admin) return { erro: "Falta a variável SUPABASE_SERVICE_ROLE_KEY no servidor para excluir o login." };
 
+  const { error } = await admin.auth.admin.deleteUser(id);
+  if (error) {
+    // a resposta pode se perder no caminho com a exclusão já feita: só é falha se a pessoa continua no cadastro
+    const { data: ficou, error: erroConferencia } = await supabase.from("profiles").select("id").eq("id", id).maybeSingle();
+    if (ficou || erroConferencia) return { erro: `Não consegui excluir: ${error.message}` };
+  }
   await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: "excluir",
@@ -485,8 +492,6 @@ export async function excluirUsuario(id: string, _prev: EstadoExclusao, fd: Form
     registroId: id,
     anterior: { nome: alvo.nome, email: alvo.email, papel: alvo.papel, admin_sistema: alvo.admin_sistema, ativo: alvo.ativo },
   });
-  const { error } = await admin.auth.admin.deleteUser(id);
-  if (error) return { erro: `Não consegui excluir: ${error.message}` };
   revalidatePath("/configuracoes/usuarios");
   redirect("/configuracoes/usuarios?excluido=1");
 }
