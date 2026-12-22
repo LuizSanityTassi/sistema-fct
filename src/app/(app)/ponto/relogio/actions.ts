@@ -112,6 +112,7 @@ async function criarContaRelogio(
   const { error: erroPerfil } = await supabase
     .from("profiles")
     .update({
+      ativo: true, // conta nova nasce desativada (migração 0370)
       nome,
       papel: "relogio",
       admin_sistema: false,

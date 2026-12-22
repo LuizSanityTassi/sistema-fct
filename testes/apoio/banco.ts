@@ -45,7 +45,7 @@ export class Banco {
     const id = randomUUID();
     await this.linhas("insert into auth.users (id, email, aud, role) values ($1, $2, 'authenticated', 'authenticated')", [id, `${id}@teste.local`]);
     await this.linhas(
-      `update public.profiles set nome = $2, papel = $3::public.app_role, branch_id = $4, employee_id = $5, regional = $6, admin_sistema = admin_sistema or $7, equipe_manutencao = $8 where id = $1`,
+      `update public.profiles set nome = $2, papel = $3::public.app_role, branch_id = $4, employee_id = $5, regional = $6, admin_sistema = admin_sistema or $7, equipe_manutencao = $8, ativo = true where id = $1`,
       [id, `Teste ${d.papel}`, d.papel, d.branchId ?? null, d.employeeId ?? null, d.regional ?? null, !!d.adminSistema, !!d.equipeManutencao],
     );
     if (d.ativo === false) await this.linhas("update public.profiles set ativo = false where id = $1", [id]);

@@ -34,6 +34,8 @@ O `{{ .SiteURL }}` é o Site URL de Authentication → URL Configuration (`https
 | Invite user | Boas-vindas ao Sistema FCT! 🎉 | `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/auth/atualizar-senha` |
 | Confirm sign up | Falta pouco! Confirme seu e-mail ✅ | `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/auth/atualizar-senha` |
 
+"Confirm sign up" só sai com o cadastro aberto do Supabase, que fica desligado: o portal não cria mais conta por ele.
+
 ## Corpo (HTML) — mesmo layout nos três, muda título, texto, botão e link
 
 ```html

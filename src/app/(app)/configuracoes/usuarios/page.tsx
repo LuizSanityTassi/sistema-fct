@@ -80,7 +80,7 @@ export default async function UsuariosPage({ searchParams }: PageProps<"/configu
 
       {sp.convidado === "1" && (
         <div className="mb-4">
-          <AvisoSucesso mensagem={sp.modo === "confirmacao" ? "Conta criada. A pessoa recebe o e-mail de confirmação do Supabase e define a senha no primeiro acesso." : "Convite enviado. A pessoa recebe um e-mail para criar a senha (o link não expira: vale até ela criar a senha)."} />
+          <AvisoSucesso mensagem="Convite enviado. A pessoa recebe um e-mail para criar a senha (o link não expira: vale até ela criar a senha)." />
         </div>
       )}
       {sp.salvo === "1" && (
@@ -102,7 +102,7 @@ export default async function UsuariosPage({ searchParams }: PageProps<"/configu
         <div role="note" className="mb-4 flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
-            Sem <code>SUPABASE_SERVICE_ROLE_KEY</code> no servidor, “Convidar” cria a conta e manda o e-mail de <strong>confirmação</strong> do Supabase (a pessoa define a senha no primeiro acesso) em vez do convite formal. Para o convite formal e para o agente do Itaú, veja Administração → Integrações.
+            Falta a variável <code>SUPABASE_SERVICE_ROLE_KEY</code> no servidor: sem ela não dá para convidar nem excluir usuários. Veja como colocar em Administração → Integrações.
           </p>
         </div>
       )}

@@ -62,7 +62,7 @@ export async function criarUsuarios(db, ctx) {
     if (ficha) usados.add(ficha.id);
     await db.query(
       `update public.profiles set nome = $2, papel = $3::public.app_role, branch_id = $4, regional = $5, employee_id = $6, admin_sistema = admin_sistema or $7,
-              equipe_manutencao = $8, modulos_bloqueados = $9, papeis_leitura = $10 where id = $1`,
+              equipe_manutencao = $8, modulos_bloqueados = $9, papeis_leitura = $10, ativo = true where id = $1`,
       [id, u.nome, u.papel, u.filial ? ctx.filiais[u.filial].id : null, u.regional ?? null, ficha?.id ?? null, !!u.adminSistema, !!u.equipeManutencao, u.bloqueios ?? [], u.papeisLeitura ?? []]);
     // em comando à parte: o gatilho t_profile_ativo_login bloqueia o login e derruba as sessões
     if (!u.ativo) await db.query("update public.profiles set ativo = false where id = $1", [id]);

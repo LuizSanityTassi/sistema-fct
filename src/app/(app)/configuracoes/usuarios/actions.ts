@@ -13,8 +13,6 @@ import { convitesPendentes } from "@/lib/data/usuarios";
 import { filtrarTelasEscolhiveis, MODULOS_BLOQUEAVEIS, PAPEL_TELAS_ESCOLHIDAS, papeisDeLeitura } from "@/lib/nav";
 import { contar, mensagemDoErro } from "@/lib/data/consulta";
 import { ehCargoAdmin, PAPEIS, temPoderesDeAdmin } from "@/lib/roles";
-import { randomBytes } from "node:crypto";
-import { createClient as createClientPublico } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -128,6 +126,9 @@ async function fichaDoConvite(fichaId: string): Promise<{ ficha: { id: string; n
 export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promise<EstadoUsuario> {
   const sessao = await exigirAdmin();
   if (!sessao) return { erro: SEM_PERMISSAO };
+  // só o servidor do portal cria conta: o cadastro aberto do Supabase fica desligado (README)
+  const admin = createAdminClient();
+  if (!admin) return { erro: "Falta a variável SUPABASE_SERVICE_ROLE_KEY no servidor. Sem ela o portal não cria contas: veja como colocar em Administração → Integrações." };
 
   // ficha do RH escolhida no campo Nome: liga o usuário a ela e o nome passa a ser o da ficha
   const fichaTexto = texto(fd, "employee_id");
@@ -154,40 +155,20 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
   const filiaisConvite = [...new Set(fd.getAll("filiais").filter((v): v is string => typeof v === "string" && ehUuid(v)))];
 
   const destino = `${await origem()}/auth/confirm?next=/auth/atualizar-senha`;
-  const admin = createAdminClient();
-  let userId: string;
-  let modo: "convite" | "confirmacao";
-  const linkProprio = admin ? await smtpPronto(admin) : false;
-  if (admin && linkProprio) {
-    // Com a caixa de e-mail do sistema: cria o login sem e-mail do Supabase; o convite (link que não expira) sai no fim
-    const { data, error } = await admin.auth.admin.createUser({ email: r.data.email, email_confirm: false, user_metadata: { nome: r.data.nome } });
-    if (error || !data.user) return { erro: `Não foi possível convidar: ${error?.message ?? "erro desconhecido"}` };
-    userId = data.user.id;
-    modo = "convite";
-  } else if (admin) {
-    // Com a service_role no servidor: convite oficial do Supabase (e-mail "você foi convidado").
-    const { data, error } = await admin.auth.admin.inviteUserByEmail(r.data.email, { data: { nome: r.data.nome }, redirectTo: destino });
-    if (error || !data.user) return { erro: `Não foi possível convidar: ${error?.message ?? "erro desconhecido"}` };
-    userId = data.user.id;
-    modo = "convite";
-  } else {
-    // Sem service_role: cria a conta com a chave pública (signUp) e uma senha aleatória que ninguém conhece;
-    // a pessoa recebe o e-mail de confirmação do Supabase e define a própria senha no primeiro acesso.
-    const publico = createClientPublico(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    });
-    const { data, error } = await publico.auth.signUp({ email: r.data.email, password: randomBytes(32).toString("base64url"), options: { data: { nome: r.data.nome }, emailRedirectTo: destino } });
-    if (error) return { erro: `Não foi possível criar a conta: ${error.message}` };
-    if (!data.user) return { erro: "O Supabase não devolveu o usuário criado." };
-    if (data.user.identities && data.user.identities.length === 0) return { erro: "Já existe uma conta com esse e-mail. Use “Redefinir senha” na lista." };
-    userId = data.user.id;
-    modo = "confirmacao";
-  }
+  const linkProprio = await smtpPronto(admin);
+  // Com a caixa de e-mail do sistema: cria o login sem e-mail do Supabase; o convite (link que não expira) sai no fim.
+  // Sem ela: convite oficial do Supabase (e-mail "você foi convidado").
+  const { data: conta, error: erroConta } = linkProprio
+    ? await admin.auth.admin.createUser({ email: r.data.email, email_confirm: false, user_metadata: { nome: r.data.nome } })
+    : await admin.auth.admin.inviteUserByEmail(r.data.email, { data: { nome: r.data.nome }, redirectTo: destino });
+  if (erroConta || !conta.user) return { erro: `Não foi possível convidar: ${erroConta?.message ?? "erro desconhecido"}` };
+  const userId = conta.user.id;
 
-  // O trigger handle_new_user já criou o perfil; aqui definimos papel e unidade.
+  // O gatilho handle_new_user já criou o perfil, desativado; aqui a conta passa a valer, com papel e unidade.
   const supabase = await createClient();
   const telasConvite = r.data.papel === PAPEL_TELAS_ESCOLHIDAS ? filtrarTelasEscolhiveis(fd.getAll("telas")) : [];
   const perfil = {
+    ativo: true,
     nome: r.data.nome,
     papel: r.data.papel,
     admin_sistema: adminSistema,
@@ -196,10 +177,11 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
     regional: reg.regional,
     papeis_leitura: r.data.papel === PAPEL_TELAS_ESCOLHIDAS ? papeisDeLeitura(telasConvite) : [],
   };
-  const { error: erroPerfil } = await supabase
+  const { data: ajustado, error: erroPerfil } = await supabase
     .from("profiles")
     .update({ ...perfil, employee_id: fichaId })
-    .eq("id", userId);
+    .eq("id", userId)
+    .select("id");
   let vinculoPerdido = false;
   if (erroPerfil?.code === "23505" && fichaId) {
     // outra pessoa ligou a mesma ficha entre a conferência e agora (employee_id é único): o login já existe, então
@@ -209,6 +191,7 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
     fichaId = null;
     vinculoPerdido = true;
   } else if (erroPerfil) return { erro: `Conta criada, mas o perfil não pôde ser ajustado: ${erroPerfil.message}` };
+  else if (!ajustado.length) return { erro: "Conta criada, mas o perfil não pôde ser ajustado, e a pessoa ainda não consegue entrar. Abra o usuário na lista, confira o papel e marque “Acesso ativo”." };
   // a conta já existe com o cargo dela: se telas ou filiais falharem, o convite ainda fica na auditoria antes de avisar
   let falha: string | null = null;
   if (telasConvite.length) {
@@ -236,20 +219,19 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
       regional: reg.regional,
       filiais_adicionais: filiaisConvite,
       telas: telasConvite,
-      modo,
       ...(falha && { falha }),
     },
   });
   if (falha) return { erro: falha };
   revalidatePath("/configuracoes/usuarios");
-  if (admin && linkProprio) {
+  if (linkProprio) {
     const env = await enviarLinksAcesso(admin, [{ id: userId, nome: r.data.nome, email: r.data.email }], "convite", await origem(), sessao.id);
     if (!env.enviados.length) return { erro: `Conta criada, mas o e-mail do convite não saiu (${env.falhas[0] ?? "caixa de e-mail sem configuração"}). Use “Enviar convite” na lista.` };
     await supabase.from("profiles").update({ convite_enviado_em: new Date().toISOString() }).eq("id", userId);
   }
   if (vinculoPerdido)
     return { erro: "Convite feito, mas sem o vínculo com a ficha do RH: essa ficha acabou de ser ligada a outro usuário. Não convide de novo; abra o usuário na lista para conferir." };
-  redirect(`/configuracoes/usuarios?convidado=1&modo=${modo}`);
+  redirect("/configuracoes/usuarios?convidado=1");
 }
 
 // ---------- editar ----------

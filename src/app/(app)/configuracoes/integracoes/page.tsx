@@ -193,8 +193,14 @@ export default async function IntegracoesPage() {
             <code className="rounded bg-muted px-1 text-xs">https://sistema-fct.vercel.app/**</code> e <code className="rounded bg-muted px-1 text-xs">http://localhost:3000/**</code>
           </li>
         </ul>
+        <p className="mt-3 text-muted-foreground">E no mesmo painel, em Authentication → Sign In / Providers:</p>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          <li>
+            <strong>Allow new users to sign up: desligado.</strong> Conta nova só nasce pelo convite, em Administração → Usuários. Se aparecer lá uma conta sem acesso ativo que ninguém convidou, exclua.
+          </li>
+        </ul>
         <p className="mt-2 text-xs text-muted-foreground">
-          Convite de usuário: com a <code className="rounded bg-muted px-1 text-xs">SUPABASE_SERVICE_ROLE_KEY</code> o convite sai por e-mail; sem ela, o sistema cria a conta e manda o e-mail de confirmação (a pessoa define a senha no primeiro acesso).
+          O convite de usuário precisa da <code className="rounded bg-muted px-1 text-xs">SUPABASE_SERVICE_ROLE_KEY</code> no servidor. Sem ela o portal não cria contas.
         </p>
       </section>
     </>

@@ -22,7 +22,7 @@ try {
       await db.query("begin");
       const id = randomUUID();
       await db.query("insert into auth.users (id, email, aud, role) values ($1, $2, 'authenticated', 'authenticated')", [id, `${id}@teste.local`]);
-      await db.query("update public.profiles set papel = 'financeiro' where id = $1", [id]);
+      await db.query("update public.profiles set papel = 'financeiro', ativo = true where id = $1", [id]);
       await db.query(LISTA_ANTIGA);
       await db.query(BOLETOS_ANTIGA);
       let t = performance.now();
