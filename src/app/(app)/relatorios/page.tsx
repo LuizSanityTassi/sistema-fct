@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Download } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
+import { Aviso } from "@/components/layout/aviso";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -115,6 +116,12 @@ export default async function RelatoriosPage({ searchParams }: PageProps<"/relat
           Limpar
         </Button>
       </form>
+
+      {filtros.tipo === "chamados" && filtros.avisoPeriodo && (
+        <Aviso tom="atencao" className="mb-4">
+          {filtros.avisoPeriodo}
+        </Aviso>
+      )}
 
       {relatorios.map((r) => (
         <section key={r.titulo} className="mb-6 rounded-xl border bg-card">
