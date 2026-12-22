@@ -30,6 +30,13 @@ export const RECURSOS = {
     desligado: "Com um banco escolhido, a diferença compara todas as retiradas da loja com os depósitos só daquele banco, e a conferência grava esse valor. A tela avisa.",
     antes: "Confirmar com o financeiro se alguém confere as lojas com um banco escolhido.",
   },
+  dre_digitado_vale_sobre_trier: {
+    area: "Financeiro",
+    nome: "DRE: o que foi digitado vale mais que o Trier",
+    ligado: "Venda, custo ou devolução digitada à mão numa filial fica como está quando o robô do Trier grava o mês. As outras filiais recebem o número do Trier.",
+    desligado: "O robô do Trier troca o que foi digitado em vendas, custo e devoluções do mês. O valor de antes fica guardado em Auditoria.",
+    antes: "Decidir com o contador qual número vale quando os dois existem.",
+  },
 } as const satisfies Record<string, DefinicaoRecurso>;
 
 export type Recurso = keyof typeof RECURSOS;

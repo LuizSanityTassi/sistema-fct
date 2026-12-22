@@ -307,6 +307,8 @@ export type LinhaRateio = (typeof LINHAS_RATEIO)[number];
 export const ehLinhaRateio = (v: unknown): v is LinhaRateio => typeof v === "string" && (LINHAS_RATEIO as readonly string[]).includes(v);
 
 const RECEITAS_RATEIO = new Set<LinhaRateio>(["receita_financeira", "outras_receitas"]);
+/** O mesmo item, ainda que mude maiúscula, acento ou espaço: "ICMS" e "icms " contariam duas vezes na DRE. */
+export const mesmoItemRateio = (a: string, b: string) => sem(a) === sem(b);
 /** O valor vai digitado sem sinal; na DRE, receita entra positiva e despesa/dedução negativa. */
 export const comSinalDaConta = (linha: LinhaRateio, valor: number) => (RECEITAS_RATEIO.has(linha) ? Math.abs(valor) : -Math.abs(valor));
 

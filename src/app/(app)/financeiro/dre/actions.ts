@@ -4,16 +4,17 @@ import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
 import type { ResultadoAcao } from "@/components/form/usar-acao";
 import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
+import { FUNCAO_NAO_EXISTE } from "@/lib/data/consulta";
 import { valoresGravados } from "@/lib/data/dre-contabil";
 import { ehUuid } from "@/lib/data/filiais";
 import { lerConta } from "@/lib/financeiro/conta";
-import { comSinalDaConta, ehLinhaDre, ehLinhaRateio, ehMesManual, MESES_MANUAIS, ROTULO_LINHA, valorDaDigitacao, type LinhaDre } from "@/lib/financeiro/dre-contabil";
+import { comSinalDaConta, ehLinhaDre, ehLinhaRateio, ehMesManual, MESES_MANUAIS, mesmoItemRateio, ROTULO_LINHA, valorDaDigitacao, type LinhaDre } from "@/lib/financeiro/dre-contabil";
 import { CHAVE_LEMBRETE_DRE } from "@/lib/financeiro/dre-lembrete";
 import { recadoDe } from "@/lib/financeiro/erros";
 import { PAPEIS_FINANCEIRO, PAPEIS_LANCAR } from "@/lib/financeiro/permissoes";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { lerValor } from "@/lib/sangrias/rotulos";
-import { pluralizar } from "@/lib/formatos";
+import { formatarMoeda, pluralizar } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
 import { ehMes } from "@/lib/validacao/datas";
 
@@ -25,7 +26,7 @@ const texto = (fd: FormData, nome: string) => {
   return typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
 };
 
-/** Grava (ou troca, se o item já existe no mês) um valor da empresa para ratear por faturamento. */
+/** Grava (ou troca, se o item já existe no mês, escrito igual ou quase) um valor da empresa para ratear por faturamento. */
 export async function salvarRateio(_prev: EstadoRateio, fd: FormData): Promise<EstadoRateio> {
   const sessao = await sessaoPara(ROTA, PAPEIS_LANCAR);
   if (!sessao) return { erro: SEM_PERMISSAO };
@@ -42,11 +43,30 @@ export async function salvarRateio(_prev: EstadoRateio, fd: FormData): Promise<E
   if (observacao.length > 300) return { erro: "Observação com no máximo 300 caracteres." };
   const registro = { empresa, competencia: `${mes}-01`, item, linha, valor: comSinalDaConta(linha, valor), observacao: observacao || null };
   const supabase = await createClient();
-  const { data, error } = await supabase.from("dre_contabil_rateios").upsert(registro, { onConflict: "empresa,competencia,item" }).select("id").single();
-  if (error) return { erro: recadoDe(error, "salvar rateio da DRE", "Não foi possível salvar o rateio. Tente de novo.") };
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "dre_contabil_rateios", registroId: data.id, novo: registro });
+  const naoSalvou = (e: unknown) => ({ erro: recadoDe(e, "salvar rateio da DRE", "Não foi possível salvar o rateio. Tente de novo.") });
+  const { data: doMes, error: erroAoLer } = await supabase.from("dre_contabil_rateios").select("id, item, linha, valor, observacao").eq("empresa", empresa).eq("competencia", registro.competencia);
+  if (erroAoLer) return naoSalvou(erroAoLer);
+  const [antes, ...repetidos] = doMes.filter((r) => mesmoItemRateio(r.item, item));
+  if (repetidos.length) {
+    const nomes = [antes, ...repetidos].map((r) => r.item);
+    return { erro: `Este item já aparece ${nomes.length} vezes em ${rotuloCompetencia(mes)} (${nomes.join(", ")}), e todas contam na DRE. Deixe só uma na lista abaixo e salve de novo.` };
+  }
+  const { data, error } = antes
+    ? await supabase.from("dre_contabil_rateios").update(registro).eq("id", antes.id).select("id").maybeSingle()
+    : await supabase.from("dre_contabil_rateios").insert(registro).select("id").maybeSingle();
+  if (error && error.code !== "23505") return naoSalvou(error);
+  // outra pessoa lançou ou tirou o mesmo item entre a leitura e a gravação
+  if (!data) return { erro: `Alguém acabou de mexer neste item em ${rotuloCompetencia(mes)}. Atualize a página, confira o valor e salve de novo se precisar.` };
+  await registrarAuditoria(supabase, {
+    userId: sessao.id,
+    acao: antes ? "editar" : "criar",
+    entidade: "dre_contabil_rateios",
+    registroId: data.id,
+    anterior: antes && { item: antes.item, linha: antes.linha, valor: antes.valor, observacao: antes.observacao },
+    novo: registro,
+  });
   revalidatePath(ROTA);
-  return { ok: `${item} rateado entre as filiais.` };
+  return { ok: `${item} rateado entre as filiais${antes ? `, no lugar de ${antes.item} (${formatarMoeda(Math.abs(antes.valor))})` : ""}.` };
 }
 
 export async function excluirRateio(fd: FormData): Promise<ResultadoAcao> {
@@ -64,6 +84,26 @@ export async function excluirRateio(fd: FormData): Promise<ResultadoAcao> {
 }
 
 export type EstadoManual = { erro?: string; ok?: string };
+type Digitado = { branch: string | null; linha: LinhaDre; mes: string; valor: number; formula: string | null };
+
+/** Grava os meses juntos: ou entram todos, ou nenhum. Sem a função da migração 0330, vai mês a mês e diz o que já entrou se parar. */
+async function gravarDigitados(supabase: Awaited<ReturnType<typeof createClient>>, empresa: string, digitados: Digitado[]) {
+  const paraOBanco = (p: Digitado) => ({ branch_id: p.branch, linha: p.linha, valor: p.valor, formula: p.formula });
+  const { error } = await supabase.rpc("dre_contabil_lancar_manual_meses", { p_empresa: empresa, p_valores: digitados.map((p) => ({ competencia: `${p.mes}-01`, ...paraOBanco(p) })) });
+  if (error?.code !== FUNCAO_NAO_EXISTE) return error ? { salvos: [], erro: `${recadoDe(error, "digitar a DRE", "Não foi possível salvar.")} Nada foi salvo.` } : { salvos: digitados };
+  const salvos: Digitado[] = [];
+  for (const mes of new Set(digitados.map((p) => p.mes))) {
+    const doMes = digitados.filter((p) => p.mes === mes);
+    const { error } = await supabase.rpc("dre_contabil_lancar_manual", { p_empresa: empresa, p_competencia: `${mes}-01`, p_valores: doMes.map(paraOBanco) });
+    if (error) {
+      const motivo = recadoDe(error, "digitar a DRE", `Não foi possível salvar ${rotuloCompetencia(mes)}.`);
+      const entraram = [...new Set(salvos.map((p) => rotuloCompetencia(p.mes)))].join(", ");
+      return { salvos, erro: entraram ? `${motivo} Ficou salvo: ${entraram}. Tente de novo o que falta.` : `${motivo} Nada foi salvo.` };
+    }
+    salvos.push(...doMes);
+  }
+  return { salvos };
+}
 
 /**
  * O contador digita valores da DRE: campos "v:<filial ou empresa>:<conta>:<aaaa-mm>" (aba Lançar mês e demonstrativo).
@@ -74,7 +114,7 @@ export async function lancarManual(_prev: EstadoManual, fd: FormData): Promise<E
   if (!sessao) return { erro: SEM_PERMISSAO };
   const empresa = texto(fd, "empresa");
   if (!empresa) return { erro: "Escolha a empresa." };
-  const pedidos: { branch: string | null; linha: LinhaDre; mes: string; valor: number; formula: string | null }[] = [];
+  const pedidos: Digitado[] = [];
   for (const [nome, bruto] of fd.entries()) {
     const m = /^v:([0-9a-f-]{36}|empresa):([a-z_]+):(\d{4}-\d{2})$/i.exec(nome);
     if (!m || typeof bruto !== "string") continue;
@@ -98,22 +138,17 @@ export async function lancarManual(_prev: EstadoManual, fd: FormData): Promise<E
   });
   if (!mudou.length) return { ok: "Nada mudou." };
   const supabase = await createClient();
-  for (const mes of new Set(mudou.map((p) => p.mes))) {
-    const { error } = await supabase.rpc("dre_contabil_lancar_manual", {
-      p_empresa: empresa,
-      p_competencia: `${mes}-01`,
-      p_valores: mudou.filter((p) => p.mes === mes).map((p) => ({ branch_id: p.branch, linha: p.linha, valor: p.valor, formula: p.formula })),
+  const { salvos, erro } = await gravarDigitados(supabase, empresa, mudou);
+  if (salvos.length) {
+    await registrarAuditoria(supabase, {
+      userId: sessao.id,
+      acao: "editar",
+      entidade: "dre_contabil",
+      novo: { empresa, lancamento_manual: salvos.map((p) => ({ ...p, antes: atuais.get(`${p.branch ?? ""}|${p.mes}|${p.linha}`)?.valor ?? 0 })) },
     });
-    if (error) return { erro: recadoDe(error, "digitar a DRE", `Não foi possível salvar ${rotuloCompetencia(mes)}. Tente de novo.`) };
+    revalidatePath(ROTA);
   }
-  await registrarAuditoria(supabase, {
-    userId: sessao.id,
-    acao: "editar",
-    entidade: "dre_contabil",
-    novo: { empresa, lancamento_manual: mudou.map((p) => ({ ...p, antes: atuais.get(`${p.branch ?? ""}|${p.mes}|${p.linha}`)?.valor ?? 0 })) },
-  });
-  revalidatePath(ROTA);
-  return { ok: `${empresa}: ${mudou.length === 1 ? "1 valor alterado" : `${mudou.length} valores alterados`}.` };
+  return erro ? { erro } : { ok: `${empresa}: ${pluralizar(salvos.length, "valor alterado", "valores alterados")}.` };
 }
 
 /** Uma célula do demonstrativo (clique, digita, Enter ou sai do campo): mesma gravação e mesmas regras de lancarManual. */

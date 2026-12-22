@@ -477,9 +477,13 @@ export type Database = {
       audit_logs: {
         Row: {
           acao: string
+          autor_email: string | null
+          autor_id: string | null
+          autor_nome: string | null
           created_at: string
           entidade: string
           id: string
+          origem: string | null
           registro_id: string | null
           user_id: string | null
           valor_anterior: Json | null
@@ -487,9 +491,13 @@ export type Database = {
         }
         Insert: {
           acao: string
+          autor_email?: string | null
+          autor_id?: string | null
+          autor_nome?: string | null
           created_at?: string
           entidade: string
           id?: string
+          origem?: string | null
           registro_id?: string | null
           user_id?: string | null
           valor_anterior?: Json | null
@@ -497,9 +505,13 @@ export type Database = {
         }
         Update: {
           acao?: string
+          autor_email?: string | null
+          autor_id?: string | null
+          autor_nome?: string | null
           created_at?: string
           entidade?: string
           id?: string
+          origem?: string | null
           registro_id?: string | null
           user_id?: string | null
           valor_anterior?: Json | null
@@ -9843,6 +9855,7 @@ export type Database = {
       sangrias_totais: { Args: { p_de: string; p_ate: string; p_filial?: string; p_conta?: string }; Returns: { situacao: string; qtd: number; valor: number }[] }
       rh_socio_da_empresa: { Args: { p_empresa: string }; Returns: { nome: string | null; cpf: string | null }[] }
       rh_dados_pessoais: { Args: { p_employee: string }; Returns: Json }
+      rh_definir_salario: { Args: { p_employee: string; p_salario: number; p_admissao?: string | null }; Returns: Json }
       ponto_folha_documentos: { Args: { p_employees: string[] }; Returns: { employee_id: string; cpf: string | null; pis: string | null }[] }
       ponto_registrar_digital: { Args: { p_desafio: string; p_dedo: number; p_assinatura: string; p_tipo: string | null; p_dispositivo: string | null; p_ip: string | null }; Returns: Json }
       ponto_registrar_digital_servidor: { Args: { p_usuario: string; p_desafio: string; p_dedo: number; p_assinatura: string; p_tipo: string | null; p_dispositivo: string | null; p_ip: string | null }; Returns: Json }
@@ -9879,6 +9892,10 @@ export type Database = {
       }
       dre_contabil_lancar_manual: {
         Args: { p_competencia: string; p_empresa: string; p_valores: Json }
+        Returns: number
+      }
+      dre_contabil_lancar_manual_meses: {
+        Args: { p_empresa: string; p_valores: Json }
         Returns: number
       }
       dre_contabil_preencher_omie: {
