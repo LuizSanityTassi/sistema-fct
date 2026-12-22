@@ -7,11 +7,10 @@ import { importarDiaBunker } from "@/lib/crm/bunker-api";
 import { lerCsvCrm } from "@/lib/crm/bunker-csv";
 import { chaveBunker } from "@/lib/integracoes/segredos";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, hojeBrasil } from "@/lib/validacao/datas";
 
 export type EstadoCrm = { erro?: string; ok?: string; avisos?: string[] };
 
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
-const hojeBrasil = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const br = (d: string) => d.split("-").reverse().join("/");
 /**
  * Fora disso, o arquivo não é do dia informado: o Bunker conta quase as mesmas vendas que os atendimentos do Trier (de
@@ -30,7 +29,7 @@ export async function importarCrm(_prev: EstadoCrm, fd: FormData): Promise<Estad
   if (!(arquivo instanceof File) || !arquivo.size) return { erro: "Escolha o arquivo CSV exportado do Bunker." };
   if (arquivo.size > 4 * 1024 * 1024) return { erro: "Arquivo maior que 4 MB: exporte um dia por vez." };
   const diaInformado = String(fd.get("dia") ?? "").trim();
-  if (diaInformado && !DATA.test(diaInformado)) return { erro: "Dia inválido." };
+  if (diaInformado && !ehData(diaInformado)) return { erro: "Dia inválido." };
 
   let lido;
   try {
@@ -102,7 +101,7 @@ export async function buscarCrmBunker(_prev: EstadoCrm, fd: FormData): Promise<E
   if (sessao.papel !== "admin" && sessao.papel !== "financeiro") return { erro: "Só o administrador e o financeiro buscam o CRM." };
   const de = String(fd.get("de") ?? "").trim();
   const ate = String(fd.get("ate") ?? "").trim() || de;
-  if (!DATA.test(de) || !DATA.test(ate) || de > ate) return { erro: "Escolha o primeiro e o último dia." };
+  if (!ehData(de) || !ehData(ate) || de > ate) return { erro: "Escolha o primeiro e o último dia." };
   if (ate >= hojeBrasil()) return { erro: "O dia de hoje ainda não acabou: busque até ontem." };
   const dias: string[] = [];
   for (let d = de; d <= ate; d = somarDia(d, 1)) dias.push(d);

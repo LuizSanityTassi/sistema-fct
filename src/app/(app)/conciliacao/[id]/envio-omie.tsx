@@ -15,6 +15,7 @@ import type { ContaEnvio } from "@/lib/conciliacao/omie-envio";
 import { CATEGORIA_LABEL, LIMITE_LANCAMENTO_API } from "@/lib/conciliacao/rotulos";
 import { EVENTO_SINO } from "@/lib/pendencias-visual";
 import type { Tom } from "@/lib/tons";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import type { EstadoValidacao } from "../omie-actions";
 
 type StatusEmpresa = { nome: string; configurado: boolean; pronto: boolean; testado: boolean };
@@ -169,7 +170,7 @@ export function EnvioOmie({ conciliacaoId, contas, grupo, contagem, api, config,
       }
       throw new Error(ultimo);
     };
-    const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    const hoje = hojeBrasil();
     const rodarFila = async (emp: string, lista: ContaEnvio[]) => {
       try {
         // 1) o que já está na Omie, pelo código de integração ou pelo código de barras

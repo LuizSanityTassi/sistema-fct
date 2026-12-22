@@ -1,5 +1,6 @@
 // Filtro das listas de produtos do Click, lido da URL (a tela e a planilha usam o mesmo).
 import { ehAbaProdutos, ORDENS_PRODUTOS, type FiltroProdutos } from "@/lib/data/click-produtos";
+import { ehMes } from "@/lib/validacao/datas";
 
 export const DIAS_PARADO = [90, 180, 365] as const;
 
@@ -18,7 +19,7 @@ export function lerFiltroProdutos(get: (k: string) => string, hoje: string, fili
   const aba = ehAbaProdutos(abaPedida) ? abaPedida : "falta";
   const ordem = ORDENS_PRODUTOS[aba].some((o) => o.chave === get("ordem")) ? get("ordem") : ORDENS_PRODUTOS[aba][0].chave;
   const meses = mesesProdutos(hoje);
-  const mesPedido = /^\d{4}-\d{2}$/.test(get("mes")) ? `${get("mes")}-01` : "";
+  const mesPedido = ehMes(get("mes")) ? `${get("mes")}-01` : "";
   const dias = Number(get("dias"));
   const tipo = get("tipo");
   const loja = /^\d{1,3}$/.test(get("loja")) ? Number(get("loja")) : null;

@@ -28,6 +28,7 @@ import { ABAS_PRODUTOS, contagemProdutosClick } from "@/lib/data/click-produtos"
 import { hojeNoBrasil, mesmoDia, ultimoDia } from "@/lib/data/vendas";
 import { formatarData, formatarDataHora } from "@/lib/formatos";
 import { cn } from "cn";
+import { ehMes } from "@/lib/validacao/datas";
 import { AbasVendas, decimal, inteiro, moeda, moedaCurta, pct, variacao, variacaoPp } from "../comum";
 import { BuscarClick, BuscarProdutosClick } from "./buscar-click";
 import { EvolucaoClick, type PontoEvolucao } from "./evolucao";
@@ -101,7 +102,7 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
 
   const [serie, coleta, filiais] = await Promise.all([clickSerie(inicioSerie, fimDoMes(mesAtual), loja), ultimaColetaClick(), filiaisClick()]);
   const meses = serie.filter((p) => p.venda > 0).map((p) => p.mes);
-  const pedido = /^\d{4}-\d{2}$/.test(s("mes")) ? `${s("mes")}-01` : "";
+  const pedido = ehMes(s("mes")) ? `${s("mes")}-01` : "";
   const mes = pedido && meses.includes(pedido) ? pedido : (meses.at(-1) ?? mesAtual);
   const doMes = serie.find((p) => p.mes === mes);
   const parcial = mes === mesAtual;

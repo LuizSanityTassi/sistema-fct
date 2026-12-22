@@ -8,9 +8,9 @@ import { caminhoDoComprovante, ehTipoVenda, MAX_PARCELAS } from "@/lib/comprovan
 import { comprovanteParecido } from "@/lib/data/comprovantes";
 import { lerValor } from "@/lib/sangrias/rotulos";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, hojeBrasil } from "@/lib/validacao/datas";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const ROTA = "/comprovantes";
 const ROTA_CONFERENCIA = "/financeiro/comprovantes";
 // cadastro (loja) e conferência (financeiro) mostram o mesmo comprovante: atualiza as duas telas
@@ -31,7 +31,6 @@ const texto = (fd: FormData, nome: string) => {
   const v = fd.get(nome);
   return typeof v === "string" ? v.trim() : "";
 };
-const hojeBrasil = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
 /**
  * 1º passo do cadastro: grava o comprovante e devolve o id. O navegador então envia o anexo direto ao Storage
@@ -59,7 +58,7 @@ export async function cadastrarComprovante(_prev: EstadoComprovante, fd: FormDat
   if (valor === null) erros.valor = "Informe o total da venda (ex.: 48,21).";
   else if (valor >= 1_000_000) erros.valor = "Valor alto demais: confira.";
   if (!Number.isInteger(parcelas) || parcelas < 1 || parcelas > MAX_PARCELAS) erros.parcelas = `De 1 a ${MAX_PARCELAS} parcelas.`;
-  if (!DATA.test(data_compra)) erros.data_compra = "Informe a data da compra.";
+  if (!ehData(data_compra)) erros.data_compra = "Informe a data da compra.";
   else if (data_compra > hoje) erros.data_compra = "A compra não pode ser no futuro.";
   if (Object.keys(erros).length) return { erro: "Confira os campos destacados.", erros };
 

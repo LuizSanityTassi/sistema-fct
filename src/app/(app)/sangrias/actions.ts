@@ -7,9 +7,9 @@ import { BUCKET_ANEXOS_CAIXA, MAX_ANEXOS_POR_ENVIO, TAMANHO_MAXIMO_ANEXO, TIPOS_
 import { enviarSangriasAoOmie, INICIO_SANGRIAS_NO_OMIE, MAX_SANGRIAS_POR_ENVIO, resumoDoEnvio, vincularSangriaAoOmie, type ResultadoSangria } from "@/lib/sangrias/envio-omie";
 import { caminhoDaSangria, lerValor } from "@/lib/sangrias/rotulos";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, hojeBrasil } from "@/lib/validacao/datas";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const ROTA = "/sangrias";
 const ROTA_CONFERENCIA = "/financeiro/sangrias";
 // lançamento (loja) e conferência (financeiro) mostram a mesma sangria: atualiza as duas telas
@@ -29,7 +29,6 @@ const texto = (fd: FormData, nome: string) => {
   const v = fd.get(nome);
   return typeof v === "string" ? v.trim() : "";
 };
-const hojeBrasil = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
 /**
  * 1º passo do cadastro: grava a sangria e devolve o id. O navegador então envia o comprovante direto ao Storage
@@ -48,11 +47,11 @@ export async function cadastrarSangria(_prev: EstadoSangria, fd: FormData): Prom
   const hoje = hojeBrasil();
   if (!UUID.test(branch_id)) erros.branch_id = "Escolha a filial.";
   if (!UUID.test(conta_id)) erros.conta_id = "Escolha o banco.";
-  if (!DATA.test(data_retirada)) erros.data_retirada = "Informe a data da retirada.";
+  if (!ehData(data_retirada)) erros.data_retirada = "Informe a data da retirada.";
   else if (data_retirada > hoje) erros.data_retirada = "A retirada não pode ser no futuro.";
-  if (!DATA.test(data_deposito)) erros.data_deposito = "Informe a data do depósito.";
+  if (!ehData(data_deposito)) erros.data_deposito = "Informe a data do depósito.";
   else if (data_deposito > hoje) erros.data_deposito = "O depósito não pode ser no futuro.";
-  else if (DATA.test(data_retirada) && data_deposito < data_retirada) erros.data_deposito = "O depósito não pode ser antes da retirada.";
+  else if (ehData(data_retirada) && data_deposito < data_retirada) erros.data_deposito = "O depósito não pode ser antes da retirada.";
   if (valor === null) erros.valor = "Informe o valor (ex.: 2.530,00).";
   if (Object.keys(erros).length) return { erro: "Confira os campos destacados.", erros };
 

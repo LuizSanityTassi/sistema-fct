@@ -4,12 +4,13 @@ import { listarMesesTravados, podeTravarContabil } from "@/lib/data/contabil-tra
 import { formatarDataHora } from "@/lib/formatos";
 import type { AppRole } from "@/lib/roles";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { liberarMesContabil } from "./trava-contabil-actions";
 import { TravarMesForm } from "./trava-contabil-form";
 
 /** "aaaa-mm" de n meses atrás, no fuso de Brasília. */
 function mesAtras(n: number) {
-  const [a, m] = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }).split("-").map(Number);
+  const [a, m] = hojeBrasil().split("-").map(Number);
   const d = new Date(Date.UTC(a, m - 1 - n, 1));
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }

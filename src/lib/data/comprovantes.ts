@@ -2,9 +2,9 @@
 // contador e administrador veem todos; o coordenador, os da regional.
 import { ehConferencia, ehSituacaoComprovante, ehTipoVenda, limparBusca, type Conferencia, type SituacaoComprovante, type TipoVenda } from "@/lib/comprovantes/rotulos";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, hojeBrasil } from "@/lib/validacao/datas";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 export const TAMANHO_PAGINA_COMPROVANTES = 50;
 /** Limite da planilha (o período longo demais vira aviso na tela). */
 export const MAX_LINHAS_PLANILHA = 20000;
@@ -23,15 +23,13 @@ export type FiltrosComprovantes = {
   pagina: number;
 };
 
-const hojeBrasil = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
-
 export function lerFiltrosComprovantes(sp: Record<string, string | string[] | undefined>, padrao: { de?: string; conferencia?: Conferencia } = {}): FiltrosComprovantes {
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
   const hoje = hojeBrasil();
   const pagina = Number.parseInt(s("pagina"), 10);
-  const de = DATA.test(s("de")) ? s("de") : (padrao.de ?? `${hoje.slice(0, 8)}01`);
+  const de = ehData(s("de")) ? s("de") : (padrao.de ?? `${hoje.slice(0, 8)}01`);
   const conferencia = s("conferencia") || padrao.conferencia || "";
-  const ate = DATA.test(s("ate")) ? s("ate") : hoje;
+  const ate = ehData(s("ate")) ? s("ate") : hoje;
   const situacao = s("situacao");
   const busca = limparBusca(s("busca"));
   return {

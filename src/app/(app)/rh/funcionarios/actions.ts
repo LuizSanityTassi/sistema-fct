@@ -6,11 +6,12 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
-import { hojeIso, lerDecimal } from "@/lib/formatos";
+import { lerDecimal } from "@/lib/formatos";
 import { diasEntre, hojeLocal, somarDias } from "@/lib/ponto/calculo";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
 import { cpfValido, formatarCpf } from "@/lib/validacao/cpf";
+import { hojeBrasil } from "@/lib/validacao/datas";
 
 export type EstadoFormulario = {
   erro?: string;
@@ -285,7 +286,7 @@ export async function salvarFuncionario(
       .eq("employee_id", destino)
       .maybeSingle();
     if (!vigente || Number(vigente.salario) !== d.salario) {
-      const inicio = vigente ? hojeIso() : (d.data_admissao ?? hojeIso());
+      const inicio = vigente ? hojeBrasil() : (d.data_admissao ?? hojeBrasil());
       if (vigente) {
         await supabase
           .from("employee_salaries")

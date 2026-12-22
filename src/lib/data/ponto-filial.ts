@@ -2,6 +2,7 @@
 // Só leitura; quem entra e o que cada papel vê vem das mesmas regras da folha para assinatura (ponto_equipe + RLS).
 import type { Sessao } from "@/lib/auth/session";
 import { diasEntre, hojeLocal, limitesMes, somarDias } from "@/lib/ponto/calculo";
+import { ehMes } from "@/lib/validacao/datas";
 import { lerData, lerUuid } from "./ponto";
 
 export const ROTA_PONTO_FILIAL = "/ponto/filial";
@@ -16,7 +17,7 @@ export type ParamsPontoFilial = { filial?: string; de: string; ate: string; cort
  */
 export function lerParamsPontoFilial(sp: Record<string, string | string[] | undefined>, sessao: Sessao, agora = new Date()): ParamsPontoFilial {
   const hoje = hojeLocal(agora);
-  const mes = typeof sp.mes === "string" && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : undefined;
+  const mes = typeof sp.mes === "string" && ehMes(sp.mes) ? sp.mes : undefined;
   let de: string;
   let ate: string;
   if (mes && !lerData(sp.de)) ({ de, ate } = limitesMes(mes));

@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { STATUS_LABEL, type StatusFuncionario } from "@/lib/rh/rotulos";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import type { EstadoFormulario } from "./actions";
 
 type Props = {
@@ -29,7 +30,6 @@ type Props = {
 
 const br = (d: string) => d.split("-").reverse().join("/");
 const dias = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
-const hojeBrasil = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
 
 export function AlterarStatusFuncionario({ id, statusAtual, dataDesligamento, feriasAtual, action }: Props) {
   const [aberto, setAberto] = React.useState(false);

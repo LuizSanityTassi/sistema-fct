@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { getSessao, semAcesso } from "@/lib/auth/session";
 import { CONFERENCIAS, TIPOS_VENDA, type Conferencia, type TipoVenda } from "@/lib/comprovantes/rotulos";
 import { lerFiltrosComprovantes, linhasDaPlanilha } from "@/lib/data/comprovantes";
-import { hojeIso } from "@/lib/formatos";
 import { podeAcessar } from "@/lib/nav";
 import { gerarCsv, type Linha } from "@/lib/relatorios/csv";
 import { formatarCnpj } from "@/lib/validacao/cnpj";
+import { hojeBrasil } from "@/lib/validacao/datas";
 
 type FilialDoComprovante = { codigo: string; nome: string; cnpj: string | null; rede: { nome_fantasia: string | null } | null } | null;
 
@@ -76,7 +76,7 @@ export async function GET(req: Request) {
   return new NextResponse(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="comprovantes-venda-${hojeIso()}.csv"`,
+      "Content-Disposition": `attachment; filename="comprovantes-venda-${hojeBrasil()}.csv"`,
       "Cache-Control": "no-store",
     },
   });

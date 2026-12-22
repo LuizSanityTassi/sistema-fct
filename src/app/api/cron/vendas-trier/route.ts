@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cronAutorizado } from "@/lib/seguranca/cron";
 import { credenciaisTrierServico } from "@/lib/integracoes/segredos";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { diasAtras } from "@/lib/validacao/datas";
 import { coletarVendas, diasDivergentes, pedidosDoRoboVendas } from "@/lib/vendas/coleta";
 
 // Robô diário das vendas (vercel.json → crons, de madrugada): busca no Trier os relatórios de vendas de ontem e o histórico
@@ -28,7 +29,7 @@ export async function GET(req: Request) {
     if (!pedidos.length) return NextResponse.json({ pulado: "Nada para buscar: os últimos dias já foram lidos." }, { headers: semCache });
     const r = await coletarVendas(admin, cred, pedidos, null, 250_000);
     // o Excel já lido fica 40 dias (para ler de novo se o leitor mudar); depois sai, os números ficam
-    const corte = new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10);
+    const corte = diasAtras(40);
     await admin.from("vendas_coletas").update({ arquivo_b64: null }).lt("ate", corte).not("lido_em", "is", null).not("arquivo_b64", "is", null);
     await admin.from("vendas_hora_coletas").update({ arquivo_b64: null }).lt("data", corte).not("lido_em", "is", null).not("arquivo_b64", "is", null);
     const resumo ={ pedidos: pedidos.length, ok: r.ok, vazios: r.vazios, erros: r.erros.length, faltam: r.restantes.length, ms: r.ms, primeirosErros: r.erros.slice(0, 5).map((e) => `${e.relatorio} ${e.de}: ${e.erro}`) };

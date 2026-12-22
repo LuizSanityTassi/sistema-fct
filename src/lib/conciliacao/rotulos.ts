@@ -1,5 +1,6 @@
 // Rótulos e regras puras da conciliação (servem a server e client components).
 import type { Enums } from "@/lib/tipos";
+import { diasEntre, hojeBrasil } from "@/lib/validacao/datas";
 
 export type TipoArquivoConc = Enums["conc_tipo_arquivo"];
 export type StatusPendencia = Enums["conc_status_pendencia"];
@@ -70,9 +71,7 @@ export const PRIORIDADE_LABEL: Record<Prioridade, string> = { 3: "Alta", 2: "Mé
 
 /** Alta = vencida/vence hoje ou ≥ R$ 5 mil; Média = vence em até 3 dias ou divergência de valor/filial/documento; Baixa = o resto. */
 export function prioridadePendencia(p: { vencimento: string | null; valor: number | string; problema: string }, hoje = new Date()): Prioridade {
-  const venc = p.vencimento ? Date.parse(`${p.vencimento}T00:00:00Z`) : null;
-  const hojeUtc = Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
-  const dias = venc === null ? 99 : Math.round((venc - hojeUtc) / 86_400_000);
+  const dias = p.vencimento ? diasEntre(hojeBrasil(hoje), p.vencimento) : 99;
   if (dias <= 0 || Number(p.valor) >= 5000) return 3;
   if (dias <= 3 || p.problema === "VALOR" || p.problema === "FILIAL" || p.problema === "DOCUMENTO") return 2;
   return 1;

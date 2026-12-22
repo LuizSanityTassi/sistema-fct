@@ -4,6 +4,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { hojeBrasil } from "@/lib/validacao/datas";
 
 type Props = { id: string; nome: string; usos?: number; vencFim?: string | null; action: (fd: FormData) => Promise<void> };
 
@@ -14,7 +15,7 @@ export function ArquivarForm({ id, nome, usos = 0, vencFim = null, action }: Pro
   const [aberto, setAberto] = React.useState(false);
   const [pendente, iniciar] = React.useTransition();
   // arquivo do banco que ainda tem boleto vencendo: arquivar tira esses boletos das próximas rodadas
-  const aindaVence = Boolean(vencFim && vencFim.slice(0, 10) >= new Date().toISOString().slice(0, 10));
+  const aindaVence = Boolean(vencFim && vencFim.slice(0, 10) >= hojeBrasil());
   return (
     <>
       <Button type="button" variant="ghost" size="sm" onClick={() => setAberto(true)}>

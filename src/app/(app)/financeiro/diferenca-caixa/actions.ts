@@ -9,9 +9,9 @@ import { empresaDasFiliais } from "@/lib/data/filiais";
 import { credenciaisTrier } from "@/lib/integracoes/segredos";
 import { semQuebraDeCaixa } from "@/lib/rh/lancamentos";
 import { createClient } from "@/lib/supabase/server";
+import { ehData } from "@/lib/validacao/datas";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DIA = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_DIAS = 7;
 
 const texto = (fd: FormData, nome: string) => {
@@ -63,7 +63,7 @@ export async function buscarDoTrier(_prev: EstadoBusca, fd: FormData): Promise<E
   if (!sessao) return { erro: "Só o financeiro e o administrador buscam os caixas no Trier." };
   const de = texto(fd, "de");
   const ate = texto(fd, "ate");
-  if (!DIA.test(de) || !DIA.test(ate) || de > ate) return { erro: "Confira as datas." };
+  if (!ehData(de) || !ehData(ate) || de > ate) return { erro: "Confira as datas." };
   const dias = diasEntre(de, ate);
   if (dias.length > MAX_DIAS) return { erro: `Busque no máximo ${MAX_DIAS} dias de cada vez.` };
   const filialEscolhida = texto(fd, "filial");
@@ -176,7 +176,7 @@ export async function lancarQuebraManual(_prev: EstadoManual, fd: FormData): Pro
   const valor = /^\d+(\.\d{1,2})?$/.test(normal) ? Number(normal) : Number.NaN;
   const erros: Record<string, string> = {};
   if (!UUID.test(employeeId)) erros.employee_id = "Escolha o colaborador.";
-  if (!DIA.test(dia)) erros.dia = "Informe a data.";
+  if (!ehData(dia)) erros.dia = "Informe a data.";
   if (tipo !== "falta" && tipo !== "sobra") erros.tipo = "Falta ou sobra?";
   if (!Number.isFinite(valor) || valor <= 0 || valor > 100_000) erros.valor = "Valor inválido (ex.: 15,40).";
   if (descricao.length < 5) erros.descricao = "Conte o motivo da quebra.";

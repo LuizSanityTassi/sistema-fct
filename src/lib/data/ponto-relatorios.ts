@@ -12,6 +12,7 @@ import {
   type TipoRelatorioPonto,
 } from "@/lib/ponto/relatorios";
 import type { Coluna, Relatorio } from "@/lib/relatorios/csv";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { apurar, bancoDeHoras, gerePonto, lerMes, lerUuid, listarEquipe, listarMarcacoes, meuFuncionario, rotuloMes, type FuncPonto } from "./ponto";
 
 export type ParamsRelatorioPonto = { relatorio: TipoRelatorioPonto; mes: string; filial?: string; departamento?: string; funcionario?: string; q?: string };
@@ -48,7 +49,7 @@ export async function montarRelatorioPonto(sessao: Sessao, p: ParamsRelatorioPon
 
   if (p.relatorio === "banco") {
     const bancos = await bancoDeHoras(funcs);
-    return { titulo: RELATORIOS_PONTO.banco, relatorios: [relatorioBanco(bancos, new Date().toISOString().slice(0, 10))], funcionarios: funcs.length };
+    return { titulo: RELATORIOS_PONTO.banco, relatorios: [relatorioBanco(bancos, hojeBrasil())], funcionarios: funcs.length };
   }
   if (p.relatorio === "marcacoes") {
     const ms = (await listarMarcacoes(funcs.map((f) => f.id), de, ate)).filter((m) => {

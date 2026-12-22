@@ -9,6 +9,7 @@ import { REGIMES, ROTULO_GRUPO, ajustarTurno, ajustarVariosDias, ehFuncao, ehReg
 import { podeAcessar } from "@/lib/nav";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
+import { ehData } from "@/lib/validacao/datas";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROTA = "/escalas";
@@ -187,9 +188,8 @@ export async function salvarColaborador(_prev: EstadoEscala, fd: FormData): Prom
   const employee = texto(fd, "employee_id");
   if (employee && !UUID.test(employee)) erros.employee_id = "Ficha inválida.";
   // afastamento com datas: fora da escala só nesses dias; volta sozinho no dia seguinte ao fim
-  const ISO = /^\d{4}-\d{2}-\d{2}$/;
-  const afastado_de = situacao === "afastado" && ISO.test(texto(fd, "afastado_de")) ? texto(fd, "afastado_de") : null;
-  const afastado_ate = situacao === "afastado" && ISO.test(texto(fd, "afastado_ate")) ? texto(fd, "afastado_ate") : null;
+  const afastado_de = situacao === "afastado" && ehData(texto(fd, "afastado_de")) ? texto(fd, "afastado_de") : null;
+  const afastado_ate = situacao === "afastado" && ehData(texto(fd, "afastado_ate")) ? texto(fd, "afastado_ate") : null;
   if (afastado_de && afastado_ate && afastado_ate < afastado_de) erros.afastado_ate = "O fim tem que ser no mesmo dia ou depois do início.";
   if (Object.keys(erros).length) return { erro: "Confira os campos destacados.", erros };
 

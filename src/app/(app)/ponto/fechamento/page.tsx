@@ -10,6 +10,7 @@ import { formatarData, formatarDataHora } from "@/lib/formatos";
 import { duracao, hojeLocal, limitesMes, saldoTexto } from "@/lib/ponto/calculo";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
+import { ehMes } from "@/lib/validacao/datas";
 import { AbasPonto } from "../_ui/abas";
 import { BarraFiltrosPonto, lerFiltrosPonto } from "../_ui/filtros";
 import { FecharMes, ReabrirMes } from "./acoes-fechamento";
@@ -21,7 +22,7 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/ponto
   const [sessao, sp] = await Promise.all([exigirAcesso("/ponto/fechamento"), searchParams]);
   const filtros = lerFiltrosPonto(sp, sessao.papel === "gerente" ? sessao.branchId : null);
   const hoje = hojeLocal();
-  const mes = typeof sp.mes === "string" && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : mesAnterior(hoje.slice(0, 7));
+  const mes = typeof sp.mes === "string" && ehMes(sp.mes) ? sp.mes : mesAnterior(hoje.slice(0, 7));
   const { de, ate } = limitesMes(mes);
   const terminou = ate < hoje;
   const pode = administraPonto(sessao);

@@ -75,7 +75,3 @@ export function lerDecimal(valor: string) {
   const n = Number(normalizado);
   return Number.isFinite(n) ? n : null;
 }
-
-export function hojeIso() {
-  return new Date().toISOString().slice(0, 10);
-}

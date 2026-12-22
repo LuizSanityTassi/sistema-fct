@@ -11,13 +11,13 @@ import { assuntoAviso, htmlAviso, textoAviso, type Destinatario, type QuebraAvis
 import { configSmtp, remetente, SITE, transporteSmtp } from "@/lib/email";
 import { cuidaDaLoja } from "@/lib/roles";
 import type { Database } from "@/lib/supabase/types";
+import { hojeBrasil } from "@/lib/validacao/datas";
 
 type Admin = SupabaseClient<Database>;
 
 export const CHAVE_CONFIG = "caixa_avisos";
 
 /** Dia de hoje no horário de Brasília (aaaa-mm-dd). */
-export const hojeBrasil = (agora = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(agora);
 
 const diasEntre = (de: string, ate: string) => Math.max(0, Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / 86_400_000));
 const r2 = (v: number) => Math.round(v * 100) / 100;

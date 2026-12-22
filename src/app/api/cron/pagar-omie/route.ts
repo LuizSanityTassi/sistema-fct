@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { after, NextResponse } from "next/server";
 import { sincronizarPagarOmie } from "@/lib/fluxo-caixa/sincronizar-pagar";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ehData } from "@/lib/validacao/datas";
 
 // Robô do a pagar do fluxo de caixa (migração 0219): lê no Omie as contas a pagar em aberto por data de previsão e
 // troca o que está gravado. ?modo=proximos (hoje + 45 dias, duas vezes por dia) ou ?modo=completo (o resto até 24 meses,
@@ -28,7 +29,7 @@ export async function GET(req: Request) {
   const simular = url.searchParams.get("simular") === "1";
 
   if (simular) {
-    const iso = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+    const iso = (v: string | null) => (v && ehData(v) ? v : null);
     const de = iso(url.searchParams.get("de"));
     const ate = iso(url.searchParams.get("ate")) ?? de;
     const r = await sincronizarPagarOmie(admin, { modo, prazoMs: 240_000, simular: true, janela: de && ate && ate >= de ? [de, ate] : undefined });

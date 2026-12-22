@@ -4,6 +4,7 @@
 import { INICIO_OPERACAO } from "@/lib/operacao";
 import type { AppRole } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { listarAsoDoFuncionario, listarDocumentosDoFuncionario } from "./documentos";
 
 export const ITENS_DESLIGAMENTO = [
@@ -40,7 +41,7 @@ export async function carregarFicha360(employeeId: string, papel: AppRole) {
     rh ? supabase.rpc("rh_historico_funcionario", { p_employee: employeeId }) : vazio,
   ]);
 
-  const hoje = new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
+  const hoje = hojeBrasil();
   const asoAtual = [...asos].filter((a) => a.data_validade).sort((a, b) => (b.data_validade ?? "").localeCompare(a.data_validade ?? ""))[0] ?? null;
   const limite30 = new Date(Date.parse(`${hoje}T12:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10);
   const situacaoAso = !asoAtual ? "sem" : (asoAtual.data_validade ?? "") < hoje ? "vencido" : (asoAtual.data_validade ?? "") <= limite30 ? "vencendo" : "valido";

@@ -5,6 +5,7 @@ import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { credenciaisTrier } from "@/lib/integracoes/segredos";
 import { createClient } from "@/lib/supabase/server";
+import { ehData } from "@/lib/validacao/datas";
 import { coletarVendas, ehRelatorioVendas, ontemNoBrasil, pedidosDoPeriodo, pedidosPendentes } from "@/lib/vendas/coleta";
 import { relerColetas } from "@/lib/vendas/leitura";
 
@@ -22,7 +23,7 @@ export async function buscarVendasAgora(prev: EstadoBuscaVendas, fd: FormData): 
   if (sessao.papel !== "admin") return { erro: "Só o administrador roda o robô de vendas." };
   const de = String(fd.get("de") ?? "");
   const ate = String(fd.get("ate") ?? "");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(de) || !/^\d{4}-\d{2}-\d{2}$/.test(ate)) return { erro: "Escolha o período." };
+  if (!ehData(de) || !ehData(ate)) return { erro: "Escolha o período." };
   if (ate < de) return { erro: "A data final vem antes da inicial." };
   if (ate > ontemNoBrasil()) return { erro: "Vai até ontem no máximo: o dia de hoje ainda não fechou." };
   if ((Date.parse(ate) - Date.parse(de)) / 86_400_000 + 1 > DIAS_MAX) return { erro: `Período de no máximo ${DIAS_MAX} dias por busca.` };

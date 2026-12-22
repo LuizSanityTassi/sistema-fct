@@ -4,6 +4,7 @@ import { importarDiaBunker } from "@/lib/crm/bunker-api";
 import { chaveBunkerServico } from "@/lib/integracoes/segredos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/types";
+import { ehData } from "@/lib/validacao/datas";
 
 // Histórico do CRM pela API do Bunker (resumo + cesta com os itens), de trás para frente, até 4 dias por chamada (~50 s
 // cada; não começa dia novo depois de 170 s, para caber nos 300 s da função). Quem chama é o banco (pg_cron + pg_net, migração 0208) a cada 5 minutos enquanto sistema_config
@@ -21,7 +22,6 @@ const PRAZO_NOVO_DIA_MS = 170_000;
 const EM_ANDAMENTO_MS = 270_000;
 
 type Config = { ligado?: boolean; proximo?: string; ate?: string; em_andamento?: string | null; feitos?: number; erros?: string[] };
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const diaAntes = (d: string) => new Date(Date.parse(`${d}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 const igual = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
@@ -38,7 +38,7 @@ export async function GET(req: Request) {
 
   const { data: linha } = await admin.from("sistema_config").select("valor").eq("chave", CHAVE).maybeSingle();
   const cfg = (linha?.valor ?? {}) as Config;
-  if (!cfg.ligado || !cfg.proximo || !cfg.ate || !DATA.test(cfg.proximo) || !DATA.test(cfg.ate)) return NextResponse.json({ pulado: "histórico desligado" }, { headers: semCache });
+  if (!cfg.ligado || !cfg.proximo || !cfg.ate || !ehData(cfg.proximo) || !ehData(cfg.ate)) return NextResponse.json({ pulado: "histórico desligado" }, { headers: semCache });
   if (cfg.em_andamento && Date.now() - Date.parse(cfg.em_andamento) < EM_ANDAMENTO_MS) return NextResponse.json({ pulado: "outra rodada em andamento" }, { headers: semCache });
   const chave = await chaveBunkerServico(admin);
   if (!chave) return NextResponse.json({ pulado: "Chave do Bunker não cadastrada." }, { headers: semCache });

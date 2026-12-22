@@ -14,10 +14,10 @@ import type { ColaboradorDetalhe, FuncionarioRh } from "@/lib/data/escalas";
 import { FUNCOES, ROTULO_FUNCAO, ROTULO_SITUACAO, SITUACOES, ehFuncao, ehSituacao, situacaoHoje, type Situacao } from "@/lib/escalas/motor";
 import { vinculoRh } from "@/lib/escalas/vinculo";
 import type { Tom } from "@/lib/tons";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { excluirColaborador, salvarColaborador, type EstadoEscala } from "../actions";
 
 const TOM_SIT: Record<string, Tom> = { ativo: "sucesso", afastado: "atencao", inativo: "neutro" };
-const hojeLocal = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const br = (d: string) => d.split("-").reverse().join("/");
 const somarDia = (d: string) => new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 const paraMotor = (c: ColaboradorDetalhe) => ({ situacao: (ehSituacao(c.situacao) ? c.situacao : "ativo") as Situacao, afastadoDe: c.afastado_de, afastadoAte: c.afastado_ate });
@@ -33,7 +33,7 @@ function FormPessoa({ branchId, pessoa, funcionarios, aoSalvar }: { branchId: st
   }, {});
   const e = estado.erros ?? {};
   const [ficha, setFicha] = React.useState(pessoa?.employee_id ?? "");
-  const [situacao, setSituacao] = React.useState<string>(pessoa && ehSituacao(pessoa.situacao) ? situacaoHoje(paraMotor(pessoa), hojeLocal()) : "ativo");
+  const [situacao, setSituacao] = React.useState<string>(pessoa && ehSituacao(pessoa.situacao) ? situacaoHoje(paraMotor(pessoa), hojeBrasil()) : "ativo");
   const nomeRef = React.useRef<HTMLInputElement>(null);
   const escolherFicha = (id: string) => {
     setFicha(id);
@@ -143,7 +143,7 @@ export function EquipeEscala({ branchId, equipe, funcionarios }: { branchId: str
   const [editando, setEditando] = React.useState<ColaboradorDetalhe | "novo" | null>(null);
   const [busca, setBusca] = React.useState("");
   const [situacao, setSituacao] = React.useState("todos");
-  const hoje = hojeLocal();
+  const hoje = hojeBrasil();
   const termo = busca
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")

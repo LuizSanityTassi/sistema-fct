@@ -11,13 +11,12 @@ import { exigirAcesso } from "@/lib/auth/session";
 import { CONFERENCIAS, TIPOS_VENDA, TOM_CONFERENCIA, type Conferencia, type TipoVenda } from "@/lib/comprovantes/rotulos";
 import { lerFiltrosComprovantes, listarComprovantes, opcoesDeFiltro, paramsDosFiltros, TAMANHO_PAGINA_COMPROVANTES, totaisComprovantes } from "@/lib/data/comprovantes";
 import { formatarData, formatarMoeda } from "@/lib/formatos";
+import { diasAtras } from "@/lib/validacao/datas";
 import { conferirComprovantes } from "../../comprovantes/actions";
 import { RedeFilial } from "../../comprovantes/rede-filial";
 import { ConferenciaLista } from "./conferencia-lista";
 
 export const metadata = { title: "Conferência de comprovantes" };
-
-const diasAtras = (n: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(Date.now() - n * 86_400_000));
 
 /** Conferência dos comprovantes de venda (financeiro): separada do cadastro, que a loja faz em Operação → Comprovantes de venda. */
 export default async function ConferenciaComprovantesPage({ searchParams }: PageProps<"/financeiro/comprovantes">) {

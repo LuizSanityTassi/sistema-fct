@@ -8,6 +8,7 @@ import { EMPRESAS_OMIE, listarCategoriasOmie, listarDepartamentosOmie, movimento
 import { chavesOmieServico } from "@/lib/integracoes/segredos";
 import type { Database } from "@/lib/supabase/types";
 import { unidadeDestino } from "@/lib/financeiro/terceiras";
+import { diasAtras, instanteBrasil } from "@/lib/validacao/datas";
 
 type Cliente = SupabaseClient<Database>;
 
@@ -17,7 +18,7 @@ export const INICIO_CAIXA_OMIE = "2026-01-01";
 export const DIAS_RELIDOS = 10;
 const EMPRESAS: EmpresaOmie[] = ["varela", "nazario"];
 
-export const diaBrasil = (agora: Date, diasAtras = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(agora.getTime() - diasAtras * 86_400_000));
+export const diaBrasil = (agora: Date, dias = 0) => diasAtras(dias, agora);
 export const somarDias = (dia: string, n: number) => new Date(Date.parse(`${dia}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 export const br = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
@@ -145,8 +146,8 @@ export async function diasPendentesCaixaOmie(admin: Cliente, agora = new Date())
     for (const d of data ?? []) feitos.set(`${d.empresa}|${d.data}`, d.coletado_em);
     if ((data?.length ?? 0) < 1000) break;
   }
-  // começo do dia de hoje no Brasil (UTC−3)
-  const inicioHoje = new Date(`${diaBrasil(agora)}T03:00:00Z`).toISOString();
+  // começo do dia de hoje no Brasil
+  const inicioHoje = instanteBrasil(diaBrasil(agora));
   const out: { empresa: EmpresaOmie; data: string }[] = [];
   for (let d = ontem; d >= INICIO_CAIXA_OMIE; d = somarDias(d, -1)) {
     const recente = d > somarDias(ontem, -DIAS_RELIDOS);

@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio } from "@/components/layout/painel";
 import { exigirAcesso } from "@/lib/auth/session";
 import { opcoesDeCadastro } from "@/lib/data/sangrias";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { SangriaForm } from "./sangria-form";
 
 export const metadata = { title: "Nova sangria" };
@@ -10,7 +11,7 @@ export const metadata = { title: "Nova sangria" };
 export default async function NovaSangriaPage() {
   await exigirAcesso("/sangrias");
   const { lojas, contas } = await opcoesDeCadastro();
-  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const hoje = hojeBrasil();
 
   return (
     <>

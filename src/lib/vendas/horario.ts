@@ -7,12 +7,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { buscarVendasHorarioTrier, type PedidoHorarioTrier } from "@/lib/conciliacao/trier-robo";
 import type { CredenciaisTrier } from "@/lib/integracoes/segredos";
 import type { Database } from "@/lib/supabase/types";
+import { diasAtras } from "@/lib/validacao/datas";
 import { LeituraErro, lerVendasPorHorario } from "./leitores";
 import { mapaFiliaisTrier, matrizDe } from "./leitura";
 
 type Cliente = SupabaseClient<Database>;
 
-const diaBrasil = (agora: Date, diasAtras: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(agora.getTime() - diasAtras * 86_400_000));
+const diaBrasil = (agora: Date, dias: number) => diasAtras(dias, agora);
 /** De quanto em quanto tempo cada filial tem o dia de hoje buscado de novo (e erro tentado de novo). */
 const INTERVALO_MS = 25 * 60_000;
 /** Os dias da última semana são buscados de novo depois deste tempo (uma vez por dia). */

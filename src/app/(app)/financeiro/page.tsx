@@ -14,6 +14,7 @@ import { createClient as supabaseRpc } from "@/lib/supabase/server";
 import { podeLancar } from "@/lib/financeiro/permissoes";
 import { pluralizar } from "@/lib/formatos";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { BadgeMesFechado, RotuloGrupo } from "./badges-fin";
 
 export const metadata = { title: "Financeiro" };
@@ -46,7 +47,7 @@ function Kpi({ rotulo, valor, nota, tom }: { rotulo: string; valor: string; nota
 export default async function FinanceiroPage({ searchParams }: PageProps<"/financeiro">) {
   const [sessao, sp] = await Promise.all([exigirAcesso("/financeiro"), searchParams]);
   const competencias = await listarCompetenciasFinanceiro();
-  const anoAtual = String(new Date().getFullYear());
+  const anoAtual = hojeBrasil().slice(0, 4);
   const anos = [...new Set([anoAtual, ...competencias.map((c) => c.slice(0, 4))])].sort().reverse();
   const anoPedido = typeof sp.ano === "string" ? sp.ano : "";
   const ano = anos.includes(anoPedido) ? anoPedido : (competencias[0]?.slice(0, 4) ?? anoAtual);

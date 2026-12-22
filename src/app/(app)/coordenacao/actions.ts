@@ -5,9 +5,9 @@ import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { ITENS_CHECKLIST, linhasDeTexto } from "@/lib/coordenacao/checklist";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, hojeBrasil } from "@/lib/validacao/datas";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const ROTA = "/coordenacao";
 
 export type EstadoChecklist = { erro?: string; erros?: Record<string, string>; id?: string };
@@ -17,7 +17,6 @@ const texto = (fd: FormData, nome: string) => {
   const v = fd.get(nome);
   return typeof v === "string" ? v.trim() : "";
 };
-const hojeBrasil = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
 /** Coordenador grava o checklist da visita. O banco carimba quem fez, confere a loja e o gerente e calcula a média. */
 export async function salvarChecklist(_prev: EstadoChecklist, fd: FormData): Promise<EstadoChecklist> {
@@ -28,7 +27,7 @@ export async function salvarChecklist(_prev: EstadoChecklist, fd: FormData): Pro
   const data = texto(fd, "data");
   if (!UUID.test(branch_id)) erros.branch_id = "Escolha a loja.";
   if (!UUID.test(gerente_id)) erros.gerente_id = "Escolha o gerente.";
-  if (!DATA.test(data)) erros.data = "Informe a data da visita.";
+  if (!ehData(data)) erros.data = "Informe a data da visita.";
   else if (data > hojeBrasil()) erros.data = "A visita não pode ser no futuro.";
   const notas = ITENS_CHECKLIST.map((i) => ({ chave: i.chave, item: i.item, nota: texto(fd, `nota_${i.chave}`) === "" ? NaN : Number(texto(fd, `nota_${i.chave}`)) }));
   const semNota = notas.filter((n) => !Number.isInteger(n.nota) || n.nota < 0 || n.nota > 5);

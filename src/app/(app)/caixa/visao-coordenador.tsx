@@ -8,12 +8,13 @@ import { anexosDasQuebras, quebrasVisiveis } from "@/lib/data/diferenca-caixa";
 import { formatarData, formatarDataHora, formatarMoeda } from "@/lib/formatos";
 import { competenciaQuebraAtual, periodoDaQuebra, rotuloCompetencia, somarMeses } from "@/lib/rh/competencia";
 import { createClient } from "@/lib/supabase/server";
+import { ehMes } from "@/lib/validacao/datas";
 import { AnexosQuebra } from "./anexos-quebra";
 
 /** Quebras de caixa de todas as lojas da regional do coordenador (só leitura; quem justifica é o gestor da loja). */
 export async function VisaoCoordenador({ usuarioId, regional, sp }: { usuarioId: string; regional: string | null; sp: Record<string, string | string[] | undefined> }) {
   const ver = sp.ver === "mes" ? "mes" : "abertas";
-  const mes = typeof sp.mes === "string" && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : competenciaQuebraAtual();
+  const mes = typeof sp.mes === "string" && ehMes(sp.mes) ? sp.mes : competenciaQuebraAtual();
   const filial = typeof sp.filial === "string" && sp.filial ? sp.filial : null;
   const supabase = await createClient();
   const [{ data: lojas }, quebras] = await Promise.all([

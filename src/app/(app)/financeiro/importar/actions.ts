@@ -9,6 +9,7 @@ import { analisarImportacao, executarImportacao, desfazerLote, lerPlanilhaOmie, 
 import { podeExcluirLancamento, podeLancar } from "@/lib/financeiro/permissoes";
 import { unidadeDestino } from "@/lib/financeiro/terceiras";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, ehMes, hojeBrasil } from "@/lib/validacao/datas";
 
 export type AmostraItem = { unidade: string; tipo: string; grupo: string; categoria: string; valor: number; data: string; situacao: string };
 export type EstadoImportacao = {
@@ -20,7 +21,6 @@ export type EstadoImportacao = {
   foraDoMes?: number;
 };
 
-const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** Telas que usam esta importação e para onde ela volta depois de gravar. */
 const VOLTAS = new Set(["/financeiro/importar", "/financeiro/caixa-contabil/importar"]);
 
@@ -77,11 +77,11 @@ async function lerArquivos(fd: FormData) {
   if (!arquivos.length) throw new Error("Escolha pelo menos um arquivo .xlsx do Omie.");
   if (arquivos.length > 10) throw new Error("Envie até 10 arquivos por vez.");
   const anoTxt = texto(fd, "ano");
-  const ano = anoTxt && /^\d{4}$/.test(anoTxt) ? Number(anoTxt) : new Date().getFullYear();
+  const ano = anoTxt && /^\d{4}$/.test(anoTxt) ? Number(anoTxt) : Number(hojeBrasil().slice(0, 4));
   const ref = texto(fd, "referencia");
-  const dataReferencia = ref && /^\d{4}-\d{2}-\d{2}$/.test(ref) ? ref : new Date().toISOString().slice(0, 10);
+  const dataReferencia = ref && ehData(ref) ? ref : hojeBrasil();
   const mesTxt = texto(fd, "mes");
-  const mes = mesTxt && MES.test(mesTxt) ? mesTxt : null; // relatório em tabela (sem data) entra neste mês
+  const mes = mesTxt && ehMes(mesTxt) ? mesTxt : null; // relatório em tabela (sem data) entra neste mês
   const { resolver, rotulo } = await montarResolvedor();
   const leituras: LeituraArquivo[] = [];
   const itens = [];
@@ -114,7 +114,7 @@ export async function importarOmie(_prev: EstadoImportacao, fd: FormData): Promi
   }
   // "importar novo mês" (aba do Caixa contábil): só as linhas do mês escolhido entram; as dos outros meses ficam de fora
   const mesTxt = texto(fd, "mes");
-  const mes = mesTxt && MES.test(mesTxt) ? mesTxt : null;
+  const mes = mesTxt && ehMes(mesTxt) ? mesTxt : null;
   const porMes = new Map<string, number>();
   for (const i of lidos.itens) porMes.set(i.data.slice(0, 7), (porMes.get(i.data.slice(0, 7)) ?? 0) + 1);
   const meses = [...porMes].map(([m, qtd]) => ({ mes: m, qtd })).sort((a, b) => a.mes.localeCompare(b.mes));

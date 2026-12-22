@@ -9,10 +9,10 @@ import { lerConta } from "@/lib/financeiro/conta";
 import { CHAVE_LEMBRETE_DRE } from "@/lib/financeiro/dre-lembrete";
 import { lerValor } from "@/lib/sangrias/rotulos";
 import { createClient } from "@/lib/supabase/server";
+import { ehMes } from "@/lib/validacao/datas";
 
 export type EstadoRateio = { erro?: string; ok?: string };
 
-const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const podeEditar = (papel: string) => papel === "admin" || papel === "financeiro" || papel === "contador";
 const texto = (fd: FormData, nome: string) => {
@@ -30,7 +30,7 @@ export async function salvarRateio(_prev: EstadoRateio, fd: FormData): Promise<E
   const linha = texto(fd, "linha");
   const valor = lerValor(texto(fd, "valor")); // "59.145" = milhar, como na planilha
   const observacao = texto(fd, "observacao");
-  if (!empresa || !MES.test(mes)) return { erro: "Escolha a empresa e o mês." };
+  if (!empresa || !ehMes(mes)) return { erro: "Escolha a empresa e o mês." };
   if (item.length < 2 || item.length > 60) return { erro: "Diga o que é o valor (ex.: Despesa financeira)." };
   if (!ehLinhaRateio(linha)) return { erro: "Escolha a conta da DRE." };
   if (valor === null) return { erro: "Informe o valor total do mês (sem sinal, ex.: 59.145,00)." };
@@ -71,7 +71,7 @@ export async function lancarManual(_prev: EstadoManual, fd: FormData): Promise<E
     const m = /^v:([0-9a-f-]{36}|empresa):([a-z_]+):(\d{4}-\d{2})$/i.exec(nome);
     if (!m || typeof bruto !== "string") continue;
     const [, filial, linha, mes] = m;
-    if (!ehLinhaDre(linha) || !MES.test(mes) || (filial !== "empresa" && !UUID.test(filial))) return { erro: "Campo inválido." };
+    if (!ehLinhaDre(linha) || !ehMes(mes) || (filial !== "empresa" && !UUID.test(filial))) return { erro: "Campo inválido." };
     // número ou conta ("1.200+350-80"), sem sinal como na planilha ou com o "-" da tela; a conta fica guardada (memória de cálculo)
     const lido = bruto.trim() ? lerConta(bruto.slice(0, 500)) : { valor: 0, conta: null };
     if (!lido) return { erro: `Valor inválido em ${ROTULO_LINHA[linha]} (${mes}): "${bruto}". Use 12.345,67 ou uma conta como 1.200+350-80.` };

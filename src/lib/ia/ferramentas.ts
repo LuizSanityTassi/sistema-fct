@@ -26,6 +26,7 @@ import type { Relatorio } from "@/lib/relatorios/csv";
 import { somarMeses } from "@/lib/rh/competencia";
 import { CATEGORIA_DOC_LABEL, CONTRATO_LABEL, STATUS_LABEL } from "@/lib/rh/rotulos";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, hojeBrasil } from "@/lib/validacao/datas";
 import type { Ferramenta } from "./agente";
 
 const MAX_LINHAS = 80;
@@ -41,7 +42,10 @@ const COLUNAS_FORA = new Set(["_href"]);
 const AREAS_FORA = new Set<AreaPendencia>(["Denúncias"]);
 
 const MES = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Use aaaa-mm");
-const DIA = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Use aaaa-mm-dd");
+const DIA = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Use aaaa-mm-dd")
+  .refine(ehData, "Esse dia não existe no calendário");
 const CODIGO_FILIAL = z.string().min(2).max(20).describe("Código da filial, ex.: F001. Use listar_filiais para achar pelo nome.");
 const REGIONAL = z.enum(["Sul", "Serra", "Oeste", "Televendas"]);
 const GRUPO_CAIXA = z.enum(["TODOS", "VARELA", "ITAJAÍ", "NAZÁRIO", "BLUMENAU", "VARELA + ITAJAÍ", "NAZÁRIO + BLUMENAU"]);
@@ -658,7 +662,7 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
           somar(porDia, l.data, l);
           somar(total, "t", l);
         }
-        const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+        const hoje = hojeBrasil();
         return {
           periodo: { de, ate },
           faixa,

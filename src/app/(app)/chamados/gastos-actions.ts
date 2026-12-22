@@ -8,6 +8,7 @@ import { AVISO_APROVACAO_RETIRADA, ehSecaoGasto, paraNumeroBR, podeAprovarGastos
 import { coordenaFilialDoChamado } from "@/lib/data/gastos";
 import { createClient } from "@/lib/supabase/server";
 import { formatarMoeda } from "@/lib/formatos";
+import { ehData } from "@/lib/validacao/datas";
 import type { EstadoChamado } from "./actions";
 
 function texto(fd: FormData, nome: string) {
@@ -25,7 +26,7 @@ function lerCamposGasto(fd: FormData) {
   if (valor === null || valor <= 0) erros.valor = "Informe um valor maior que zero (ex.: 150,00).";
   else if (valor >= 10_000_000) erros.valor = "Valor alto demais.";
   if (descricao && descricao.length > 300) erros.descricao = "Máximo de 300 caracteres.";
-  if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data))) erros.data_gasto = "Informe a data.";
+  if (!ehData(data)) erros.data_gasto = "Informe a data.";
   return { secao, valor, descricao, data, erros };
 }
 

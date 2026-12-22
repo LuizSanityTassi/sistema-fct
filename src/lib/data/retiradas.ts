@@ -4,11 +4,10 @@
 // a retirada feita durante o dia (F422 27–28/11/2026: Trier 8.027,00 × portal 1.235,00).
 // Declarado = as sangrias da loja (não canceladas) pela data do depósito. Diferença = retirada − declarado.
 import { createClient } from "@/lib/supabase/server";
+import { diasAtras, ehData } from "@/lib/validacao/datas";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 
-const diaBrasil = (diasAtras = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(Date.now() - diasAtras * 86_400_000));
 const centavos = (v: number) => Math.round(v * 100) / 100;
 
 export type FiltrosRetiradas = { filial?: string; conta?: string; retDe: string; retAte: string; depDe: string; depAte: string };
@@ -16,10 +15,10 @@ export type FiltrosRetiradas = { filial?: string; conta?: string; retDe: string;
 /** Padrão: retiradas dos últimos 7 dias (até ontem) × depósitos um dia depois (o depósito sai no dia seguinte). */
 export function lerFiltrosRetiradas(sp: Record<string, string | string[] | undefined>): FiltrosRetiradas {
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
-  const data = (k: string, padrao: string) => (DATA.test(s(k)) ? s(k) : padrao);
+  const data = (k: string, padrao: string) => (ehData(s(k)) ? s(k) : padrao);
   const ordem = (a: string, b: string) => (a <= b ? [a, b] : [b, a]);
-  const [retDe, retAte] = ordem(data("ret_de", diaBrasil(7)), data("ret_ate", diaBrasil(1)));
-  const [depDe, depAte] = ordem(data("dep_de", diaBrasil(6)), data("dep_ate", diaBrasil(0)));
+  const [retDe, retAte] = ordem(data("ret_de", diasAtras(7)), data("ret_ate", diasAtras(1)));
+  const [depDe, depAte] = ordem(data("dep_de", diasAtras(6)), data("dep_ate", diasAtras(0)));
   return { filial: UUID.test(s("filial")) ? s("filial") : undefined, conta: UUID.test(s("conta")) ? s("conta") : undefined, retDe, retAte, depDe, depAte };
 }
 

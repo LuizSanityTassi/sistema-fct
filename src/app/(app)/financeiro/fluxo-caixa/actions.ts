@@ -12,11 +12,11 @@ import { lerDecimal } from "@/lib/formatos";
 import { sincronizarPagarOmie } from "@/lib/fluxo-caixa/sincronizar-pagar";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, ehMes } from "@/lib/validacao/datas";
 import type { RespostaCelula } from "../caixa-contabil/actions";
 
 export type Resposta = { ok?: boolean; erro?: string; mensagem?: string };
 
-const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ehCampo = (c: unknown): c is "receber" | "cartao" => c === "receber" || c === "cartao";
 /** "R$ 263.155,60", "(130.112,46)", "263155.6" → número (sempre positivo: é previsão de entrada) */
 const valorDigitado = (t: string) => {
@@ -35,7 +35,7 @@ async function podeEditar() {
 export async function salvarPrevisao(p: { empresa: string; data: string; campo: string; valor: string }): Promise<Resposta> {
   const { sessao, editar } = await podeEditar();
   if (!editar) return { erro: "Você só pode ver o fluxo de caixa." };
-  if (!ehEmpresaFluxo(p.empresa) || !DATA_RE.test(p.data) || !ehCampo(p.campo)) return { erro: "Dados inválidos." };
+  if (!ehEmpresaFluxo(p.empresa) || !ehData(p.data) || !ehCampo(p.campo)) return { erro: "Dados inválidos." };
   const bruto = p.valor.trim();
   const valor = valorDigitado(bruto);
   if (bruto !== "" && valor === null) return { erro: `Valor inválido: ${bruto}` };
@@ -57,7 +57,7 @@ export async function salvarPrevisao(p: { empresa: string; data: string; campo: 
 export async function colarPrevisoes(p: { empresa: string; inicio: string; campo: string; linhas: string[] }): Promise<Resposta> {
   const { sessao, editar } = await podeEditar();
   if (!editar) return { erro: "Você só pode ver o fluxo de caixa." };
-  if (!ehEmpresaFluxo(p.empresa) || !DATA_RE.test(p.inicio) || !ehCampo(p.campo) || !Array.isArray(p.linhas) || p.linhas.length > 400) return { erro: "Dados inválidos." };
+  if (!ehEmpresaFluxo(p.empresa) || !ehData(p.inicio) || !ehCampo(p.campo) || !Array.isArray(p.linhas) || p.linhas.length > 400) return { erro: "Dados inválidos." };
   const agora = new Date().toISOString();
   const registros = p.linhas
     .map((t, i) => ({ data: somaDias(p.inicio, i), valor: /\d/.test(t) ? valorDigitado(String(t)) : null }))
@@ -76,7 +76,7 @@ export async function colarPrevisoes(p: { empresa: string; inicio: string; campo
 export async function salvarMotivo(p: { empresa: string; data: string; texto: string }): Promise<Resposta> {
   const { sessao, editar } = await podeEditar();
   if (!editar) return { erro: "Você só pode ver o fluxo de caixa." };
-  if (!ehEmpresaFluxo(p.empresa) || !DATA_RE.test(p.data)) return { erro: "Dados inválidos." };
+  if (!ehEmpresaFluxo(p.empresa) || !ehData(p.data)) return { erro: "Dados inválidos." };
   const texto = p.texto.trim().slice(0, 500);
   const supabase = await createClient();
   const { error } = texto
@@ -110,7 +110,7 @@ export async function importarPagar(p: { arquivo: string; titulo: string; empres
   const feitas: string[] = [];
   for (const e of p.empresas) {
     if (!ehEmpresaFluxo(e.empresa) || !Array.isArray(e.linhas) || !e.linhas.length) return { erro: "Dados inválidos." };
-    const linhas = e.linhas.filter((l) => DATA_RE.test(l.data) && Number.isFinite(l.valor) && typeof l.grupo === "string" && typeof l.categoria === "string");
+    const linhas = e.linhas.filter((l) => ehData(l.data) && Number.isFinite(l.valor) && typeof l.grupo === "string" && typeof l.categoria === "string");
     const { error } = await supabase.rpc("fin_fluxo_importar_pagar", { p_empresa: e.empresa, p_arquivo: p.arquivo.slice(0, 200), p_gerado: p.titulo.slice(0, 200), p_linhas: linhas });
     if (error) return { erro: `${e.empresa}: ${error.message}${feitas.length ? ` (${feitas.join(", ")} já foi importada)` : ""}` };
     feitas.push(e.empresa);
@@ -140,7 +140,7 @@ export async function criarNota(p: { empresa: string; referencia: string; texto:
   const texto = p.texto.trim().slice(0, 2000);
   if (!texto) return { erro: "Escreva a anotação." };
   if (p.empresa && !ehEmpresaFluxo(p.empresa)) return { erro: "Empresa inválida." };
-  if (p.referencia && !DATA_RE.test(p.referencia)) return { erro: "Data inválida." };
+  if (p.referencia && !ehData(p.referencia)) return { erro: "Data inválida." };
   const supabase = await createClient();
   const { error } = await supabase.from("fin_fluxo_notas").insert({ empresa: p.empresa || null, referencia: p.referencia || null, texto, importante: !!p.importante, autor: sessao.id });
   if (error) return { erro: error.message };
@@ -215,7 +215,7 @@ export async function salvarMensalCelula(fd: FormData): Promise<RespostaCelula> 
   const mes = String(fd.get("mes") ?? "");
   const linha = String(fd.get("linha") ?? "");
   const coluna = String(fd.get("coluna") ?? "");
-  if (!ehEmpresaFluxo(empresa) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes) || !LINHAS_EDITAVEIS.includes(linha) || !(COLUNAS as string[]).includes(coluna)) return { erro: "Dados inválidos." };
+  if (!ehEmpresaFluxo(empresa) || !ehMes(mes) || !LINHAS_EDITAVEIS.includes(linha) || !(COLUNAS as string[]).includes(coluna)) return { erro: "Dados inválidos." };
   const bruto = String(fd.get("valor") ?? "").trim();
   const negativo = /^-|^\(.*\)$/.test(bruto);
   const numero = valorDigitado(bruto);

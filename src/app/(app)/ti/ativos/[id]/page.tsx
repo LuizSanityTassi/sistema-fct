@@ -11,12 +11,12 @@ import { listarEventosDoAtivo, obterAtivo } from "@/lib/data/ti";
 import { formatarData, formatarDataHora, formatarMoeda } from "@/lib/formatos";
 import { linkDoAtivo, origemDoSistema, svgQr } from "@/lib/ti/qr";
 import { TIPO_ATIVO_LABEL, TIPOS_ATIVO, TIPOS_EVENTO_ATIVO, type TipoEventoAtivo } from "@/lib/ti/rotulos";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { alterarStatusAtivo, registrarEventoAtivo } from "../actions";
 import { BadgeAtivo } from "../badge-ativo";
 import { EventoForm } from "./evento-form";
 
 // hoje no horário de Brasília (UTC−3), em aaaa-mm-dd
-const hojeNoBrasil = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
 
 export async function generateMetadata({ params }: PageProps<"/ti/ativos/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -41,7 +41,7 @@ export default async function AtivoPage({ params, searchParams }: PageProps<"/ti
   const tipo = TIPOS_ATIVO.find((t) => t.codigo === a.tipo);
   const tituloChamado = encodeURIComponent(`${a.descricao}${a.patrimonio ? ` (patrimônio ${a.patrimonio})` : ""}: `);
   const [eventos, qr] = await Promise.all([listarEventosDoAtivo(a.id), origemDoSistema().then((o) => svgQr(linkDoAtivo(o, a.id)))]);
-  const hoje = hojeNoBrasil();
+  const hoje = hojeBrasil();
   const garantia = a.garantia_ate ? (a.garantia_ate < hoje ? `vencida em ${formatarData(a.garantia_ate)}` : `até ${formatarData(a.garantia_ate)}`) : null;
 
   return (

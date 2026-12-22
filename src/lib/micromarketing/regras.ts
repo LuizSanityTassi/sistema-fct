@@ -1,4 +1,5 @@
 // Micromarketing: etapas do funil, resultados de visita e contas de distância. Sem banco (tela, ações e testes).
+import { ehMes } from "@/lib/validacao/datas";
 
 export const ETAPAS = {
   prospectar: { rotulo: "A visitar", dica: "Achada, ainda sem visita.", tom: "neutro" },
@@ -56,5 +57,5 @@ export const LONGE_DA_EMPRESA_M = 300;
 
 /** "2026-12" → "2026-12-01"; vazio ou inválido = o mês de hoje. */
 export function lerMes(v: string | undefined, hoje: string) {
-  return v && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? `${v}-01` : `${hoje.slice(0, 7)}-01`;
+  return v && ehMes(v) ? `${v}-01` : `${hoje.slice(0, 7)}-01`;
 }

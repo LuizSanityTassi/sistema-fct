@@ -3,14 +3,12 @@
 import { createClient } from "@/lib/supabase/server";
 import { INICIO_SANGRIAS_NO_OMIE } from "@/lib/sangrias/envio-omie";
 import { ehSituacaoSangria, type SituacaoSangria } from "@/lib/sangrias/rotulos";
+import { ehData, hojeBrasil } from "@/lib/validacao/datas";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 export const TAMANHO_PAGINA_SANGRIAS = 50;
 
 export type FiltrosSangrias = { filial?: string; conta?: string; de: string; ate: string; situacao?: SituacaoSangria; pagina: number };
-
-const hojeBrasil = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
 export function lerFiltrosSangrias(sp: Record<string, string | string[] | undefined>): FiltrosSangrias {
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
@@ -20,8 +18,8 @@ export function lerFiltrosSangrias(sp: Record<string, string | string[] | undefi
     filial: UUID.test(s("filial")) ? s("filial") : undefined,
     conta: UUID.test(s("conta")) ? s("conta") : undefined,
     // padrão: do dia 1 do mês até hoje (pela data do depósito)
-    de: DATA.test(s("de")) ? s("de") : `${hoje.slice(0, 8)}01`,
-    ate: DATA.test(s("ate")) ? s("ate") : hoje,
+    de: ehData(s("de")) ? s("de") : `${hoje.slice(0, 8)}01`,
+    ate: ehData(s("ate")) ? s("ate") : hoje,
     situacao: ehSituacaoSangria(s("situacao")) ? (s("situacao") as SituacaoSangria) : undefined,
     pagina: Number.isFinite(pagina) && pagina > 0 ? pagina : 1,
   };

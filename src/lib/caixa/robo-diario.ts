@@ -8,6 +8,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PedidoCaixaTrier } from "@/lib/conciliacao/trier-robo";
 import { credenciaisTrierServico } from "@/lib/integracoes/segredos";
 import type { Database } from "@/lib/supabase/types";
+import { diasAtras, hojeBrasil, instanteBrasil } from "@/lib/validacao/datas";
 import { coletarDiferencas, filiaisDoTrier, type FilialCaixa } from "./coleta";
 
 type Cliente = SupabaseClient<Database>;
@@ -15,17 +16,15 @@ type Cliente = SupabaseClient<Database>;
 export const DIAS_RELER = 2;
 export const DIAS_ATRASADOS = 7;
 
-const diaBrasil = (agora: Date, diasAtras: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(agora.getTime() - diasAtras * 86_400_000));
-
 /** Pedidos (loja × dia) desta rodada, do dia mais recente para o mais antigo. */
 export async function pedidosDoRobo(admin: Cliente, filiais: FilialCaixa[], agora = new Date()): Promise<PedidoCaixaTrier[]> {
   // não volta para antes do primeiro dia já buscado (o módulo começou em 14/10/2026): sem quebra antiga surgindo do nada
   const { data: primeira } = await admin.from("caixa_coletas").select("dia").order("dia").limit(1).maybeSingle();
-  const dias = Array.from({ length: DIAS_ATRASADOS }, (_, i) => diaBrasil(agora, i + 1)).filter((d, i) => i < DIAS_RELER || (!!primeira && d >= primeira.dia));
+  const dias = Array.from({ length: DIAS_ATRASADOS }, (_, i) => diasAtras(i + 1, agora)).filter((d, i) => i < DIAS_RELER || (!!primeira && d >= primeira.dia));
   const { data, error } = await admin.from("caixa_coletas").select("dia, branch_id, status, coletado_em").gte("dia", dias[dias.length - 1]).lte("dia", dias[0]);
   if (error) throw new Error(error.message);
   const coleta = new Map((data ?? []).map((c) => [`${c.dia}|${c.branch_id}`, c]));
-  const inicioDeHoje = Date.parse(`${diaBrasil(agora, 0)}T00:00:00-03:00`);
+  const inicioDeHoje = Date.parse(instanteBrasil(hojeBrasil(agora)));
   return dias.flatMap((dia, i) =>
     filiais
       .filter((f) => {

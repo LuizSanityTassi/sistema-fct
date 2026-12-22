@@ -7,10 +7,10 @@ import { chaveMetaFilial, chaveMetaVendedor, ehTele, metasDoMes, mesmoDia, ultim
 import { ehUuid } from "@/lib/data/filiais";
 import { chaveMetaInd, ehIndicadorMeta, INDICADORES_META, metasIndicadoresDoMes, realizadoIndicadores, type IndicadorMeta } from "@/lib/data/metas-indicadores";
 import { createClient } from "@/lib/supabase/server";
+import { ehPrimeiroDiaDoMes } from "@/lib/validacao/datas";
 
 export type EstadoMetas = { erro?: string; ok?: string };
 
-const MES = /^\d{4}-\d{2}-01$/;
 const podeEditar = (papel: string) => papel === "admin" || papel === "financeiro";
 
 /** "12.345,67", "12345,67", "12345.67", "150.000" ou "R$ 1.000" → número; vazio → null; inválido → NaN. */
@@ -56,7 +56,7 @@ export async function salvarMetas(_prev: EstadoMetas, fd: FormData): Promise<Est
   const sessao = await getSessao();
   if (!podeEditar(sessao.papel)) return { erro: "Só o administrador e o financeiro cadastram metas." };
   const mes = String(fd.get("mes") ?? "");
-  if (!MES.test(mes)) return { erro: "Mês inválido." };
+  if (!ehPrimeiroDiaDoMes(mes)) return { erro: "Mês inválido." };
   const atuais = await metasDoMes(mes);
   const valores = new Map<string, number | null>();
   for (const [campo, bruto] of fd.entries()) {
@@ -81,7 +81,7 @@ export async function preencherMetas(_prev: EstadoMetas, fd: FormData): Promise<
   const sessao = await getSessao();
   if (!podeEditar(sessao.papel)) return { erro: "Só o administrador e o financeiro cadastram metas." };
   const mes = String(fd.get("mes") ?? "");
-  if (!MES.test(mes)) return { erro: "Mês inválido." };
+  if (!ehPrimeiroDiaDoMes(mes)) return { erro: "Mês inválido." };
   const secao = String(fd.get("secao") ?? "");
   const filial = String(fd.get("filial") ?? "");
   const pctTxt = String(fd.get("percentual") ?? "").replace(",", ".").trim();
@@ -123,7 +123,7 @@ export async function salvarMetasIndicadores(_prev: EstadoMetas, fd: FormData): 
   const sessao = await getSessao();
   if (!podeEditar(sessao.papel)) return { erro: "Só o administrador e o financeiro cadastram metas." };
   const mes = String(fd.get("mes") ?? "");
-  if (!MES.test(mes)) return { erro: "Mês inválido." };
+  if (!ehPrimeiroDiaDoMes(mes)) return { erro: "Mês inválido." };
   const atuais = await metasIndicadoresDoMes(mes);
   const salvar: { mes: string; escopo: string; branch_id: string | null; indicador: IndicadorMeta; valor: number; atualizado_em: string; atualizado_por: string }[] = [];
   const apagar: { escopo: string; indicador: IndicadorMeta }[] = [];
@@ -161,7 +161,7 @@ export async function preencherMetasIndicadores(_prev: EstadoMetas, fd: FormData
   const sessao = await getSessao();
   if (!podeEditar(sessao.papel)) return { erro: "Só o administrador e o financeiro cadastram metas." };
   const mes = String(fd.get("mes") ?? "");
-  if (!MES.test(mes)) return { erro: "Mês inválido." };
+  if (!ehPrimeiroDiaDoMes(mes)) return { erro: "Mês inválido." };
   const ini = mesmoDia(mes, 1);
   const [a, m] = ini.split("-").map(Number);
   const fim = `${ini.slice(0, 7)}-${String(ultimoDia(a, m)).padStart(2, "0")}`;

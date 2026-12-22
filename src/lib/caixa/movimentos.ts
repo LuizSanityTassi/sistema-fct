@@ -8,6 +8,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { buscarMovimentosCaixaTrier, type PedidoCaixaTrier } from "@/lib/conciliacao/trier-robo";
 import type { CredenciaisTrier } from "@/lib/integracoes/segredos";
 import type { Database, Json } from "@/lib/supabase/types";
+import { diasAtras } from "@/lib/validacao/datas";
 import { dataDoExcel } from "./diferencas";
 import { filiaisDoTrier, matrizDoXlsx } from "./coleta";
 
@@ -106,7 +107,6 @@ export function lerMovimentosCaixa(linhas: unknown[][]): MovimentoCaixa[] {
 /** É retirada de caixa para depósito? (saída com histórico de retirada) */
 export const ehRetirada = (m: { tipo: string; historico: string | null; historico_cod: number | null }) => m.tipo === "S" && (m.historico_cod === 2 || /RETIRADA/i.test(m.historico ?? ""));
 
-const diaBrasil = (diasAtras = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(Date.now() - diasAtras * 86_400_000));
 const dias = (de: string, ate: string) => {
   const out: string[] = [];
   for (let d = de; d <= ate; d = new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) out.push(d);
@@ -118,15 +118,15 @@ const dias = (de: string, ate: string) => {
  * assim que chega e devolve o resumo. Sem período: os últimos 3 dias (o de ontem e anteontem podem ter caixa fechando).
  */
 export async function coletarMovimentosCaixa(admin: Cliente, cred: CredenciaisTrier, o: { de?: string; ate?: string; refazer?: boolean; prazoMs?: number } = {}) {
-  const ate = o.ate ?? diaBrasil(1);
-  const de = o.de ?? diaBrasil(3);
+  const ate = o.ate ?? diasAtras(1);
+  const de = o.de ?? diasAtras(3);
   const filiais = await filiaisDoTrier(admin);
   const porNumero = new Map(filiais.map((f) => [f.filial, f]));
   const periodo = dias(de, ate);
   const { data: feitas } = await admin.from("caixa_movimentos_coletas").select("branch_id, dia, erro, coletado_em").gte("dia", de).lte("dia", ate).limit(20000);
   const ok = new Set((feitas ?? []).filter((f) => !f.erro).map((f) => `${f.branch_id}|${f.dia}`));
   // dia recente (até 2 dias atrás) sempre de novo: caixa aberto naquele dia pode ter fechado depois da última busca
-  const recente = diaBrasil(2);
+  const recente = diasAtras(2);
   const pedidos: PedidoCaixaTrier[] = [];
   for (const d of [...periodo].reverse()) for (const f of filiais) if (o.refazer || d >= recente || !ok.has(`${f.id}|${d}`)) pedidos.push({ dia: d, filial: f.filial });
   let gravados = 0;

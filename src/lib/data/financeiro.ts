@@ -13,6 +13,7 @@ import {
 } from "@/lib/financeiro/rotulos";
 import { competenciaValida } from "@/lib/rh/competencia";
 import { createClient } from "@/lib/supabase/server";
+import { ehData } from "@/lib/validacao/datas";
 
 export const TAMANHO_PAGINA = 50;
 /** O PostgREST devolve no máximo 1000 linhas por requisição; as views são lidas em lotes. */
@@ -129,8 +130,6 @@ export type FiltrosLancamentos = {
   pagina: number;
 };
 
-const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 export function lerFiltrosLancamentos(sp: Record<string, string | string[] | undefined>): FiltrosLancamentos {
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
   const pagina = Number.parseInt(s("pagina"), 10);
@@ -140,8 +139,8 @@ export function lerFiltrosLancamentos(sp: Record<string, string | string[] | und
   const origem = s("origem");
   return {
     competencia: competenciaValida(competencia) ? competencia : undefined,
-    de: DATA_RE.test(s("de")) ? s("de") : undefined,
-    ate: DATA_RE.test(s("ate")) ? s("ate") : undefined,
+    de: ehData(s("de")) ? s("de") : undefined,
+    ate: ehData(s("ate")) ? s("ate") : undefined,
     filial: ehUuid(s("filial")) ? s("filial") : undefined,
     grupo: ehGrupoFinanceiro(grupo) ? grupo : undefined,
     tipo: ehTipoFin(tipo) ? tipo : undefined,

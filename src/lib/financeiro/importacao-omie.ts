@@ -11,6 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import * as XLSX from "xlsx";
 import { registrarAuditoria } from "@/lib/auditoria";
 import type { Database } from "@/lib/supabase/types";
+import { ehData } from "@/lib/validacao/datas";
 import type { FinTipo } from "./rotulos";
 
 type Cliente = SupabaseClient<Database>;
@@ -268,7 +269,7 @@ export async function analisarImportacao(supabase: Cliente, itens: ItemImportado
       novasMap.set(k, n);
     }
     let situacao: ItemAnalisado["situacao"] = "novo";
-    if (!(it.valor > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(it.data)) situacao = "invalido";
+    if (!(it.valor > 0) || !ehData(it.data)) situacao = "invalido";
     else if (mesesTravados.has(it.data.slice(0, 7)) || (!admin && mesesFechados.has(it.data.slice(0, 7)))) situacao = "mes_fechado";
     else {
       const chave = `${it.branchId}|${it.tipo}|${chaveCat}|${it.valor}|${it.data}`;

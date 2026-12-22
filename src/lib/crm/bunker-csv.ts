@@ -4,6 +4,7 @@
 // Colunas: COD_USUARIO;COD_UNIVEND;NOM_FANTASI;COD_VENDEDOR;NOM_USUARIO;COD_EXTERNO;QTD_VENDA_CLIENTE_FUNCIONARIO;
 // VAL_VENDA_CLIENTE_FUNCIONARIO;QTD_VENDA_CLIENTE_INATIVO;VAL_VENDA_CLIENTE_INATIVO;VAL_VINCULADO;QTD_TOTAVULSA;
 // QTD_TOTFIDELIZ;QTD_TOTVENDAS;PCT_FIDELIZADO;VAL_TOTFIDELIZ;VAL_TOTVENDA;VAL_RESGATE;VAL_CREDITOGERADO
+import { ehData } from "@/lib/validacao/datas";
 
 export type LinhaCrm = {
   data: string;
@@ -72,7 +73,7 @@ function numero(v: string | undefined) {
 
 function dataIso(v: string) {
   const t = v.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+  if (ehData(t)) return t;
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
   return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : null;
 }

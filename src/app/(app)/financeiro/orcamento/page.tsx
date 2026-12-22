@@ -11,6 +11,7 @@ import { moedaFin } from "@/lib/financeiro/formatos";
 import { podeFecharMes } from "@/lib/financeiro/permissoes";
 import { formatarMoeda } from "@/lib/formatos";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
+import { ehMes, mesBrasil } from "@/lib/validacao/datas";
 import { CelulaEditavel } from "../caixa-contabil/celula-editavel";
 import { salvarOrcamento } from "./actions";
 
@@ -26,7 +27,7 @@ export default async function OrcamentoPage({ searchParams }: PageProps<"/financ
   const visao = sp.visao === "ano" ? "ano" : "mes";
   const [anos, competencias, dados] = await Promise.all([anosFinanceiro(), listarCompetenciasFinanceiro(), dadosOrcamento({ grupo: escopo.grupo }, escopo.ano)]);
   const mesesDoAno = [...new Set([...competencias.filter((c) => c.startsWith(escopo.ano)), ...dados.meses])].sort().reverse();
-  const mes = typeof sp.mes === "string" && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : (mesesDoAno[0] ?? `${escopo.ano}-${String(new Date().getMonth() + 1).padStart(2, "0")}`);
+  const mes = typeof sp.mes === "string" && ehMes(sp.mes) ? sp.mes : (mesesDoAno[0] ?? `${escopo.ano}-${mesBrasil().slice(5)}`);
   const podeEditar = podeFecharMes(sessao.papel);
   const base = { grupo: escopo.grupo };
   const mesesAno = Array.from({ length: 12 }, (_, i) => `${escopo.ano}-${String(i + 1).padStart(2, "0")}`);

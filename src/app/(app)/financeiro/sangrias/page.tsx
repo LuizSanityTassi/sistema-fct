@@ -12,6 +12,7 @@ import { contarSangriasParaOmie, lerFiltrosSangrias, listarSangrias, opcoesDeCad
 import { formatarData, formatarMoeda } from "@/lib/formatos";
 import { ehSituacaoSangria, SITUACOES_SANGRIA, situacaoNoOmie, TOM_SANGRIA, type SituacaoSangria } from "@/lib/sangrias/rotulos";
 import { createClient } from "@/lib/supabase/server";
+import { diasAtras } from "@/lib/validacao/datas";
 import { conferirSangrias, enviarPendentesAoOmie } from "../../sangrias/actions";
 import { EnviarPendentes } from "./[id]/acoes-omie";
 import { ConferenciaLista } from "./conferencia-lista";
@@ -19,8 +20,6 @@ import { ConferenciaLista } from "./conferencia-lista";
 export const metadata = { title: "Conferência de sangrias" };
 // conferir em lote já lança no Omie, uma a uma
 export const maxDuration = 300;
-
-const diasAtras = (n: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(Date.now() - n * 86_400_000));
 
 /** Conferência das sangrias (financeiro): separada do lançamento, que a loja faz em Operação → Sangrias. */
 export default async function ConferenciaSangriasPage({ searchParams }: PageProps<"/financeiro/sangrias">) {

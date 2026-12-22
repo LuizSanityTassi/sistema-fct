@@ -1,7 +1,7 @@
 import { resumoAso } from "@/lib/data/documentos";
-import { hojeIso } from "@/lib/formatos";
 import { competenciaAtual } from "@/lib/rh/competencia";
 import { createClient } from "@/lib/supabase/server";
+import { hojeBrasil } from "@/lib/validacao/datas";
 
 function somarDias(iso: string, dias: number) {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -15,7 +15,7 @@ function somarDias(iso: string, dias: number) {
  */
 export async function carregarDashboard(opcoes: { incluirFolha: boolean }) {
   const supabase = await createClient();
-  const hoje = hojeIso();
+  const hoje = hojeBrasil();
   const competencia = competenciaAtual();
 
   const [funcionarios, unidades, chamados, aso, asoVencendo, chamadosUrgentes, porRegional, folha] = await Promise.all([

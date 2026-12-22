@@ -5,6 +5,7 @@ import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { importarDre, previaDre, type PreviaDre } from "@/lib/financeiro/dre-contabil-importar";
 import { createClient } from "@/lib/supabase/server";
+import { ehMes } from "@/lib/validacao/datas";
 
 export type ResultadoDre = { empresa: string; meses: string[]; filiais: number; valores: number };
 export type EstadoDre = { erro?: string; previa?: PreviaDre; resultado?: ResultadoDre; nomeArquivo?: string };
@@ -34,8 +35,6 @@ export async function conferirPlanilhaDre(_prev: EstadoDre, fd: FormData): Promi
   }
 }
 
-const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
-
 /**
  * Passo 2: grava. modo "mes" (padrão da aba Importar novo mês) = só o mês escolhido; modo "todos" = todos os meses do
  * arquivo. Os meses gravados substituem os mesmos meses já importados daquela empresa.
@@ -47,7 +46,7 @@ export async function importarPlanilhaDre(_prev: EstadoDre, fd: FormData): Promi
   if ("erro" in envio) return { erro: envio.erro };
   const todos = fd.get("modo") === "todos";
   const mes = typeof fd.get("mes") === "string" ? String(fd.get("mes")) : "";
-  if (!todos && !MES.test(mes)) return { erro: "Escolha o mês a importar." };
+  if (!todos && !ehMes(mes)) return { erro: "Escolha o mês a importar." };
   const supabase = await createClient();
   try {
     const r = await importarDre(supabase, envio.buf, envio.nome, todos ? undefined : [mes]);

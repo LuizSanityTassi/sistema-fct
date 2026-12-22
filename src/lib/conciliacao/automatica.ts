@@ -6,6 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { montarMapaFiliais } from "@/lib/data/conciliacao";
 import type { CredenciaisTrier } from "@/lib/integracoes/segredos";
 import type { Database, Json } from "@/lib/supabase/types";
+import { diaBrasil } from "@/lib/validacao/datas";
 import { FAIXAS_PADRAO } from "./rotulos";
 import { executarConciliacao, guardarArquivo } from "./servico";
 import { buscarRelatorioTrier, CONFIG_TRIER_PADRAO, statusTrier, TrierErro, type ConfigTrier, type PassoTrier0010 } from "./trier-robo";
@@ -40,7 +41,6 @@ export type ResultadoAutomatica = {
   ms: number;
 };
 
-const diaBrasil = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
 const horaBrasil = (d: Date) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(d);
 const mensagem = (e: unknown) => (e instanceof Error ? e.message : String(e));
 

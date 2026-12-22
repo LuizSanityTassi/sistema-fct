@@ -17,6 +17,7 @@ import {
   type TotaisPeriodo,
 } from "@/lib/ponto/calculo";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, ehMes } from "@/lib/validacao/datas";
 
 // Leitura do ponto. O que cada um enxerga é decidido pelo RLS (funcionário: o próprio; gerente: a filial;
 // coordenador: a regional; RH e admin: tudo). As contas ficam em lib/ponto/calculo.ts.
@@ -587,19 +588,17 @@ export async function contarJustificativasPendentes(sessao: Sessao) {
 }
 
 // ------------------------------------------------------------------------------------------------ filtros comuns
-const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
-const MES_RE = /^\d{4}-\d{2}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function lerUuid(v: unknown) {
   return typeof v === "string" && UUID_RE.test(v) ? v : undefined;
 }
 export function lerData(v: unknown) {
-  return typeof v === "string" && DATA_RE.test(v) ? v : undefined;
+  return typeof v === "string" && ehData(v) ? v : undefined;
 }
 /** "2026-10" (padrão: mês atual). */
 export function lerMes(v: unknown, agora = new Date()) {
-  return typeof v === "string" && MES_RE.test(v) ? v : hojeLocal(agora).slice(0, 7);
+  return typeof v === "string" && ehMes(v) ? v : hojeLocal(agora).slice(0, 7);
 }
 
 /** Período do mês, cortado em hoje quando é o mês corrente (dias futuros não entram). */

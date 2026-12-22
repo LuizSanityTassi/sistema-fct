@@ -6,6 +6,7 @@ import { amostraMovimentosCaixaTrier, type VariacaoMovimentos } from "@/lib/conc
 import { credenciaisTrierServico } from "@/lib/integracoes/segredos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/types";
+import { ehData } from "@/lib/validacao/datas";
 
 // Retiradas de caixa reais do Trier ("Movimentos Caixa Balcão", Rel_0047), filial por filial, dia de abertura por dia.
 // Chamam: a Vercel (vercel.json, CRON_SECRET) e o banco (pg_net, mesmo token das vendas de hoje). Sem parâmetros: os
@@ -15,7 +16,6 @@ import type { Json } from "@/lib/supabase/types";
 export const maxDuration = 300;
 const semCache = { "Cache-Control": "no-store" };
 const igual = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function GET(req: Request) {
   const admin = createAdminClient();
@@ -34,7 +34,7 @@ export async function GET(req: Request) {
   if (u.searchParams.get("amostra") === "1") {
     const dia = u.searchParams.get("dia") ?? "";
     const filial = Number(u.searchParams.get("filial") ?? "");
-    if (!DATA.test(dia) || !Number.isInteger(filial) || filial <= 0) return NextResponse.json({ erro: "Use ?amostra=1&dia=aaaa-mm-dd&filial=N." }, { status: 400, headers: semCache });
+    if (!ehData(dia) || !Number.isInteger(filial) || filial <= 0) return NextResponse.json({ erro: "Use ?amostra=1&dia=aaaa-mm-dd&filial=N." }, { status: 400, headers: semCache });
     // variações em JSON (?v=[{"rotulo":"…","ajustes":{…},"antes":"…"}]), para testar a tela sem publicar de novo
     let variacoes: VariacaoMovimentos[] = [];
     try {
@@ -74,7 +74,7 @@ export async function GET(req: Request) {
 
   const de = u.searchParams.get("de") ?? undefined;
   const ate = u.searchParams.get("ate") ?? undefined;
-  if ((de && !DATA.test(de)) || (ate && !DATA.test(ate))) return NextResponse.json({ erro: "Datas em aaaa-mm-dd." }, { status: 400, headers: semCache });
+  if ((de && !ehData(de)) || (ate && !ehData(ate))) return NextResponse.json({ erro: "Datas em aaaa-mm-dd." }, { status: 400, headers: semCache });
   const refazer = u.searchParams.get("refazer") === "1";
   after(async () => {
     try {

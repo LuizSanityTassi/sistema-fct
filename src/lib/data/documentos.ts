@@ -1,7 +1,7 @@
 import { ehUuid } from "@/lib/data/filiais";
-import { hojeIso } from "@/lib/formatos";
 import type { CategoriaDocumento, TipoAso } from "@/lib/rh/rotulos";
 import { createClient } from "@/lib/supabase/server";
+import { hojeBrasil } from "@/lib/validacao/datas";
 
 export const TAMANHO_PAGINA = 25;
 
@@ -198,7 +198,7 @@ function somarDias(iso: string, dias: number) {
 export async function listarAsos(f: FiltrosAso) {
   const supabase = await createClient();
   const de = (f.pagina - 1) * TAMANHO_PAGINA;
-  const hoje = hojeIso();
+  const hoje = hojeBrasil();
   let consulta = supabase
     .from("employee_aso")
     .select(
@@ -227,7 +227,7 @@ export async function listarAsos(f: FiltrosAso) {
 /** Painel do ASO: vencidos, vencendo em 30 dias, válidos e funcionários ativos sem nenhum ASO. */
 export async function resumoAso() {
   const supabase = await createClient();
-  const hoje = hojeIso();
+  const hoje = hojeBrasil();
   const limite = somarDias(hoje, 30);
   const [{ data: asos, error: e1 }, { data: ativos, error: e2 }] = await Promise.all([
     supabase.from("employee_aso").select("employee_id, data_validade, employees!inner(status)").eq("ativo", true).neq("employees.status", "desligado"),

@@ -5,10 +5,10 @@ import { getSessao } from "@/lib/auth/session";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { podeTravarContabil } from "@/lib/data/contabil-trava";
 import { createClient } from "@/lib/supabase/server";
+import { ehMes } from "@/lib/validacao/datas";
 
 export type EstadoTrava = { erro?: string; ok?: string };
 
-const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 const rotulo = (m: string) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
 
 function atualizarTelas() {
@@ -22,7 +22,7 @@ export async function travarMesContabil(_prev: EstadoTrava, fd: FormData): Promi
   const sessao = await getSessao();
   if (!podeTravarContabil(sessao.papel)) return { erro: "Só o contador e o administrador travam o mês." };
   const mes = String(fd.get("mes") ?? "").trim();
-  if (!MES.test(mes)) return { erro: "Escolha o mês." };
+  if (!ehMes(mes)) return { erro: "Escolha o mês." };
   const supabase = await createClient();
   const { error } = await supabase.from("contabil_meses_travados").insert({ competencia: `${mes}-01`, travado_por: sessao.id, travado_por_nome: sessao.nome });
   if (error) return { erro: error.code === "23505" ? `${rotulo(mes)} já estava travado.` : `Não travou: ${error.message}` };
@@ -36,7 +36,7 @@ export async function liberarMesContabil(fd: FormData) {
   const sessao = await getSessao();
   if (!podeTravarContabil(sessao.papel)) return;
   const mes = String(fd.get("mes") ?? "").trim();
-  if (!MES.test(mes)) return;
+  if (!ehMes(mes)) return;
   const supabase = await createClient();
   const { data, error } = await supabase.from("contabil_meses_travados").delete().eq("competencia", `${mes}-01`).select("competencia, travado_por_nome, travado_em");
   if (error) throw new Error(`Não liberou: ${error.message}`);

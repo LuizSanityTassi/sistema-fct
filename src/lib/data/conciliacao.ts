@@ -15,6 +15,7 @@ import {
 } from "@/lib/conciliacao/rotulos";
 import { CONCILIACOES_DESDE, INICIO_OPERACAO, vencimentoMinimoPendencias } from "@/lib/operacao";
 import { createClient } from "@/lib/supabase/server";
+import { ehData } from "@/lib/validacao/datas";
 
 export const TAMANHO_PAGINA_ITENS = 100;
 /** Igual ao máximo que as ações em lote da central aplicam de uma vez. */
@@ -225,7 +226,7 @@ export const obterConciliacao = cache(async (id: string) => {
 });
 
 /** Data (aaaa-mm-dd) vinda do endereço; o resto é ignorado. */
-const diaDoParametro = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+const diaDoParametro = (v: string) => (ehData(v) ? v : undefined);
 
 export type FiltrosItens = { grupo: GrupoItem | "descontos" | "enviados"; q?: string; filial?: number; categoria?: string; anomalias?: boolean; vencDe?: string; vencAte?: string; pagina: number };
 

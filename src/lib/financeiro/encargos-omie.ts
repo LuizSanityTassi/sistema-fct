@@ -13,6 +13,7 @@ import { registrarAuditoria } from "@/lib/auditoria";
 import { baixasPagarDoDia, departamentosDoTitulo, EMPRESAS_OMIE, listarDepartamentosOmie, OmieErro, type BaixaPagarOmie, type Chaves, type EmpresaOmie } from "@/lib/conciliacao/omie-api";
 import { chavesOmieServico } from "@/lib/integracoes/segredos";
 import type { Database } from "@/lib/supabase/types";
+import { instanteBrasil } from "@/lib/validacao/datas";
 import { br, diaBrasil, DIAS_RELIDOS, resolvedorFilial, somarDias, TempoEsgotado } from "./caixa-omie";
 import { CATEGORIA_ENCARGO, idBaixa, montarEncargos, TIPOS_ENCARGO, valoresDa, type Cadastros, type Departamentos, type TipoEncargo } from "./encargos-omie-regras";
 
@@ -72,7 +73,7 @@ export async function diasPendentesEncargos(admin: Cliente, agora = new Date()) 
     for (const d of data ?? []) feitos.set(`${d.empresa}|${d.data}`, d.coletado_em);
     if ((data?.length ?? 0) < 1000) break;
   }
-  const inicioHoje = new Date(`${diaBrasil(agora)}T03:00:00Z`).toISOString();
+  const inicioHoje = instanteBrasil(diaBrasil(agora));
   const out: { empresa: EmpresaOmie; data: string }[] = [];
   for (let d = ontem; d >= INICIO_ENCARGOS_OMIE; d = somarDias(d, -1)) {
     const recente = d > somarDias(ontem, -DIAS_RELIDOS);

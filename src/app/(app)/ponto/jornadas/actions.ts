@@ -7,8 +7,7 @@ import { administraPonto, lerUuid } from "@/lib/data/ponto";
 import { minutosPrevistos } from "@/lib/ponto/calculo";
 import { lerHorario, mensagemBanco, texto, type EstadoPonto } from "@/lib/ponto/form";
 import { createClient } from "@/lib/supabase/server";
-
-const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
+import { ehData } from "@/lib/validacao/datas";
 
 /** Cria ou altera um modelo de jornada com os dias. Só admin e RH. */
 export async function salvarJornada(id: string | null, _prev: EstadoPonto, fd: FormData): Promise<EstadoPonto> {
@@ -31,7 +30,7 @@ export async function salvarJornada(id: string | null, _prev: EstadoPonto, fd: F
     cicloDias = Number(texto(fd, "ciclo_dias"));
     if (!Number.isInteger(cicloDias) || cicloDias < 1 || cicloDias > 62) erros.ciclo_dias = "De 1 a 62 dias.";
     dataBase = texto(fd, "data_base") ?? null;
-    if (!dataBase || !DATA_RE.test(dataBase)) erros.data_base = "Informe o 1º dia do ciclo.";
+    if (!dataBase || !ehData(dataBase)) erros.data_base = "Informe o 1º dia do ciclo.";
   }
   const qtd = tipo === "semanal" ? 7 : Math.max(0, Math.min(62, cicloDias ?? 0));
   const dias = [];
@@ -86,7 +85,7 @@ export async function salvarConfigFilial(_prev: EstadoPonto, fd: FormData): Prom
   if (!branch) return { erro: "Filial inválida." };
   const jornada = lerUuid(texto(fd, "jornada_padrao_id")) ?? null;
   const inicio = texto(fd, "inicio_controle");
-  if (jornada && (!inicio || !DATA_RE.test(inicio))) return { erro: "Informe a partir de quando a jornada padrão vale." };
+  if (jornada && (!inicio || !ehData(inicio))) return { erro: "Informe a partir de quando a jornada padrão vale." };
   const supabase = await createClient();
   const { error } = await supabase.from("ponto_config_filial").upsert({
     branch_id: branch,
@@ -108,7 +107,7 @@ export async function salvarFeriado(_prev: EstadoPonto, fd: FormData): Promise<E
   const data = texto(fd, "data");
   const nome = texto(fd, "nome") ?? "";
   const erros: Record<string, string> = {};
-  if (!data || !DATA_RE.test(data)) erros.data = "Informe a data.";
+  if (!data || !ehData(data)) erros.data = "Informe a data.";
   if (nome.length < 2 || nome.length > 80) erros.nome = "Informe o nome do feriado.";
   if (Object.keys(erros).length) return { erro: "Confira os campos destacados.", erros };
   const branch = lerUuid(texto(fd, "branch_id")) ?? null;

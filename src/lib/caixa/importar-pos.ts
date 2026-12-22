@@ -8,13 +8,13 @@ import type { Database } from "@/lib/supabase/types";
 import { empresaDasFiliais } from "@/lib/data/filiais";
 import { competenciaDaQuebra, competenciaQuebraAtual } from "@/lib/rh/competencia";
 import { semQuebraDeCaixa } from "@/lib/rh/lancamentos";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { chaveDaVenda, lerPlanilhaPos, type LinhaPrevia, type PreviaPos, type SituacaoPos } from "./planilha-pos";
 
 export { ROTULO_SITUACAO_POS, type LinhaPrevia, type PreviaPos, type SituacaoPos } from "./planilha-pos";
 import { sugerirFuncionario } from "./vinculo";
 
 type Cliente = SupabaseClient<Database>;
-
 
 /** Competência sugerida: a do corte da planilha, no ciclo 21 a 20 (21/08 a 20/09 → setembro). */
 export const competenciaDoCorte = (corte: string | null) => (corte ? competenciaDaQuebra(corte) : competenciaQuebraAtual());
@@ -26,7 +26,7 @@ function lerArquivo(buf: Buffer, ano: number) {
 }
 
 export async function previaPos(supabase: Cliente, buf: Buffer, competenciaPedida?: string): Promise<PreviaPos> {
-  const planilha = lerArquivo(buf, competenciaPedida ? Number(competenciaPedida.slice(0, 4)) : new Date().getFullYear());
+  const planilha = lerArquivo(buf, competenciaPedida ? Number(competenciaPedida.slice(0, 4)) : Number(hojeBrasil().slice(0, 4)));
   const competencia = competenciaPedida ?? competenciaDoCorte(planilha.corte);
   const codigos = [...new Set(planilha.linhas.map((l) => l.vendedor).filter((v): v is number => v !== null))];
   const chaves = planilha.linhas.map(chaveDaVenda);

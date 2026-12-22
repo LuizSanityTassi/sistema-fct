@@ -8,6 +8,7 @@ import { ehUuid } from "@/lib/data/filiais";
 import { ehAndamento, ehTipoDocumento } from "@/lib/filiais/documentos";
 import { BUCKET_DOCUMENTOS, nomeSeguro, validarArquivo } from "@/lib/rh/arquivos";
 import { createClient } from "@/lib/supabase/server";
+import { ehData } from "@/lib/validacao/datas";
 
 export type EstadoDocumento = { erro?: string; erros?: Record<string, string> };
 
@@ -18,7 +19,7 @@ const texto = (fd: FormData, nome: string, max: number) => {
 };
 const data = (fd: FormData, nome: string) => {
   const t = texto(fd, nome, 10);
-  return t && /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : null;
+  return t && ehData(t) ? t : null;
 };
 
 /** Cadastra ou atualiza um documento da filial (um por tipo). Só administrador (a RLS também barra). */

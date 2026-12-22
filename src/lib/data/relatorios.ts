@@ -1,11 +1,11 @@
 import type { Sessao } from "@/lib/auth/session";
 import { CATEGORIA_CHAMADO_LABEL, type CategoriaChamado } from "@/lib/chamados/rotulos";
 import { ehUuid } from "@/lib/data/filiais";
-import { hojeIso } from "@/lib/formatos";
 import { competenciaAtual, competenciaValida } from "@/lib/rh/competencia";
 import { ASO_TIPO_LABEL, situacaoAso, STATUS_LABEL } from "@/lib/rh/rotulos";
 import type { Linha, Relatorio } from "@/lib/relatorios/csv";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, hojeBrasil } from "@/lib/validacao/datas";
 
 export const TIPOS_RELATORIO = {
   funcionarios: "Quadro de funcionários",
@@ -28,8 +28,6 @@ export type FiltrosRelatorio = {
   competencia: string;
 };
 
-const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 function somarDias(iso: string, dias: number) {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + dias);
@@ -38,14 +36,14 @@ function somarDias(iso: string, dias: number) {
 
 export function lerFiltrosRelatorio(sp: Record<string, string | string[] | undefined>): FiltrosRelatorio {
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
-  const hoje = hojeIso();
+  const hoje = hojeBrasil();
   const competencia = s("competencia");
   return {
     tipo: tipoRelatorioValido(s("tipo")) ? (s("tipo") as TipoRelatorio) : "funcionarios",
     filial: ehUuid(s("filial")) ? s("filial") : undefined,
     situacao: s("situacao") || undefined,
-    de: DATA_RE.test(s("de")) ? s("de") : somarDias(hoje, -30),
-    ate: DATA_RE.test(s("ate")) ? s("ate") : hoje,
+    de: ehData(s("de")) ? s("de") : somarDias(hoje, -30),
+    ate: ehData(s("ate")) ? s("ate") : hoje,
     competencia: competenciaValida(competencia) ? competencia : competenciaAtual(),
   };
 }

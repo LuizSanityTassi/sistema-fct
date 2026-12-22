@@ -1,6 +1,7 @@
 // Motor da escala 5x2: distribui as folgas da equipe nos dias permitidos, monta os turnos de cada dia, mede a cobertura
 // por faixa de uma hora (farmacêutico presente em todo o horário da loja) e audita jornada, intervalo e descanso.
 // Funções puras (sem banco): rodam no servidor e no navegador.
+import { ehData } from "@/lib/validacao/datas";
 
 export const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sab"] as const;
 export type Dia = (typeof DIAS)[number];
@@ -181,7 +182,6 @@ const isoUTC = (d: Date) => d.toISOString().slice(0, 10);
 /** 1º dia do período da competência (dia 21 do mês anterior). */
 export const inicioFolha = (ano: number, mes: number) => isoUTC(new Date(Date.UTC(ano, mes - 2, 21)));
 
-const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 /** O mesmo dia do mês seguinte (31/01 → 28/02): o período escolhido termina antes dele, para o dia do mês não se repetir. */
 const mesmoDiaMesSeguinte = (iso: string) => {
   const [a, m, d] = iso.split("-").map(Number);
@@ -196,8 +196,8 @@ export const diasEntre = (inicio: string, fim: string) => Math.round((Date.parse
 export const MIN_DIAS_PERIODO = 7;
 /** Erro do período escolhido pelo RH (de … até …), ou null se serve. */
 export function erroPeriodoLivre(inicio: string, fim: string): string | null {
-  if (!DATA_ISO.test(inicio) || Number.isNaN(Date.parse(`${inicio}T00:00:00Z`))) return "Escolha o primeiro dia.";
-  if (!DATA_ISO.test(fim) || Number.isNaN(Date.parse(`${fim}T00:00:00Z`))) return "Escolha o último dia.";
+  if (!ehData(inicio)) return "Escolha o primeiro dia.";
+  if (!ehData(fim)) return "Escolha o último dia.";
   const ano = Number(inicio.slice(0, 4));
   if (ano < 2024 || ano > 2035) return "Escolha um período entre 2024 e 2035.";
   if (fim < inicio) return "O último dia não pode ser antes do primeiro.";

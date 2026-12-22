@@ -4,6 +4,7 @@ import { listarCategorias, listarCompetenciasFinanceiro, listarUnidadesFinanceir
 import { CAMPOS_SALDO, montarDre, type CategoriaDre, type Dre, type EstruturaDre } from "@/lib/financeiro/dre";
 import { ehGrupoFinanceiro, GRUPOS_FINANCEIROS, type FinTipo } from "@/lib/financeiro/rotulos";
 import { createClient } from "@/lib/supabase/server";
+import { ehMes, hojeBrasil } from "@/lib/validacao/datas";
 
 export const GRUPOS_ESCOPO = ["TODOS", "VARELA", "ITAJAÍ", "NAZÁRIO", "BLUMENAU", "TELEVENDAS"] as const;
 /** Visões somadas por empresa (só leitura no caixa contábil: o ajuste é feito no grupo ou na filial). */
@@ -13,8 +14,8 @@ export type Escopo = { grupo: string; filial?: string; grupos?: readonly string[
 export function lerEscopo(sp: Record<string, string | string[] | undefined>): Escopo & { ano: string; de?: string } {
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
   const grupo = s("grupo");
-  const ano = /^\d{4}$/.test(s("ano")) ? s("ano") : String(new Date().getFullYear());
-  const de = /^\d{4}-\d{2}$/.test(s("de")) ? s("de") : undefined;
+  const ano = /^\d{4}$/.test(s("ano")) ? s("ano") : hojeBrasil().slice(0, 4);
+  const de = ehMes(s("de")) ? s("de") : undefined;
   const filial = ehUuid(s("filial")) ? s("filial") : undefined;
   if (GRUPOS_JUNTOS[grupo]) return { grupo, grupos: GRUPOS_JUNTOS[grupo], filial, ano, de };
   return { grupo: ehGrupoFinanceiro(grupo) || grupo === "TELEVENDAS" ? grupo : "TODOS", filial, ano, de };
@@ -55,7 +56,7 @@ export const estruturaDre = cache(async (): Promise<EstruturaDre[]> => {
 export async function anosFinanceiro() {
   const comps = await listarCompetenciasFinanceiro();
   const anos = [...new Set(comps.map((c) => c.slice(0, 4)))];
-  const atual = String(new Date().getFullYear());
+  const atual = hojeBrasil().slice(0, 4);
   if (!anos.includes(atual)) anos.push(atual);
   return anos.sort().reverse();
 }

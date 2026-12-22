@@ -6,12 +6,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { filialDoBunker, type LinhaCrm } from "@/lib/crm/bunker-csv";
 import type { Database, Json } from "@/lib/supabase/types";
+import { ehData } from "@/lib/validacao/datas";
 
 type Cliente = SupabaseClient<Database>;
 
 const URL_API = "https://soap.bunker.mk/api/ConsultaVendasLote.php";
 const POR_PAGINA = 100; // o máximo que a API aceita
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 
 type Numero = number | string | null | undefined;
 type ItemApi = {
@@ -172,7 +172,7 @@ export type VendedorBunker = { codigo: string; nome: string };
  * com os itens (crm_cesta_gravar) e os produtos que apareceram.
  */
 export async function crmDoDiaPelaApi(chave: string, dia: string, vendedores: Map<number, VendedorBunker>, cesta = false) {
-  if (!DATA.test(dia)) throw new Error("Dia inválido.");
+  if (!ehData(dia)) throw new Error("Dia inválido.");
   const porChave = new Map<string, LinhaCrm>();
   const vendasCesta: VendaCesta[] = [];
   const produtos = new Map<number, ProdutoCesta>();

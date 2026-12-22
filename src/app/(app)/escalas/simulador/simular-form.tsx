@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { DIAS, MIN_DIAS_PERIODO, ROTULO_DIA, competenciaDoFim, fimMaximo, limiteSemanal } from "@/lib/escalas/motor";
 import { Input } from "@/components/ui/input";
 import { DIAS_SEMANA_ORDEM } from "@/lib/escalas/resumo";
+import { ehData } from "@/lib/validacao/datas";
 import { gerarSimulacao } from "../actions";
 
 type FilialOpcao = {
@@ -34,7 +35,7 @@ export function SimularForm({ filiais, filialInicial, deInicial, ateInicial }: {
   const [ate, setAte] = React.useState(ateInicial);
   // sem folgas: o 5x2 sai com horário em todos os dias abertos e a loja marca as folgas no calendário
   const [semFolgas, setSemFolgas] = React.useState(false);
-  const dataOk = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const dataOk = (v: string) => ehData(v);
   const maxAte = dataOk(de) ? fimMaximo(de) : undefined;
   const { ano, mes } = competenciaDoFim(dataOk(ate) ? ate : ateInicial);
   const limite = limiteSemanal(ano, mes);

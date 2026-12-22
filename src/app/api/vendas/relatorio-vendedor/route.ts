@@ -7,6 +7,7 @@ import { gerarRelatorioAvulsoTrier, type PassoAntesTrier } from "@/lib/conciliac
 import { credenciaisTrier } from "@/lib/integracoes/segredos";
 import type { Json } from "@/lib/supabase/types";
 import { createClient } from "@/lib/supabase/server";
+import { ehData } from "@/lib/validacao/datas";
 
 // Relatório avulso do Trier, só para o administrador: Relatórios > Vendas > Vendas por Vendedor (Rel_0028) de um
 // vendedor, com ou sem filtro de laboratório (fabricante), agrupado por filial — "laboratorio" = totais por vendedor e
@@ -17,8 +18,8 @@ export const maxDuration = 300;
 const PEDIDO = z.object({
   vendedor: z.object({ codigo: z.number().int().positive(), nome: z.string().min(1).max(60) }),
   laboratorios: z.array(z.object({ codigo: z.number().int().positive(), nome: z.string().min(1).max(60) })).max(20).default([]),
-  de: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  ate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  de: z.string().refine(ehData),
+  ate: z.string().refine(ehData),
   tipo: z.enum(["laboratorio", "produtos"]),
 });
 

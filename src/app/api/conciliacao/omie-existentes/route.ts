@@ -4,13 +4,13 @@ import { getSessao } from "@/lib/auth/session";
 import { chavesOmie, listarContasPorStatus, listarTitulosDetalhados, listarTitulosOmie } from "@/lib/conciliacao/omie-api";
 import { podeConciliar } from "@/lib/conciliacao/permissoes";
 import { createClient } from "@/lib/supabase/server";
+import { ehData } from "@/lib/validacao/datas";
 
 // Uma página dos títulos a pagar que já estão na Omie, por vencimento. A tela consulta antes de lançar: o que já está lá
 // não é enviado de novo (a Omie recusa alterar conta paga ou de período contábil fechado e bloqueia a API se errar muito).
 export const maxDuration = 60;
 
-const DIA = /^\d{4}-\d{2}-\d{2}$/;
-const PEDIDO = z.object({ empresa: z.enum(["nazario", "varela"]), de: z.string().regex(DIA), ate: z.string().regex(DIA), pagina: z.number().int().min(1), detalhe: z.boolean().optional(), status: z.enum(["AVENCER", "VENCEHOJE"]).optional() });
+const PEDIDO = z.object({ empresa: z.enum(["nazario", "varela"]), de: z.string().refine(ehData), ate: z.string().refine(ehData), pagina: z.number().int().min(1), detalhe: z.boolean().optional(), status: z.enum(["AVENCER", "VENCEHOJE"]).optional() });
 const br = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 export async function POST(req: Request) {

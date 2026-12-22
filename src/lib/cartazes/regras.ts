@@ -10,6 +10,7 @@
 // - arts. 23 e 24: sem receita, a advertência "(NOME) É UM MEDICAMENTO. SEU USO PODE TRAZER RISCOS…" (ou a do anexo
 //   III para a substância) com no mínimo 35% do tamanho da maior letra da peça;
 // - art. 11, §4º: preço promocional junto com o preço integral; arts. 5º, 8º, 9º, 10 e 26: expressões proibidas.
+import { hojeBrasil } from "@/lib/validacao/datas";
 
 export const FORMATOS = {
   a4: { rotulo: "Cartaz A4", dica: "1 por folha A4", porFolha: 1 },
@@ -305,4 +306,4 @@ export function dataBr(iso: string) {
   return `${d}/${m}/${y}`;
 }
 export const textoValidade = (validade: string) => (dataBr(validade) ? `Oferta válida até ${dataBr(validade)} ou enquanto durarem os estoques.` : "");
-export const hojeIsoLocal = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const hojeIsoLocal = (d = new Date()) => hojeBrasil(d);

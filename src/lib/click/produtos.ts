@@ -5,6 +5,7 @@
 // Vai loja por loja e anota em click_produtos_status: se o tempo acabar, a próxima rodada continua de onde parou.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/supabase/types";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { consultarClick, dataDoClick, entrarClick, mesDoClick, numClick, tokenDoPainel, type CredenciaisClick, type LinhaClick, type TokenPainel } from "./api";
 
 type Cliente = SupabaseClient<Database>;
@@ -16,7 +17,6 @@ export const TOP_VENDIDOS_LOJA = 200;
 export const MARGEM_SUSPEITA = 0.9;
 const PARALELO = 3;
 
-const hojeBrasil = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const mesAnterior = (mes: string) => {
   const t = Number(mes.slice(0, 4)) * 12 + Number(mes.slice(5, 7)) - 2;
   return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}-01`;

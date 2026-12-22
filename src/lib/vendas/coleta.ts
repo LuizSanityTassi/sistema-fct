@@ -9,6 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { buscarVendasTrier, RELATORIOS_VENDAS, type PedidoVendasTrier, type RelatorioVendas } from "@/lib/conciliacao/trier-robo";
 import type { CredenciaisTrier } from "@/lib/integracoes/segredos";
 import type { Database } from "@/lib/supabase/types";
+import { diasAtras } from "@/lib/validacao/datas";
 import { lerColetaAnotando, mapaFiliaisTrier } from "./leitura";
 
 type Cliente = SupabaseClient<Database>;
@@ -60,7 +61,7 @@ export async function coletarVendas(client: Cliente, cred: CredenciaisTrier, ped
   return { ok, vazios, erros, restantes: r.restantes, ms: r.ms };
 }
 
-const diaBrasil = (agora: Date, diasAtras: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(agora.getTime() - diasAtras * 86_400_000));
+const diaBrasil = (agora: Date, dias: number) => diasAtras(dias, agora);
 export const ontemNoBrasil = (agora = new Date()) => diaBrasil(agora, 1);
 
 function diasEntre(de: string, ate: string) {

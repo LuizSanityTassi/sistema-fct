@@ -11,6 +11,7 @@ import { listarLotes } from "@/lib/data/financeiro";
 import { podeExcluirLancamento, podeLancar } from "@/lib/financeiro/permissoes";
 import { ORIGEM_FIN_LABEL } from "@/lib/financeiro/rotulos";
 import { formatarData, formatarDataHora, formatarMoeda, pluralizar } from "@/lib/formatos";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { desfazerLoteImportacao, importarOmie } from "./actions";
 import { ImportarForm } from "./importar-form";
 
@@ -23,7 +24,7 @@ export default async function ImportarPage({ searchParams }: PageProps<"/finance
   const erro = typeof sp.erro === "string" ? sp.erro : null;
   const inseridos = typeof sp.inseridos === "string" ? Number(sp.inseridos) : null;
   const desfeito = typeof sp.desfeito === "string" ? Number(sp.desfeito) : null;
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = hojeBrasil();
 
   return (
     <>
@@ -55,7 +56,7 @@ export default async function ImportarPage({ searchParams }: PageProps<"/finance
         </div>
       )}
 
-      <ImportarForm action={importarOmie} anoPadrao={new Date().getFullYear()} hoje={hoje} />
+      <ImportarForm action={importarOmie} anoPadrao={Number(hoje.slice(0, 4))} hoje={hoje} />
 
       <section className="mt-6 rounded-xl border bg-card">
         <div className="px-5 py-4">

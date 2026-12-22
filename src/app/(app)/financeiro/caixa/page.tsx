@@ -12,6 +12,7 @@ import { EMPRESAS_CAIXA } from "@/lib/financeiro/rotulos";
 import { formatarData, formatarMoeda } from "@/lib/formatos";
 import { competenciaAtual, rotuloCompetencia } from "@/lib/rh/competencia";
 import { saldosDaEmpresa } from "@/lib/fluxo-caixa/saldos";
+import { ehData, ehMes, hojeBrasil } from "@/lib/validacao/datas";
 import { CelulaEditavel } from "../caixa-contabil/celula-editavel";
 import { salvarFluxoDiario, salvarFluxoMensal } from "./actions";
 import { CampoTexto } from "./campo-texto";
@@ -39,10 +40,10 @@ const acertividade = (prov: number | null, real: number | null) => {
 export default async function CaixaPage({ searchParams }: PageProps<"/financeiro/caixa">) {
   const [sessao, sp] = await Promise.all([exigirAcesso("/financeiro/caixa"), searchParams]);
   const aba = sp.aba === "mensal" || sp.aba === "semanal" ? sp.aba : "diario";
-  const hoje = new Date().toISOString().slice(0, 10);
-  const data = typeof sp.data === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.data) ? sp.data : hoje;
+  const hoje = hojeBrasil();
+  const data = typeof sp.data === "string" && ehData(sp.data) ? sp.data : hoje;
   const competencias = await listarCompetenciasFinanceiro();
-  const mes = typeof sp.mes === "string" && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : (competencias[0] ?? competenciaAtual());
+  const mes = typeof sp.mes === "string" && ehMes(sp.mes) ? sp.mes : (competencias[0] ?? competenciaAtual());
   const podeEditar = podeFecharMes(sessao.papel);
   const opcoesMes = [...new Set([competenciaAtual(), ...competencias, mes])].sort().reverse();
 

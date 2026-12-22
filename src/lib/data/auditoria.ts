@@ -1,5 +1,6 @@
 import { ehUuid } from "@/lib/data/filiais";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, limitesDoPeriodo } from "@/lib/validacao/datas";
 
 export const TAMANHO_PAGINA = 50;
 
@@ -57,8 +58,6 @@ export type FiltrosAuditoria = {
   pagina: number;
 };
 
-const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 export function lerFiltrosAuditoria(sp: Record<string, string | string[] | undefined>): FiltrosAuditoria {
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
   const pagina = Number.parseInt(s("pagina"), 10);
@@ -68,8 +67,8 @@ export function lerFiltrosAuditoria(sp: Record<string, string | string[] | undef
     usuario: ehUuid(s("usuario")) ? s("usuario") : undefined,
     entidade: entidade in ENTIDADES_AUDITADAS ? entidade : undefined,
     acao: acao in ACOES_AUDITADAS ? acao : undefined,
-    de: DATA_RE.test(s("de")) ? s("de") : undefined,
-    ate: DATA_RE.test(s("ate")) ? s("ate") : undefined,
+    de: ehData(s("de")) ? s("de") : undefined,
+    ate: ehData(s("ate")) ? s("ate") : undefined,
     registro: ehUuid(s("registro")) ? s("registro") : undefined,
     pagina: Number.isFinite(pagina) && pagina > 0 ? pagina : 1,
   };
@@ -85,8 +84,8 @@ export async function listarAuditoria(f: FiltrosAuditoria) {
   if (f.entidade) consulta = consulta.eq("entidade", f.entidade);
   if (f.acao) consulta = consulta.eq("acao", f.acao);
   if (f.registro) consulta = consulta.eq("registro_id", f.registro);
-  if (f.de) consulta = consulta.gte("created_at", `${f.de}T00:00:00-03:00`);
-  if (f.ate) consulta = consulta.lte("created_at", `${f.ate}T23:59:59-03:00`);
+  if (f.de) consulta = consulta.gte("created_at", limitesDoPeriodo(f.de, f.de).inicio);
+  if (f.ate) consulta = consulta.lt("created_at", limitesDoPeriodo(f.ate, f.ate).fim);
   const { data, error, count } = await consulta
     .order("created_at", { ascending: false })
     .range(de, de + TAMANHO_PAGINA - 1);

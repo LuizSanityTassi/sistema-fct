@@ -3,17 +3,17 @@
 import { diaBrasil } from "@/lib/auditoria/checklist";
 import { ehUuid } from "@/lib/data/filiais";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, limitesDoPeriodo } from "@/lib/validacao/datas";
 
 export const TAMANHO_PAGINA_AUDITORIA = 30;
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 
 export type FiltrosAuditoria = { modo: "regional" | "filial"; regional?: string; filial?: string; de: string; ate: string; pagina: number };
 
 /** Filtros da pesquisa: Regional ou Filial, De/Até (padrão: os últimos 7 dias). */
 export function lerFiltrosAuditoria(sp: Record<string, string | string[] | undefined>): FiltrosAuditoria {
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
-  let de = DATA.test(s("de")) ? s("de") : diaBrasil(-6);
-  let ate = DATA.test(s("ate")) ? s("ate") : diaBrasil();
+  let de = ehData(s("de")) ? s("de") : diaBrasil(-6);
+  let ate = ehData(s("ate")) ? s("ate") : diaBrasil();
   if (de > ate) [de, ate] = [ate, de];
   const modo = s("modo") === "filial" ? "filial" : "regional";
   return {
@@ -27,10 +27,6 @@ export function lerFiltrosAuditoria(sp: Record<string, string | string[] | undef
 }
 
 export const paramsDosFiltros = (f: FiltrosAuditoria): Record<string, string | undefined> => ({ modo: f.modo, regional: f.regional, filial: f.filial, de: f.de, ate: f.ate });
-
-/** Início e fim do período no horário de Brasília. */
-const inicioDia = (d: string) => `${d}T00:00:00-03:00`;
-const fimDia = (d: string) => `${d}T23:59:59.999-03:00`;
 
 /** Lojas que a pessoa pode auditar (com regional, CNPJ e o gerente do cadastro da filial). */
 export async function lojasAuditaveis() {
@@ -49,7 +45,7 @@ const COLUNAS_CHECKLIST = "id, numero, branch_id, gerente_nome, auditor_id, audi
 
 export async function listarChecklistsAuditoria(f: FiltrosAuditoria) {
   const supabase = await createClient();
-  let q = supabase.from("aud_checklists").select(COLUNAS_CHECKLIST, { count: "exact" }).gte("finalizado_em", inicioDia(f.de)).lte("finalizado_em", fimDia(f.ate));
+  let q = supabase.from("aud_checklists").select(COLUNAS_CHECKLIST, { count: "exact" }).gte("finalizado_em", limitesDoPeriodo(f.de, f.ate).inicio).lt("finalizado_em", limitesDoPeriodo(f.de, f.ate).fim);
   if (f.filial) q = q.eq("branch_id", f.filial);
   if (f.regional) q = q.eq("filial.regional", f.regional);
   const ini = (f.pagina - 1) * TAMANHO_PAGINA_AUDITORIA;
@@ -82,8 +78,8 @@ export async function listarPrecificacoes(f: FiltrosAuditoria) {
     .from("aud_precificacoes")
     .select(COLUNAS_PREC, { count: "exact" })
     .neq("situacao", "em_andamento")
-    .gte("aberto_em", inicioDia(f.de))
-    .lte("aberto_em", fimDia(f.ate));
+    .gte("aberto_em", limitesDoPeriodo(f.de, f.ate).inicio)
+    .lt("aberto_em", limitesDoPeriodo(f.de, f.ate).fim);
   if (f.filial) q = q.eq("branch_id", f.filial);
   if (f.regional) q = q.eq("filial.regional", f.regional);
   const ini = (f.pagina - 1) * TAMANHO_PAGINA_AUDITORIA;
@@ -121,7 +117,7 @@ export async function relatorioPrecificacao(f: FiltrosAuditoria, id?: string) {
     .eq("situacao", "finalizada");
   if (id && ehUuid(id)) q = q.eq("id", id);
   else {
-    q = q.gte("finalizado_em", inicioDia(f.de)).lte("finalizado_em", fimDia(f.ate));
+    q = q.gte("finalizado_em", limitesDoPeriodo(f.de, f.ate).inicio).lt("finalizado_em", limitesDoPeriodo(f.de, f.ate).fim);
     if (f.filial) q = q.eq("branch_id", f.filial);
     if (f.regional) q = q.eq("filial.regional", f.regional);
   }

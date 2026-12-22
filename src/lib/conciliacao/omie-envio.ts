@@ -11,6 +11,7 @@ import type { Linha } from "@/lib/tipos";
 import { Motor, type TituloDDA, type TituloTrierConciliado } from "./motor";
 import { Omie, type ConfigOmie, type ItemOmie, type LinhaOmie } from "./omie";
 import { mapaFiliais, obterConfig } from "@/lib/data/conciliacao";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { conferirDuplicidade, normalizarBarra, type Bloqueio, type ContaConferir } from "./duplicidade";
 import { LIMITE_LANCAMENTO_API } from "./rotulos";
 import { buscarCadastros, chavesOmie, EMPRESAS_OMIE, lancarContas, todosTitulosOmie, type CacheOmie, type Chaves, type ContaApi, type EmpresaOmie, type ResultadoLancamento } from "./omie-api";
@@ -41,7 +42,6 @@ type Conciliacao = Linha<"conc_conciliacoes">;
 
 const diaDe = (iso: string | null | undefined) => (iso ? Math.round(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) / 86_400_000) : null);
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const hojeIso = () => new Date().toISOString().slice(0, 10);
 
 export const CONFIG_OMIE_PADRAO: ConfigOmie = { categoria: "Boletos Pagos Fornecedores", conta: "Itaú Principal" };
 const CONFERIR = new Set(["VALOR_DATA", "DOCUMENTO", "DATA", "VALOR", "FILIAL"]);
@@ -447,7 +447,7 @@ async function montarPlanilha(supabase: Cliente, userId: string, conc: Conciliac
   const linhas: LinhaOmie[] = Omie.montarLinhas(itens, cfg, Motor.ROTULO);
   const porRegra = aplicarNasLinhas(linhas, linhasItens.map(alvoDeLinha), await regrasAtivas(supabase));
   const buffer = (await Omie.gerar(JSZip, OMIE_MODELO_B64, linhas)) as Buffer;
-  const hoje = hojeIso();
+  const hoje = hojeBrasil();
   const nome = `Omie_Contas_Pagar_${conc.fil_min}-${conc.fil_max}_${hoje}.xlsx`;
   const total = r2(linhasItens.reduce((s, l) => s + Number(l.valor), 0));
   const storagePath = `omie/${conc.id}/${Date.now()}-${nome}`;

@@ -8,6 +8,7 @@ import { horaNoBrasil, mesmoDia, metasDoMes, porPeriodo, serieVendas, ultimoDia,
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { desdeOInicio, INICIO_OPERACAO, vencimentoMinimoPendencias } from "@/lib/operacao";
 import { createClient } from "@/lib/supabase/server";
+import { diaBrasil, hojeBrasil, mesBrasil, somarMeses } from "@/lib/validacao/datas";
 
 export type Comparativo = {
   id: string;
@@ -36,7 +37,7 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 
 /** Datas do comparativo, no fuso de Brasília. */
 export function periodos(agora = new Date()) {
-  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(agora);
+  const hoje = hojeBrasil(agora);
   const [a, m, d] = hoje.split("-").map(Number);
   const iso = (ano: number, mes: number, dia: number) => `${ano}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
   const aAnt = m === 1 ? a - 1 : a;
@@ -76,7 +77,7 @@ async function todas<T>(consulta: (de: number, ate: number) => PromiseLike<{ dat
 
 const noAtual = (dia: string, p: Periodos) => dia >= p.inicio && dia <= p.hoje;
 const noAnterior = (dia: string, p: Periodos) => dia >= p.inicioAnt && dia <= p.fimAnt;
-const diaDe = (ts: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(ts));
+const diaDe = (ts: string) => diaBrasil(ts);
 
 async function quebrasDeCaixa(supabase: Cliente, p: Periodos, href: string): Promise<Comparativo[]> {
   const linhas = await todas<{ dia: string; valor_quebra: number; diferenca: number }>((de, ate) =>
@@ -248,13 +249,12 @@ async function conciliacao(supabase: Cliente, p: Periodos): Promise<Comparativo[
 }
 
 async function financeiro(supabase: Cliente): Promise<Comparativo[]> {
-  const desde = new Date();
-  desde.setMonth(desde.getMonth() - 6);
+  const desde = somarMeses(mesBrasil(), -6);
   const linhas = await todas<{ competencia: string | null; tipo: "receber" | "pagar" | null; total: number | null }>((de, ate) =>
     supabase
       .from("fin_resumo_mensal")
       .select("competencia, tipo, total")
-      .gte("competencia", `${desde.getFullYear()}-${String(desde.getMonth() + 1).padStart(2, "0")}`)
+      .gte("competencia", desde)
       .range(de, ate),
   );
   const porMes = new Map<string, { receber: number; pagar: number }>();

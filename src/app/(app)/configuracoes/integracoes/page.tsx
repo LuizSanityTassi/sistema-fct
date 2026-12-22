@@ -7,6 +7,7 @@ import { EMPRESAS_OMIE, statusChaves, type EmpresaOmie } from "@/lib/conciliacao
 import { credenciaisTrier, SEGREDOS, statusSegredos } from "@/lib/integracoes/segredos";
 import { formatarDataHora } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
+import { diasAtras } from "@/lib/validacao/datas";
 import { diagnosticarRelatoriosTrier, diagnosticarRelatoriosVendasTrier, salvarBunker, salvarClick, salvarGoogleMaps, salvarOmie, salvarSmtp, salvarTrier } from "./actions";
 import { BunkerForm, ClickForm, DiagnosticoTrierForm, GoogleMapsForm, OmieForm, SmtpForm, TrierForm } from "./formularios";
 
@@ -17,7 +18,6 @@ export const maxDuration = 300;
 const Estado = ({ ok, texto }: { ok: boolean; texto: string }) => <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${ok ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}><Ponto tom={ok ? "sucesso" : "atencao"} /> {texto}</span>;
 
 // dia anterior no horário de Brasília (UTC−3), em aaaa-mm-dd
-const ontemNoBrasil = () => new Date(Date.now() - 27 * 3_600_000).toISOString().slice(0, 10);
 
 export default async function IntegracoesPage() {
   const sessao = await exigirAcesso("/configuracoes/integracoes");
@@ -31,7 +31,7 @@ export default async function IntegracoesPage() {
     supabase.from("integracao_diagnosticos").select("criado_em").eq("sistema", "trier").order("criado_em", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("integracao_diagnosticos").select("criado_em").eq("sistema", "trier").eq("resumo->>tema", "vendas").order("criado_em", { ascending: false }).limit(1).maybeSingle(),
   ]);
-  const ontem = ontemNoBrasil();
+  const ontem = diasAtras(1);
   const temServiceRole = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
   const trierOk = Boolean(cred.usuario && cred.senha);
   const smtpOk = segredos[SEGREDOS.smtp_senha].configurado;

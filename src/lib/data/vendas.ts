@@ -4,6 +4,7 @@
 import { unstable_cache } from "next/cache";
 import { getSessao } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { hojeBrasil } from "@/lib/validacao/datas";
 
 /** Regionais das vendas (decisão de 28/10/2026): Sul F001–F099, Serra F101–F199, Oeste F301–F422. */
 export const REGIONAIS_VENDAS = ["Sul", "Serra", "Oeste"] as const;
@@ -347,7 +348,7 @@ export function faixasDeDias(dias: string[]) {
 
 // ---------- datas (horário de Brasília) ----------
 
-export const hojeNoBrasil = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+export const hojeNoBrasil = () => hojeBrasil();
 export const horaNoBrasil = (iso: string) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
 /** Último dia das telas: hoje (parcial, lido às `lidoEm`) quando o robô de hoje já leu o dia; senão ontem. */

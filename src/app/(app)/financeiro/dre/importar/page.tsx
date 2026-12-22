@@ -5,6 +5,7 @@ import { empresasDre } from "@/lib/data/dre-contabil";
 import { CHAVE_LEMBRETE_DRE, lerLembreteDre, mesesAtrasadosDre } from "@/lib/financeiro/dre-lembrete";
 import { rotuloCompetencia, somarMeses } from "@/lib/rh/competencia";
 import { createClient } from "@/lib/supabase/server";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { salvarLembreteDre } from "../actions";
 import { AbasDre } from "../comum";
 import { conferirPlanilhaDre, importarPlanilhaDre } from "./actions";
@@ -12,8 +13,6 @@ import { ImportarDreForm } from "./importar-form";
 import { LembreteForm } from "./lembrete-form";
 
 export const metadata = { title: "Importar novo mês · DRE" };
-
-const hojeBrasil = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
 
 /** Aba "Importar novo mês" da DRE: todo mês o contador sobe a planilha DRE POR FILIAIS e grava só o mês novo. */
 export default async function ImportarDrePage() {

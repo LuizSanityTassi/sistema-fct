@@ -23,6 +23,7 @@ import { mascararCpf } from "@/lib/validacao/cpf";
 import { diasEntre, hojeLocal, somarDias } from "@/lib/ponto/calculo";
 import { createClient } from "@/lib/supabase/server";
 import { cancelarExtra, liberarExtraDias } from "@/app/(app)/ponto/equipe/actions";
+import { mesBrasil } from "@/lib/validacao/datas";
 import { alterarStatusFuncionario, cancelarFeriasAgendadas, marcarItemDesligamento } from "../actions";
 import { AlterarStatusFuncionario } from "../alterar-status";
 import { ChecklistDesligamento, type ItemAutomatico, type ItemManual } from "./checklist-desligamento";
@@ -59,7 +60,6 @@ type Aba = (typeof ABAS)[number]["chave"];
 
 const fmtValor = (v: number, unidade: string) => (unidade === "horas" ? `${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} h` : formatarMoeda(v));
 // mês atual no horário de Brasília (UTC−3), em aaaa-mm
-const mesNoBrasil = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 7);
 
 export default async function FuncionarioPage({ params, searchParams }: PageProps<"/rh/funcionarios/[id]">) {
   const [sessao, { id }, sp] = await Promise.all([exigirAcesso("/rh/funcionarios"), params, searchParams]);
@@ -85,7 +85,7 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
   const idade = anosDesde(f.data_nascimento);
   const tempoCasa = f.status === "desligado" ? null : descreverPeriodo(f.data_admissao);
   const linkAba = (a: Aba, ancora = "") => `/rh/funcionarios/${f.id}?aba=${a}${ancora}`;
-  const compAtual = mesNoBrasil();
+  const compAtual = mesBrasil();
   const mesAtual = ficha.folhaPorMes.find((m) => m.competencia.slice(0, 7) === compAtual);
   const quebrasNoMes = ficha.quebras.filter((q) => q.competencia.slice(0, 7) === compAtual && q.andamento !== "abonada").reduce((s, q) => s + Number(q.valor_quebra), 0);
 

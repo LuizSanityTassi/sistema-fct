@@ -9,11 +9,11 @@ import { podeEscreverCompras } from "@/lib/compras/permissao";
 import { hojeNoBrasil } from "@/lib/data/vendas";
 import { lerDecimal } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
+import { ehData } from "@/lib/validacao/datas";
 
 export type EstadoAgenda = { erro?: string; ok?: string; erros?: Record<string, string> };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const texto = (fd: FormData, k: string, max = 300) => String(fd.get(k) ?? "").trim().slice(0, max);
 const inteiro = (fd: FormData, k: string, min: number, max: number, padrao: number) => {
   const v = String(fd.get(k) ?? "").trim();
@@ -50,7 +50,7 @@ export async function salvarAgenda(_prev: EstadoAgenda, fd: FormData): Promise<E
   const minimo = minTxt ? lerDecimal(minTxt) : 0;
   if (minimo === null || !Number.isFinite(minimo) || minimo < 0) erros.pedido_minimo = "Valor inválido.";
   const inicio = texto(fd, "inicio", 10) || hojeNoBrasil();
-  if (!DATA.test(inicio)) erros.inicio = "Data inválida.";
+  if (!ehData(inicio)) erros.inicio = "Data inválida.";
   if (Object.keys(erros).length) return { erro: "Confira os campos marcados.", erros };
 
   const supabase = await createClient();
@@ -116,10 +116,10 @@ export async function lancarNaAgenda(_prev: EstadoAgenda, fd: FormData): Promise
     // adiar é mudar a data da compra prevista
     data = calc.proxima;
     novaData = texto(fd, "nova_data", 10);
-    if (!DATA.test(novaData)) return { erro: "Informe para quando adiou.", erros: { nova_data: "Data obrigatória." } };
+    if (!ehData(novaData)) return { erro: "Informe para quando adiou.", erros: { nova_data: "Data obrigatória." } };
     if (novaData <= hoje || novaData <= data) return { erro: "A nova data tem que ser depois de hoje e da data prevista.", erros: { nova_data: "Depois de hoje." } };
   } else {
-    if (!DATA.test(data)) return { erro: "Data inválida.", erros: { data: "Data inválida." } };
+    if (!ehData(data)) return { erro: "Data inválida.", erros: { data: "Data inválida." } };
     if (data > hoje) return { erro: "Não dá para lançar compra no futuro.", erros: { data: "No máximo hoje." } };
     if (acao === "comprei") {
       const v = texto(fd, "valor", 20);

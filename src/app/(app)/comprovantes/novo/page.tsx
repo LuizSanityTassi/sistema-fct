@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio } from "@/components/layout/painel";
 import { exigirAcesso } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { ComprovanteForm } from "./comprovante-form";
 
 export const metadata = { title: "Novo comprovante" };
@@ -11,7 +12,7 @@ export default async function NovoComprovantePage() {
   await exigirAcesso("/comprovantes");
   const supabase = await createClient();
   const { data: lojas } = await supabase.rpc("lojas_para_comprovante");
-  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const hoje = hojeBrasil();
 
   return (
     <>

@@ -9,6 +9,7 @@ import {
   TIPOS_ARQUIVO_ACEITOS,
   type ArquivoContratacao,
 } from "@/lib/rh/contratacao";
+import { ehData } from "@/lib/validacao/datas";
 
 export type EstadoEnvio = { erro?: string; erros?: Record<string, string>; enviado?: boolean };
 
@@ -37,7 +38,7 @@ export async function enviarContratacao(token: string, _anterior: EstadoEnvio, f
     if (c.tipo !== "select" && c.tipo !== "date") v = v.toUpperCase();
     if (c.obrigatorio && !v) erros[c.nome] = "Preencha este campo.";
     else if (v && c.tipo === "select" && !c.opcoes?.includes(v)) erros[c.nome] = "Escolha uma das opções.";
-    else if (v && c.tipo === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(v)) erros[c.nome] = "Data inválida.";
+    else if (v && c.tipo === "date" && !ehData(v)) erros[c.nome] = "Data inválida.";
     else if (v.length > c.max && c.tipo !== "date") erros[c.nome] = `Use até ${c.max} caracteres.`;
     dados[c.nome] = v;
   }

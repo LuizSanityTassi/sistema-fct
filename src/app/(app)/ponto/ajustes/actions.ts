@@ -7,8 +7,7 @@ import { ajusteDireto, lerUuid, meuFuncionario, obterFuncPonto } from "@/lib/dat
 import { MOTIVOS_AJUSTE, momentoDe, somarDias, TIPOS_MARCACAO, TIPOS_NORMAIS } from "@/lib/ponto/calculo";
 import { lerHorario, mensagemBanco, texto, type EstadoPonto } from "@/lib/ponto/form";
 import { createClient } from "@/lib/supabase/server";
-
-const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
+import { ehData } from "@/lib/validacao/datas";
 
 /** Pedido de ajuste: incluir uma marcação esquecida, corrigir o horário de uma ou anular uma registrada por engano. */
 export async function solicitarAjuste(_prev: EstadoPonto, fd: FormData): Promise<EstadoPonto> {
@@ -21,7 +20,7 @@ export async function solicitarAjuste(_prev: EstadoPonto, fd: FormData): Promise
   const motivo = texto(fd, "motivo") ?? "";
   const erros: Record<string, string> = {};
   if (!employeeId) return { erro: "Escolha o funcionário." };
-  if (!data || !DATA_RE.test(data)) erros.data = "Informe o dia.";
+  if (!data || !ehData(data)) erros.data = "Informe o dia.";
   if (acao !== "incluir" && acao !== "alterar" && acao !== "anular") erros.acao = "Escolha o que fazer.";
   if (!motivoTipo || !(MOTIVOS_AJUSTE as readonly string[]).includes(motivoTipo)) erros.motivo_tipo = "Escolha o motivo.";
   if (motivo.length < 3) erros.motivo = "Explique o que aconteceu (mínimo 3 letras).";
@@ -41,7 +40,7 @@ export async function solicitarAjuste(_prev: EstadoPonto, fd: FormData): Promise
   if (acao === "incluir" || acao === "alterar") {
     const h = lerHorario(fd, "horario");
     if (!h) erros.horario = "Informe o horário certo (HH:MM).";
-    else if (data && DATA_RE.test(data)) horario = momentoDe(fd.get("dia_seguinte") === "on" ? somarDias(data, 1) : data, h);
+    else if (data && ehData(data)) horario = momentoDe(fd.get("dia_seguinte") === "on" ? somarDias(data, 1) : data, h);
     if (horario && Date.parse(horario) > Date.now()) erros.horario = "O horário não pode estar no futuro.";
   }
   const tipo = texto(fd, "tipo_marcacao");

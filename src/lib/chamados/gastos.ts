@@ -1,4 +1,5 @@
 // Gastos do reparo nos chamados de manutenção.
+import { hojeBrasil, mesBrasil } from "@/lib/validacao/datas";
 
 export const SECOES_GASTO = [
   { valor: "compra_material", rotulo: "Compra de material" },
@@ -48,11 +49,11 @@ export function paraNumeroBR(texto: string | undefined | null): number | null {
 
 /** Mês corrente (fuso de Brasília) no formato AAAA-MM. */
 export function mesAtual() {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit" }).format(new Date());
+  return mesBrasil();
 }
 
 export function dataHoje() {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  return hojeBrasil();
 }
 
 /** Primeiro dia do mês e primeiro dia do mês seguinte, de "AAAA-MM". */

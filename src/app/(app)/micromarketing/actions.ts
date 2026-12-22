@@ -13,11 +13,11 @@ import { distanciaM, ehEtapa, ehResultado, etapaDepoisDaVisita, normalizarCnpj, 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/types";
+import { ehData, ehPrimeiroDiaDoMes } from "@/lib/validacao/datas";
 
 export type EstadoMkt = { erro?: string; ok?: string; avisos?: string[]; erros?: Record<string, string> };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const BUCKET = "micromarketing";
 const PAPEIS = new Set(["admin", "marketing", "coordenador", "gerente"]);
 const texto = (fd: FormData, k: string, max = 200) => String(fd.get(k) ?? "").trim().slice(0, max);
@@ -235,11 +235,11 @@ export async function registrarVisita(_prev: EstadoMkt, fd: FormData): Promise<E
   const hoje = hojeNoBrasil();
   const erros: Record<string, string> = {};
   const data = texto(fd, "data", 10) || hoje;
-  if (!DATA.test(data) || data > hoje) erros.data = "Data até hoje.";
+  if (!ehData(data) || data > hoje) erros.data = "Data até hoje.";
   const resultado = texto(fd, "resultado", 20);
   if (!ehResultado(resultado)) erros.resultado = "Escolha como foi.";
   const proximo = texto(fd, "proximo_contato", 10);
-  if (proximo && (!DATA.test(proximo) || proximo < hoje)) erros.proximo_contato = "Data de hoje em diante.";
+  if (proximo && (!ehData(proximo) || proximo < hoje)) erros.proximo_contato = "Data de hoje em diante.";
   const foto = fd.get("foto");
   const arquivo = foto instanceof File && foto.size > 0 ? foto : null;
   if (arquivo && arquivo.size > 10 * 1024 * 1024) erros.foto = "Foto maior que 10 MB.";
@@ -349,7 +349,7 @@ export async function salvarMeta(_prev: EstadoMkt, fd: FormData): Promise<Estado
   if (erro) return { erro };
   if (!["admin", "marketing", "coordenador"].includes(sessao.papel)) return { erro: "A meta é do administrador, do marketing ou do coordenador." };
   const mes = texto(fd, "mes", 10);
-  if (!/^\d{4}-\d{2}-01$/.test(mes)) return { erro: "Mês inválido." };
+  if (!ehPrimeiroDiaDoMes(mes)) return { erro: "Mês inválido." };
   const visitas = Number(texto(fd, "visitas", 6) || 0);
   const convenios = Number(texto(fd, "convenios", 6) || 0);
   if (!Number.isInteger(visitas) || visitas < 0 || visitas > 10000 || !Number.isInteger(convenios) || convenios < 0 || convenios > 1000) return { erro: "Números inválidos." };

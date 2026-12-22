@@ -9,6 +9,7 @@ import { lerDecimal } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
 import { EVENTOS_MANUAIS, prefixoPatrimonio, proximoPatrimonio, TIPOS_ATIVO, type TipoEventoAtivo } from "@/lib/ti/rotulos";
+import { ehData } from "@/lib/validacao/datas";
 
 export type EstadoAtivo = { erro?: string; erros?: Record<string, string> };
 
@@ -153,7 +154,7 @@ export async function registrarEventoAtivo(assetId: string, _prev: EstadoEvento,
   const data = texto(fd, "data");
   if (!tipo || !EVENTOS_MANUAIS.includes(tipo)) return { erro: "Escolha o tipo." };
   if (descricao.length < 2) return { erro: "Descreva o que foi feito." };
-  if (data && !/^\d{4}-\d{2}-\d{2}$/.test(data)) return { erro: "Data inválida." };
+  if (data && !ehData(data)) return { erro: "Data inválida." };
   const supabase = await createClient();
   const { error } = await supabase.from("it_asset_eventos").insert({ asset_id: assetId, tipo, descricao, autor_nome: sessao.nome, ...(data ? { data } : {}) });
   if (error) return { erro: `Não foi possível registrar: ${error.message}` };

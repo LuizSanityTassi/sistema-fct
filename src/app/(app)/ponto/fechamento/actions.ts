@@ -6,6 +6,7 @@ import { administraPonto, apurar, lerUuid, listarAjustes, listarEquipe } from "@
 import { hojeLocal, limitesMes } from "@/lib/ponto/calculo";
 import { mensagemBanco, texto, type EstadoPonto } from "@/lib/ponto/form";
 import { createClient } from "@/lib/supabase/server";
+import { ehMes } from "@/lib/validacao/datas";
 
 /**
  * Fecha o mês da filial: calcula o saldo de cada funcionário com as regras do espelho, grava o resumo e lança o
@@ -16,7 +17,7 @@ export async function fecharMes(_prev: EstadoPonto, fd: FormData): Promise<Estad
   if (!administraPonto(sessao)) return { erro: "Só Administrador e RH fecham o ponto." };
   const branch = lerUuid(texto(fd, "branch_id"));
   const mes = texto(fd, "mes") ?? "";
-  if (!branch || !/^\d{4}-\d{2}$/.test(mes)) return { erro: "Filial ou mês inválido." };
+  if (!branch || !ehMes(mes)) return { erro: "Filial ou mês inválido." };
   const { de, ate } = limitesMes(mes);
   if (ate >= hojeLocal()) return { erro: "Só dá para fechar depois que o mês terminar." };
   if (fd.get("ciente") !== "on") return { erro: "Confirme que conferiu as inconsistências." };

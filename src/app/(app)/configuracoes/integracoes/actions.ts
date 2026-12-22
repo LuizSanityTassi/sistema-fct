@@ -14,6 +14,7 @@ import { chaveBunker, chaveGoogleMapsServico, chavesOmieDe, credenciaisClick, cr
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
+import { diasAtras, ehData } from "@/lib/validacao/datas";
 
 export type EstadoIntegracao = { erro?: string; ok?: string };
 
@@ -165,7 +166,7 @@ export async function diagnosticarRelatoriosTrier(_prev: EstadoDiagnostico, fd: 
   const sessao = await exigirAdmin();
   if (!sessao) return { erro: "Só o administrador roda o diagnóstico." };
   const iso = texto(fd, "dia");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return { erro: "Escolha o dia." };
+  if (!ehData(iso)) return { erro: "Escolha o dia." };
   const dia = iso.split("-").reverse().join("/");
   const filial = texto(fd, "filial").replace(/\D/g, "").replace(/^0+(?=\d)/, "");
   const supabase = await createClient();
@@ -200,7 +201,7 @@ export async function diagnosticarRelatoriosVendasTrier(_prev: EstadoDiagnostico
   const sessao = await exigirAdmin();
   if (!sessao) return { erro: "Só o administrador roda o diagnóstico." };
   const iso = texto(fd, "dia");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return { erro: "Escolha o dia." };
+  if (!ehData(iso)) return { erro: "Escolha o dia." };
   const dia = iso.split("-").reverse().join("/");
   const filial = texto(fd, "filial").replace(/\D/g, "").replace(/^0+(?=\d)/, "");
   const supabase = await createClient();
@@ -249,7 +250,7 @@ export async function salvarBunker(_prev: EstadoIntegracao, fd: FormData): Promi
   if (!testar) return { ok: "Chave do Bunker salva." };
   const ch = await chaveBunker(supabase);
   if (!ch) return { erro: "Ainda não há chave para testar." };
-  const ontem = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(Date.now() - 86_400_000));
+  const ontem = diasAtras(1);
   try {
     const r = await testarBunker(ch, ontem);
     return { ok: `Salvo e testado: o Bunker respondeu (${r.total.toLocaleString("pt-BR")} vendas ontem).` };

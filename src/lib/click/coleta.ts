@@ -3,6 +3,7 @@
 // depois a foto do estoque. Grava pelas funções click_gravar_* (service_role) e anota a rodada em click_coletas.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/supabase/types";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { consultarClick, dataDoClick, entrarClick, mesDoClick, numClick, tokenDoPainel, type CredenciaisClick, type TokenPainel } from "./api";
 import { CENTRAIS_TELE_CLICK, chaveNomeClick, INICIO_TELE_CLICK } from "./tele";
 
@@ -11,7 +12,6 @@ type Cliente = SupabaseClient<Database>;
 /** Quantos meses a tela mostra (24 + o atual): o robô completa o que faltar desse período. */
 export const MESES_CLICK = 25;
 
-const hojeBrasil = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const inicioDoMes = (iso: string) => `${iso.slice(0, 7)}-01`;
 const mesesAntes = (mesIso: string, k: number) => {
   const t = Number(mesIso.slice(0, 4)) * 12 + Number(mesIso.slice(5, 7)) - 1 - k;

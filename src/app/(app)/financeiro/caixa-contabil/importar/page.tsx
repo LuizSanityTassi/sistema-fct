@@ -9,6 +9,7 @@ import { formatarDataHora, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { INICIO_ENCARGOS_OMIE, resumoEncargosMes, type ResumoEncargosMes } from "@/lib/financeiro/encargos-omie";
 import { rotuloCompetencia, somarMeses } from "@/lib/rh/competencia";
 import { createClient } from "@/lib/supabase/server";
+import { ehMes, hojeBrasil } from "@/lib/validacao/datas";
 import { desfazerLoteImportacao, importarOmie } from "../../importar/actions";
 import { ImportarForm } from "../../importar/importar-form";
 import { AbasCaixaContabil } from "../abas";
@@ -17,7 +18,6 @@ import { lancarEncargos } from "./encargos-actions";
 export const metadata = { title: "Importar novo mês · Caixa contábil" };
 
 const ESTA_TELA = "/financeiro/caixa-contabil/importar";
-const hojeBrasil = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
 
 /**
  * Aba "Importar novo mês" do Caixa contábil: todo mês o contador sobe os relatórios do Omie do mês (Fluxo Por Filial
@@ -38,11 +38,11 @@ export default async function ImportarCaixaContabilPage({ searchParams }: PagePr
 
   const inseridos = typeof sp.inseridos === "string" ? Number(sp.inseridos) : null;
   const desfeito = typeof sp.desfeito === "string" ? Number(sp.desfeito) : null;
-  const mesImportado = typeof sp.mes === "string" && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : null;
+  const mesImportado = typeof sp.mes === "string" && ehMes(sp.mes) ? sp.mes : null;
   const erro = typeof sp.erro === "string" ? sp.erro : null;
 
   // juros, multas e descontos do Omie (lidos pelo robô do caixa): o mês passado, ou o escolhido
-  const mesEncargos = typeof sp.encargos === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.encargos) && sp.encargos >= INICIO_ENCARGOS_OMIE.slice(0, 7) && sp.encargos <= mesPassado ? sp.encargos : mesPassado;
+  const mesEncargos = typeof sp.encargos === "string" && ehMes(sp.encargos) && sp.encargos >= INICIO_ENCARGOS_OMIE.slice(0, 7) && sp.encargos <= mesPassado ? sp.encargos : mesPassado;
   let encargos: ResumoEncargosMes | null = null;
   let erroEncargos: string | null = null;
   try {

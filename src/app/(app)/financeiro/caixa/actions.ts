@@ -8,10 +8,10 @@ import { EMPRESAS_CAIXA } from "@/lib/financeiro/rotulos";
 import { lerDecimal } from "@/lib/formatos";
 import { competenciaValida } from "@/lib/rh/competencia";
 import { createClient } from "@/lib/supabase/server";
+import { ehData } from "@/lib/validacao/datas";
 import type { RespostaCelula } from "../caixa-contabil/actions";
 
 const empresaValida = (e: string) => EMPRESAS_CAIXA.some((x) => x.nome === e);
-const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Célula do fluxo mensal: provisão ou realizado informado de uma linha (empresa × mês). Vazio limpa. */
 export async function salvarFluxoMensal(fd: FormData): Promise<RespostaCelula> {
@@ -47,7 +47,7 @@ export async function salvarFluxoDiario(fd: FormData): Promise<RespostaCelula> {
   const data = String(fd.get("data") ?? "");
   const campo = String(fd.get("campo") ?? "").slice(0, 40);
   const ehTexto = fd.get("tipo") === "texto";
-  if (!empresaValida(grupo) || !DATA_RE.test(data) || !campo) return { erro: "Dados inválidos." };
+  if (!empresaValida(grupo) || !ehData(data) || !campo) return { erro: "Dados inválidos." };
   const supabase = await createClient();
   const { data: atual } = await supabase.from("fin_fluxo_diario").select("*").eq("grupo", grupo).eq("data", data).eq("campo", campo).maybeSingle();
   let valor = atual?.valor ?? null;

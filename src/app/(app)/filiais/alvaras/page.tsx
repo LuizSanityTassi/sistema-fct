@@ -20,10 +20,9 @@ import {
 } from "@/lib/filiais/documentos";
 import { formatarData } from "@/lib/formatos";
 import { TEXTO } from "@/lib/tons";
+import { hojeBrasil } from "@/lib/validacao/datas";
 
 export const metadata = { title: "Alvarás e licenças" };
-
-const isoBrasil = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
 
 const FILTROS: { chave: string; rotulo: string; casa: (s: SituacaoDocumento) => boolean }[] = [
   { chave: "pendentes", rotulo: "Com pendência", casa: (s) => SITUACOES_PENDENTES.includes(s) },
@@ -37,7 +36,7 @@ const FILTROS: { chave: string; rotulo: string; casa: (s: SituacaoDocumento) => 
 export default async function AlvarasPage({ searchParams }: PageProps<"/filiais/alvaras">) {
   const [sessao, sp] = await Promise.all([exigirAcesso("/filiais"), searchParams]);
   const admin = sessao.papel === "admin";
-  const hoje = isoBrasil();
+  const hoje = hojeBrasil();
   const situacaoFiltro = typeof sp.situacao === "string" ? FILTROS.find((f) => f.chave === sp.situacao) : undefined;
   const tipoFiltro = ehTipoDocumento(sp.tipo) ? sp.tipo : undefined;
   const regional = typeof sp.regional === "string" && sp.regional ? sp.regional : undefined;

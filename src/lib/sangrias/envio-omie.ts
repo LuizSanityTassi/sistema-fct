@@ -15,6 +15,7 @@ import {
   type EmpresaOmie,
 } from "@/lib/conciliacao/omie-api";
 import type { Database } from "@/lib/supabase/types";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { codigoIntegracaoSangria, conferirSangriaNoOmie, dataOmie, lancamentoDaSangria, SANGRIA_NO_OMIE, type TituloSangriaOmie } from "./omie";
 
 type Cliente = SupabaseClient<Database>;
@@ -37,7 +38,6 @@ export type ResultadoSangria =
   | { tipo: "barrada" | "parecida"; codigo: string; motivo: string }
   | { tipo: "erro"; motivo: string };
 
-const hojeBrasil = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const somarDias = (iso: string, dias: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10);
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const mensagem = (e: unknown) => (e instanceof Error ? e.message : String(e));
