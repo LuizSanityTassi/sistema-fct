@@ -1,0 +1,195 @@
+// Supabase em memória para testar as funções de leitura sem banco: aplica os filtros do PostgREST que o portal usa, corta a
+// resposta em 1.000 linhas como o servidor de verdade e deixa simular tabela fora do ar. Não substitui os testes com Postgres
+// (RLS, funções SQL e tipos do banco ficam em testes/banco).
+
+export type Linha = Record<string, unknown>;
+type Condicao = (l: Linha) => boolean;
+type Consulta = { tabela: string; colunas: string; contagem: boolean; filtros: string[] };
+type Resposta = { data: unknown; count: number | null; error: { message: string; code: string } | null };
+
+export type Opcoes = {
+  tabelas?: Record<string, Linha[]>;
+  /** Mensagem de erro para a consulta (ou undefined para responder normalmente). */
+  falhar?: (c: Consulta) => string | undefined;
+  rpc?: Record<string, (args: Linha) => unknown>;
+  /** Teto de linhas por resposta (o do Supabase é 1.000). */
+  teto?: number;
+};
+
+const ler = (l: Linha, coluna: string): unknown => coluna.split(".").reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Linha)[k] : undefined), l);
+const nulo = (v: unknown) => v === null || v === undefined;
+const comparar = (a: unknown, b: unknown) => {
+  if (typeof a === "number" || typeof b === "number") return Number(a) - Number(b);
+  // instantes em formatos diferentes ("…Z" e "…-03:00") comparam pelo momento
+  const [x, y] = [String(a), String(b)];
+  if (/^\d{4}-\d{2}-\d{2}T/.test(x) && /^\d{4}-\d{2}-\d{2}T/.test(y)) return Date.parse(x) - Date.parse(y);
+  return x < y ? -1 : x > y ? 1 : 0;
+};
+const padrao = (v: string) => new RegExp(`^${v.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/[%*]/g, ".*").replace(/_/g, ".")}$`, "i");
+
+/** Valor nulo nunca casa com comparação (é o que o SQL faz). */
+function operador(op: string, coluna: string, valor: unknown): Condicao {
+  const com = (f: (v: unknown) => boolean): Condicao => (l) => !nulo(ler(l, coluna)) && f(ler(l, coluna));
+  switch (op) {
+    case "eq":
+      return com((v) => String(v) === String(valor));
+    case "neq":
+      return com((v) => String(v) !== String(valor));
+    case "gt":
+      return com((v) => comparar(v, valor) > 0);
+    case "gte":
+      return com((v) => comparar(v, valor) >= 0);
+    case "lt":
+      return com((v) => comparar(v, valor) < 0);
+    case "lte":
+      return com((v) => comparar(v, valor) <= 0);
+    case "is":
+      return (l) => (valor === null || valor === "null" ? nulo(ler(l, coluna)) : String(ler(l, coluna)) === String(valor));
+    case "in": {
+      const lista = Array.isArray(valor) ? valor.map(String) : String(valor).replace(/^\(|\)$/g, "").split(",");
+      return com((v) => lista.includes(String(v)));
+    }
+    case "ilike":
+    case "like":
+      return com((v) => padrao(String(valor)).test(String(v)));
+    default:
+      throw new Error(`supabase-falso: operador "${op}" não previsto`);
+  }
+}
+
+/** Divide "a.eq.1,and(b.eq.2,c.lt.3)" nas vírgulas de fora dos parênteses. */
+function partes(texto: string) {
+  const out: string[] = [];
+  let nivel = 0;
+  let atual = "";
+  for (const ch of texto) {
+    if (ch === "(") nivel++;
+    if (ch === ")") nivel--;
+    if (ch === "," && nivel === 0) {
+      out.push(atual);
+      atual = "";
+    } else atual += ch;
+  }
+  if (atual) out.push(atual);
+  return out;
+}
+
+function expressao(texto: string): Condicao {
+  const grupo = /^(and|or)\((.*)\)$/.exec(texto);
+  if (grupo) {
+    const cs = partes(grupo[2]).map(expressao);
+    return grupo[1] === "and" ? (l) => cs.every((c) => c(l)) : (l) => cs.some((c) => c(l));
+  }
+  const m = /^([\w.]+?)\.(not\.)?(eq|neq|gte|gt|lte|lt|is|in|ilike|like)\.(.*)$/.exec(texto);
+  if (!m) throw new Error(`supabase-falso: filtro "${texto}" não previsto`);
+  const c = operador(m[3], m[1], m[4]);
+  return m[2] ? (l) => !c(l) : c;
+}
+
+class ConsultaFalsa implements PromiseLike<Resposta> {
+  private condicoes: Condicao[] = [];
+  private ordens: { coluna: string; crescente: boolean }[] = [];
+  private faixa: [number, number] | null = null;
+  private maximo: number | null = null;
+  private modo: "lista" | "um" | "talvez" = "lista";
+  private sem = false;
+  private registro: Consulta;
+
+  constructor(tabela: string, private linhas: Linha[], private o: Opcoes) {
+    this.registro = { tabela, colunas: "*", contagem: false, filtros: [] };
+  }
+  select(colunas = "*", op: { count?: string; head?: boolean } = {}) {
+    this.registro = { ...this.registro, colunas, contagem: !!op.count };
+    this.sem = !!op.head;
+    return this;
+  }
+  private com(op: string, coluna: string, valor: unknown, negar = false) {
+    const c = operador(op, coluna, valor);
+    this.condicoes.push(negar ? (l) => !nulo(ler(l, coluna)) === true && !c(l) : c);
+    this.registro.filtros.push(`${coluna}.${negar ? "not." : ""}${op}.${String(valor)}`);
+    return this;
+  }
+  eq = (c: string, v: unknown) => this.com("eq", c, v);
+  neq = (c: string, v: unknown) => this.com("neq", c, v);
+  gt = (c: string, v: unknown) => this.com("gt", c, v);
+  gte = (c: string, v: unknown) => this.com("gte", c, v);
+  lt = (c: string, v: unknown) => this.com("lt", c, v);
+  lte = (c: string, v: unknown) => this.com("lte", c, v);
+  in = (c: string, v: unknown[]) => this.com("in", c, v);
+  ilike = (c: string, v: string) => this.com("ilike", c, v);
+  is = (c: string, v: unknown) => this.com("is", c, v);
+  not(coluna: string, op: string, valor: unknown) {
+    if (op === "is") {
+      this.condicoes.push((l) => !nulo(ler(l, coluna)));
+      this.registro.filtros.push(`${coluna}.not.is.${String(valor)}`);
+      return this;
+    }
+    return this.com(op, coluna, valor, true);
+  }
+  or(texto: string) {
+    this.condicoes.push(expressao(`or(${texto})`));
+    this.registro.filtros.push(`or(${texto})`);
+    return this;
+  }
+  order(coluna: string, op: { ascending?: boolean } = {}) {
+    this.ordens.push({ coluna, crescente: op.ascending !== false });
+    return this;
+  }
+  range(de: number, ate: number) {
+    this.faixa = [de, ate];
+    return this;
+  }
+  limit(n: number) {
+    this.maximo = n;
+    return this;
+  }
+  single() {
+    this.modo = "um";
+    return this;
+  }
+  maybeSingle() {
+    this.modo = "talvez";
+    return this;
+  }
+  private responder(): Resposta {
+    const falha = this.o.falhar?.(this.registro);
+    if (falha) return { data: null, count: null, error: { message: falha, code: "57014" } };
+    let r = this.linhas.filter((l) => this.condicoes.every((c) => c(l)));
+    const total = r.length;
+    if (this.ordens.length)
+      r = [...r].sort((a, b) => {
+        for (const o of this.ordens) {
+          const [x, y] = [ler(a, o.coluna), ler(b, o.coluna)];
+          const d = nulo(x) || nulo(y) ? Number(nulo(x)) - Number(nulo(y)) : comparar(x, y);
+          if (d) return o.crescente ? d : -d;
+        }
+        return 0;
+      });
+    if (this.faixa) r = r.slice(this.faixa[0], this.faixa[1] + 1);
+    r = r.slice(0, Math.min(this.maximo ?? Infinity, this.o.teto ?? 1000));
+    const count = this.registro.contagem ? total : null;
+    if (this.sem) return { data: null, count, error: null };
+    if (this.modo === "lista") return { data: r, count, error: null };
+    if (r.length === 1) return { data: r[0], count, error: null };
+    if (r.length === 0 && this.modo === "talvez") return { data: null, count, error: null };
+    return { data: null, count, error: { message: `esperava 1 linha, vieram ${r.length}`, code: "PGRST116" } };
+  }
+  then<A = Resposta, B = never>(ok?: ((v: Resposta) => A | PromiseLike<A>) | null, erro?: ((e: unknown) => B | PromiseLike<B>) | null): PromiseLike<A | B> {
+    return Promise.resolve()
+      .then(() => this.responder())
+      .then(ok, erro);
+  }
+}
+
+export function supabaseFalso(o: Opcoes) {
+  return {
+    from: (tabela: string) => new ConsultaFalsa(tabela, o.tabelas?.[tabela] ?? [], o),
+    rpc: (nome: string, args: Linha = {}) => {
+      const r = o.rpc?.[nome]?.(args);
+      const linhas = Array.isArray(r) ? (r as Linha[]) : [];
+      const c = new ConsultaFalsa(`rpc:${nome}`, linhas, o);
+      if (Array.isArray(r)) return c;
+      return Promise.resolve(o.falhar?.({ tabela: `rpc:${nome}`, colunas: "*", contagem: false, filtros: [] })).then((m) => (m ? { data: null, count: null, error: { message: m, code: "57014" } } : { data: r ?? null, count: null, error: null }));
+    },
+  };
+}

@@ -8,11 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
-import { CATEGORIA_CHAMADO_LABEL, STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
+import { CATEGORIA_CHAMADO_LABEL, PRIORIDADE_LABEL, STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
+import { linkChamados, SITUACOES } from "@/lib/chamados/situacoes";
 import { TIPOS_CHAMADO } from "@/lib/chamados/tipos";
 import { COR_SLA, situacaoSla } from "@/lib/chamados/sla";
 import { podeAcessar } from "@/lib/nav";
-import { lerFiltrosChamados, listarChamados, resumoChamados, TAMANHO_PAGINA } from "@/lib/data/chamados";
+import { CARTOES_CHAMADOS, lerFiltrosChamados, listarChamados, resumoChamados, TAMANHO_PAGINA } from "@/lib/data/chamados";
 import { listarUnidadesParaSelecao } from "@/lib/data/funcionarios";
 import { formatarDataHora } from "@/lib/formatos";
 import { BadgeStatusChamado, BadgeTipo } from "./badges-chamado";
@@ -33,19 +34,20 @@ export default async function ChamadosPage({ searchParams }: PageProps<"/chamado
     status: filtros.status,
     categoria: filtros.categoria.join(",") || undefined,
     tipo: filtros.tipo.join(",") || undefined,
-    prioridade: filtros.prioridade,
+    prioridade: filtros.prioridade.join(",") || undefined,
     filial: filtros.filial.join(",") || undefined,
-    sla: filtros.sla,
   };
-  const temFiltro = Boolean(filtros.q || filtros.categoria.length || filtros.tipo.length || filtros.prioridade || filtros.filial.length || filtros.sla || filtros.status !== "abertos" || filtros.visao !== "todos");
+  const temFiltro = Boolean(filtros.q || filtros.categoria.length || filtros.tipo.length || filtros.prioridade.length || filtros.filial.length || filtros.status !== "abertos" || filtros.visao !== "todos");
 
-  const cartoes = [
-    { rotulo: "SLA estourado", valor: resumo.slaEstourado, href: "/chamados?sla=estourado", classe: resumo.slaEstourado ? "text-red-700" : "text-emerald-700" },
-    { rotulo: "Abertos sem responsável", valor: resumo.semResponsavel, href: "/chamados?status=aberto", classe: "text-amber-700" },
-    { rotulo: "Em andamento", valor: resumo.emAndamento, href: "/chamados?status=em_atendimento", classe: "text-sky-700" },
-    { rotulo: "Aguardando", valor: resumo.aguardando, href: "/chamados?status=aguardando_usuario", classe: "text-violet-700" },
-    { rotulo: "Resolvidos (30 dias)", valor: resumo.resolvidos30, href: "/chamados?status=resolvido", classe: "text-emerald-700" },
-  ];
+  // cada cartão conta e abre a mesma situação: o número é o tamanho da lista
+  const VISUAL_CARTAO: Record<(typeof CARTOES_CHAMADOS)[number], { rotulo: string; classe: string }> = {
+    sla_estourado: { rotulo: "SLA estourado", classe: resumo.sla_estourado ? "text-red-700" : "text-emerald-700" },
+    sem_responsavel: { rotulo: "Abertos sem responsável", classe: "text-amber-700" },
+    em_andamento: { rotulo: "Em andamento", classe: "text-sky-700" },
+    aguardando: { rotulo: "Aguardando", classe: "text-violet-700" },
+    resolvidos_30: { rotulo: "Resolvidos (30 dias)", classe: "text-emerald-700" },
+  };
+  const cartoes = CARTOES_CHAMADOS.map((situacao) => ({ ...VISUAL_CARTAO[situacao], situacao, valor: resumo[situacao], href: linkChamados({ situacao }) }));
 
   return (
     <>
@@ -82,21 +84,24 @@ export default async function ChamadosPage({ searchParams }: PageProps<"/chamado
         ))}
       </section>
 
-      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 lg:grid-cols-[1fr_auto_auto_auto_auto_auto_auto_auto] lg:items-center">
+      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-[1fr_auto_auto_auto_auto_auto_auto_auto_auto] xl:items-center">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input name="q" defaultValue={filtros.q ?? ""} placeholder="Número ou título" className="pl-8" aria-label="Buscar chamado" />
         </div>
-        <SelectNativo name="visao" defaultValue={filtros.visao} aria-label="Visão" className="lg:w-36">
+        <SelectNativo name="visao" defaultValue={filtros.visao} aria-label="Visão" className="xl:w-36">
           <option value="todos">Todos que vejo</option>
           <option value="meus">Abertos por mim</option>
           <option value="atendo">Que eu atendo</option>
         </SelectNativo>
-        <SelectNativo name="status" defaultValue={filtros.status} aria-label="Situação" className="lg:w-44">
-          <option value="abertos">Em aberto</option>
-          <option value="encerrados">Encerrados</option>
+        <SelectNativo name="status" defaultValue={filtros.status} aria-label="Situação" className="xl:w-44">
+          {Object.entries(SITUACOES).map(([valor, { rotulo }]) => (
+            <option key={valor} value={valor}>
+              {rotulo}
+            </option>
+          ))}
           <option value="todos">Todas as situações</option>
-          <optgroup label="Específica">
+          <optgroup label="Etapa">
             {Object.entries(STATUS_CHAMADO_LABEL).map(([valor, rotulo]) => (
               <option key={valor} value={valor}>
                 {rotulo}
@@ -109,7 +114,7 @@ export default async function ChamadosPage({ searchParams }: PageProps<"/chamado
           vazio="Todos os tipos"
           plural="tipos"
           aria-label="Tipo do chamado"
-          className="lg:w-52"
+          className="xl:w-40"
           defaultValue={filtros.tipo}
           opcoes={TIPOS_CHAMADO.map((t) => ({ valor: t.valor, rotulo: t.rotulo }))}
         />
@@ -118,16 +123,25 @@ export default async function ChamadosPage({ searchParams }: PageProps<"/chamado
           vazio="Todo setor"
           plural="setores"
           aria-label="Setor que atende"
-          className="lg:w-36"
+          className="xl:w-32"
           defaultValue={filtros.categoria}
           opcoes={Object.entries(CATEGORIA_CHAMADO_LABEL).map(([valor, rotulo]) => ({ valor, rotulo }))}
+        />
+        <MultiSelecao
+          name="prioridade"
+          vazio="Toda prioridade"
+          plural="prioridades"
+          aria-label="Prioridade"
+          className="xl:w-36"
+          defaultValue={filtros.prioridade}
+          opcoes={Object.entries(PRIORIDADE_LABEL).map(([valor, rotulo]) => ({ valor, rotulo }))}
         />
         <MultiSelecao
           name="filial"
           vazio="Toda unidade"
           plural="unidades"
           aria-label="Unidade"
-          className="lg:w-44"
+          className="xl:w-36"
           defaultValue={filtros.filial}
           opcoes={unidades.map((u) => ({ valor: u.id, rotulo: `${u.codigo} — ${u.nome}` }))}
         />

@@ -1,65 +1,55 @@
 // Fila de chamados de um setor (TI, Manutenção…): os números do painel e os chamados em aberto por prioridade.
-// Tudo pela RLS: cada setor só lê os chamados da categoria que atende (administrador lê todos).
+// Tudo pela RLS: cada setor só lê os chamados da categoria que atende (administrador lê todos). Os critérios são os da lista
+// de chamados (src/lib/chamados/situacoes.ts): cada número do painel abre a lista com a mesma quantidade.
 import type { CategoriaChamado } from "@/lib/chamados/rotulos";
+import { ehUrgente, filtrarSituacao, naSituacao, type LinhaChamado } from "@/lib/chamados/situacoes";
+import { lerTudo } from "@/lib/data/consulta";
 import { createClient } from "@/lib/supabase/server";
+
+const COLUNAS = "id, status, prioridade, responsavel, subcategoria, created_at, resolved_at, primeira_resposta_em, unidade:branches(id, codigo, nome)";
+type LinhaFila = LinhaChamado & { id: string; subcategoria: string | null; unidade: { id: string; codigo: string; nome: string } | null };
 
 export async function resumoFilaSetor(categoria: CategoriaChamado) {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("tickets")
-    .select("status, prioridade, responsavel, subcategoria, created_at, resolved_at, unidade:branches(id, codigo, nome)")
-    .eq("categoria", categoria);
-  if (error) throw error;
-  const limite = Date.now() - 30 * 86_400_000;
-  const r = {
-    abertos: 0,
-    semResponsavel: 0,
-    urgentes: 0,
-    criticos: 0,
-    aguardando: 0,
-    aguardandoTerceiro: 0,
-    acessosPendentes: 0,
-    resolvidos30: 0,
-    horasMedias: null as number | null,
-  };
+  const agora = Date.now();
+  // só o que o painel usa: os que estão em aberto e os resolvidos no mês corrido (o histórico inteiro não precisa vir)
+  const ler = (situacao: "abertos" | "resolvidos_30") =>
+    lerTudo<LinhaFila>((de, ate) => filtrarSituacao(supabase.from("tickets").select(COLUNAS).eq("categoria", categoria), situacao, agora).order("id").range(de, ate));
+  const [abertos, resolvidos] = await Promise.all([ler("abertos"), ler("resolvidos_30")]);
+
+  const contar = (cond: (t: LinhaFila) => boolean) => abertos.filter(cond).length;
   const porLoja = new Map<string, { id: string | null; codigo: string; nome: string; abertos: number; urgentes: number }>();
-  let somaHoras = 0;
-  for (const t of data) {
-    const encerrado = t.status === "resolvido" || t.status === "cancelado";
-    if (!encerrado) {
-      const urgente = t.prioridade === "alta" || t.prioridade === "critica";
-      r.abertos += 1;
-      if (!t.responsavel) r.semResponsavel += 1;
-      if (urgente) r.urgentes += 1;
-      if (t.prioridade === "critica") r.criticos += 1;
-      if (t.status === "aguardando_usuario" || t.status === "aguardando_terceiro") r.aguardando += 1;
-      if (t.status === "aguardando_terceiro") r.aguardandoTerceiro += 1;
-      if (t.subcategoria === "acesso") r.acessosPendentes += 1;
-      const chave = t.unidade?.id ?? "-";
-      const loja = porLoja.get(chave) ?? { id: t.unidade?.id ?? null, codigo: t.unidade?.codigo ?? "Sem unidade", nome: t.unidade?.nome ?? "", abertos: 0, urgentes: 0 };
-      loja.abertos += 1;
-      if (urgente) loja.urgentes += 1;
-      porLoja.set(chave, loja);
-    }
-    if (t.status === "resolvido" && t.resolved_at && Date.parse(t.resolved_at) >= limite) {
-      r.resolvidos30 += 1;
-      somaHoras += (Date.parse(t.resolved_at) - Date.parse(t.created_at)) / 3_600_000;
-    }
+  for (const t of abertos) {
+    const chave = t.unidade?.id ?? "-";
+    const loja = porLoja.get(chave) ?? { id: t.unidade?.id ?? null, codigo: t.unidade?.codigo ?? "Sem unidade", nome: t.unidade?.nome ?? "", abertos: 0, urgentes: 0 };
+    loja.abertos += 1;
+    if (ehUrgente(t.prioridade)) loja.urgentes += 1;
+    porLoja.set(chave, loja);
   }
-  if (r.resolvidos30 > 0) r.horasMedias = Math.round(somaHoras / r.resolvidos30);
+  const horas = resolvidos.map((t) => (Date.parse(t.resolved_at!) - Date.parse(t.created_at)) / 3_600_000);
   return {
-    ...r,
+    abertos: abertos.length,
+    semResponsavel: contar((t) => naSituacao("sem_responsavel", t, agora)),
+    urgentes: contar((t) => ehUrgente(t.prioridade)),
+    criticos: contar((t) => t.prioridade === "critica"),
+    aguardando: contar((t) => naSituacao("aguardando", t, agora)),
+    aguardandoTerceiro: contar((t) => t.status === "aguardando_terceiro"),
+    acessosPendentes: contar((t) => t.subcategoria === "acesso"),
+    resolvidos30: resolvidos.length,
+    horasMedias: horas.length ? Math.round(horas.reduce((s, h) => s + h, 0) / horas.length) : null,
     porLoja: [...porLoja.values()].sort((a, b) => b.abertos - a.abertos || b.urgentes - a.urgentes || a.codigo.localeCompare(b.codigo, "pt-BR")),
   };
 }
 
 export async function filaSetor(categoria: CategoriaChamado, limite = 10) {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("tickets")
-    .select("id, numero, titulo, prioridade, status, subcategoria, created_at, unidade:branches(codigo), quem_atende:profiles!tickets_responsavel_fkey(nome)")
-    .eq("categoria", categoria)
-    .not("status", "in", "(resolvido,cancelado)")
+  const { data, error } = await filtrarSituacao(
+    supabase
+      .from("tickets")
+      .select("id, numero, titulo, prioridade, status, subcategoria, created_at, unidade:branches(codigo), quem_atende:profiles!tickets_responsavel_fkey(nome)")
+      .eq("categoria", categoria),
+    "abertos",
+  )
     .order("prioridade", { ascending: false }) // enum: baixa < normal < alta < critica
     .order("created_at", { ascending: true })
     .limit(limite);

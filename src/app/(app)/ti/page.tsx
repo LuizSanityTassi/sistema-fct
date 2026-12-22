@@ -3,6 +3,7 @@ import { KeyRound, Laptop, Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { exigirAcesso } from "@/lib/auth/session";
+import { linkChamados, PRIORIDADES_URGENTES } from "@/lib/chamados/situacoes";
 import { filaTi, resumoAtivos, resumoFilaTi } from "@/lib/data/ti";
 import { descreverPeriodo, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { STATUS_ATIVO_LABEL, TIPO_ATIVO_LABEL } from "@/lib/ti/rotulos";
@@ -46,13 +47,13 @@ export default async function TiPage() {
 
       <section className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Kpi rotulo="Chamados de TI em aberto" valor={fila.abertos} nota={`${fila.semResponsavel} sem responsável`} href="/chamados?categoria=ti" />
-        <Kpi rotulo="Urgentes" valor={fila.urgentes} href="/chamados?categoria=ti&prioridade=alta" tom={fila.urgentes > 0 ? "text-red-700" : undefined} />
-        <Kpi rotulo="Acessos pendentes" valor={fila.acessosPendentes} nota="solicitações de acesso" href="/chamados?categoria=ti&q=Acesso" />
+        <Kpi rotulo="Urgentes" valor={fila.urgentes} href={linkChamados({ categoria: "ti", prioridade: PRIORIDADES_URGENTES })} nota="prioridade alta ou crítica" tom={fila.urgentes > 0 ? "text-red-700" : undefined} />
+        <Kpi rotulo="Acessos pendentes" valor={fila.acessosPendentes} nota="solicitações de acesso" href={linkChamados({ categoria: "ti", tipo: "acesso" })} />
         <Kpi
           rotulo="Resolvidos (30 dias)"
           valor={fila.resolvidos30}
           nota={fila.horasMedias !== null ? `tempo médio ${fila.horasMedias < 48 ? `${fila.horasMedias} h` : `${Math.round(fila.horasMedias / 24)} dias`}` : null}
-          href="/chamados?categoria=ti&status=resolvido"
+          href={linkChamados({ categoria: "ti", situacao: "resolvidos_30" })}
           tom="text-emerald-700"
         />
         <Kpi

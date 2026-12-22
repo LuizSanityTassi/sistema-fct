@@ -26,6 +26,7 @@ import { SetaLink } from "@/components/layout/seta-link";
 import { Status } from "@/components/layout/status";
 import { getSessao } from "@/lib/auth/session";
 import { PRIORIDADE_LABEL, STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
+import { linkChamados, PRIORIDADES_URGENTES } from "@/lib/chamados/situacoes";
 import { carregarDashboard } from "@/lib/data/dashboard";
 import { carregarComparativos, periodos, type Comparativo } from "@/lib/data/dashboard-comparativos";
 import { carregarFiliaisOperacao } from "@/lib/data/dashboard-filiais";
@@ -429,7 +430,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           </Painel>
         )}
 
-        <Painel id="urgentes" titulo="Chamados urgentes" descricao="Prioridade alta ou crítica, mais antigos primeiro" acao={<LinkPainel href="/chamados?prioridade=alta">Ver fila</LinkPainel>}>
+        <Painel id="urgentes" titulo="Chamados urgentes" descricao="Prioridade alta ou crítica, mais antigos primeiro" acao={<LinkPainel href={linkChamados({ prioridade: PRIORIDADES_URGENTES })}>Ver fila</LinkPainel>}>
           {d.chamadosUrgentes.length === 0 ? (
             <EstadoVazio compacto icone={LifeBuoy} titulo="Nenhum chamado urgente" descricao="Nada de prioridade alta ou crítica em aberto." />
           ) : (
