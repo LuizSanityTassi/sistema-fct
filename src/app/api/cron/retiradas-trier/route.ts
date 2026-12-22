@@ -3,6 +3,8 @@ import * as XLSX from "xlsx";
 import { coletarMovimentosCaixa } from "@/lib/caixa/movimentos";
 import { amostraMovimentosCaixaTrier, type VariacaoMovimentos } from "@/lib/conciliacao/trier-robo";
 import { credenciaisTrierServico, motivoSemTrier } from "@/lib/integracoes/segredos";
+import { formatarData, pluralizar } from "@/lib/formatos";
+import { comRegistro } from "@/lib/robos/execucao";
 import { entrarRobo } from "@/lib/seguranca/cron";
 import type { Json } from "@/lib/supabase/types";
 import { ehData } from "@/lib/validacao/datas";
@@ -20,11 +22,12 @@ export async function GET(req: Request) {
   if (recusa) return recusa;
 
   const cred = await credenciaisTrierServico(admin);
-  if (cred.erro) {
-    console.error("[cron retiradas-trier]", cred.erro);
-    return NextResponse.json({ erro: motivoSemTrier(cred) }, { status: 503, headers: semCache });
+  if (cred.erro || !cred.usuario || !cred.senha) {
+    const motivo = motivoSemTrier(cred);
+    if (cred.erro) console.error("[cron retiradas-trier]", cred.erro);
+    await comRegistro(admin, "retiradas-trier", async () => ({ situacao: cred.erro ? ("erro" as const) : ("pulada" as const), resumo: motivo }));
+    return cred.erro ? NextResponse.json({ erro: motivo }, { status: 503, headers: semCache }) : NextResponse.json({ pulado: motivo }, { headers: semCache });
   }
-  if (!cred.usuario || !cred.senha) return NextResponse.json({ pulado: motivoSemTrier(cred) }, { headers: semCache });
 
   const u = new URL(req.url);
   if (u.searchParams.get("amostra") === "1") {
@@ -72,13 +75,18 @@ export async function GET(req: Request) {
   const ate = u.searchParams.get("ate") ?? undefined;
   if ((de && !ehData(de)) || (ate && !ehData(ate))) return NextResponse.json({ erro: "Datas em aaaa-mm-dd." }, { status: 400, headers: semCache });
   const refazer = u.searchParams.get("refazer") === "1";
-  after(async () => {
-    try {
+  after(() =>
+    comRegistro(admin, "retiradas-trier", async () => {
       const r = await coletarMovimentosCaixa(admin, cred, { de, ate, refazer, prazoMs: 270_000 });
-      console.log("[cron retiradas-trier]", JSON.stringify(r));
-    } catch (e) {
-      console.error("[cron retiradas-trier]", e instanceof Error ? e.message : String(e));
-    }
-  });
+      const periodo = `${formatarData(r.de)} a ${formatarData(r.ate)}`;
+      const faltaram = r.pedidos - r.gravados;
+      if (!r.pedidos) return { situacao: "pulada" as const, resumo: `${periodo}: os dias já estavam guardados.`, detalhes: r };
+      return {
+        situacao: !faltaram ? ("ok" as const) : r.gravados ? ("parcial" as const) : ("erro" as const),
+        resumo: `${periodo}: ${r.gravados} de ${pluralizar(r.pedidos, "dia de loja buscado", "dias de loja buscados")}, com ${pluralizar(r.movimentos, "movimento", "movimentos")} de caixa.${faltaram ? ` Faltaram ${faltaram}.` : ""}`,
+        detalhes: { ...r, erros: r.erros.slice(0, 6) },
+      };
+    }).catch(() => {}), // o erro já ficou registrado
+  );
   return NextResponse.json({ ok: true, de: de ?? null, ate: ate ?? null }, { headers: semCache });
 }
