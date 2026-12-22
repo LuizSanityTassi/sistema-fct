@@ -198,6 +198,11 @@ já enviados ficam de fora), validação 🟢/🟡/🔴 (já enviada, sem depart
 `OMIE_NAZARIO_APP_KEY/SECRET` e `OMIE_VARELA_APP_KEY/SECRET` (env). Tudo que vai registra `conc_enviados_omie` (chave da conta),
 resolve a pendência e pode ser desfeito com motivo (reabre pendências). Regra do financeiro: emissão/registro/vencimento/previsão
 = vencimento do boleto; categoria e conta padrão em `conc_config` ("omie").
+**Envio automático ao Omie** (`/api/cron/omie-exatos`, 30 min depois da conciliação automática: 09:40 de segunda a sábado e
+13:40 de segunda a sexta): lança pela API os "Bateu exato" ainda sem envio das conciliações criadas desde 18/12/2026, da mais
+nova para a mais antiga, pelo mesmo caminho da tela (mesma validação, mesma trava de duplicidade). Não manda conta vencida,
+barrada na validação, sem código de barras ou de fornecedor não cadastrado no Omie. Roda com a service_role, sem usuário:
+`conc_enviados_omie.enviado_por` fica nulo.
 **Robôs e agente** (C3, tela Automações → Robôs e agente):
 - **Robô do Trier** (`trier-robo.ts`, porta fiel do `api.php` anterior): entra no Trier web (Podium: `Login.pod` → `httpStart`
   → `save`, com `Origin`/`Referer`), abre `Rel_0010.pod`, roda `runReport` (todas as filiais, a pagar, detalhado, por

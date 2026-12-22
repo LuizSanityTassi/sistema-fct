@@ -81,6 +81,28 @@ export function prioridadePendencia(p: { vencimento: string | null; valor: numbe
 /** A Omie aceita cerca de 1 conta por segundo: mais que isto não cabe nos 300 s da função. Seleção maior vai em lotes pela tela. */
 export const LIMITE_LANCAMENTO_API = 200;
 
+/**
+ * Cada lote cobre no máximo estes dias de vencimento: o servidor reconfere na Omie esse trecho (±7 dias) e, na Varela
+ * (~350 títulos por dia), 200 contas de 2–3 semanas não cabiam no prazo da conferência.
+ */
+const DIAS_POR_LOTE = 3;
+
+/** O próximo lote de uma fila em ordem de vencimento (a mesma regra na tela e no envio automático). */
+export function proximoLote<T>(fila: T[], vencimentoDe: (item: T) => string | null | undefined): T[] {
+  const ini = vencimentoDe(fila[0]);
+  if (!ini) return fila.slice(0, LIMITE_LANCAMENTO_API);
+  const d = new Date(`${ini}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + DIAS_POR_LOTE - 1);
+  const ate = d.toISOString().slice(0, 10);
+  const out: T[] = [];
+  for (const item of fila) {
+    const v = vencimentoDe(item);
+    if (out.length >= LIMITE_LANCAMENTO_API || (v && v > ate)) break;
+    out.push(item);
+  }
+  return out;
+}
+
 /** Faixas de filiais como a diretoria chama (Trier usa códigos numéricos). */
 export const FAIXAS_PADRAO = [
   { nome: "Nazário", min: 301, max: 504 },
