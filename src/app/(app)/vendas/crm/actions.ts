@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { importarDiaBunker } from "@/lib/crm/bunker-api";
 import { lerCsvCrm } from "@/lib/crm/bunker-csv";
 import { mensagemDoErro } from "@/lib/data/consulta";
@@ -12,6 +12,8 @@ import { ehData, hojeBrasil } from "@/lib/validacao/datas";
 
 export type EstadoCrm = { erro?: string; ok?: string; avisos?: string[] };
 
+/** Quem envia e busca o CRM. A tela abre para mais gente; o módulo bloqueado também fecha estas ações. */
+const quemImporta = () => sessaoPara("/vendas/crm", ["admin", "financeiro"]);
 const br = (d: string) => d.split("-").reverse().join("/");
 /**
  * Fora disso, o arquivo não é do dia informado: o Bunker conta quase as mesmas vendas que os atendimentos do Trier (de
@@ -24,8 +26,8 @@ const FAIXA_TRIER = { min: 0.7, max: 1.25 };
  * atendimentos do Trier daquele dia para não gravar um período errado como se fosse o dia, e substitui o dia inteiro.
  */
 export async function importarCrm(_prev: EstadoCrm, fd: FormData): Promise<EstadoCrm> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin" && sessao.papel !== "financeiro") return { erro: "Só o administrador e o financeiro enviam o CRM." };
+  const sessao = await quemImporta();
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const arquivo = fd.get("arquivo");
   if (!(arquivo instanceof File) || !arquivo.size) return { erro: "Escolha o arquivo CSV exportado do Bunker." };
   if (arquivo.size > 4 * 1024 * 1024) return { erro: "Arquivo maior que 4 MB: exporte um dia por vez." };
@@ -98,8 +100,8 @@ const somarDia = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`)
 
 /** Busca o CRM direto na API do Bunker, de um dia a outro (no máximo 3 por vez), e grava cada dia (substitui o dia). */
 export async function buscarCrmBunker(_prev: EstadoCrm, fd: FormData): Promise<EstadoCrm> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin" && sessao.papel !== "financeiro") return { erro: "Só o administrador e o financeiro buscam o CRM." };
+  const sessao = await quemImporta();
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const de = String(fd.get("de") ?? "").trim();
   const ate = String(fd.get("ate") ?? "").trim() || de;
   if (!ehData(de) || !ehData(ate) || de > ate) return { erro: "Escolha o primeiro e o último dia." };

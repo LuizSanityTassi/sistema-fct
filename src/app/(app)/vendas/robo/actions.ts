@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { credenciaisTrier, motivoSemTrier } from "@/lib/integracoes/segredos";
 import { createClient } from "@/lib/supabase/server";
 import { ehData } from "@/lib/validacao/datas";
@@ -12,6 +12,7 @@ import { relerColetas } from "@/lib/vendas/leitura";
 export type EstadoBuscaVendas = { erro?: string; ok?: string; avisos?: string[]; restantes?: number; rodada?: number };
 
 const DIAS_MAX = 800;
+const quemRoda = () => sessaoPara("/vendas/robo", ["admin"]);
 
 /**
  * Busca no Trier os relatórios marcados do período (todas as filiais) e já lê cada um. Pula o que já foi buscado
@@ -19,8 +20,8 @@ const DIAS_MAX = 800;
  * sozinha até acabar.
  */
 export async function buscarVendasAgora(prev: EstadoBuscaVendas, fd: FormData): Promise<EstadoBuscaVendas> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin") return { erro: "Só o administrador roda o robô de vendas." };
+  const sessao = await quemRoda();
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const de = String(fd.get("de") ?? "");
   const ate = String(fd.get("ate") ?? "");
   if (!ehData(de) || !ehData(ate)) return { erro: "Escolha o período." };
@@ -61,8 +62,7 @@ export type EstadoReler = { erro?: string; ok?: string; avisos?: string[] };
 
 /** Lê de novo os Excel já guardados (depois de uma correção no leitor), sem ir ao Trier. */
 export async function relerVendas(_prev: EstadoReler, fd: FormData): Promise<EstadoReler> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin") return { erro: "Só o administrador relê as buscas." };
+  if (!(await quemRoda())) return { erro: SEM_PERMISSAO };
   const supabase = await createClient();
   try {
     const r = await relerColetas(supabase, { soNaoLidas: fd.get("todas") !== "1", prazoMs: 250_000 });

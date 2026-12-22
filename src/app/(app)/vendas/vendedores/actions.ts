@@ -3,11 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { ehUuid } from "@/lib/data/filiais";
 import { createClient } from "@/lib/supabase/server";
 
 const ROTA = "/vendas/vendedores";
+const quemLiga = () => sessaoPara(ROTA, ["admin"]);
 
 /** Volta para a tela com os filtros que estavam e o recado. */
 function voltar(fd: FormData, msg: string): never {
@@ -46,8 +47,8 @@ async function funcionarioDoRotulo(supabase: Awaited<ReturnType<typeof createCli
 
 /** Liga um código do Trier a um funcionário (sugestão confirmada ou escolhido na lista). Só admin. */
 export async function ligarVendedor(fd: FormData) {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin") voltar(fd, "Só o administrador liga vendedores.");
+  const sessao = await quemLiga();
+  if (!sessao) voltar(fd, SEM_PERMISSAO);
   const codigo = codigoValido(fd.get("codigo"));
   const nomeTrier = String(fd.get("nome") ?? "").trim().slice(0, 80);
   if (!codigo || !nomeTrier) voltar(fd, "Código do vendedor inválido.");
@@ -74,8 +75,8 @@ export async function ligarVendedor(fd: FormData) {
 
 /** Liga de uma vez as sugestões certas que estão na tela (nenhum código já ligado é trocado). Só admin. */
 export async function ligarSugestoes(fd: FormData) {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin") voltar(fd, "Só o administrador liga vendedores.");
+  const sessao = await quemLiga();
+  if (!sessao) voltar(fd, SEM_PERMISSAO);
   let pares: unknown;
   try {
     pares = JSON.parse(String(fd.get("pares") ?? "[]"));
@@ -96,8 +97,8 @@ export async function ligarSugestoes(fd: FormData) {
 
 /** Desliga o código do funcionário (ele deixa de ver essa venda). Só admin. */
 export async function desligarVendedor(fd: FormData) {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin") voltar(fd, "Só o administrador desliga vendedores.");
+  const sessao = await quemLiga();
+  if (!sessao) voltar(fd, SEM_PERMISSAO);
   const codigo = codigoValido(fd.get("codigo"));
   if (!codigo) voltar(fd, "Código inválido.");
   const supabase = await createClient();

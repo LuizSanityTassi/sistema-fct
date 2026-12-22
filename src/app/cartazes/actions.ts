@@ -1,10 +1,9 @@
 "use server";
 
 import { lerPlanilhaPrecos } from "@/lib/auditoria/precos-planilha";
-import { getSessao } from "@/lib/auth/session";
+import { sessaoPara } from "@/lib/auth/session";
 import { buscarProdutoTrier } from "@/lib/conciliacao/trier-robo";
 import { credenciaisTrierServico, motivoSemTrier } from "@/lib/integracoes/segredos";
-import { podeAcessar } from "@/lib/nav";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
@@ -24,10 +23,7 @@ export type ResultadoBusca = { itens: ProdutoAchado[]; erro?: string; aviso?: st
 // o Trier ao vivo é consultado com o login do robô (Integrações): os mesmos papéis da auditoria de precificação
 const PAPEIS_TRIER = new Set(["admin", "financeiro", "coordenador"]);
 
-async function sessaoComAcesso() {
-  const sessao = await getSessao();
-  return podeAcessar(sessao.papel, "/cartazes", sessao.telasExtras, sessao.bloqueios) ? sessao : null;
-}
+const sessaoComAcesso = () => sessaoPara("/cartazes");
 
 /** Código: o preço vem do Trier (o atual). Sem Trier ou sem o código lá, cai na base de preços. Nome ou EAN: base de preços. */
 export async function buscarProdutoCartaz(termo: string): Promise<ResultadoBusca> {

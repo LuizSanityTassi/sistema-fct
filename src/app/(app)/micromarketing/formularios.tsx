@@ -2,8 +2,9 @@
 
 import * as React from "react";
 import { useActionState } from "react";
-import { Camera, Check, Crosshair, LocateFixed, MapPin, Search, Trash2 } from "lucide-react";
+import { Camera, Check, Crosshair, LocateFixed, MapPin, Search } from "lucide-react";
 import { AvisoAtencao, AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BUSCAS_EMPRESAS, PAGINAS_POR_BUSCA } from "@/lib/micromarketing/google";
@@ -400,21 +401,18 @@ export function MetaForm({ branchId, mes, visitas, convenios }: { branchId: stri
   );
 }
 
-/** Botão de apagar com confirmação (visita ou empresa). */
+/** Apagar com confirmação (visita ou empresa). Quando não dá para apagar, a janela continua aberta e diz por quê. */
 export function BotaoApagar({ tipo, id, descricao }: { tipo: "visita" | "empresa"; id: string; descricao: string }) {
+  const visita = tipo === "visita";
   return (
-    <form
-      action={tipo === "visita" ? apagarVisita : apagarEmpresa}
-      onSubmit={(ev) => {
-        const msg = tipo === "visita" ? `Apagar a visita "${descricao}"? A foto também sai.` : `Apagar a empresa "${descricao}"? (só sai se não tiver visita)`;
-        if (!window.confirm(msg)) ev.preventDefault();
-      }}
-    >
-      <input type="hidden" name="id" value={id} />
-      <Button type="submit" variant="ghost" size={tipo === "visita" ? "icon-sm" : "sm"} aria-label={`Apagar ${descricao}`} className="text-red-700">
-        <Trash2 />
-        {tipo === "empresa" && "Apagar empresa"}
-      </Button>
-    </form>
+    <ConfirmarAcao
+      titulo={visita ? "Apagar esta visita?" : "Apagar esta empresa?"}
+      descricao={visita ? `${descricao}. A foto também sai. A etapa da empresa não volta sozinha: se precisar, ajuste em “Dados da empresa”.` : `${descricao}. Só sai se não tiver visita lançada.`}
+      rotuloBotao={visita ? "Apagar" : "Apagar empresa"}
+      variant="destructive"
+      tamanho="sm"
+      action={visita ? apagarVisita : apagarEmpresa}
+      campos={{ id }}
+    />
   );
 }

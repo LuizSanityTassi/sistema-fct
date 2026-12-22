@@ -4,13 +4,14 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara, type Sessao } from "@/lib/auth/session";
 import { lerTudo, mensagemDoErro } from "@/lib/data/consulta";
-import { lojasPermitidas } from "@/lib/data/micromarketing";
+import { lojasPermitidas, type LojaPermitida } from "@/lib/data/micromarketing";
 import { hojeNoBrasil } from "@/lib/data/vendas";
 import { chaveGoogleMapsServico } from "@/lib/integracoes/segredos";
 import { acharEndereco, BUSCAS_EMPRESAS, buscarEmpresasPerto } from "@/lib/micromarketing/google";
 import { distanciaM, ehEtapa, ehResultado, etapaDepoisDaVisita, normalizarCnpj, type Etapa } from "@/lib/micromarketing/regras";
+import type { AppRole } from "@/lib/roles";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/types";
@@ -20,7 +21,7 @@ export type EstadoMkt = { erro?: string; ok?: string; avisos?: string[]; erros?:
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BUCKET = "micromarketing";
-const PAPEIS = new Set(["admin", "marketing", "coordenador", "gerente"]);
+const PAPEIS: readonly AppRole[] = ["admin", "marketing", "coordenador", "gerente"];
 const texto = (fd: FormData, k: string, max = 200) => String(fd.get(k) ?? "").trim().slice(0, max);
 const numero = (fd: FormData, k: string) => {
   const v = String(fd.get(k) ?? "").trim();
@@ -35,15 +36,18 @@ const revalidar = (loja: string, empresa?: string) => {
   if (empresa) revalidatePath(`/micromarketing/empresa/${empresa}`);
 };
 
+const quemTrabalha = (papeis = PAPEIS) => sessaoPara("/micromarketing", papeis);
+
+type Conferido = { sessao: Sessao; loja: LojaPermitida; erro: null } | { sessao: null; loja: null; erro: string };
+const negar = (erro: string): Conferido => ({ sessao: null, loja: null, erro });
+
 /** Quem está logado e se pode trabalhar nessa loja (o banco confere de novo em cada gravação). */
-async function conferir(branchId: string) {
-  const sessao = await getSessao();
-  if (!PAPEIS.has(sessao.papel)) return { sessao, erro: "Sem acesso ao micromarketing." };
-  if (!UUID.test(branchId)) return { sessao, erro: "Loja inválida." };
-  const lojas = await lojasPermitidas();
-  const loja = lojas.find((l) => l.id === branchId);
-  if (!loja) return { sessao, erro: "Você não trabalha nessa loja." };
-  return { sessao, loja, erro: null };
+async function conferir(branchId: string, papeis = PAPEIS): Promise<Conferido> {
+  const sessao = await quemTrabalha(papeis);
+  if (!sessao) return negar(SEM_PERMISSAO);
+  if (!UUID.test(branchId)) return negar("Loja inválida.");
+  const loja = (await lojasPermitidas()).find((l) => l.id === branchId);
+  return loja ? { sessao, loja, erro: null } : negar("Você não trabalha nessa loja.");
 }
 
 /** A chave do Google, ou por que não dá para usar: ninguém cadastrou ou a leitura falhou agora. */
@@ -68,7 +72,7 @@ async function recalcularDistancias(supabase: Awaited<ReturnType<typeof createCl
 export async function salvarLocalLoja(_prev: EstadoMkt, fd: FormData): Promise<EstadoMkt> {
   const branchId = texto(fd, "branch_id", 40);
   const { sessao, loja, erro } = await conferir(branchId);
-  if (erro || !loja) return { erro: erro ?? "Loja inválida." };
+  if (!sessao) return { erro };
   const raio = Number(texto(fd, "raio_m", 6)) || 1000;
   if (raio < 200 || raio > 5000) return { erro: "Raio de 200 m a 5 km." };
   const modo = texto(fd, "modo", 10);
@@ -117,7 +121,7 @@ export async function salvarLocalLoja(_prev: EstadoMkt, fd: FormData): Promise<E
 export async function buscarEmpresasGoogle(_prev: EstadoMkt, fd: FormData): Promise<EstadoMkt> {
   const branchId = texto(fd, "branch_id", 40);
   const { sessao, erro } = await conferir(branchId);
-  if (erro) return { erro };
+  if (!sessao) return { erro };
   const termos = fd.getAll("termos").map(String).filter((t) => (BUSCAS_EMPRESAS as readonly string[]).includes(t));
   if (!termos.length) return { erro: "Marque o que procurar." };
   const supabase = await createClient();
@@ -170,7 +174,7 @@ export async function buscarEmpresasGoogle(_prev: EstadoMkt, fd: FormData): Prom
 export async function salvarEmpresa(_prev: EstadoMkt, fd: FormData): Promise<EstadoMkt> {
   const branchId = texto(fd, "branch_id", 40);
   const { sessao, erro } = await conferir(branchId);
-  if (erro) return { erro };
+  if (!sessao) return { erro };
   const id = texto(fd, "id", 40);
   if (id && !UUID.test(id)) return { erro: "Empresa inválida." };
   const erros: Record<string, string> = {};
@@ -239,13 +243,14 @@ export async function salvarEmpresa(_prev: EstadoMkt, fd: FormData): Promise<Est
 
 /** Registra uma visita: resultado, contato, foto e o GPS na hora. A empresa anda no funil. */
 export async function registrarVisita(_prev: EstadoMkt, fd: FormData): Promise<EstadoMkt> {
+  if (!(await quemTrabalha())) return { erro: SEM_PERMISSAO };
   const empresaId = texto(fd, "empresa_id", 40);
   if (!UUID.test(empresaId)) return { erro: "Empresa inválida." };
   const supabase = await createClient();
   const { data: empresa } = await supabase.from("mkt_empresas").select("*").eq("id", empresaId).maybeSingle();
   if (!empresa) return { erro: "Empresa não encontrada." };
   const { sessao, erro } = await conferir(empresa.branch_id);
-  if (erro) return { erro };
+  if (!sessao) return { erro };
 
   const hoje = hojeNoBrasil();
   const erros: Record<string, string> = {};
@@ -324,34 +329,37 @@ export async function registrarVisita(_prev: EstadoMkt, fd: FormData): Promise<E
 }
 
 /** Apaga uma visita lançada errado (e a foto). A etapa da empresa não volta sozinha: ajuste em "Dados da empresa". */
-export async function apagarVisita(fd: FormData) {
+export async function apagarVisita(fd: FormData): Promise<EstadoMkt> {
+  if (!(await quemTrabalha())) return { erro: SEM_PERMISSAO };
   const id = texto(fd, "id", 40);
-  if (!UUID.test(id)) return;
+  if (!UUID.test(id)) return { erro: "Visita inválida." };
   const supabase = await createClient();
   const { data: antes } = await supabase.from("mkt_visitas").select("*").eq("id", id).maybeSingle();
-  if (!antes) return;
+  if (!antes) return { erro: "Essa visita já não está na lista. Atualize a página." };
   const { sessao, erro } = await conferir(antes.branch_id);
-  if (erro) return;
+  if (!sessao) return { erro };
   const { error } = await supabase.from("mkt_visitas").delete().eq("id", id);
-  if (error) return;
+  if (error) return { erro: "Não foi possível apagar a visita. Tente de novo." };
   if (antes.foto_path) await supabase.storage.from(BUCKET).remove([antes.foto_path]);
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "excluir", entidade: "mkt_visitas", registroId: id, anterior: antes });
   revalidar(antes.branch_id, antes.empresa_id);
+  return { ok: "Visita apagada." };
 }
 
 /** Apaga uma empresa cadastrada errado: só sem visitas (com visita, mude a etapa para "sem interesse"). */
-export async function apagarEmpresa(fd: FormData) {
+export async function apagarEmpresa(fd: FormData): Promise<EstadoMkt> {
+  if (!(await quemTrabalha())) return { erro: SEM_PERMISSAO };
   const id = texto(fd, "id", 40);
-  if (!UUID.test(id)) return;
+  if (!UUID.test(id)) return { erro: "Empresa inválida." };
   const supabase = await createClient();
   const { data: antes } = await supabase.from("mkt_empresas").select("*").eq("id", id).maybeSingle();
-  if (!antes) return;
+  if (!antes) return { erro: "Essa empresa já não está na lista. Atualize a página." };
   const { sessao, erro } = await conferir(antes.branch_id);
-  if (erro) return;
+  if (!sessao) return { erro };
   const { count } = await supabase.from("mkt_visitas").select("id", { count: "exact", head: true }).eq("empresa_id", id);
-  if (count) return;
+  if (count) return { erro: "Essa empresa tem visita lançada e não pode ser apagada. Mude a etapa para “Sem interesse”." };
   const { error } = await supabase.from("mkt_empresas").delete().eq("id", id);
-  if (error) return;
+  if (error) return { erro: "Não foi possível apagar a empresa. Tente de novo." };
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "excluir", entidade: "mkt_empresas", registroId: id, anterior: antes });
   revalidar(antes.branch_id);
   redirect(`/micromarketing/${antes.branch_id}`);
@@ -360,9 +368,8 @@ export async function apagarEmpresa(fd: FormData) {
 /** Meta do mês da loja: visitas e convênios (administrador, marketing e coordenador; o banco confere). */
 export async function salvarMeta(_prev: EstadoMkt, fd: FormData): Promise<EstadoMkt> {
   const branchId = texto(fd, "branch_id", 40);
-  const { sessao, erro } = await conferir(branchId);
-  if (erro) return { erro };
-  if (!["admin", "marketing", "coordenador"].includes(sessao.papel)) return { erro: "A meta é do administrador, do marketing ou do coordenador." };
+  const { sessao, erro } = await conferir(branchId, ["admin", "marketing", "coordenador"]);
+  if (!sessao) return { erro };
   const mes = texto(fd, "mes", 10);
   if (!ehPrimeiroDiaDoMes(mes)) return { erro: "Mês inválido." };
   const visitas = Number(texto(fd, "visitas", 6) || 0);

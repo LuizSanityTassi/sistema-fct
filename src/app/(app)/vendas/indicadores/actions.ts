@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { coletarClick, MESES_CLICK } from "@/lib/click/coleta";
 import { coletarProdutosClick } from "@/lib/click/produtos";
 import { mensagemDoErro } from "@/lib/data/consulta";
@@ -14,8 +14,8 @@ export type EstadoBuscaClick = { erro?: string; ok?: string; avisos?: string[] }
 
 /** "Buscar do Click agora" (só administrador): o que falta, ou os N últimos meses de novo. Roda dentro da página (até 5 min). */
 export async function buscarClickAgora(_prev: EstadoBuscaClick, fd: FormData): Promise<EstadoBuscaClick> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin") return { erro: "Só o administrador busca do Click." };
+  const sessao = await sessaoPara("/vendas/indicadores", ["admin"]);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const admin = createAdminClient();
   if (!admin) return { erro: "Falta a chave do servidor (SUPABASE_SERVICE_ROLE_KEY)." };
   const cred = await credenciaisClickServico(admin).catch((e: unknown) => ({ falha: mensagemDoErro(e) }));
@@ -32,8 +32,8 @@ export async function buscarClickAgora(_prev: EstadoBuscaClick, fd: FormData): P
 
 /** "Buscar produtos agora" (só administrador): a foto por produto das lojas que faltam (ou de todas, com refazer). */
 export async function buscarProdutosClickAgora(_prev: EstadoBuscaClick, fd: FormData): Promise<EstadoBuscaClick> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin") return { erro: "Só o administrador busca do Click." };
+  const sessao = await sessaoPara("/vendas/indicadores", ["admin"]);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const admin = createAdminClient();
   if (!admin) return { erro: "Falta a chave do servidor (SUPABASE_SERVICE_ROLE_KEY)." };
   const cred = await credenciaisClickServico(admin).catch((e: unknown) => ({ falha: mensagemDoErro(e) }));

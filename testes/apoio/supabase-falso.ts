@@ -149,6 +149,7 @@ class ConsultaFalsa implements PromiseLike<Resposta> {
   lte = (c: string, v: unknown) => this.com("lte", c, v);
   in = (c: string, v: unknown[]) => this.com("in", c, v);
   ilike = (c: string, v: string) => this.com("ilike", c, v);
+  like = (c: string, v: string) => this.com("like", c, v);
   is = (c: string, v: unknown) => this.com("is", c, v);
   not(coluna: string, op: string, valor: unknown) {
     if (op === "is") {
