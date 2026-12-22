@@ -10,6 +10,7 @@ import { indiceCrm, somarCrm } from "@/lib/data/crm";
 import { chaveMetaInd, COR_SITUACAO, crmDasFiliais, INDICADORES_META, metaQueVale, metasIndicadoresDoMes, situacaoMeta, type IndicadorMeta } from "@/lib/data/metas-indicadores";
 import { cn } from "cn";
 import { chaveMetaFilial, diasSemVendas, ehRegionalVendas, ehTele, faixasDeDias, metasDoMes, REGIONAIS_VENDAS, somar, teleDasFiliais, TELEVENDAS, ultimoDiaVendas, vendasPorFilial, vendasRede, type LinhaFilialVendas, type RegionalVendas } from "@/lib/data/vendas";
+import { ehChaveDe } from "@/lib/validacao/parametros";
 import { AtualizaSozinho } from "../atualiza-sozinho";
 import { AbasVendas, AvisoDiasFaltando, decimal, inteiro, moeda, pct } from "../comum";
 import { formatarIndicador } from "../metas-indicadores-cartoes";
@@ -40,7 +41,7 @@ export default async function VendaFiliaisPage({ searchParams }: PageProps<"/ven
   const coord = sessao.papel === "coordenador";
   const minhaRegional: RegionalVendas | null = coord && ehRegionalVendas(sessao.regional) ? sessao.regional : null;
   const regional = coord ? (minhaRegional ?? "") : ehRegionalVendas(s("regional")) ? s("regional") : "";
-  const ordem: Ordem = s("ordem") in ORDENS || s("ordem") === "tele" || s("ordem") === "crm" ? (s("ordem") as Ordem) : "venda";
+  const ordem: Ordem = ehChaveDe(ORDENS, s("ordem")) || s("ordem") === "tele" || s("ordem") === "crm" ? (s("ordem") as Ordem) : "venda";
 
   const [todas, faltam, metas, teles, rede, metasInd, crm] = await Promise.all([
     vendasPorFilial(de, ate),

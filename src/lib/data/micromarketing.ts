@@ -40,11 +40,12 @@ export type FiltroEmpresas = { etapa: Etapa | null; busca: string };
 /** As empresas da loja (todas: o funil de uma loja cabe na tela), da mais perto para a mais longe. */
 export async function empresasDaLoja(branchId: string, f: FiltroEmpresas) {
   const supabase = await createClient();
-  const termo = termoDeBusca(f.busca);
+  // o que foi tirado do texto vale qualquer coisa: "Av. Brasil" acha "Av. Brasil" e "AV BRASIL"
+  const trecho = termoDeBusca(f.busca).replace(/ /g, "%");
   return lerTudo((de, ate) => {
     let q = supabase.from("mkt_empresas").select("*").eq("branch_id", branchId);
     if (f.etapa) q = q.eq("etapa", f.etapa);
-    if (termo) q = q.or(`nome.ilike.%${termo}%,segmento.ilike.%${termo}%,endereco.ilike.%${termo}%,contato_nome.ilike.%${termo}%`);
+    if (trecho) q = q.or(`nome.ilike.%${trecho}%,segmento.ilike.%${trecho}%,endereco.ilike.%${trecho}%,contato_nome.ilike.%${trecho}%`);
     return q.order("distancia_m", { ascending: true, nullsFirst: false }).order("nome").order("id").range(de, ate);
   });
 }

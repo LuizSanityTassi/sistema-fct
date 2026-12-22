@@ -13,6 +13,7 @@
 //   Carnaval segunda 0,78 a 0,86, terça 0,57 a 0,64; feriado no sábado 0,78 do sábado (15/11/2025).
 //
 // Sem dependência do servidor (só datas "aaaa-mm-dd"), para poder ser testado fora do Next.
+import { somarDias } from "@/lib/validacao/datas";
 
 export type TipoDiaEspecial = "feriado" | "natal" | "carnaval_seg" | "carnaval_ter";
 export type DiaEspecial = { tipo: TipoDiaEspecial; nome: string };
@@ -27,11 +28,6 @@ const PESO_SEMANA_PADRAO = [0.33, 1, 1, 1, 1, 1, 0.8];
 const MINIMO = 3;
 
 const diaDaSemana = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay();
-function somarDias(d: string, n: number) {
-  const x = new Date(`${d}T00:00:00Z`);
-  x.setUTCDate(x.getUTCDate() + n);
-  return x.toISOString().slice(0, 10);
-}
 const fimDoMesDe = (d: string) => {
   const [a, m] = d.split("-").map(Number);
   return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);

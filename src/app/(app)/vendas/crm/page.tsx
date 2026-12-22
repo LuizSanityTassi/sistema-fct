@@ -9,6 +9,7 @@ import { exigirAcesso } from "@/lib/auth/session";
 import { crmPorLoja, crmPorVendedor, diasComCrm, diasIncompletosCrm, indiceCrm, pctFaturamentoCrm, somarCrm, ultimasImportacoesCrm } from "@/lib/data/crm";
 import { ehRegionalVendas, faixasDeDias, hojeNoBrasil, REGIONAIS_VENDAS, somarDias } from "@/lib/data/vendas";
 import { formatarDataHora } from "@/lib/formatos";
+import { ehChaveDe } from "@/lib/validacao/parametros";
 import { cn } from "cn";
 import { AbasVendas, inteiro, moeda, pct } from "../comum";
 import { CamposPeriodo, lerPeriodoVendas } from "../periodo";
@@ -47,7 +48,7 @@ export default async function CrmPage({ searchParams }: PageProps<"/vendas/crm">
   const coord = sessao.papel === "coordenador";
   const minhaRegional = coord && ehRegionalVendas(sessao.regional) ? sessao.regional : null;
   const regional = coord ? (minhaRegional ?? "") : ehRegionalVendas(s("regional")) ? s("regional") : "";
-  const ordem: Ordem = s("ordem") in ORDENS ? (s("ordem") as Ordem) : "indice";
+  const ordem: Ordem = ehChaveDe(ORDENS, s("ordem")) ? (s("ordem") as Ordem) : "indice";
   // loja (F001…) ou central do televendas (TLV-CRICIUMA…), para onde vai o vendedor da equipe do tele
   const filialPedida = /^(F\d{3}|TLV-[A-Z]+)$/i.test(s("filial")) ? s("filial").toUpperCase() : "";
   const envia = sessao.papel === "admin" || sessao.papel === "financeiro";
