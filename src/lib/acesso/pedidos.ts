@@ -1,9 +1,11 @@
 // Pedidos de acesso a telas (SÓ SERVIDOR): qual tela a pessoa tentou abrir, quem já tem acesso a ela e os e-mails
 // para o administrador (pedido novo) e para quem pediu (resposta). O acesso continua sendo pelo PERFIL do
-// usuário: atender um pedido = o administrador ajusta o perfil/filiais em Administração → Usuários.
+// usuário: atender um pedido = o administrador ajusta o perfil/filiais (ou desmarca o módulo bloqueado) em
+// Administração → Usuários.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Sessao } from "@/lib/auth/session";
 import { enviarMensagem, SITE } from "@/lib/email";
-import { itemDaRota } from "@/lib/nav";
+import { grupoDaRota, itemDaRota, normalizarBloqueios, podeAcessar } from "@/lib/nav";
 import { PAPEL_LABEL, type AppRole } from "@/lib/roles";
 import type { Database } from "@/lib/supabase/types";
 
@@ -30,19 +32,44 @@ export function infoDaTela(rota: string): InfoTela {
 
 export const perfisQueAbrem = (papeis: AppRole[] | null) => (papeis ? papeis.map((p) => PAPEL_LABEL[p]).join(", ") : null);
 
+type Acesso = Pick<Sessao, "papel" | "telasExtras" | "bloqueios">;
+
+/**
+ * A pessoa já abre a tela? A mesma regra que fecha a tela (exigirAcesso): papel, telas liberadas e módulos bloqueados.
+ * Olhar só a lista de papéis não basta: com o módulo bloqueado, a pessoa ficava em círculo entre a tela e o aviso.
+ */
+export function jaAbreTela(quem: Acesso, info: InfoTela): boolean {
+  // fora do menu, podeAcessar libera tudo: vale a lista de papéis da própria tela
+  if (!itemDaRota(info.rota)) return !!info.papeis?.includes(quem.papel);
+  return podeAcessar(quem.papel, info.rota, quem.telasExtras, quem.bloqueios);
+}
+
+/** Módulo que o administrador bloqueou para a pessoa, quando é só isso que fecha a tela (sem o bloqueio, ela abriria). */
+export function moduloQueFecha(quem: Acesso, info: InfoTela): string | null {
+  const modulo = grupoDaRota(info.rota)?.titulo;
+  if (!modulo || !quem.bloqueios.includes(modulo)) return null;
+  return jaAbreTela({ ...quem, bloqueios: [] }, info) ? modulo : null;
+}
+
 type PedidoEmail = { solicitante_nome: string; papel_atual: string; tela: string; rota: string; motivo: string | null };
 const rotuloPapel = (p: string) => PAPEL_LABEL[p as AppRole] ?? p;
 
-/** Avisa os administradores ativos de um pedido novo (sem e-mail configurado, não manda nada). */
-export async function avisarAdminsPedido(admin: Admin, p: PedidoEmail) {
-  const { data: admins } = await admin.from("profiles").select("nome, email").or("papel.eq.admin,admin_sistema.eq.true").eq("ativo", true);
-  const para = (admins ?? []).filter((a) => a.email).map((a) => ({ nome: a.nome || a.email!, email: a.email! }));
+/**
+ * Avisa de um pedido novo os administradores ativos que podem responder (sem e-mail configurado, não manda nada). Fica
+ * de fora quem pediu, porque um administrador com módulo bloqueado também pede, e quem tem a tela dos pedidos bloqueada.
+ * `modulo` = o módulo bloqueado que fecha a tela pedida.
+ */
+export async function avisarAdminsPedido(admin: Admin, p: PedidoEmail & { solicitante: string; modulo: string | null }) {
+  const { data: admins } = await admin.from("profiles").select("nome, email, modulos_bloqueados").or("papel.eq.admin,admin_sistema.eq.true").eq("ativo", true).neq("id", p.solicitante);
+  const para = (admins ?? []).filter((a) => a.email && podeAcessar("admin", ROTA_PEDIDOS, [], normalizarBloqueios(a.modulos_bloqueados))).map((a) => ({ nome: a.nome || a.email!, email: a.email! }));
   return enviarMensagem(admin, para, `Pedido de acesso: ${p.solicitante_nome} → ${p.tela}`, {
     titulo: "Novo pedido de acesso",
-    paragrafos: [`${p.solicitante_nome} (${rotuloPapel(p.papel_atual)}) tentou abrir uma tela que o perfil dele não libera e pediu acesso.`],
+    paragrafos: [`${p.solicitante_nome} (${rotuloPapel(p.papel_atual)}) tentou abrir uma tela ${p.modulo ? `do módulo ${p.modulo}, que está bloqueado no usuário dessa pessoa,` : "que o perfil dessa pessoa não libera"} e pediu acesso.`],
     detalhes: [["Tela", p.tela], ["Perfil hoje", rotuloPapel(p.papel_atual)], ...(p.motivo ? ([["Motivo", p.motivo]] as [string, string][]) : [])],
     botao: { texto: "Ver pedidos de acesso", href: `${SITE}${ROTA_PEDIDOS}` },
-    rodape: "Para liberar, ajuste o perfil ou as filiais da pessoa em Administração → Usuários e marque o pedido como atendido.",
+    rodape: p.modulo
+      ? `Para liberar, abra a pessoa em Administração → Usuários, desmarque ${p.modulo} em “Módulos bloqueados” e marque o pedido como atendido.`
+      : "Para liberar, ajuste o perfil ou as filiais da pessoa em Administração → Usuários e marque o pedido como atendido.",
   });
 }
 

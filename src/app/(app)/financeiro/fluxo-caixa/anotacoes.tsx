@@ -25,6 +25,12 @@ export function Anotacoes({ notas, empresa, meuId, souAdmin, podeEditar }: Props
   const [referencia, setReferencia] = React.useState("");
   const [importante, setImportante] = React.useState(false);
   const [paraEmpresa, setParaEmpresa] = React.useState(empresa ?? "");
+  // trocou a empresa na tela: o campo acompanha (o que já foi escrito fica), para não anotar na empresa de antes
+  const [empresaVista, setEmpresaVista] = React.useState(empresa);
+  if (empresa !== empresaVista) {
+    setEmpresaVista(empresa);
+    setParaEmpresa(empresa ?? "");
+  }
   const [erro, setErro] = React.useState<string | null>(null);
   const [enviando, setEnviando] = React.useState(false);
   const abertas = notas.filter((n) => !n.resolvidaEm);

@@ -27,10 +27,11 @@ export async function responderPedido(_prev: EstadoResposta, fd: FormData): Prom
     .update({ status: decisao, resposta })
     .eq("id", id)
     .eq("status", "pendente")
+    .neq("solicitante", sessao.id)
     .select("solicitante, solicitante_nome, papel_atual, tela, rota, motivo, status, resposta, perfil:profiles!acesso_solicitacoes_solicitante_fkey(nome, email)")
     .maybeSingle();
   if (error) return { erro: `Não consegui gravar: ${error.message}` };
-  if (!data) return { erro: "Este pedido já tinha sido respondido." };
+  if (!data) return { erro: "Este pedido já tinha sido respondido, ou é seu e outro administrador precisa responder." };
 
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "acesso_solicitacoes", registroId: id, novo: { status: decisao, resposta: !!resposta } });
   const perfil = data.perfil as { nome: string | null; email: string | null } | null;
@@ -41,5 +42,5 @@ export async function responderPedido(_prev: EstadoResposta, fd: FormData): Prom
     });
   }
   revalidatePath(ROTA_PEDIDOS);
-  return { ok: decisao === "atendida" ? `Pedido de ${data.solicitante_nome} marcado como atendido. Ele recebe o aviso por e-mail.` : `Pedido de ${data.solicitante_nome} recusado. Ele recebe o aviso por e-mail.` };
+  return { ok: decisao === "atendida" ? `Pedido de ${data.solicitante_nome} marcado como atendido. A pessoa recebe o aviso por e-mail.` : `Pedido de ${data.solicitante_nome} recusado. A pessoa recebe o aviso por e-mail.` };
 }
