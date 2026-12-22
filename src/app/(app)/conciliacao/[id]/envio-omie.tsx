@@ -6,6 +6,7 @@ import { useActionState } from "react";
 import { useRouter } from "next/navigation";
 import { CirclePause, FileSpreadsheet, Send } from "lucide-react";
 import { ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { EntrarDeNovo } from "@/components/layout/entrar-de-novo";
 import { Ponto } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,6 +63,8 @@ type EnvioEmLotes = {
   /** Terminou porque a pessoa parou ou porque uma das filas falhou. */
   parou?: boolean;
   aviso?: string;
+  /** O login venceu durante o envio: só entrando de novo dá para continuar. */
+  semLogin?: boolean;
 };
 type RespostaLote = { lancadas: number; adiadas: string[]; parada: string | null; bloqueadas: number; barradas: { chave: string; motivo: string }[]; erros: { nome: string; valor: number; erro: string }[]; modoTeste: string[] };
 const ROTULO_FILA: Record<string, string> = { nazario: "Nazário", varela: "Varela", sem: "Sem empresa" };
@@ -159,7 +162,8 @@ export function EnvioOmie({ conciliacaoId, contas, grupo, contagem, api, config,
           const r = (await resp.json()) as T & { erro?: string };
           if (resp.ok) return r;
           ultimo = r.erro ?? `HTTP ${resp.status}`;
-          if (/bloqueada/i.test(ultimo)) break; // a Omie já disse quanto falta: insistir não adianta
+          if (resp.status === 401) setLote((l) => (l ? { ...l, semLogin: true } : l));
+          if (resp.status === 401 || /bloqueada/i.test(ultimo)) break; // login vencido, ou a Omie já disse quanto falta: insistir não adianta
         } catch (e) {
           ultimo = e instanceof Error ? e.message : "sem conexão";
         }
@@ -242,7 +246,7 @@ export function EnvioOmie({ conciliacaoId, contas, grupo, contagem, api, config,
         etapa(emp, "parou");
         const motivo = e instanceof Error ? e.message : "falha";
         fim.falhas.push(`${ROTULO_FILA[emp] ?? emp}: ${motivo}`);
-        avisar(emp, `${motivo}. O que já foi feito está marcado; recarregue e marque de novo para continuar.`);
+        avisar(emp, `${motivo.replace(/\.$/, "")}. O que já foi feito está marcado; recarregue e marque de novo para continuar.`);
       }
     };
     await Promise.all([...filas].map(([emp, lista]) => rodarFila(emp, lista)));
@@ -497,7 +501,7 @@ export function EnvioOmie({ conciliacaoId, contas, grupo, contagem, api, config,
                   .join(" · ")}
                 {lote.rodando ? " · deixe esta aba aberta" : ""}
               </p>
-              {lote.aviso && <p role="alert" className="text-xs font-semibold text-red-700">{lote.aviso}</p>}
+              {lote.aviso && <p role="alert" className="text-xs font-semibold text-red-700">{lote.aviso} {lote.semLogin && <EntrarDeNovo />}</p>}
               {lote.rodando && (
                 <Button type="button" size="sm" variant="outline" onClick={() => (parar.current = true)}>
                   <CirclePause data-icon="inline-start" />
