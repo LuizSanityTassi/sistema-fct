@@ -15,5 +15,9 @@ pode bloquear o numero.
 6) Para abrir sozinho quando ligar o computador: de dois cliques no instalar-tarefa.bat.
 
 O computador precisa ficar ligado e com internet. Deixe a janela do agente aberta (pode minimizar).
-O que acontece fica no agente.log. A pasta "sessao" guarda o login do WhatsApp: nao apague (se apagar, escaneia de novo).
+O que acontece fica no agente.log (quando cresce demais, o anterior vira agente-antigo.log). O envios.json guarda o que ja foi
+mandado: nao apague, senao uma mensagem pode ir de novo. A pasta "sessao" guarda o login do WhatsApp: nao apague (se apagar, escaneia de novo).
 Nao mande esta pasta para ninguem: ela tem a chave do agente e o login do WhatsApp.
+
+PARA ATUALIZAR O AGENTE: feche a janela dele, copie agente.js, envios.js, package.json e este LEIA-ME por cima dos antigos e abra o
+iniciar.bat. Nao mexa no config.json, no envios.json nem na pasta "sessao".
