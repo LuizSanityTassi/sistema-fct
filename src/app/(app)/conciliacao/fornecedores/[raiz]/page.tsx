@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TriangleAlert } from "lucide-react";
+import { AvisoFalhas } from "@/components/layout/aviso";
+import { Indisponivel } from "@/components/layout/indisponivel";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import { PROBLEMA_LABEL, type Problema } from "@/lib/conciliacao/rotulos";
-import { aprendizadoDaRaiz, boletosFornecedor, ehRaiz, fichaFornecedor, formatarCnpj, formatarRaiz, nomeBanco, pendenciasDaRaiz } from "@/lib/data/fornecedores";
+import { criarLeitor } from "@/lib/data/consulta";
+import { aprendizadoDaRaiz, boletosFornecedor, ehRaiz, fichaFornecedor, formatarCnpj, formatarRaiz, LIMITE_LISTA, LIMITE_PENDENCIAS, nomeBanco, pendenciasDaRaiz } from "@/lib/data/fornecedores";
 import { formatarData, formatarDataHora, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { BadgeCategoria, BadgeStatusPendencia, Filial } from "../../badges-conc";
 
@@ -25,12 +28,30 @@ function Kpi({ rotulo, valor, nota, tom }: { rotulo: string; valor: string; nota
 export default async function FichaFornecedorPage({ params }: PageProps<"/conciliacao/fornecedores/[raiz]">) {
   const [, { raiz }] = await Promise.all([exigirAcesso("/conciliacao/fornecedores"), params]);
   if (!ehRaiz(raiz)) notFound();
-  const [ficha, boletos, aprendido, pendencias] = await Promise.all([fichaFornecedor(raiz), boletosFornecedor(raiz), aprendizadoDaRaiz(raiz), pendenciasDaRaiz(raiz)]);
+  const { falhas, ler } = criarLeitor("conciliacao/fornecedores/[raiz]");
+  const RESUMO = "o resumo do fornecedor";
+  const [ficha, boletos, aprendido, pendencias] = await Promise.all([
+    ler(RESUMO, () => fichaFornecedor(raiz)),
+    ler("os boletos", () => boletosFornecedor(raiz)),
+    ler("as correspondências aprendidas", () => aprendizadoDaRaiz(raiz)),
+    ler("as pendências abertas", () => pendenciasDaRaiz(raiz)),
+  ]);
 
   if (!ficha) {
+    const semResumo = falhas.includes(RESUMO);
     return (
       <>
-        <PageHeader eyebrow="Conciliação · Fornecedores" titulo={formatarRaiz(raiz)} descricao="Nenhum boleto deste CNPJ passou pela conciliação ainda." acoes={<Button variant="outline" nativeButton={false} render={<Link href="/conciliacao/fornecedores" />}>Voltar</Button>} />
+        <PageHeader
+          eyebrow="Conciliação · Fornecedores"
+          titulo={formatarRaiz(raiz)}
+          descricao={semResumo ? "Raiz do CNPJ do fornecedor." : "Nenhum boleto deste CNPJ passou pela conciliação ainda."}
+          acoes={<Button variant="outline" nativeButton={false} render={<Link href="/conciliacao/fornecedores" />}>Todos os fornecedores</Button>}
+        />
+        {semResumo && (
+          <div className="rounded-xl border bg-card">
+            <Indisponivel oque={RESUMO} className="border-t-0" />
+          </div>
+        )}
       </>
     );
   }
@@ -48,6 +69,8 @@ export default async function FichaFornecedorPage({ params }: PageProps<"/concil
           </Button>
         }
       />
+
+      <AvisoFalhas falhas={falhas} className="mb-4" />
 
       <section className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Kpi rotulo="Boletos vistos" valor={String(ficha.boletos)} nota={`último vencimento ${formatarData(ficha.ultimo_venc)}`} />
@@ -104,7 +127,7 @@ export default async function FichaFornecedorPage({ params }: PageProps<"/concil
           ) : (
             <p className="text-xs text-muted-foreground">Nenhum título do Trier casou com boletos deste CNPJ.</p>
           )}
-          {aprendido.length > 0 && (
+          {!!aprendido?.length && (
             <>
               <p className="mt-3 mb-1 sobrescrito">Correspondências aprendidas</p>
               <ul className="space-y-0.5 text-xs">
@@ -124,10 +147,10 @@ export default async function FichaFornecedorPage({ params }: PageProps<"/concil
         </section>
       </div>
 
-      {pendencias.length > 0 && (
+      {!!pendencias?.length && (
         <section className="mb-4 rounded-xl border border-amber-200 bg-amber-50/40">
           <div className="px-4 py-3">
-            <h2 className="text-sm font-semibold">Pendências abertas deste fornecedor ({pendencias.length})</h2>
+            <h2 className="text-sm font-semibold">Pendências abertas deste fornecedor ({pendencias.length >= LIMITE_PENDENCIAS ? `as ${LIMITE_PENDENCIAS} que vencem primeiro` : pendencias.length})</h2>
           </div>
           <Table>
             <TableHeader>
@@ -167,9 +190,12 @@ export default async function FichaFornecedorPage({ params }: PageProps<"/concil
 
       <section className="rounded-xl border bg-card">
         <div className="px-4 py-3">
-          <h2 className="text-sm font-semibold">Boletos ({boletos.length}{boletos.length >= 300 ? ", mostrando os 300 mais recentes" : ""})</h2>
+          <h2 className="text-sm font-semibold">Boletos ({ficha.boletos}{boletos && boletos.length < ficha.boletos ? `, mostrando os ${LIMITE_LISTA} de vencimento mais recente` : ""})</h2>
           <p className="text-xs text-muted-foreground">Cada boleto conta uma vez (a leitura mais recente). Clique na data para abrir a conciliação.</p>
         </div>
+        {!boletos ? (
+          <Indisponivel oque="os boletos" />
+        ) : (
         <Table>
           <TableHeader>
             <TableRow>
@@ -213,6 +239,7 @@ export default async function FichaFornecedorPage({ params }: PageProps<"/concil
             })}
           </TableBody>
         </Table>
+        )}
       </section>
     </>
   );

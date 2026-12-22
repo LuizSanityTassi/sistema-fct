@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { BarraFiltros, BuscaFiltro } from "@/components/form/filtros";
+import { Indisponivel } from "@/components/layout/indisponivel";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
-import { formatarRaiz, listarFornecedores } from "@/lib/data/fornecedores";
+import { criarLeitor } from "@/lib/data/consulta";
+import { formatarRaiz, LIMITE_LISTA, listarFornecedores } from "@/lib/data/fornecedores";
 import { formatarData, formatarMoeda, pluralizar } from "@/lib/formatos";
+import { textoDe } from "@/lib/validacao/parametros";
 
 export const metadata = { title: "Fornecedores" };
 
@@ -14,30 +15,27 @@ const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` :
 
 export default async function FornecedoresPage({ searchParams }: PageProps<"/conciliacao/fornecedores">) {
   const [, sp] = await Promise.all([exigirAcesso("/conciliacao/fornecedores"), searchParams]);
-  const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 80) : "";
-  const lista = await listarFornecedores(q || undefined);
+  const q = textoDe(sp, "q").slice(0, 80);
+  const { ler } = criarLeitor("conciliacao/fornecedores");
+  const lista = await ler("os fornecedores", () => listarFornecedores(q));
 
   return (
     <>
       <PageHeader eyebrow="DDA x Trier" titulo="Fornecedores" descricao="Cada fornecedor pela raiz do CNPJ: quantos boletos já passaram pela conciliação, quanto bateu direto, faixa normal de valores, bancos e CNPJs usados. É daqui que saem os avisos de “fora do padrão”." />
 
-      <form method="get" className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3">
-        <div className="relative min-w-72 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input name="q" defaultValue={q} placeholder="Nome do beneficiário, fornecedor no Trier ou CNPJ" className="pl-8" aria-label="Buscar fornecedor" />
-        </div>
-        <Button type="submit" variant="outline">
-          Buscar
-        </Button>
-        {q && (
-          <Button type="button" variant="ghost" nativeButton={false} render={<Link href="/conciliacao/fornecedores" />}>
-            Limpar
-          </Button>
-        )}
-        <span className="ml-auto text-xs text-muted-foreground">{pluralizar(lista.length, "fornecedor", "fornecedores")}{lista.length >= 300 ? " (mostrando os 300 mais recentes — refine a busca)" : ""}</span>
-      </form>
+      <BarraFiltros limpar={q && "/conciliacao/fornecedores"}>
+        <BuscaFiltro defaultValue={q} placeholder="Nome do beneficiário, fornecedor no Trier ou CNPJ" aria-label="Buscar fornecedor" />
+      </BarraFiltros>
 
+      {!lista ? (
+        <div className="rounded-xl border bg-card">
+          <Indisponivel oque="os fornecedores" className="border-t-0" />
+        </div>
+      ) : (
       <div className="rounded-xl border bg-card">
+        <p className="px-4 py-3 text-xs text-muted-foreground">
+          {lista.length >= LIMITE_LISTA ? `Os ${LIMITE_LISTA} fornecedores com boleto mais recente. Para achar outro, busque pelo nome ou CNPJ.` : pluralizar(lista.length, "fornecedor", "fornecedores")}
+        </p>
         <Table>
           <TableHeader>
             <TableRow>
@@ -82,6 +80,7 @@ export default async function FornecedoresPage({ searchParams }: PageProps<"/con
           </TableBody>
         </Table>
       </div>
+      )}
     </>
   );
 }

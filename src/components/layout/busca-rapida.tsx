@@ -140,10 +140,10 @@ export function BuscaRapida({ papel, extras, bloqueios }: { papel: AppRole; extr
           setBuscando(false);
           return;
         }
-        const corpo = (await r.json()) as { grupos?: GrupoBusca[]; erro?: string };
+        const corpo = (await r.json()) as { grupos?: GrupoBusca[]; erro?: string | null };
         if (controle.signal.aborted) return;
         setGrupos(corpo.grupos ?? []);
-        setErro(r.ok ? null : (corpo.erro ?? "Não consegui buscar agora."));
+        setErro(corpo.erro ?? (r.ok ? null : "Não consegui buscar agora."));
       } catch (e) {
         if ((e as Error).name === "AbortError") return;
         setGrupos([]);
