@@ -3049,6 +3049,12 @@ export type Database = {
           },
         ]
       }
+      integracao_incidentes: {
+        Row: { aberto_em: string; area: string; atualizado_em: string; estado: string; id: string; integracao: string; motivo: string; nome: string; normalizado_em: string | null; verificacoes: number }
+        Insert: { aberto_em?: string; area: string; atualizado_em?: string; estado: string; id?: string; integracao: string; motivo: string; nome: string; normalizado_em?: string | null; verificacoes?: number }
+        Update: { aberto_em?: string; area?: string; atualizado_em?: string; estado?: string; id?: string; integracao?: string; motivo?: string; nome?: string; normalizado_em?: string | null; verificacoes?: number }
+        Relationships: []
+      }
       robo_execucoes: {
         Row: {
           detalhes: Json
@@ -9904,6 +9910,8 @@ export type Database = {
       ponto_leitor_revogar: { Args: { p_leitor: string }; Returns: undefined }
       ponto_leitores_lista: { Args: never; Returns: { id: string; branch_id: string; nome: string | null; ativo: boolean; ativado_em: string | null; codigo_expira: string | null; ultimo_uso: string | null; conferido_em?: string | null }[] }
       ponto_leitor_conferir: { Args: { p_leitor: string }; Returns: undefined }
+      integracao_incidentes_atualizar: { Args: { p_itens: Json }; Returns: { abertos: number; normalizados: number; em_aberto: number }[] }
+      integracoes_sinais: { Args: never; Returns: Json }
       recursos_ligados: { Args: never; Returns: string[] }
       robo_execucao_abrir: { Args: { p_rotina: string }; Returns: string }
       esc_publicar: { Args: { p_id: string; p_continua: boolean; p_lida_em: string }; Returns: string | null }

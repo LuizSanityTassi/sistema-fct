@@ -13,7 +13,7 @@ import { AnexosQuebra } from "./anexos-quebra";
 
 /** Quebras de caixa de todas as lojas da regional do coordenador (só leitura; quem justifica é o gestor da loja). */
 export async function VisaoCoordenador({ usuarioId, regional, sp }: { usuarioId: string; regional: string | null; sp: Record<string, string | string[] | undefined> }) {
-  const ver = sp.ver === "mes" ? "mes" : "abertas";
+  const ver = sp.ver === "mes" || sp.ver === "sem_justificativa" ? sp.ver : "abertas";
   const mes = typeof sp.mes === "string" && ehMes(sp.mes) ? sp.mes : competenciaQuebraAtual();
   const filial = typeof sp.filial === "string" && sp.filial ? sp.filial : null;
   const supabase = await createClient();
@@ -23,7 +23,7 @@ export async function VisaoCoordenador({ usuarioId, regional, sp }: { usuarioId:
       .select("id, codigo, nome")
       .eq("regional", regional ?? "—")
       .order("codigo"),
-    quebrasVisiveis({ abertas: ver === "abertas", filial, mes: ver === "mes" ? mes : null }),
+    quebrasVisiveis({ abertas: ver === "abertas", semJustificativa: ver === "sem_justificativa", filial, mes: ver === "mes" ? mes : null }),
   ]);
   const anexos = await anexosDasQuebras(quebras.map((q) => q.id));
 
@@ -63,6 +63,13 @@ export async function VisaoCoordenador({ usuarioId, regional, sp }: { usuarioId:
           Em aberto
         </Link>
         <Link
+          href={link({ ver: "sem_justificativa" })}
+          aria-current={ver === "sem_justificativa" ? "page" : undefined}
+          className={`rounded-full border px-3 py-1 ${ver === "sem_justificativa" ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}
+        >
+          Sem justificativa
+        </Link>
+        <Link
           href={link({ ver: "mes", mes })}
           aria-current={ver === "mes" ? "page" : undefined}
           className={`rounded-full border px-3 py-1 ${ver === "mes" ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}
@@ -71,7 +78,7 @@ export async function VisaoCoordenador({ usuarioId, regional, sp }: { usuarioId:
         </Link>
       </nav>
       <form method="get" className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4">
-        {ver === "mes" && <input type="hidden" name="ver" value="mes" />}
+        {ver !== "abertas" && <input type="hidden" name="ver" value={ver} />}
         <label className="grid gap-1 text-sm">
           <span className="font-medium">Loja</span>
           <SelectNativo name="filial" defaultValue={filial ?? ""} className="w-64">

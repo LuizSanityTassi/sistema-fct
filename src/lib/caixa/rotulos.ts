@@ -36,17 +36,6 @@ export const COR_SITUACAO: Record<SituacaoCaixa, string> = {
   abonada: TOM.sucesso,
 };
 
-export const FILTROS_SITUACAO = [
-  { valor: "", rotulo: "Todas as situações" },
-  { valor: "quebras", rotulo: "Todas as quebras (acima de R$ 2,00)" },
-  { valor: "pendente", rotulo: "Aguardando justificativa" },
-  { valor: "justificada", rotulo: "Justificadas (aguardando decisão)" },
-  { valor: "mantida", rotulo: "Desconto mantido" },
-  { valor: "abonada", rotulo: "Abonadas" },
-  { valor: "tolerancia", rotulo: "Tolerância (até R$ 2,00)" },
-  { valor: "sem_diferenca", rotulo: "Sem diferença" },
-] as const;
-
 /** "Falta R$ 68,10" / "Sobra R$ 0,33" / "—". */
 export function textoDiferenca(diferenca: number) {
   const v = Math.abs(diferenca).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

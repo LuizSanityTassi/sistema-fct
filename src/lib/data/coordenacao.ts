@@ -7,19 +7,31 @@ import { createClient } from "@/lib/supabase/server";
 export const TAMANHO_PAGINA_CHECKLISTS = 30;
 const COLUNAS = "id, branch_id, data, coordenador_id, coordenador_nome, gerente_id, gerente_nome, media, situacao, criado_em, respondido_em, filial:branches(codigo, nome)";
 
-export type FiltrosChecklist = { filial?: string; situacao?: SituacaoChecklist; pagina: number };
+/** `para`: os que esperam a confirmação desta pessoa (gerente) ou os dela que foram contestados há pouco (coordenador). */
+export type FiltrosChecklist = { filial?: string; situacao?: SituacaoChecklist; para?: ParaMim; pagina: number };
+export type ParaMim = "confirmar" | "contestados";
+const DIAS_CONTESTADO = 7;
+export const ROTULO_PARA_MIM: Record<ParaMim, string> = { confirmar: "Só os que esperam a sua confirmação", contestados: `Só os seus contestados nos últimos ${DIAS_CONTESTADO} dias` };
+export const linkChecklists = (para: ParaMim) => `/coordenacao?para=${para}`;
+
+/** O critério de cada um: serve para o aviso contar e para a lista mostrar. */
+export function checklistsParaMim<Q extends { eq: (c: string, v: string) => Q; gte: (c: string, v: string) => Q }>(q: Q, para: ParaMim, usuarioId: string, agora = Date.now()): Q {
+  if (para === "confirmar") return q.eq("gerente_id", usuarioId).eq("situacao", "aguardando");
+  return q.eq("coordenador_id", usuarioId).eq("situacao", "contestado").gte("respondido_em", new Date(agora - DIAS_CONTESTADO * 86_400_000).toISOString());
+}
 
 export function lerFiltrosChecklist(sp: Record<string, string | string[] | undefined>): FiltrosChecklist {
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
   const situacao = s("situacao") in SITUACOES_CHECKLIST ? (s("situacao") as SituacaoChecklist) : undefined;
-  return { filial: ehUuid(s("filial")) ? s("filial") : undefined, situacao, pagina: Math.max(1, Number(s("pagina")) || 1) };
+  return { filial: ehUuid(s("filial")) ? s("filial") : undefined, situacao, para: s("para") === "confirmar" || s("para") === "contestados" ? (s("para") as ParaMim) : undefined, pagina: Math.max(1, Number(s("pagina")) || 1) };
 }
 
-export async function listarChecklists(f: FiltrosChecklist) {
+export async function listarChecklists(f: FiltrosChecklist, usuarioId: string) {
   const supabase = await createClient();
   let q = supabase.from("coord_checklists").select(COLUNAS, { count: "exact" });
   if (f.filial) q = q.eq("branch_id", f.filial);
-  if (f.situacao) q = q.eq("situacao", f.situacao);
+  if (f.para) q = checklistsParaMim(q, f.para, usuarioId);
+  else if (f.situacao) q = q.eq("situacao", f.situacao);
   const ini = (f.pagina - 1) * TAMANHO_PAGINA_CHECKLISTS;
   const contar = (sit: SituacaoChecklist) => {
     let c = supabase.from("coord_checklists").select("id", { count: "exact", head: true }).eq("situacao", sit);

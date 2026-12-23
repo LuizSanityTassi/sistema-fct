@@ -20,8 +20,9 @@ export default async function QuebrasCaixaPage({ searchParams }: PageProps<"/cai
   const temFinanceiro = podeAcessar(sessao.papel, "/financeiro/diferenca-caixa", sessao.telasExtras, sessao.bloqueios);
   const financeiro = (sessao.papel === "admin" || sessao.papel === "financeiro") && temFinanceiro;
   const coordenador = sessao.papel === "coordenador";
-  const todas = sp.ver === "todas";
-  const quebras = financeiro || coordenador ? [] : await minhasQuebras(!todas, sessao.papel === "admin" ? sessao.id : undefined);
+  const ver = sp.ver === "todas" || sp.ver === "justificar" ? sp.ver : "abertas";
+  const todas = ver === "todas";
+  const quebras = financeiro || coordenador ? [] : await minhasQuebras(ver, sessao);
   const [anexos, naFolha] = await Promise.all([anexosDasQuebras(quebras.map((q) => q.id)), quebraNaFolha()]);
 
   return (
@@ -49,9 +50,14 @@ export default async function QuebrasCaixaPage({ searchParams }: PageProps<"/cai
       ) : (
         <>
           <nav aria-label="Filtro" className="mb-4 flex gap-2 text-sm">
-            <Link href="/caixa" aria-current={!todas ? "page" : undefined} className={`rounded-full border px-3 py-1 ${!todas ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}>
+            <Link href="/caixa" aria-current={ver === "abertas" ? "page" : undefined} className={`rounded-full border px-3 py-1 ${ver === "abertas" ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}>
               Em aberto
             </Link>
+            {ver === "justificar" && (
+              <Link href="/caixa?ver=justificar" aria-current="page" className="rounded-full border border-primary bg-primary px-3 py-1 text-primary-foreground">
+                Para você justificar ({quebras.length})
+              </Link>
+            )}
             <Link href="/caixa?ver=todas" aria-current={todas ? "page" : undefined} className={`rounded-full border px-3 py-1 ${todas ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}>
               Todas
             </Link>

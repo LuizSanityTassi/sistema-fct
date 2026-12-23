@@ -18,7 +18,7 @@ export async function GET(req: Request) {
 
   const cred = await credenciaisClickServico(admin).catch((e: unknown) => ({ falha: mensagemDoErro(e) }));
   if (!cred || "falha" in cred) {
-    const r = await comRegistro(admin, ROTINA, async () => (cred ? { situacao: "erro" as const, resumo: cred.falha } : { situacao: "pulada" as const, resumo: "Usuário do Click não cadastrado em Configurações → Integrações." }));
+    const r = await comRegistro(admin, ROTINA, async () => (cred ? { situacao: "erro" as const, resumo: cred.falha } : { situacao: "pulada" as const, motivo: "desligada" as const, resumo: "Usuário do Click não cadastrado em Configurações → Integrações." }));
     return cred ? responder({ erro: r.resumo }, 503) : responder({ pulado: r.resumo });
   }
   const refazer = Number(new URL(req.url).searchParams.get("refazer") ?? "");

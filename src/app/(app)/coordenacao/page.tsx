@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import { SITUACOES_CHECKLIST, TOM_CHECKLIST, type SituacaoChecklist } from "@/lib/coordenacao/checklist";
-import { checklistsParaConfirmar, lerFiltrosChecklist, listarChecklists, opcoesChecklist, TAMANHO_PAGINA_CHECKLISTS } from "@/lib/data/coordenacao";
+import { checklistsParaConfirmar, lerFiltrosChecklist, linkChecklists, listarChecklists, opcoesChecklist, ROTULO_PARA_MIM, TAMANHO_PAGINA_CHECKLISTS } from "@/lib/data/coordenacao";
 import { formatarData } from "@/lib/formatos";
 import { AbasCoordenacao } from "./abas";
 import { MostrarEstrelas } from "./estrelas";
@@ -19,10 +19,10 @@ export const metadata = { title: "Checklist da loja" };
 export default async function CoordenacaoPage({ searchParams }: PageProps<"/coordenacao">) {
   const [sessao, sp] = await Promise.all([exigirAcesso("/coordenacao"), searchParams]);
   const filtros = lerFiltrosChecklist(sp);
-  const [{ itens, total, qtd }, { lojas }, paraMim] = await Promise.all([listarChecklists(filtros), opcoesChecklist(), checklistsParaConfirmar(sessao.id)]);
+  const [{ itens, total, qtd }, { lojas }, paraMim] = await Promise.all([listarChecklists(filtros, sessao.id), opcoesChecklist(), checklistsParaConfirmar(sessao.id)]);
   const podeFazer = lojas.length > 0;
   const paginas = Math.max(1, Math.ceil(total / TAMANHO_PAGINA_CHECKLISTS));
-  const params = { filial: filtros.filial, situacao: filtros.situacao };
+  const params = { filial: filtros.filial, situacao: filtros.situacao, para: filtros.para };
   const link = (extra: Record<string, string | undefined>) => `/coordenacao?${new URLSearchParams(Object.entries({ ...params, ...extra }).filter((e): e is [string, string] => !!e[1])).toString()}`;
 
   return (
@@ -46,12 +46,17 @@ export default async function CoordenacaoPage({ searchParams }: PageProps<"/coor
       {paraMim > 0 && (
         <div className="mb-4">
           <AvisoAtencao mensagem={`Você tem ${paraMim === 1 ? "1 checklist" : `${paraMim} checklists`} para confirmar. Abra, leia a avaliação e confirme (ou diga com o que não concorda).`} />
+          {filtros.para !== "confirmar" && (
+            <Link href={linkChecklists("confirmar")} className="mt-1 inline-block text-sm text-fct-tinta underline">
+              Ver só esses
+            </Link>
+          )}
         </div>
       )}
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {(Object.keys(SITUACOES_CHECKLIST) as SituacaoChecklist[]).map((s) => (
-          <Link key={s} href={link({ situacao: filtros.situacao === s ? undefined : s, pagina: undefined })} className={`rounded-xl border bg-card p-4 ${filtros.situacao === s ? "border-primary ring-1 ring-primary" : "hover:border-primary/40"}`}>
+          <Link key={s} href={link({ situacao: filtros.situacao === s ? undefined : s, para: undefined, pagina: undefined })} className={`rounded-xl border bg-card p-4 ${filtros.situacao === s ? "border-primary ring-1 ring-primary" : "hover:border-primary/40"}`}>
             <div className="flex items-center justify-between gap-2">
               <p className="rotulo">{SITUACOES_CHECKLIST[s]}</p>
               <Status tom={TOM_CHECKLIST[s]}>{qtd[s]}</Status>
@@ -60,9 +65,19 @@ export default async function CoordenacaoPage({ searchParams }: PageProps<"/coor
         ))}
       </div>
 
+      {filtros.para && (
+        <p className="mb-4 text-sm">
+          {ROTULO_PARA_MIM[filtros.para]} ({total}).{" "}
+          <Link href={link({ para: undefined })} className="text-fct-tinta underline">
+            Ver todos
+          </Link>
+        </p>
+      )}
+
       {lojas.length > 1 && (
         <form method="get" className="mb-4 flex flex-wrap items-end gap-2 rounded-xl border bg-card p-3">
           {filtros.situacao && <input type="hidden" name="situacao" value={filtros.situacao} />}
+          {filtros.para && <input type="hidden" name="para" value={filtros.para} />}
           <label className="grid min-w-64 flex-1 gap-1 text-sm sm:flex-none">
             <span className="font-medium">Loja</span>
             <SelectNativo name="filial" defaultValue={filtros.filial ?? ""}>

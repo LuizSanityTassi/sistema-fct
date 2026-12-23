@@ -1,5 +1,6 @@
 // Busca global (Ctrl+K), só servidor: uma chamada a busca_global (RLS de quem busca) + fornecedores da conciliação,
 // com nomes de situação em português e o link de cada resultado. Resultado de tela que o papel não abre é descartado.
+import { linkPendencias } from "@/lib/conciliacao/pendencias-link";
 import type { Sessao } from "@/lib/auth/session";
 import { GRUPOS_BUSCA, type GrupoBusca, type ItemBusca, type TipoBusca } from "@/lib/busca";
 import { ROTULO_SITUACAO, situacaoDoCaixa } from "@/lib/caixa/rotulos";
@@ -50,7 +51,7 @@ function item(l: Linha, sessao: Sessao): ItemBusca | null {
         titulo: l.titulo,
         detalhe: juntar(l.extra && (PROBLEMA_LABEL[l.extra as Problema] ?? l.extra), l.detalhe, valor != null && formatarMoeda(valor), l.data && `vence ${formatarData(l.data)}`),
         situacao: de(STATUS_PENDENCIA_LABEL as Record<StatusPendencia, string>, l.situacao),
-        href: `/conciliacao/pendencias?status=todas&q=${encodeURIComponent(l.titulo.slice(0, 60))}`,
+        href: linkPendencias({ status: "todas", q: l.titulo.slice(0, 60) }),
       };
     case "caixa": {
       const financeiro = podeAcessar(sessao.papel, "/financeiro/diferenca-caixa", sessao.telasExtras, sessao.bloqueios);

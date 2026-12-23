@@ -8,6 +8,7 @@ Em que pé está o trabalho e como continuar. Quem retomar em outra sessão come
 
 | Documento | Conteúdo |
 |---|---|
+| [AUDITORIA_SEGUNDA_RODADA.md](AUDITORIA_SEGUNDA_RODADA.md) | segunda auditoria: andamento, decisões e próximos passos |
 | [MAPA_DO_SISTEMA.md](MAPA_DO_SISTEMA.md) | telas, cargos, tabelas, integrações e robôs |
 | [BUGS_IDENTIFICADOS.md](BUGS_IDENTIFICADOS.md) | totais por módulo e lista do que foi corrigido |
 | [CORRECOES_REALIZADAS.md](CORRECOES_REALIZADAS.md) | causa, impacto, correção e teste de cada ponto |

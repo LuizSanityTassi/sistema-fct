@@ -8,7 +8,7 @@ import { Status } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { exigirAcesso } from "@/lib/auth/session";
-import { ajusteDireto, apurar, gerePonto, lerData, lerUuid, listarAjustes, listarEquipe, listarFechamentos, meuFuncionario, type AjusteLinha } from "@/lib/data/ponto";
+import { ajusteDireto, apurar, gerePonto, lerData, lerUuid, listarAjustes, listarEquipe, listarFechamentos, meuFuncionario, recusadoHaPouco, type AjusteLinha } from "@/lib/data/ponto";
 import { formatarData, formatarDataHora } from "@/lib/formatos";
 import { hojeLocal, MOTIVO_AJUSTE_LABEL, proximoTipo, TIPO_MARCACAO_LABEL, type MotivoAjuste } from "@/lib/ponto/calculo";
 import type { Tom } from "@/lib/tons";
@@ -123,7 +123,9 @@ export default async function AjustesPage({ searchParams }: PageProps<"/ponto/aj
   const paraAprovar = pendentes.filter((a) => a.solicitado_por !== sessao.id && a.employee_id !== eu?.id);
   const meses = [...new Set(paraAprovar.map((a) => `${a.data.slice(0, 7)}-01`))];
   const fechados = new Set((meses.length ? await listarFechamentos(meses) : []).filter((f) => f.status === "fechado").map((f) => `${f.branch_id}|${f.competencia}`));
-  const lista = aba === "aprovar" ? paraAprovar : aba === "meus" ? meus : historico.filter((a) => a.status !== "pendente");
+  // o endereço do aviso: os pedidos da pessoa recusados há pouco
+  const soRecusados = aba === "meus" && sp.so === "recusados";
+  const lista = aba === "aprovar" ? paraAprovar : aba === "meus" ? (soRecusados ? meus.filter((a) => recusadoHaPouco(a, sessao.id)) : meus) : historico.filter((a) => a.status !== "pendente");
   const ok =
     sp.ok === "enviado"
       ? "Pedido enviado. O gestor da filial vai aprovar ou recusar; você acompanha aqui."

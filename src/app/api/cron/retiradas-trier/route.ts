@@ -25,7 +25,7 @@ export async function GET(req: Request) {
   if (cred.erro || !cred.usuario || !cred.senha) {
     const motivo = motivoSemTrier(cred);
     if (cred.erro) console.error("[cron retiradas-trier]", cred.erro);
-    await comRegistro(admin, "retiradas-trier", async () => ({ situacao: cred.erro ? ("erro" as const) : ("pulada" as const), resumo: motivo }));
+    await comRegistro(admin, "retiradas-trier", async () => ({ situacao: cred.erro ? ("erro" as const) : ("pulada" as const), resumo: motivo, motivo: cred.erro ? undefined : ("desligada" as const) }));
     return cred.erro ? NextResponse.json({ erro: motivo }, { status: 503, headers: semCache }) : NextResponse.json({ pulado: motivo }, { headers: semCache });
   }
 

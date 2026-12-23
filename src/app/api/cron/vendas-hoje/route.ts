@@ -88,7 +88,7 @@ export async function GET(req: Request) {
   const cred = await credenciaisTrierServico(admin);
   if (cred.erro || !cred.usuario || !cred.senha) {
     const motivo = motivoSemTrier(cred);
-    await comRegistro(admin, ROTINA, async () => ({ situacao: cred.erro ? ("erro" as const) : ("pulada" as const), resumo: motivo }));
+    await comRegistro(admin, ROTINA, async () => ({ situacao: cred.erro ? ("erro" as const) : ("pulada" as const), resumo: motivo, motivo: cred.erro ? undefined : ("desligada" as const) }));
     if (cred.erro) console.error("[cron vendas-hoje]", cred.erro);
     return cred.erro ? responder({ erro: motivo }, 503) : responder({ pulado: motivo });
   }

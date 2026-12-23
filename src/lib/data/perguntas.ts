@@ -1,6 +1,7 @@
 // Respostas das perguntas prontas (só servidor). Cada uma lê pelo client do usuário (RLS) e agrega aqui, porque o
 // PostgREST não soma; o resultado é um Relatorio (mesma tabela e CSV dos Relatórios). `_href` em uma linha vira link
 // na tela e não vai para a planilha.
+import { linkPendencias } from "@/lib/conciliacao/pendencias-link";
 import type { Sessao } from "@/lib/auth/session";
 import { INICIO_OPERACAO, vencimentoMinimoPendencias } from "@/lib/operacao";
 import { PRIORIDADE_LABEL } from "@/lib/chamados/rotulos";
@@ -159,7 +160,7 @@ async function pendenciasPorFornecedor(supabase: Cliente): Promise<Relatorio> {
       pendencias: ls.length,
       valor: r2(ls.reduce((s, l) => s + Number(l.valor), 0)),
       vencimento: vencs[0] ?? null,
-      _href: `/conciliacao/pendencias?q=${encodeURIComponent(nome.slice(0, 60))}`,
+      _href: linkPendencias({ q: nome.slice(0, 60) }),
     };
   });
   out.sort((a, b) => Number(b.pendencias) - Number(a.pendencias) || Number(b.valor) - Number(a.valor));
@@ -201,7 +202,7 @@ async function pendenciasVencendo(supabase: Cliente, filial?: string): Promise<R
       documento: l.documento ?? "",
       problema: PROBLEMA_LABEL[l.problema as Problema] ?? l.problema,
       valor: r2(Number(l.valor)),
-      _href: `/conciliacao/pendencias?q=${encodeURIComponent((l.beneficiario ?? "").slice(0, 60))}`,
+      _href: linkPendencias({ q: (l.beneficiario ?? "").slice(0, 60) }),
     };
   });
   return {

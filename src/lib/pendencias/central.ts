@@ -3,7 +3,7 @@
 // aparece como "em dia".
 
 export type Severidade = "critico" | "alto" | "atencao" | "info";
-export type AreaPendencia = "Caixa" | "DDA x Trier" | "DRE" | "Folha" | "RH" | "Ponto" | "Chamados" | "Denúncias" | "Acessos" | "Coordenação" | "Alvarás" | "Fluxo de caixa";
+export type AreaPendencia = "Caixa" | "DDA x Trier" | "DRE" | "Folha" | "RH" | "Ponto" | "Chamados" | "Denúncias" | "Acessos" | "Coordenação" | "Alvarás" | "Fluxo de caixa" | "Integrações";
 
 export type Pendencia = {
   id: string;

@@ -21,7 +21,7 @@ export async function GET(req: Request) {
   try {
     const r = await comRegistro(admin, "crm-bunker", async (): Promise<Rodada> => {
       const chave = await chaveBunkerServico(admin);
-      if (!chave) return { situacao: "pulada", resumo: "Chave do Bunker não cadastrada em Configurações → Integrações.", dias: [] };
+      if (!chave) return { situacao: "pulada", resumo: "Chave do Bunker não cadastrada em Configurações → Integrações.", motivo: "desligada", dias: [] };
       const dias = [];
       for (const dia of [diasAtras(1), diasAtras(2)]) dias.push(await importarDiaBunker(admin, chave, dia, "Robô do Bunker", prazo));
       const certo = dias.every((d) => d.ok && !d.incompleto);

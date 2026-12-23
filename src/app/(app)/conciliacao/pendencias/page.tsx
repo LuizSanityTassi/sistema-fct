@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { COOKIE_VENC, comDatasGuardadas } from "@/lib/conciliacao/datas-filtro";
+import { PARAMETRO_ATALHO } from "@/lib/conciliacao/pendencias-link";
 import { GuardarDatas } from "../guardar-datas";
 import Link from "next/link";
 import { Search, TriangleAlert } from "lucide-react";
@@ -34,6 +35,12 @@ export default async function PendenciasPage({ searchParams }: PageProps<"/conci
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries({ status: filtros.status, prioridade: filtros.prioridade ? String(filtros.prioridade) : undefined, problema: filtros.problema, filial: filtros.filial !== undefined ? String(filtros.filial) : undefined, responsavel: filtros.responsavel, q: filtros.q, venc_de: filtros.vencDe, venc_ate: filtros.vencAte, ordem: filtros.ordem, empresa: filtros.empresa, sem: filtros.semBeneficiarios.join("|") || undefined })) {
     if (v) query.set(k, v);
+  }
+  // veio de um número ou atalho: paginar, atualizar e voltar mantêm qualquer data, e as datas guardadas da pessoa não mudam
+  const doAtalho = spEndereco[PARAMETRO_ATALHO] === "1";
+  if (doAtalho) {
+    for (const k of ["venc_de", "venc_ate"]) if (!query.has(k)) query.set(k, "");
+    query.set(PARAMETRO_ATALHO, "1");
   }
   const paginas = Math.max(1, Math.ceil(lista.length / TAMANHO_PAGINA_PENDENCIAS));
   const paginaPedida = typeof sp.pagina === "string" ? Number.parseInt(sp.pagina, 10) : 1;
@@ -141,7 +148,7 @@ export default async function PendenciasPage({ searchParams }: PageProps<"/conci
           <Button type="submit" variant="outline">
             Filtrar
           </Button>
-          <GuardarDatas de={filtros.vencDe} ate={filtros.vencAte} />
+          {!doAtalho && <GuardarDatas de={filtros.vencDe} ate={filtros.vencAte} />}
           <Button type="button" variant="ghost" nativeButton={false} render={<Link href="/conciliacao/pendencias?venc_de=&venc_ate=" />}>
             Limpar
           </Button>

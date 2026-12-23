@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { Lock, LockOpen } from "lucide-react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
-import { AvisoSucesso, Campo, ErroFormulario } from "@/components/form/campo";
+import { AvisoAtencao, AvisoSucesso, Campo, ErroFormulario } from "@/components/form/campo";
 import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -12,7 +12,7 @@ import type { EstadoPonto } from "@/lib/ponto/form";
 
 type Acao = (prev: EstadoPonto, fd: FormData) => Promise<EstadoPonto>;
 
-export function FecharMes({ action, branchId, mes, rotulo, inconsistencias, bloqueio }: { action: Acao; branchId: string; mes: string; rotulo: string; inconsistencias: number; bloqueio: string | null }) {
+export function FecharMes({ action, branchId, mes, rotulo, inconsistencias, aviso, bloqueio }: { action: Acao; branchId: string; mes: string; rotulo: string; inconsistencias: number; aviso?: string | null; bloqueio: string | null }) {
   const [aberto, setAberto] = useState(false);
   const [estado, formAction] = useActionState(action, {});
   return (
@@ -35,6 +35,7 @@ export function FecharMes({ action, branchId, mes, rotulo, inconsistencias, bloq
               <input type="hidden" name="branch_id" value={branchId} />
               <input type="hidden" name="mes" value={mes} />
               <ErroFormulario mensagem={estado.erro} />
+              {aviso && <AvisoAtencao mensagem={aviso} />}
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" name="ciente" className="mt-0.5 size-4 accent-fct-tinta" />
                 {inconsistencias ? `Conferi os ${inconsistencias} dia(s) com inconsistência e quero fechar assim mesmo.` : "Conferi o espelho da equipe e quero fechar."}

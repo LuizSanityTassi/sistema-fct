@@ -4,12 +4,17 @@
 //
 // Verificação que falha não vira zero: fica anotada (area + o que não deu para ver) e o módulo não aparece "em dia".
 import type { Sessao } from "@/lib/auth/session";
+import { daGestao, filtrarCaixa, linkCaixa, type FiltroCaixa } from "@/lib/caixa/situacoes";
 import { categoriasQueAtende } from "@/lib/chamados/rotulos";
 import { filtrarSituacao, linkChamados, type Situacao } from "@/lib/chamados/situacoes";
+import { janelaAVencer, linkPendencias, ROTULO_A_VENCER, STATUS_PENDENCIA_ABERTA } from "@/lib/conciliacao/pendencias-link";
 import { resumoAso } from "@/lib/data/aso";
 import { contar, dados, FUNCAO_NAO_EXISTE, mensagemDoErro } from "@/lib/data/consulta";
+import { checklistsParaMim, linkChecklists } from "@/lib/data/coordenacao";
+import { recusadoDesde } from "@/lib/data/ponto";
 import { CHAVE_LEMBRETE_DRE, lerLembreteDre, mesesAtrasadosDre } from "@/lib/financeiro/dre-lembrete";
 import { podeAcessar } from "@/lib/nav";
+import { telaDaIntegracao } from "@/lib/integracoes/saude";
 import { INICIO_OPERACAO, vencimentoMinimoPendencias } from "@/lib/operacao";
 import { montarCentral, type AreaPendencia, type CentralPendencias, type Falha, type Pendencia } from "@/lib/pendencias/central";
 import { linkAso } from "@/lib/rh/aso";
@@ -35,6 +40,7 @@ export function modulosMonitorados(sessao: Sessao): { area: AreaPendencia; href:
     { area: "Acessos", href: "/configuracoes/acessos", ve: sessao.papel === "admin" && pode("/configuracoes/acessos") },
     { area: "Alvarás", href: "/filiais/alvaras", ve: sessao.papel === "admin" },
     { area: "Fluxo de caixa", href: "/financeiro/fluxo-caixa", ve: sessao.cargo === "diretor_geral" && pode("/financeiro/fluxo-caixa") },
+    { area: "Integrações", href: "/configuracoes/saude", ve: pode("/configuracoes/saude") },
   ];
   return modulos.filter((m) => m.ve).map(({ area, href }) => ({ area, href }));
 }
@@ -58,9 +64,8 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
   const agora = Date.now();
   const hoje = hojeBrasil(agora);
   const ontem = diasAtras(1, agora);
-  const em3dias = somarDias(hoje, 3);
-  const haDias = (n: number) => new Date(agora - n * 86_400_000).toISOString();
-  const ha120dias = diasAtras(120, agora);
+  // a contagem não tem data de início: o endereço leva uma anterior a tudo, para a lista mostrar os mesmos registros
+  const desdeSempre = "2020-01-01";
   const comp = competenciaAtual();
   const compAnterior = somarMeses(comp, -1);
   const pode = (rota: string) => podeAcessar(sessao.papel, rota, sessao.telasExtras, sessao.bloqueios);
@@ -91,7 +96,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
     });
 
   const quebras = () => supabase.from("caixa_diferencas").select("id", { count: "exact", head: true }).eq("classe", "quebra").gte("dia", INICIO_OPERACAO);
-  const caixa = (extra: Record<string, string>) => `/financeiro/diferenca-caixa?${new URLSearchParams({ de: ha120dias, ate: hoje, ...extra })}`;
+  const caixaEm = (situacao: FiltroCaixa) => filtrarCaixa(supabase.from("caixa_diferencas").select("id", { count: "exact", head: true }).gte("dia", INICIO_OPERACAO).lte("dia", hoje), situacao, agora);
 
   const tarefas: Promise<void>[] = [];
 
@@ -100,11 +105,11 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
     tarefas.push(
       (async () => {
         const [paraDecidir, aguardando, atrasadas, semFuncionario, abertasSemGestor, ontemLido, errosColeta] = await Promise.all([
-          quantos("Caixa", "quebras para decidir", () => quebras().eq("andamento", "justificada")),
-          quantos("Caixa", "quebras sem justificativa", () => quebras().eq("andamento", "pendente")),
-          quantos("Caixa", "quebras paradas", () => quebras().eq("andamento", "pendente").lt("coletado_em", haDias(5))),
-          quantos("Caixa", "quebras sem funcionário", () => quebras().in("andamento", ["pendente", "justificada"]).is("employee_id", null)),
-          quantos("Caixa", "quebras sem gestor", () => quebras().in("andamento", ["pendente", "justificada"]).is("gestor_id", null)),
+          quantos("Caixa", "quebras para decidir", () => caixaEm("justificada")),
+          quantos("Caixa", "quebras sem justificativa", () => caixaEm("pendente")),
+          quantos("Caixa", "quebras paradas", () => caixaEm("parada")),
+          quantos("Caixa", "quebras sem funcionário", () => caixaEm("sem_funcionario")),
+          quantos("Caixa", "quebras sem gestor", () => caixaEm("sem_gestor")),
           quantos("Caixa", "busca dos caixas de ontem", () => supabase.from("caixa_coletas").select("dia", { count: "exact", head: true }).eq("dia", ontem)),
           quantos("Caixa", "erros da busca no Trier", () => supabase.from("caixa_coletas").select("dia", { count: "exact", head: true }).eq("status", "erro").gte("dia", diasAtras(7, agora))),
         ]);
@@ -115,7 +120,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             area: "Caixa",
             quantidade: paraDecidir,
             minha: true,
-            href: caixa({ situacao: "justificada" }),
+            href: linkCaixa("justificada"),
             titulo: `${paraDecidir} ${plural(paraDecidir, "quebra justificada esperando", "quebras justificadas esperando")} a sua decisão`,
             detalhe: "Manter o desconto na folha ou abonar.",
           });
@@ -125,9 +130,9 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             severidade: "alto",
             area: "Caixa",
             quantidade: semFuncionario,
-            href: "/financeiro/diferenca-caixa/operadores?mostrar=sem",
+            href: linkCaixa("sem_funcionario"),
             titulo: `${semFuncionario} ${plural(semFuncionario, "quebra sem funcionário ligado", "quebras sem funcionário ligado")}`,
-            detalhe: "Não entram na folha até ligar o operador do Trier ao cadastro.",
+            detalhe: "Não entram na folha até ligar o operador do Trier ao cadastro (botão “Operadores × funcionários”).",
           });
         if (abertasSemGestor)
           out.push({
@@ -135,9 +140,9 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             severidade: "alto",
             area: "Caixa",
             quantidade: abertasSemGestor,
-            href: "/financeiro/diferenca-caixa/gestores",
+            href: linkCaixa("sem_gestor"),
             titulo: `${abertasSemGestor} ${plural(abertasSemGestor, "quebra em aberto sem gestor", "quebras em aberto sem gestor")}`,
-            detalhe: "Escolha o gestor da loja para alguém justificar.",
+            detalhe: "Escolha o gestor da loja (botão “Gestores das lojas”) para alguém justificar.",
           });
         if (atrasadas)
           out.push({
@@ -145,7 +150,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             severidade: "alto",
             area: "Caixa",
             quantidade: atrasadas,
-            href: caixa({ situacao: "pendente" }),
+            href: linkCaixa("parada"),
             titulo: `${atrasadas} ${plural(atrasadas, "quebra parada", "quebras paradas")} há mais de 5 dias sem justificativa`,
             detalhe: "Cobre o gestor da loja antes do fechamento da folha.",
           });
@@ -155,7 +160,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             severidade: "atencao",
             area: "Caixa",
             quantidade: aguardando,
-            href: caixa({ situacao: "pendente" }),
+            href: linkCaixa("pendente"),
             titulo: `${aguardando} ${plural(aguardando, "quebra aguardando", "quebras aguardando")} justificativa do gestor`,
           });
         if (ontemLido === 0)
@@ -175,8 +180,8 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             severidade: "atencao",
             area: "Caixa",
             quantidade: errosColeta,
-            href: "/financeiro/diferenca-caixa",
-            titulo: `${errosColeta} ${plural(errosColeta, "loja com erro", "lojas com erro")} na busca do Trier (últimos 7 dias)`,
+            href: linkCaixa("", { de: diasAtras(7, agora) }),
+            titulo: `${errosColeta} ${plural(errosColeta, "leitura de loja com erro", "leituras de loja com erro")} na busca do Trier (últimos 7 dias)`,
             detalhe: "Busque de novo marcando “buscar de novo”.",
           });
       })(),
@@ -193,7 +198,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             area: "Caixa",
             quantidade: n,
             minha: false,
-            href: "/caixa",
+            href: "/caixa?ver=sem_justificativa",
             titulo: `${n} ${plural(n, "quebra de caixa", "quebras de caixa")} sem justificativa na regional`,
             detalhe: "Cobre os gestores das lojas: a justificativa precisa estar registrada antes do fechamento da folha.",
           });
@@ -203,9 +208,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
     // gestor (justifica) ou colaborador (só vê a dele)
     tarefas.push(
       (async () => {
-        const comoGestor = await quantos("Caixa", "quebras para justificar", () =>
-          sessao.papel === "gerente" ? quebras().eq("andamento", "pendente").or(`gestor_id.eq.${sessao.id},gestor_id.is.null`) : quebras().eq("andamento", "pendente").eq("gestor_id", sessao.id),
-        );
+        const comoGestor = await quantos("Caixa", "quebras para justificar", () => daGestao(quebras().eq("andamento", "pendente"), sessao));
         if (comoGestor) {
           out.push({
             id: "caixa-justificar",
@@ -213,7 +216,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             area: "Caixa",
             quantidade: comoGestor,
             minha: true,
-            href: "/caixa",
+            href: "/caixa?ver=justificar",
             titulo: `${comoGestor} ${plural(comoGestor, "quebra de caixa", "quebras de caixa")} para você justificar`,
             detalhe: "Registre o que aconteceu antes do fechamento da folha.",
           });
@@ -240,9 +243,10 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
     tarefas.push(
       (async () => {
         // a que venceu até ontem saiu das telas (vencimentoMinimoPendencias): não há mais aviso de pendência vencida
-        const abertas = () => supabase.from("conc_pendencias").select("chave", { count: "exact", head: true }).in("status", ["pendente", "em_analise"]).gte("vencimento", vencimentoMinimoPendencias());
+        const abertas = () => supabase.from("conc_pendencias").select("chave", { count: "exact", head: true }).in("status", STATUS_PENDENCIA_ABERTA).gte("vencimento", vencimentoMinimoPendencias());
+        const janela = janelaAVencer(agora);
         const [aVencer, minhas, total] = await Promise.all([
-          quantos("DDA x Trier", "pendências que vencem em 3 dias", () => abertas().gte("vencimento", hoje).lte("vencimento", em3dias)),
+          quantos("DDA x Trier", "pendências que vencem em 3 dias", () => abertas().gte("vencimento", janela.de).lte("vencimento", janela.ate)),
           quantos("DDA x Trier", "pendências atribuídas a você", () => abertas().eq("responsavel", sessao.id)),
           quantos("DDA x Trier", "pendências em aberto", () => abertas()),
         ]);
@@ -254,8 +258,8 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             quantidade: aVencer,
             prazo: "vencendo",
             total: total ?? undefined,
-            href: "/conciliacao/pendencias?ordem=vencimento",
-            titulo: `${aVencer} ${plural(aVencer, "pendência vence", "pendências vencem")} em até 3 dias`,
+            href: linkPendencias({ vencimento: janela, ordem: "vencimento" }),
+            titulo: `${aVencer} ${plural(aVencer, "pendência vence", "pendências vencem")} ${ROTULO_A_VENCER}`,
           });
         if (minhas)
           out.push({
@@ -264,7 +268,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             area: "DDA x Trier",
             quantidade: minhas,
             minha: true,
-            href: `/conciliacao/pendencias?responsavel=${sessao.id}`,
+            href: linkPendencias({ responsavel: sessao.id }),
             titulo: `${minhas} ${plural(minhas, "pendência atribuída", "pendências atribuídas")} a você`,
           });
         if (!aVencer && total)
@@ -273,7 +277,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             severidade: "atencao",
             area: "DDA x Trier",
             quantidade: total,
-            href: "/conciliacao/pendencias",
+            href: linkPendencias(),
             titulo: `${total} ${plural(total, "pendência de conciliação", "pendências de conciliação")} em aberto`,
           });
       })(),
@@ -498,7 +502,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             area: "Caixa",
             quantidade: aConferir,
             minha: true,
-            href: `/financeiro/sangrias?situacao=pendente&de=${ha120dias}`,
+            href: `/financeiro/sangrias?situacao=pendente&de=${desdeSempre}`,
             titulo: `${aConferir} ${plural(aConferir, "sangria a conferir", "sangrias a conferir")} com o extrato`,
           });
       })(),
@@ -517,7 +521,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             area: "Caixa",
             quantidade: aConferir,
             minha: true,
-            href: `/financeiro/comprovantes?conferencia=pendente&de=${ha120dias}`,
+            href: `/financeiro/comprovantes?conferencia=pendente&de=${desdeSempre}`,
             titulo: `${aConferir} ${plural(aConferir, "comprovante de venda a conferir", "comprovantes de venda a conferir")}`,
           });
       })(),
@@ -535,7 +539,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             area: "Caixa",
             quantidade: comProblema,
             minha: true,
-            href: `/comprovantes?conferencia=divergente&situacao=ativo&de=${ha120dias}`,
+            href: `/comprovantes?conferencia=divergente&situacao=ativo&de=${desdeSempre}`,
             titulo: `${comProblema} ${plural(comProblema, "comprovante de venda com problema", "comprovantes de venda com problema")} apontado pelo financeiro`,
             detalhe: "Abra, veja o que falta e anexe o comprovante certo.",
           });
@@ -587,7 +591,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             area: "Caixa",
             quantidade: n,
             minha: true,
-            href: "/sangrias?situacao=pendente",
+            href: `/sangrias?situacao=pendente&de=${desdeSempre}`,
             titulo: `${n} ${plural(n, "sangria do televendas", "sangrias do televendas")} a conferir`,
             detalhe: "Lançadas pela equipe do tele: acompanhe até o financeiro conferir com o extrato.",
           });
@@ -599,11 +603,15 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
   tarefas.push(
     (async () => {
       const decide = ["admin", "rh", "gerente"].includes(sessao.papel);
+      // o pedido sobre o próprio ponto é outra pessoa que decide, mesmo quando foi alguém da equipe que lançou: não entra na lista dela
+      const eu = decide ? await linhas("Ponto", "o seu cadastro de funcionário", () => supabase.from("profiles").select("employee_id").eq("id", sessao.id).maybeSingle()) : null;
+      const meuCadastro = eu?.data?.employee_id;
+      const deOutros = <Q extends { neq: (c: string, v: string) => Q }>(q: Q) => (meuCadastro ? q.neq("solicitado_por", sessao.id).neq("employee_id", meuCadastro) : q.neq("solicitado_por", sessao.id));
       const [paraDecidir, recusados, justParaDecidir, justRecusadas, leitores] = await Promise.all([
-        decide ? quantos("Ponto", "ajustes para decidir", () => supabase.from("ponto_ajustes").select("id", { count: "exact", head: true }).eq("status", "pendente").neq("solicitado_por", sessao.id)) : 0,
-        quantos("Ponto", "ajustes seus recusados", () => supabase.from("ponto_ajustes").select("id", { count: "exact", head: true }).eq("status", "recusado").eq("solicitado_por", sessao.id).gte("decidido_em", haDias(7))),
-        decide ? quantos("Ponto", "justificativas para decidir", () => supabase.from("ponto_justificativas").select("id", { count: "exact", head: true }).eq("status", "pendente").neq("solicitado_por", sessao.id)) : 0,
-        quantos("Ponto", "justificativas suas recusadas", () => supabase.from("ponto_justificativas").select("id", { count: "exact", head: true }).eq("status", "recusado").eq("solicitado_por", sessao.id).gte("decidido_em", haDias(7))),
+        decide ? quantos("Ponto", "ajustes para decidir", () => deOutros(supabase.from("ponto_ajustes").select("id", { count: "exact", head: true }).eq("status", "pendente"))) : 0,
+        quantos("Ponto", "ajustes seus recusados", () => supabase.from("ponto_ajustes").select("id", { count: "exact", head: true }).eq("status", "recusado").eq("solicitado_por", sessao.id).gte("decidido_em", recusadoDesde(agora))),
+        decide ? quantos("Ponto", "justificativas para decidir", () => deOutros(supabase.from("ponto_justificativas").select("id", { count: "exact", head: true }).eq("status", "pendente"))) : 0,
+        quantos("Ponto", "justificativas suas recusadas", () => supabase.from("ponto_justificativas").select("id", { count: "exact", head: true }).eq("status", "recusado").eq("solicitado_por", sessao.id).gte("decidido_em", recusadoDesde(agora))),
         sessao.papel === "admin" ? linhas("Ponto", "leitores de digital a conferir", () => supabase.rpc("ponto_leitores_lista")) : null,
       ]);
       const aConferir = (leitores?.data ?? []).filter((l) => l.ativo && l.conferido_em === null).length;
@@ -635,7 +643,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
           area: "Ponto",
           quantidade: justRecusadas,
           minha: true,
-          href: "/ponto/justificativas?aba=minhas",
+          href: "/ponto/justificativas?aba=minhas&so=recusadas",
           titulo: `${justRecusadas} ${plural(justRecusadas, "justificativa sua foi recusada", "justificativas suas foram recusadas")}`,
           detalhe: "Veja a resposta do gestor.",
         });
@@ -657,7 +665,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
           area: "Ponto",
           quantidade: recusados,
           minha: true,
-          href: "/ponto/ajustes?aba=meus",
+          href: "/ponto/ajustes?aba=meus&so=recusados",
           titulo: `${recusados} ${plural(recusados, "pedido seu de ajuste de ponto foi recusado", "pedidos seus de ajuste de ponto foram recusados")}`,
           detalhe: "Veja a resposta do gestor.",
         });
@@ -685,8 +693,8 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
     tarefas.push(
       (async () => {
         const [paraConfirmar, contestados] = await Promise.all([
-          quantos("Coordenação", "checklists para confirmar", () => supabase.from("coord_checklists").select("id", { count: "exact", head: true }).eq("gerente_id", sessao.id).eq("situacao", "aguardando")),
-          quantos("Coordenação", "checklists contestados", () => supabase.from("coord_checklists").select("id", { count: "exact", head: true }).eq("coordenador_id", sessao.id).eq("situacao", "contestado").gte("respondido_em", haDias(7))),
+          quantos("Coordenação", "checklists para confirmar", () => checklistsParaMim(supabase.from("coord_checklists").select("id", { count: "exact", head: true }), "confirmar", sessao.id, agora)),
+          quantos("Coordenação", "checklists contestados", () => checklistsParaMim(supabase.from("coord_checklists").select("id", { count: "exact", head: true }), "contestados", sessao.id, agora)),
         ]);
         if (paraConfirmar)
           out.push({
@@ -695,7 +703,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             area: "Coordenação",
             quantidade: paraConfirmar,
             minha: true,
-            href: "/coordenacao?situacao=aguardando",
+            href: linkChecklists("confirmar"),
             titulo: `${paraConfirmar} ${plural(paraConfirmar, "checklist da loja para você confirmar", "checklists da loja para você confirmar")}`,
             detalhe: "Leia a avaliação do coordenador e confirme que recebeu (ou diga com o que não concorda).",
           });
@@ -706,7 +714,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             area: "Coordenação",
             quantidade: contestados,
             minha: true,
-            href: "/coordenacao?situacao=contestado",
+            href: linkChecklists("contestados"),
             titulo: `${contestados} ${plural(contestados, "gerente não concordou", "gerentes não concordaram")} com o seu checklist (últimos 7 dias)`,
           });
       })(),
@@ -753,6 +761,32 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             href: "/configuracoes/acessos",
             titulo: `${pedidos} ${plural(pedidos, "pedido de acesso esperando", "pedidos de acesso esperando")} a sua resposta`,
           });
+      })(),
+    );
+  }
+
+  // ---------- Integrações ----------
+  // um incidente por problema (rotina saude-integracoes): a TI vê todos num aviso só; o Financeiro, os que travam o trabalho dele
+  if (pode("/configuracoes/saude") || sessao.papel === "financeiro") {
+    tarefas.push(
+      (async () => {
+        const abertos = await linhas("Integrações", "incidentes das integrações", () => supabase.from("integracao_incidentes").select("integracao, nome, estado, motivo").is("normalizado_em", null).order("aberto_em"));
+        if (!abertos?.data?.length) return;
+        const grave = (estado: string) => estado === "falha" || estado === "indisponivel";
+        if (pode("/configuracoes/saude")) {
+          const n = abertos.data.length;
+          out.push({
+            id: "integracoes-incidentes",
+            severidade: abertos.data.some((i) => grave(i.estado)) ? "critico" : "alto",
+            area: "Integrações",
+            quantidade: n,
+            href: "/configuracoes/saude#incidentes",
+            titulo: `${n} ${plural(n, "integração com problema", "integrações com problema")}`,
+            detalhe: abertos.data.map((i) => i.nome).join(", "),
+          });
+        } else
+          for (const i of abertos.data)
+            out.push({ id: `integracao-${i.integracao}`, severidade: "alto", area: "Integrações", quantidade: 1, href: telaDaIntegracao(i.integracao), titulo: `${i.nome}: dado parado ou atrasado`, detalhe: i.motivo });
       })(),
     );
   }

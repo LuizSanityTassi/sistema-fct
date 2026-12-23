@@ -6,6 +6,7 @@ import { Indisponivel } from "@/components/layout/indisponivel";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { linkPendencias } from "@/lib/conciliacao/pendencias-link";
 import { exigirAcesso } from "@/lib/auth/session";
 import { avisosDoBoleto, type Liberacao, SEM_DECISOES } from "@/lib/conciliacao/anomalias";
 import { decisoesDeAviso } from "@/lib/conciliacao/historico";
@@ -223,7 +224,7 @@ export default async function FichaFornecedorPage({ params }: PageProps<"/concil
             </TableBody>
           </Table>
           <p className="px-4 py-2 text-xs">
-            <Link href={`/conciliacao/pendencias?q=${encodeURIComponent(formatarRaiz(raiz))}`} className="text-fct-tinta underline">
+            <Link href={linkPendencias({ q: formatarRaiz(raiz) })} className="text-fct-tinta underline">
               Tratar nas pendências
             </Link>
           </p>

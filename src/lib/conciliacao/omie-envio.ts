@@ -744,9 +744,10 @@ export async function enviarExatosAutomatico(supabase: Cliente, conc: Conciliaca
     out.erros += recusadas.length + r.fora.length;
     for (const x of recusadas) motivos.add(x.erro ?? "recusado");
     for (const x of r.fora) motivos.add(x.motivo);
+    for (const x of r.bloqueadas) motivos.add(`segurada: ${x.motivo}`);
     out.parada = r.resultados.some((x) => x.parada);
   }
-  // ninguém está na tela: o motivo dos erros precisa aparecer no registro da rodada
+  // ninguém está na tela: o motivo dos erros e das contas seguradas precisa aparecer no registro da rodada
   if (motivos.size) out.motivo = [...motivos].slice(0, 5).join("; ");
   return out;
 }
