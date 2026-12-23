@@ -21,6 +21,8 @@ import { linkAso } from "@/lib/rh/aso";
 import { competenciaAtual, rotuloCompetencia, somarMeses } from "@/lib/rh/competencia";
 import { createClient } from "@/lib/supabase/server";
 import { diasAtras, hojeBrasil, limitesDoMes, somarDias } from "@/lib/validacao/datas";
+import { graves, naoConferidos, regraDe } from "@/lib/conferencia/regras";
+import { ultimaConferencia } from "./conferencia";
 
 const plural = (n: number, um: string, varios: string) => (n === 1 ? um : varios);
 
@@ -41,6 +43,7 @@ export function modulosMonitorados(sessao: Sessao): { area: AreaPendencia; href:
     { area: "Alvarás", href: "/filiais/alvaras", ve: sessao.papel === "admin" },
     { area: "Fluxo de caixa", href: "/financeiro/fluxo-caixa", ve: sessao.cargo === "diretor_geral" && pode("/financeiro/fluxo-caixa") },
     { area: "Integrações", href: "/configuracoes/saude", ve: pode("/configuracoes/saude") },
+    { area: "Conferência", href: "/configuracoes/conferencia", ve: sessao.papel === "admin" && pode("/configuracoes/conferencia") },
   ];
   return modulos.filter((m) => m.ve).map(({ area, href }) => ({ area, href }));
 }
@@ -787,6 +790,24 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
         } else
           for (const i of abertos.data)
             out.push({ id: `integracao-${i.integracao}`, severidade: "alto", area: "Integrações", quantidade: 1, href: telaDaIntegracao(i.integracao), titulo: `${i.nome}: dado parado ou atrasado`, detalhe: i.motivo });
+      })(),
+    );
+  }
+
+  // ---------- Conferência dos dados ----------
+  // só o que é grave (número que não bate, login de quem saiu); o resto fica na tela da conferência
+  if (sessao.papel === "admin" && pode("/configuracoes/conferencia")) {
+    tarefas.push(
+      (async () => {
+        const itens = await verificar("Conferência", "última conferência dos dados", async () => {
+          const ultima = await ultimaConferencia(supabase);
+          if (!ultima) throw new Error("ainda não rodou nenhuma vez");
+          return ultima.itens;
+        });
+        // conta que não pôde ser feita não deixa o módulo "em dia"
+        if (itens && naoConferidos(itens).length) falhas.push({ area: "Conferência", verificacao: "parte da conferência dos dados" });
+        for (const i of graves(itens ?? []))
+          out.push({ id: `conferencia-${i.chave}`, severidade: "alto", area: "Conferência", quantidade: i.quantidade ?? 0, href: "/configuracoes/conferencia", titulo: regraDe(i.chave).nome, detalhe: regraDe(i.chave).fazer });
       })(),
     );
   }

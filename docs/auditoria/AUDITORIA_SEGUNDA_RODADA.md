@@ -26,8 +26,8 @@ Quem retomar em outra sessão começa por aqui. O repositório é público: nada
 | 11 | Página inicial por cargo, favoritos e últimos acessos | Testada |
 | 12 | Filial 360° | Testada; contratos e internet/telefonia são decisão da empresa |
 | 13 | Visual das demais telas | Testada |
-| 14 | Rotina de integridade entre módulos | Não iniciada |
-| 15 | Regressão dos 15 módulos | Não iniciada |
+| 14 | Conferência dos dados entre módulos e testes de número igual | Testada |
+| 15 | Regressão dos 15 módulos | Testada; faltam roteiro automático no navegador, carga e acessibilidade por ferramenta |
 
 ## Parte 1
 
@@ -251,6 +251,24 @@ Em produção (só leitura), contando a tabela inteira:
 - **Não feito:** as tabelas do Fluxo de caixa mensal e das previsões mantêm as cores da planilha do Financeiro; coluna configurável e filtro salvo não foram criados.
 - **Risco:** visual apenas. Quem procurava um botão pela cor preta pode estranhar no começo.
 
+## Parte 8
+
+### 22. Conferência dos dados
+
+- **Problema:** número diferente entre telas, cadastro pela metade e registro repetido só apareciam por acaso.
+- **Solução:** Administração → Conferência dos dados (só administrador). São 20 conferências em seis grupos: números iguais, processamento pela metade, repetidos, cadastro que não fecha, registro sem ligação e filial sem configuração. Cada uma diz o que comparou, até dez exemplos e o que fazer.
+- **Quando:** todo dia às 7h15 ou em "Conferir agora". O robô aparece em Saúde das integrações.
+- **Só lê:** a única gravação é o retrato, guardado por 120 dias. Um teste confere que nenhuma outra tabela muda. Os exemplos trazem filial, matrícula e data, sem nome, CPF ou valor.
+- **Falha não é zero:** conta que não pôde ser feita aparece como "não conferida", e a Central não fica em dia.
+- **Central de Pendências:** só o que é grave vira aviso (número que não bate e login de quem saiu).
+- **Dado desatualizado e importação parada** continuam em Saúde das integrações, para não ter duas telas dizendo a mesma coisa.
+
+### 23. O mesmo número em telas diferentes
+
+- Testes no banco: vendas por filial, por dia, por mês e o que veio do Trier; DRE, orçamento, resumo por filial e lançamentos; espelho fechado × banco de horas. Os outros pares pedidos já tinham teste (Central, chamados, DDA, ASO, sangrias, comprovantes, inventário e fechamento do ponto).
+- **Diferença legítima:** o total dos vendedores é menor que o das lojas exatamente pelo e-commerce feito pela equipe de televendas, que não conta para a meta dela. Conferido em produção.
+- **Arquivos:** migração 0384, `src/lib/conferencia/regras.ts`, `src/lib/data/conferencia.ts`, `cron/conferencia-dados`. **Testes:** `conferencia-dados` e `numeros-iguais` (banco), `conferencia` e `pendencias`.
+
 ## Decisões da empresa
 
 | Quem | Decisão |
@@ -322,6 +340,12 @@ Sem migração: só o código. Para desfazer, reverter o PR; nenhum dado é alte
 2. Conferir versão, erros e o painel geral.
 
 Reversão: voltar à publicação anterior na Vercel. O banco não muda.
+
+**Feito em 23/12/2026.** PR 41 na main às 18h29. O log mostra "Bad uncompressed size" em Compras → Importar: é um aviso do leitor de planilhas, já existia e não impede a importação (conferido no banco).
+
+## Implantação da parte 8
+
+Ver o [relatório final](RELATORIO_FINAL_SEGUNDA_RODADA.md), itens 10 e 11. Ainda não publicada.
 
 ## Resultado dos testes
 
@@ -403,6 +427,18 @@ Parte 7, em 23/12/2026, com dados inventados:
 | 20 telas principais no tema escuro, 1366 px | sem erro |
 | Gerente e coordenador, 7 telas em 390 e 1366 px | sem rolagem lateral; Relatórios continua fechado para o coordenador |
 
+Parte 8, em 23/12/2026, com dados inventados:
+
+| Verificação | Resultado |
+|---|---|
+| Regras e componentes | 1.582 testes passaram |
+| Banco local, com todas as migrações | 195 passaram |
+| TypeScript, ESLint, build e `npm ci` simulado | sem erro |
+| 145 endereços com 24 contas | nenhum erro de servidor; cada conta só abre o que pode |
+| Tela nova em 360, 390, 768, 1366 e 1920 px, e o botão "Conferir agora" | sem erro e sem rolagem lateral |
+
 ## Próximos passos, em ordem
 
-1. Integridade e regressão completa (14 e 15).
+1. Publicar a parte 8, com autorização.
+2. Retomar a pendência do programa do banco.
+3. Seguir com os pontos da primeira auditoria quando a empresa pedir.

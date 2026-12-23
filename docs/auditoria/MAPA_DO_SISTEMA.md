@@ -46,6 +46,7 @@ Next.js 16.4.5, React 19.3.0, TypeScript 5.9.3, Tailwind 4.3.3, zod 4.6.7, Supab
 | E-mail (SMTP) | convites, senha e avisos | 7h30 e sob demanda |
 | WhatsApp | avisos de chamado, por um agente no computador do escritório | a cada 10 s |
 | Google Places, ViaCEP, Anthropic | micromarketing, endereço e assistente | sob demanda |
+| Conferência dos dados | compara os números entre os módulos; só avisa | 7h15 |
 | Situação de férias | muda a situação da pessoa | 0h05 |
 
 Cada rodada de robô fica em `robo_execucoes` e aparece na tela Robôs.

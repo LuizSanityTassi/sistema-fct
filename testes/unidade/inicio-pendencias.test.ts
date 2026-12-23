@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Sessao } from "@/lib/auth/session";
+import { REGRAS } from "@/lib/conferencia/regras";
 import { DIAS_AVISO, situacaoDocumento } from "@/lib/filiais/documentos";
 import { diasAtras, somarDias } from "@/lib/validacao/datas";
 import { supabaseFalso, type Linha, type Opcoes } from "../apoio/supabase-falso";
@@ -14,7 +15,7 @@ const sessao = (extra: Partial<Sessao> = {}): Sessao => ({
 });
 /** `faltando`: funções que ainda não existem no banco (migração por aplicar). */
 const usar = (o: Opcoes = {}, faltando: string[] = []) => {
-  const falso = supabaseFalso({ ...o, rpc: { televendas_sangrias_abertas: () => 0, ponto_filiais_a_fechar: () => [], ...o.rpc }, tabelas: { caixa_coletas: [{ dia: diasAtras(1), status: "ok" }], ...o.tabelas } });
+  const falso = supabaseFalso({ ...o, rpc: { televendas_sangrias_abertas: () => 0, ponto_filiais_a_fechar: () => [], ...o.rpc }, tabelas: { caixa_coletas: [{ dia: diasAtras(1), status: "ok" }], conferencia_dados: [{ conferida_em: "2026-12-10T10:15:00Z", itens: Object.keys(REGRAS).map((chave) => ({ chave, quantidade: 0, exemplos: [] })) }], ...o.tabelas } });
   const rpc = falso.rpc.bind(falso);
   banco.atual = Object.assign(falso, { rpc: ((nome: string, args: Linha) => (faltando.includes(nome) ? Promise.resolve({ data: null, count: null, error: { code: "PGRST202", message: "function not found" } }) : rpc(nome, args))) as typeof falso.rpc });
 };

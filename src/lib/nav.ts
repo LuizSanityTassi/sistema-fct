@@ -888,6 +888,13 @@ export const NAV: NavGrupo[] = [
         descricao: "O que está funcionando, parado ou atrasado: Itaú, Trier, Omie, Click, Bunker e WhatsApp.",
       },
       {
+        label: "Conferência dos dados",
+        href: "/configuracoes/conferencia",
+        icon: ListChecks,
+        papeis: ["admin"],
+        descricao: "Compara os números entre os módulos e aponta cadastro incompleto, repetido ou sem ligação.",
+      },
+      {
         label: "Recursos",
         href: "/configuracoes/recursos",
         icon: ToggleRight,

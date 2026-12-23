@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Sessao } from "@/lib/auth/session";
 import { montarCentral, textoAreasComFalha, textoFalhas, type AreaPendencia, type Pendencia } from "@/lib/pendencias/central";
+import { REGRAS } from "@/lib/conferencia/regras";
 import { SITUACAO_ASO } from "@/lib/rh/aso";
 import { diasAtras, hojeBrasil, somarDias } from "@/lib/validacao/datas";
 import { supabaseFalso, type Opcoes } from "../apoio/supabase-falso";
@@ -55,7 +56,10 @@ const sessao = (extra: Partial<Sessao> = {}): Sessao => ({
 });
 const hoje = hojeBrasil();
 /** Banco em que nada está pendente: a coleta de ontem existe e o resto está vazio. */
-const emDia = (): NonNullable<Opcoes["tabelas"]> => ({ caixa_coletas: [{ dia: diasAtras(1), status: "ok" }] });
+const emDia = (): NonNullable<Opcoes["tabelas"]> => ({
+  caixa_coletas: [{ dia: diasAtras(1), status: "ok" }],
+  conferencia_dados: [{ conferida_em: new Date().toISOString(), itens: Object.keys(REGRAS).map((chave) => ({ chave, quantidade: 0, exemplos: [] })) }],
+});
 const usar = (o: Opcoes = {}) => {
   banco.atual = supabaseFalso({ rpc: { televendas_sangrias_abertas: () => 0, ponto_filiais_a_fechar: () => [] }, ...o, tabelas: { ...emDia(), ...o.tabelas } });
 };
@@ -86,7 +90,7 @@ describe("carregarPendencias", () => {
   it("contagem que volta sem número e sem erro também é falha", async () => {
     usar({ semNumero: () => true });
     const c = await carregarPendencias(sessao());
-    expect(c.modulos.filter((m) => m.estado === "em_dia").map((m) => m.area)).toEqual(["DRE", "Integrações"]); // a DRE lê linhas, não conta
+    expect(c.modulos.filter((m) => m.estado === "em_dia").map((m) => m.area)).toEqual(["DRE", "Integrações", "Conferência"]); // estes leem linhas, não contam
     expect(c.itens).toEqual([]);
   });
 
@@ -95,7 +99,7 @@ describe("carregarPendencias", () => {
     ["caixa_diferencas", "Caixa"], ["caixa_coletas", "Caixa"], ["caixa_sangrias", "Caixa"], ["venda_comprovantes", "Caixa"], ["rpc:televendas_sangrias_abertas", "Caixa"],
     ["conc_pendencias", "DDA x Trier"], ["folha_observacoes", "Folha"], ["employee_aso", "RH"], ["employees", "RH"], ["employee_documents", "RH"], ["tickets", "Chamados"],
     ["sistema_config", "DRE"], ["dre_contabil_importacoes", "DRE"], ["ponto_ajustes", "Ponto"], ["profiles", "Ponto"], ["ponto_justificativas", "Ponto"], ["rpc:ponto_filiais_a_fechar", "Ponto"],
-    ["coord_checklists", "Coordenação"], ["acesso_solicitacoes", "Acessos"], ["filial_documentos", "Alvarás"], ["integracao_incidentes", "Integrações"],
+    ["coord_checklists", "Coordenação"], ["acesso_solicitacoes", "Acessos"], ["filial_documentos", "Alvarás"], ["integracao_incidentes", "Integrações"], ["conferencia_dados", "Conferência"],
   ])("sem conseguir ler %s, %s fica 'não verificado'", async (tabela, area) => {
     usar({ falhar: (c) => (c.tabela === tabela ? "permission denied" : undefined) });
     const c = await carregarPendencias(sessao());
@@ -104,6 +108,18 @@ describe("carregarPendencias", () => {
     expect(new Set(c.falhas.map((f) => f.area))).toEqual(new Set([area]));
     expect(c.modulos.find((m) => m.area === area)?.estado).toBe("nao_verificado");
     expect(c.modulos.filter((m) => m.area !== area).every((m) => m.estado === "em_dia")).toBe(true);
+  });
+
+  it("conferência que nunca rodou ou ficou pela metade não aparece 'em dia'; o que é grave vira aviso", async () => {
+    const retrato = (itens: object[]) => ({ tabelas: { conferencia_dados: [{ conferida_em: new Date().toISOString(), itens }] } });
+    const zerado = Object.keys(REGRAS).map((chave) => ({ chave, quantidade: 0, exemplos: [] }));
+    const estado = async () => (await carregarPendencias(sessao())).modulos.find((m) => m.area === "Conferência")?.estado;
+    usar({ tabelas: { conferencia_dados: [] } });
+    expect(await estado()).toBe("nao_verificado");
+    usar(retrato(zerado.slice(1)));
+    expect(await estado()).toBe("nao_verificado");
+    usar(retrato(zerado.map((i) => (["login_de_desligado", "filial_sem_meta"].includes(i.chave) ? { ...i, quantidade: 2 } : i))));
+    expect((await carregarPendencias(sessao())).itens.map((p) => [p.id, p.quantidade])).toEqual([["conferencia-login_de_desligado", 2]]);
   });
 
   it("não acusa 'caixas de ontem não buscados' quando a consulta da coleta falhou", async () => {

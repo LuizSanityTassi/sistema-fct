@@ -50,6 +50,8 @@ Ligam em Administração → Recursos, sem publicar de novo.
 
 ## Próximas partes, na ordem sugerida
 
+Já entregues na segunda auditoria: página inicial, menu com favoritos, visual e filial 360° (itens 5, 7 e parte do 8).
+
 1. **Dinheiro:** alerta do cadastro de fornecedor no boleto casado, reimportação do Omie, mês da DRE sem despesa e caixa por dia.
 2. **Ponto e RH:** afastamento, desligamento com data futura, troca de filial e jornada com data antiga.
 3. **Acesso e LGPD:** os pontos da planilha marcados como segurança e LGPD.

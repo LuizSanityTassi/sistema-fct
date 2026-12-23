@@ -42,6 +42,10 @@ O comando exato está no cabeçalho do arquivo em `supabase/migrations`.
 | 0232 | Tirar as duas funções. Só depois da 0236, 0271 e 0330 |
 | 0231 | Ver abaixo |
 
+### 0375 a 0384
+
+As instruções estão no começo ou no fim de cada arquivo, e as migrações funcionam com o código anterior: em geral basta voltar a publicação. Para a 0384: tirar `conferencia_dados_rodar` e a tabela `conferencia_dados`.
+
 ### 0231
 
 Desfaça a 0351 antes. Depois recrie `conc_fornecedores_lista` como na 0022, tire `conc_boletos_da_raiz`, os quatro gatilhos `conc_itens_atuais_*`, as funções `private.conc_boletos_atuais_*`, a visão `private.conc_itens_boleto` e, por último, a tabela `conc_boletos_atuais`. Ela é só uma cópia do que está em `conc_itens`: nada se perde.
