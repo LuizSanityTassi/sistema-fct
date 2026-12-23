@@ -94,6 +94,12 @@ describe("o que vira incidente", () => {
     expect(problema(falhou("vendas-hoje", 3), "vendas-hoje")).toBe(true);
     expect(problema(falhou("compras-trier", 1), "compras-trier")).toBe(true);
   });
+  it("robô que falha sempre vira incidente mesmo quando a conferência o pega no meio de uma rodada", () => {
+    const rodando = (n: number) => [linha("crm-bunker-historico", { ultima_situacao: "rodando", ultimo_resumo: null, falhas_seguidas: n })];
+    expect(problema(rodando(0), "crm-bunker-historico")).toBe(false);
+    expect(problema(rodando(2), "crm-bunker-historico")).toBe(false);
+    expect(problema(rodando(3), "crm-bunker-historico")).toBe(true);
+  });
   it("sem registro, aguardando ou desligado não abre incidente nem encerra o que já existe por engano", () => {
     expect(montarSaude([], sinais(), AGORA).filter((i) => i.problema)).toEqual([]);
     expect(["funcionando", "desativada"].every((e) => encerraIncidente(e as "funcionando"))).toBe(true);

@@ -112,6 +112,9 @@ export function avaliarRotina(def: DefinicaoRotina, linha: LinhaSaude | undefine
     if (dado && horas(dado, agora) <= (def.maximoDadoHoras ?? def.maximoHoras)) return { estado: "funcionando", motivo: `O dado chegou em ${quandoFoi(dado)}. O registro das rodadas ainda vai começar.`, orientacao: null };
     return { estado: "desconhecida", motivo: "Ainda não há rodada registrada, então não dá para dizer se está funcionando.", orientacao: "Espere o próximo horário previsto. Se continuar assim, chame a TI." };
   }
+  // quem roda a cada poucos minutos está quase sempre no meio de uma rodada: isso não pode esconder que as anteriores falharam
+  if (linha.ultima_situacao === "rodando" && linha.falhas_seguidas >= FALHAS_FREQUENTE)
+    return { estado: "falha", motivo: `Não deu certo nas últimas ${linha.falhas_seguidas} rodadas. Está tentando de novo desde ${quandoFoi(linha.ultima_em)}.`, orientacao: `Veja o motivo no histórico. ${resolver}` };
   if (linha.ultima_situacao === "rodando") return { estado: "processando", motivo: `Começou em ${quandoFoi(linha.ultima_em)}.`, orientacao: null };
   if (ultima?.motivo === "desligada") return { estado: "desativada", motivo: linha.ultimo_resumo ?? "Desligada.", orientacao: "Se era para funcionar, cadastre o acesso em Administração → Integrações." };
 
