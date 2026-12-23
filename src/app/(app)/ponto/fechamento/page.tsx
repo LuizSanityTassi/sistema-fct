@@ -5,9 +5,12 @@ import { EstadoVazio, Indicador, Painel } from "@/components/layout/painel";
 import { Status } from "@/components/layout/status";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
+import { dados } from "@/lib/data/consulta";
+import { listarUnidadesParaSelecao } from "@/lib/data/funcionarios";
 import { administraPonto, apurar, listarAjustes, listarEquipe, listarFechamentos, mesAnterior, nomesDePerfis, rotuloMes } from "@/lib/data/ponto";
 import { formatarData, formatarDataHora } from "@/lib/formatos";
 import { duracao, hojeLocal, limitesMes, saldoTexto } from "@/lib/ponto/calculo";
+import { classificarFilial, ehRecorte, RECORTES, ROTULO_SITUACAO_FECHAMENTO, type Classificacao, type FilialNoMes, type Recorte } from "@/lib/ponto/fechamento";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { ehMes } from "@/lib/validacao/datas";
@@ -29,16 +32,27 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/ponto
   const supabase = await createClient();
 
   const equipe = (await listarEquipe({ filial: filtros.filial, desligados: true })).filter((f) => (!f.data_desligamento || f.data_desligamento >= de) && (!f.data_admissao || f.data_admissao <= ate));
-  const [aps, fechs, pendentes] = await Promise.all([apurar(equipe, de, ate > hoje ? hoje : ate, { comoFechado: true }), listarFechamentos([`${mes}-01`]), listarAjustes({ status: "pendente", filial: filtros.filial, de, ate })]);
+  // quem marcou no mês: administrador e RH leem a mesma função do aviso da Central; os outros, as marcações que enxergam
+  const aFechar = pode ? new Set((await dados(supabase.rpc("ponto_filiais_a_fechar", { p_competencia: `${mes}-01` }))).map((f) => f.branch_id)) : null;
+  const [unidades, aps, fechs, pendentes] = await Promise.all([listarUnidadesParaSelecao(), apurar(equipe, de, ate > hoje ? hoje : ate, { comoFechado: true }), listarFechamentos([`${mes}-01`]), listarAjustes({ status: "pendente", filial: filtros.filial, de, ate })]);
   const nomes = await nomesDePerfis(supabase, fechs.flatMap((f) => [f.fechado_por, f.reaberto_por]).filter(Boolean) as string[]);
 
-  type Linha = { id: string; nome: string; funcionarios: number; inconsistencias: number; incompletos: number; faltas: number; extra: number; saldo: number; semJornada: number; pendentes: number };
-  const porFilial = new Map<string, Linha>();
+  type Linha = FilialNoMes & { id: string; nome: string; faltas: number; extra: number; saldo: number; saldoSemMarcar: number; semJornada: number; classe: Classificacao };
+  const vazia = (id: string, nome: string): Linha => ({ id, nome, pessoas: 0, marcou: false, fechamento: null, ajustesPendentes: 0, inconsistencias: 0, marcaramSemJornada: 0, previstosSemMarcar: 0, faltas: 0, extra: 0, saldo: 0, saldoSemMarcar: 0, semJornada: 0, classe: classificarFilial({ pessoas: 0, marcou: false, fechamento: null, ajustesPendentes: 0, inconsistencias: 0, marcaramSemJornada: 0, previstosSemMarcar: 0 }) });
+  // todas as filiais ativas entram na lista, mesmo sem ninguém no quadro: a tela diz por que cada uma fecha ou não. Gerente e
+  // coordenador continuam vendo só as que têm gente que eles enxergam
+  const porFilial = new Map<string, Linha>(pode ? unidades.filter((u) => (u.ativo || aFechar?.has(u.id)) && (!filtros.filial || u.id === filtros.filial)).map((u) => [u.id, vazia(u.id, `${u.codigo} ${u.nome}`)]) : []);
   for (const a of aps) {
-    const l = porFilial.get(a.func.branch_id) ?? { id: a.func.branch_id, nome: `${a.func.filialCodigo} ${a.func.filialNome}`, funcionarios: 0, inconsistencias: 0, incompletos: 0, faltas: 0, extra: 0, saldo: 0, semJornada: 0, pendentes: 0 };
-    l.funcionarios++;
+    const l = porFilial.get(a.func.branch_id) ?? vazia(a.func.branch_id, `${a.func.filialCodigo} ${a.func.filialNome}`);
+    const marcou = a.totais.diasTrabalhados > 0;
+    l.pessoas++;
+    if (marcou) l.marcou = true;
+    if (marcou && a.totais.previsto === 0 && a.dias.some((d) => d.situacao === "sem_jornada" && d.marcacoes.length)) l.marcaramSemJornada++;
+    if (!marcou && a.totais.previsto > 0) {
+      l.previstosSemMarcar++;
+      l.saldoSemMarcar += a.totais.saldo;
+    }
     l.inconsistencias += a.totais.inconsistencias;
-    l.incompletos += a.totais.incompletos;
     l.faltas += a.totais.faltas;
     l.extra += a.totais.extra;
     l.saldo += a.totais.saldo;
@@ -47,13 +61,25 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/ponto
   }
   for (const p of pendentes) {
     const l = porFilial.get(p.branch_id);
-    if (l) l.pendentes++;
+    if (l) l.ajustesPendentes++;
+  }
+  const fechDe = new Map(fechs.map((f) => [f.branch_id, f]));
+  for (const l of porFilial.values()) {
+    l.fechamento = fechDe.get(l.id)?.status ?? null;
+    if (aFechar) l.marcou = aFechar.has(l.id);
+    l.classe = classificarFilial(l);
   }
   const filiais = [...porFilial.values()].sort((a, b) => a.nome.localeCompare(b.nome));
-  const fechDe = new Map(fechs.map((f) => [f.branch_id, f]));
+  const recorte: Recorte = ehRecorte(sp.ver) ? sp.ver : filtros.filial ? "todas" : "entram";
+  const no = (r: Recorte) => filiais.filter((f) => RECORTES[r].testa(f.classe, f));
+  const naTabela = no(recorte);
+  const entram = no("entram");
+  const semMarcacao = no("sem_marcacao");
+  const somar = (ls: Linha[], k: "saldo" | "inconsistencias" | "ajustesPendentes") => ls.reduce((s, f) => s + f[k], 0);
+  const link = (r: Recorte) => `/ponto/fechamento?${new URLSearchParams({ mes, ...(filtros.filial ? { filial: filtros.filial } : typeof sp.filial === "string" && sp.filial ? { filial: sp.filial } : {}), ver: r })}`;
   const uma = filtros.filial ? filiais.find((f) => f.id === filtros.filial) : undefined;
   const fechUma = uma ? fechDe.get(uma.id) : undefined;
-  const fechadas = filiais.filter((f) => fechDe.get(f.id)?.status === "fechado").length;
+  const fechadas = no("fechadas").length;
   const comProblema = aps.filter((a) => a.totais.inconsistencias > 0 || !a.jornadaAtual);
 
   return (
@@ -67,11 +93,28 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/ponto
       <BarraFiltrosPonto rota="/ponto/fechamento" filtros={filtros} mes={mes} busca={false} />
 
       <section className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Indicador rotulo="Filiais fechadas" icone={Lock} valor={`${fechadas} de ${filiais.length}`} tomValor={fechadas === filiais.length && filiais.length ? "sucesso" : undefined} />
-        <Indicador rotulo="Dias com inconsistência" icone={TriangleAlert} valor={filiais.reduce((s, f) => s + f.inconsistencias, 0)} tomValor="alerta" />
-        <Indicador rotulo="Ajustes pendentes" valor={pendentes.length} tomValor={pendentes.length ? "atencao" : undefined} href="/ponto/ajustes?aba=aprovar" />
-        <Indicador rotulo="Saldo do mês (todos)" valor={saldoTexto(filiais.reduce((s, f) => s + f.saldo, 0))} />
+        <Indicador rotulo="Filiais fechadas" icone={Lock} valor={`${fechadas} de ${entram.length}`} detalhe="das que marcaram ponto no mês" tomValor={fechadas === entram.length && entram.length ? "sucesso" : undefined} href={link("entram")} />
+        <Indicador rotulo="Dias com inconsistência" icone={TriangleAlert} valor={somar(entram, "inconsistencias")} detalhe="nas filiais que entram no fechamento" tomValor={somar(entram, "inconsistencias") ? "alerta" : undefined} href={link("inconsistencias")} />
+        <Indicador rotulo="Ajustes pendentes" valor={pendentes.length} tomValor={pendentes.length ? "atencao" : undefined} href={link("aguardando")} />
+        <Indicador
+          rotulo="Saldo do mês"
+          valor={saldoTexto(somar(entram, "saldo"))}
+          detalhe={somar(semMarcacao, "saldo") ? `Fora desta conta: ${saldoTexto(somar(semMarcacao, "saldo"))} de filiais em que ninguém marcou ponto` : "nas filiais que entram no fechamento"}
+        />
       </section>
+
+      <nav aria-label="Filiais por situação" className="mb-4 flex flex-wrap gap-2">
+        {(Object.keys(RECORTES) as Recorte[]).map((r) => (
+          <Link
+            key={r}
+            href={link(r)}
+            aria-current={recorte === r ? "page" : undefined}
+            className={cn("rounded-full border px-3 py-1 text-sm transition-colors", recorte === r ? "border-fct-tinta bg-fct-tinta/10 font-medium text-fct-tinta" : "text-muted-foreground hover:bg-muted")}
+          >
+            {RECORTES[r].rotulo} ({no(r).length})
+          </Link>
+        ))}
+      </nav>
 
       {!pode && (
         <p className="mb-4 rounded-lg border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
@@ -100,7 +143,12 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/ponto
                     mes={mes}
                     rotulo={`${rotuloMes(mes)} · ${uma.nome}`}
                     inconsistencias={uma.inconsistencias}
-                    bloqueio={!terminou ? "O mês ainda não terminou" : uma.pendentes ? `${uma.pendentes} ajuste(s) pendente(s)` : null}
+                    aviso={
+                      uma.previstosSemMarcar
+                        ? `${uma.previstosSemMarcar === 1 ? "1 pessoa tem" : `${uma.previstosSemMarcar} pessoas têm`} jornada ou escala e não ${uma.previstosSemMarcar === 1 ? "marcou" : "marcaram"} nenhum dia: fechar agora lança ${saldoTexto(uma.saldoSemMarcar)} de falta no banco de horas.`
+                        : null
+                    }
+                    bloqueio={!terminou ? "O mês ainda não terminou" : uma.ajustesPendentes ? `${uma.ajustesPendentes} ajuste(s) pendente(s)` : null}
                   />
                 )
           }
@@ -142,8 +190,8 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/ponto
       )}
 
       <Painel titulo="Por filial" descricao={uma ? undefined : "Escolha uma filial no filtro para ver os detalhes e fechar."}>
-        {filiais.length === 0 ? (
-          <EstadoVazio icone={Lock} titulo="Nenhum funcionário neste filtro" compacto />
+        {naTabela.length === 0 ? (
+          <EstadoVazio icone={Lock} titulo="Nenhuma filial nesta situação" compacto />
         ) : (
           <div className="border-t">
             <Table>
@@ -160,8 +208,8 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/ponto
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filiais.map((f) => {
-                  const fe = fechDe.get(f.id);
+                {naTabela.map((f) => {
+                  const st = ROTULO_SITUACAO_FECHAMENTO[f.classe.situacao];
                   return (
                     <TableRow key={f.id} className={cn(f.id === uma?.id && "bg-muted/40")}>
                       <TableCell>
@@ -170,13 +218,16 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/ponto
                         </Link>
                         {f.semJornada > 0 && <p className="text-xs text-amber-800">{f.semJornada} sem jornada</p>}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">{f.funcionarios}</TableCell>
+                      <TableCell className="text-right tabular-nums">{f.pessoas}</TableCell>
                       <TableCell className={cn("text-right tabular-nums", f.inconsistencias && "text-orange-700")}>{f.inconsistencias}</TableCell>
                       <TableCell className="hidden text-right tabular-nums md:table-cell">{f.faltas}</TableCell>
                       <TableCell className="hidden text-right tabular-nums md:table-cell">{duracao(f.extra)}</TableCell>
                       <TableCell className={cn("text-right tabular-nums", f.saldo < 0 ? "text-red-700" : "text-emerald-700")}>{saldoTexto(f.saldo)}</TableCell>
-                      <TableCell className={cn("text-right tabular-nums", f.pendentes && "text-amber-800")}>{f.pendentes}</TableCell>
-                      <TableCell>{fe?.status === "fechado" ? <Status tom="info">Fechado</Status> : fe?.status === "reaberto" ? <Status tom="atencao">Reaberto</Status> : <Status tom="neutro">Aberto</Status>}</TableCell>
+                      <TableCell className={cn("text-right tabular-nums", f.ajustesPendentes && "text-amber-800")}>{f.ajustesPendentes}</TableCell>
+                      <TableCell className="whitespace-normal">
+                        <Status tom={st.tom}>{st.rotulo}</Status>
+                        <p className="mt-0.5 max-w-72 min-w-44 text-xs text-muted-foreground">{f.classe.motivo}</p>
+                      </TableCell>
                     </TableRow>
                   );
                 })}

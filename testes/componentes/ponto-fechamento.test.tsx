@@ -15,10 +15,13 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/",
   unstable_rethrow: () => {},
 }));
+// a barra de filtros é um componente assíncrono do servidor, que o navegador de teste não desenha
+vi.mock("@/app/(app)/ponto/_ui/filtros", async (original) => ({ ...(await original<object>()), BarraFiltrosPonto: () => null }));
 
 import { DecidirAjuste } from "@/app/(app)/ponto/ajustes/decidir-form";
 import { NovoAjusteForm } from "@/app/(app)/ponto/ajustes/novo-ajuste-form";
 import EspelhoPage from "@/app/(app)/ponto/espelho/page";
+import FechamentoPage from "@/app/(app)/ponto/fechamento/page";
 import EditarJornadaPage from "@/app/(app)/ponto/jornadas/[id]/page";
 import FeriadosPage from "@/app/(app)/ponto/jornadas/feriados/page";
 import { DecidirJustificativa } from "@/app/(app)/ponto/justificativas/decidir-form";
@@ -152,5 +155,31 @@ describe("telas que falam de mês fechado", () => {
     await abrir(JustificativasPage, { aba: "decidir" }, { tabelas: doMeio });
     expect(screen.getByText("Mês fechado")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Abonar" })).toBeNull(); // só o administrador decide
+  });
+
+  it("fechamento: a conta é só das filiais que marcaram ponto, e as outras aparecem com o motivo", async () => {
+    const LOJAS = ["b1", "b2", "b3", "b4"].map((x) => `00000000-0000-4000-8000-0000000000${x}`);
+    const pessoa = (n: number, loja: number) => ({ ...equipe()[0], id: `00000000-0000-4000-8000-0000000000e${n}`, nome: `Pessoa ${n}`, branch_id: LOJAS[loja], filial_codigo: `T0${loja + 1}`, filial_nome: `Loja ${loja + 1}` });
+    const quadro = [equipe()[0], pessoa(1, 1), pessoa(2, 2)];
+    // a T02 tem escala e ninguém marcou; na T03 ninguém marcou nem tem jornada; na T04 não há ninguém
+    const escala = [5, 6].map((d) => ({ id: `p${d}`, employee_id: pessoa(1, 1).id, data: `2026-10-0${d}`, folga: false, entrada: "08:00", intervalo_inicio: "12:00", intervalo_fim: "13:00", saida: "17:00", motivo: null }));
+    const sp = { mes: "2026-10", filial: "todas" };
+    const o = {
+      tabelas: tabelas({ ponto_fechamentos: [], ponto_programacao: escala, branches: LOJAS.map((id, i) => ({ id, codigo: `T0${i + 1}`, nome: `Loja ${i + 1}`, ativo: true, organizations: null })) }),
+      rpc: { ponto_equipe: () => quadro, ponto_filiais_a_fechar: () => [{ branch_id: LOJA, codigo: "T01", nome: "Loja 1" }] },
+    };
+    await abrir(FechamentoPage, sp, o);
+    expect(screen.getByText("0 de 1")).toBeTruthy();
+    expect(screen.getByText(/Fora desta conta: −16:00 de filiais em que ninguém marcou ponto/)).toBeTruthy();
+    for (const botao of ["Entram no fechamento (1)", "A fechar (1)", "Sem marcação no mês (2)", "Fora da competência (1)", "Cadastradas (4)"]) expect(screen.getByText(botao)).toBeTruthy();
+    expect(screen.queryByText("T02 Loja 2", { selector: "a" })).toBeNull();
+
+    await abrir(FechamentoPage, { ...sp, ver: "sem_marcacao" }, o);
+    expect(screen.getByText(/1 pessoa com jornada ou escala: os dias previstos contam como falta/)).toBeTruthy();
+    expect(screen.getByText("Ninguém marcou ponto no mês nem tem jornada ou escala.")).toBeTruthy();
+    expect(screen.queryByText("T01 Loja 1", { selector: "a" })).toBeNull();
+  });
+  it("fechamento: se não der para saber quem marcou, a tela dá erro em vez de dizer que ninguém marcou", async () => {
+    await expect(abrir(FechamentoPage, { mes: "2026-10" }, { rpc: { ponto_equipe: equipe } })).rejects.toBeTruthy();
   });
 });
