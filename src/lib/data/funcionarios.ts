@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { getSessao } from "@/lib/auth/session";
-import { dados, FUNCAO_NAO_EXISTE } from "@/lib/data/consulta";
+import { dados, FUNCAO_NAO_EXISTE, lerTudo } from "@/lib/data/consulta";
 import { ehUuid } from "@/lib/data/filiais";
 import { COLUNAS_ABERTAS, SEM_DADOS_PESSOAIS, type DadosPessoais } from "@/lib/rh/dados-pessoais";
 import type { StatusFuncionario } from "@/lib/rh/rotulos";
@@ -9,7 +9,8 @@ import { mascararCpf } from "@/lib/validacao/cpf";
 
 export const TAMANHO_PAGINA = 25;
 
-export type SituacaoFiltro = "ativos" | "desligados" | "todos";
+/** "ativos" = todos os que não foram desligados (ativo, afastado e em férias); no singular, só aquela situação. */
+export type SituacaoFiltro = "ativos" | "desligados" | "todos" | Exclude<StatusFuncionario, "desligado">;
 export type FiltrosFuncionarios = {
   q?: string;
   filial?: string;
@@ -26,7 +27,7 @@ export function lerFiltrosFuncionarios(sp: Record<string, string | string[] | un
     q: s("q") || undefined,
     filial: ehUuid(s("filial")) ? s("filial") : undefined,
     cargo: s("cargo") || undefined,
-    situacao: situacao === "desligados" || situacao === "todos" ? situacao : "ativos",
+    situacao: situacao === "desligados" || situacao === "todos" || situacao === "ativo" || situacao === "afastado" || situacao === "ferias" ? situacao : "ativos",
     pagina: Number.isFinite(pagina) && pagina > 0 ? pagina : 1,
   };
 }
@@ -59,8 +60,7 @@ export async function listarCargos() {
 
 export async function contarPorStatus() {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("employees").select("status");
-  if (error) throw error;
+  const data = await lerTudo((de, ate) => supabase.from("employees").select("status").order("id").range(de, ate));
   const contagem: Record<StatusFuncionario, number> = { ativo: 0, afastado: 0, ferias: 0, desligado: 0 };
   for (const e of data) contagem[e.status] += 1;
   return contagem;
@@ -77,7 +77,8 @@ export async function listarFuncionarios(f: FiltrosFuncionarios) {
       { count: "exact" },
     );
   if (f.situacao === "ativos") consulta = consulta.neq("status", "desligado");
-  if (f.situacao === "desligados") consulta = consulta.eq("status", "desligado");
+  else if (f.situacao === "desligados") consulta = consulta.eq("status", "desligado");
+  else if (f.situacao !== "todos") consulta = consulta.eq("status", f.situacao);
   if (f.filial) consulta = consulta.eq("branch_id", f.filial);
   if (f.cargo) consulta = consulta.eq("cargo", f.cargo);
   if (f.q) {

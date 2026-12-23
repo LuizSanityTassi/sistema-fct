@@ -30,6 +30,7 @@ const FILTROS: { chave: string; rotulo: string; casa: (s: SituacaoDocumento) => 
   { chave: "vencendo", rotulo: "Vencendo (60 dias)", casa: (s) => s === "vencendo" },
   { chave: "sem_documento", rotulo: "Sem documento / desatualizado", casa: (s) => s === "sem_documento" || s === "desatualizado" },
   { chave: "andamento", rotulo: "Em andamento / protocolado", casa: (s) => s === "em_andamento" || s === "protocolado" },
+  { chave: "em_dia", rotulo: "Em dia", casa: (s) => s === "em_dia" },
   { chave: "sem_cadastro", rotulo: "Não cadastrados", casa: (s) => s === "sem_cadastro" },
 ];
 
@@ -64,7 +65,7 @@ export default async function AlvarasPage({ searchParams }: PageProps<"/filiais/
     { rotulo: "Vencendo em 60 dias", valor: contagem.get("vencendo") ?? 0, tom: "atencao", filtro: "vencendo" },
     { rotulo: "Sem documento / desatualizado", valor: (contagem.get("sem_documento") ?? 0) + (contagem.get("desatualizado") ?? 0), tom: "alerta", filtro: "sem_documento" },
     { rotulo: "Em andamento / protocolado", valor: (contagem.get("em_andamento") ?? 0) + (contagem.get("protocolado") ?? 0), tom: "info", filtro: "andamento" },
-    { rotulo: "Em dia", valor: contagem.get("em_dia") ?? 0, tom: "sucesso", filtro: "" },
+    { rotulo: "Em dia", valor: contagem.get("em_dia") ?? 0, tom: "sucesso", filtro: "em_dia" },
   ];
   const link = (extra: Record<string, string>) => {
     const p = new URLSearchParams({ ...(tipoFiltro ? { tipo: tipoFiltro } : {}), ...(regional ? { regional } : {}), ...(inativas ? { inativas: "1" } : {}), ...extra });

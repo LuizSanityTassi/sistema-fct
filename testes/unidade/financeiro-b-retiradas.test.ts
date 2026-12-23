@@ -9,6 +9,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 import { salvarConferenciaRetirada } from "@/app/(app)/financeiro/retiradas/actions";
 import { fluxoDiario } from "@/lib/data/caixa";
+import { proximoDiaUtil } from "@/lib/financeiro/retiradas";
 import { caixasColetados, detalheRetiradas, resumoRetiradas, totaisRetiradas } from "@/lib/data/retiradas";
 
 const LOJA = "00000000-0000-4000-8000-0000000000f1";
@@ -153,6 +154,52 @@ describe("salvar a conferência", () => {
 it("se não der para saber até que dia o Trier foi lido, dá erro em vez de dizer que nada foi buscado", async () => {
   usar({}, { falhar: (c) => (c.tabela === "caixa_movimentos_coletas" ? "timeout" : undefined) });
   await expect(caixasColetados()).rejects.toThrow("timeout");
+});
+
+describe("o que a tela mostra com um banco escolhido", () => {
+  const CONTA_B = "00000000-0000-4000-8000-0000000000c2";
+  const tabelas = {
+    caixa_movimentos: [retirada(1, { valor: 100 }), retirada(2, { valor: 50, branch_id: OUTRA })],
+    caixa_sangrias: [
+      deposito(1, { valor: 60 }), deposito(2, { valor: 40, conta_id: CONTA_B, situacao: "conferida" }),
+      deposito(3, { valor: 50, conta_id: CONTA_B, branch_id: OUTRA, situacao: "conferida" }), deposito(4, { valor: 999, situacao: "cancelada" }),
+    ],
+  };
+  it("a diferença é da loja inteira: depósito em outro banco não aparece como falta", async () => {
+    usar(tabelas);
+    const r = await resumoRetiradas({ ...f, conta: CONTA });
+    expect(r).toMatchObject({ totalRetirada: 150, totalDeclarado: 60, declaradoTodos: 150, diferencaLoja: 0 });
+    expect(r.linhas.map((l) => [l.branchId, l.declarado, l.diferencaLoja, l.depositos])).toEqual([[LOJA, 60, 0, 1], [OUTRA, 0, 0, 0]]);
+    const d = await detalheRetiradas({ ...f, conta: CONTA }, LOJA);
+    expect(d).toMatchObject({ totalDeclarado: 60, declaradoTodos: 100, diferencaLoja: 0 });
+    expect(d.declarados.map((x) => x.valor)).toEqual([60]);
+  });
+  it("sem banco escolhido as duas contas são a mesma", async () => {
+    usar(tabelas);
+    const r = await resumoRetiradas(f);
+    expect([r.totalDeclarado, r.diferenca]).toEqual([r.declaradoTodos, r.diferencaLoja]);
+  });
+});
+
+describe("o que pode explicar a diferença", () => {
+  it("separa depósito em outra data, retirada de outro dia e o que falta conferir no extrato", async () => {
+    usar({
+      caixa_movimentos: [retirada(1, { valor: 100 })],
+      caixa_sangrias: [
+        deposito(1, { valor: 10 }), deposito(2, { valor: 20, data_retirada: "2026-12-01", situacao: "conferida" }),
+        deposito(3, { valor: 30, data_retirada: f.retAte, data_deposito: "2026-12-15" }), deposito(4, { valor: 5, data_deposito: "2026-12-15", situacao: "cancelada" }),
+      ],
+    });
+    expect((await resumoRetiradas(f)).prazos).toEqual({ depositadoFora: { valor: 30, quantidade: 1 }, deOutrosDias: { valor: 20, quantidade: 1 }, aConferir: { valor: 10, quantidade: 1 }, depositoSoEm: null });
+  });
+  it("retirada antes do fim de semana ou de feriado só pode ser depositada no próximo dia útil", async () => {
+    expect(proximoDiaUtil("2026-12-11", [])).toBe("2026-12-14");
+    expect(proximoDiaUtil("2026-12-24", ["2026-12-25"])).toBe("2026-12-28");
+    usar({ ponto_feriados: [{ data: "2026-12-25", branch_id: null }, { data: "2026-12-28", branch_id: LOJA }] });
+    const prazo = async (depAte: string) => (await resumoRetiradas({ ...f, retAte: "2026-12-24", depAte })).prazos.depositoSoEm;
+    expect(await prazo("2026-12-27")).toBe("2026-12-28");
+    expect(await prazo("2026-12-28")).toBeNull();
+  });
 });
 
 describe("conferir com um banco escolhido", () => {

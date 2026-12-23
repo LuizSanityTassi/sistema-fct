@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { exigirAcesso } from "@/lib/auth/session";
 import { apurar, gerePonto, lerMes, lerUuid, listarEquipe, listarFechamentos, listarJustificativas, meuFuncionario, mesAnterior, obterFuncPonto, proximoMes, rotuloMes } from "@/lib/data/ponto";
-import { saldoLancadoNoFechamento } from "@/lib/data/ponto-fechados";
+import { espelhoCongelado, saldoLancadoNoFechamento } from "@/lib/data/ponto-fechados";
 import { formatarData } from "@/lib/formatos";
 import { AUSENCIA_LABEL, DIAS_SEMANA_CURTO, diaSemana, duracao, limitesMes, saldoTexto } from "@/lib/ponto/calculo";
 import { EFEITO_LABEL } from "@/lib/ponto/justificativas";
@@ -90,6 +90,7 @@ export default async function EspelhoPage({ searchParams }: PageProps<"/ponto/es
   const t = ap.totais;
   // o saldo lançado no fechamento não muda sozinho; o espelho calculado na hora, sim
   const lancado = fechado && gestor && !ap.doFechamento ? await saldoLancadoNoFechamento(func.id, de, ate) : t.saldo;
+  const congelado = fechado ? await espelhoCongelado() : false;
   const params = { relatorio: "espelho", mes, funcionario: func.id };
   const linkAjuste = (data: string) => `/ponto/ajustes?novo=1&funcionario=${func.id}&data=${data}`;
   const proprio = func.id === eu?.id;
@@ -111,6 +112,11 @@ export default async function EspelhoPage({ searchParams }: PageProps<"/ponto/es
         <p className="mb-4 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
           <Lock className="size-4" aria-hidden /> Mês fechado em {formatarData(fechado.fechado_em)}: as marcações estão travadas; o saldo foi lançado no banco de horas. Correções só com o administrador.
           {ap.doFechamento && " Os números são os do dia do fechamento."}
+        </p>
+      )}
+      {fechado && congelado && !ap.doFechamento && (
+        <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Este mês foi fechado sem guardar a cópia do espelho: os números são calculados com as jornadas e os feriados de hoje e podem ser diferentes dos da folha assinada.
         </p>
       )}
       {lancado !== t.saldo && (

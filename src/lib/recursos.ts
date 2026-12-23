@@ -28,13 +28,13 @@ export const RECURSOS = {
     nome: "Espelho de mês fechado fica como estava",
     ligado: "Espelho, folha e relatórios de um mês fechado mostram a cópia guardada no fechamento, mesmo que a jornada, um feriado ou o cadastro mude depois. Correção do administrador num mês fechado só aparece depois de reabrir e fechar de novo.",
     desligado: "O espelho é calculado na hora com as jornadas e os feriados de hoje, também nos meses fechados. A tela avisa quando uma mudança alcança um mês fechado e quando o saldo calculado ficou diferente do lançado no banco de horas.",
-    antes: "Decidir com o RH se a folha já assinada deve ficar congelada. Os meses fechados antes desta versão do sistema não têm a cópia e continuam sendo calculados na hora.",
+    antes: "Decidir com o RH se a folha já assinada deve ficar congelada. Em Ponto → Fechamento, escolha o mês e veja o que mudaria antes de ligar.",
   },
   retiradas_banco_so_depositos: {
     area: "Financeiro",
     nome: "Retiradas de caixa: com um banco escolhido, só os depósitos",
     ligado: "Com um banco escolhido, a tela mostra os depósitos daquele banco, sem a diferença, e não aceita conferência. Para conferir a loja, é preciso escolher “Todos”.",
-    desligado: "Com um banco escolhido, a diferença compara todas as retiradas da loja com os depósitos só daquele banco, e a conferência grava esse valor. A tela avisa.",
+    desligado: "Com um banco escolhido, a tela mostra os depósitos daquele banco e a diferença da loja com todos os bancos. A conferência continua gravando a diferença só daquele banco, e a tela avisa antes de salvar.",
     antes: "Confirmar com o financeiro se alguém confere as lojas com um banco escolhido.",
   },
   dre_digitado_vale_sobre_trier: {

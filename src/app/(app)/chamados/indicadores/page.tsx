@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import { CATEGORIA_CHAMADO_LABEL, PRIORIDADE_LABEL } from "@/lib/chamados/rotulos";
+import { linkChamados } from "@/lib/chamados/situacoes";
 import { duracao, SLA_PRIMEIRA_RESPOSTA_MIN } from "@/lib/chamados/sla";
 import { carregarIndicadoresChamados } from "@/lib/data/chamados-indicadores";
 
@@ -82,7 +83,7 @@ export default async function IndicadoresChamadosPage({ searchParams }: PageProp
                   <TableRow key={l.loja}>
                     <TableCell>
                       {l.id ? (
-                        <Link href={`/chamados?filial=${l.id}&status=todos`} className="font-mono text-xs text-fct-tinta hover:underline">
+                        <Link href={linkChamados({ situacao: "todos", filial: l.id, abertura: String(dias) })} className="font-mono text-xs text-fct-tinta hover:underline">
                           {l.loja}
                         </Link>
                       ) : (

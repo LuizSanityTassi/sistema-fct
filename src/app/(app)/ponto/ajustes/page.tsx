@@ -8,7 +8,8 @@ import { Status } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { exigirAcesso } from "@/lib/auth/session";
-import { ajusteDireto, apurar, gerePonto, lerData, lerUuid, listarAjustes, listarEquipe, listarFechamentos, meuFuncionario, recusadoHaPouco, type AjusteLinha } from "@/lib/data/ponto";
+import { listarUnidadesParaSelecao } from "@/lib/data/funcionarios";
+import { ajusteDireto, apurar, gerePonto, lerData, lerUuid, listarAjustes, listarEquipe, listarFechamentos, meuFuncionario, paraDecidir, recusadoHaPouco, type AjusteLinha } from "@/lib/data/ponto";
 import { formatarData, formatarDataHora } from "@/lib/formatos";
 import { hojeLocal, MOTIVO_AJUSTE_LABEL, proximoTipo, TIPO_MARCACAO_LABEL, type MotivoAjuste } from "@/lib/ponto/calculo";
 import type { Tom } from "@/lib/tons";
@@ -115,12 +116,15 @@ export default async function AjustesPage({ searchParams }: PageProps<"/ponto/aj
   }
 
   // ---------- listas ----------
+  // veio do painel do ponto com uma filial escolhida
+  const filialPedida = lerUuid(sp.filial);
+  const filial = filialPedida && decide && aba === "aprovar" ? (await listarUnidadesParaSelecao()).find((u) => u.id === filialPedida) : undefined;
   const [pendentes, meus, historico] = await Promise.all([
-    decide ? listarAjustes({ status: "pendente" }) : Promise.resolve([]),
+    decide ? listarAjustes({ status: "pendente", filial: filial?.id }) : Promise.resolve([]),
     listarAjustes({ meus: true, limite: 100 }),
     gestor && aba === "historico" ? listarAjustes({ limite: 300 }) : Promise.resolve([]),
   ]);
-  const paraAprovar = pendentes.filter((a) => a.solicitado_por !== sessao.id && a.employee_id !== eu?.id);
+  const paraAprovar = paraDecidir(pendentes, sessao.id, eu?.id);
   const meses = [...new Set(paraAprovar.map((a) => `${a.data.slice(0, 7)}-01`))];
   const fechados = new Set((meses.length ? await listarFechamentos(meses) : []).filter((f) => f.status === "fechado").map((f) => `${f.branch_id}|${f.competencia}`));
   // o endereço do aviso: os pedidos da pessoa recusados há pouco
@@ -172,6 +176,15 @@ export default async function AjustesPage({ searchParams }: PageProps<"/ponto/aj
           </Link>
         ))}
       </nav>
+
+      {filial && (
+        <p className="mb-3 text-sm text-muted-foreground">
+          Só os pedidos da filial <strong>{filial.codigo} — {filial.nome}</strong>.{" "}
+          <Link href="/ponto/ajustes?aba=aprovar" className="underline">
+            Ver de todas
+          </Link>
+        </p>
+      )}
 
       <Painel>
         {lista.length === 0 ? (

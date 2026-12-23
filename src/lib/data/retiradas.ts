@@ -4,8 +4,9 @@
 // a retirada feita durante o dia (F422 27–28/11/2026: Trier 8.027,00 × portal 1.235,00).
 // Declarado = as sangrias da loja (não canceladas) pela data do depósito. Diferença = retirada − declarado.
 import { dados, lerTudo } from "@/lib/data/consulta";
+import { proximoDiaUtil } from "@/lib/financeiro/retiradas";
 import { createClient } from "@/lib/supabase/server";
-import { diasAtras, ehData } from "@/lib/validacao/datas";
+import { diasAtras, ehData, somarDias } from "@/lib/validacao/datas";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -26,7 +27,7 @@ export function lerFiltrosRetiradas(sp: Record<string, string | string[] | undef
 export const paramsRetiradas = (f: FiltrosRetiradas) => ({ filial: f.filial, conta: f.conta, ret_de: f.retDe, ret_ate: f.retAte, dep_de: f.depDe, dep_ate: f.depAte });
 
 export type Retirada = { id: string; branchId: string; caixa: number | null; data: string; hora: string | null; operador: string; valor: number };
-export type Declarado = { id: string; branchId: string; deposito: string; retirada: string; banco: string; numero: string | null; valor: number; situacao: string; observacao: string | null };
+export type Declarado = { id: string; branchId: string; deposito: string; retirada: string; contaId: string | null; banco: string; numero: string | null; valor: number; situacao: string; observacao: string | null };
 
 async function buscarRetiradas(f: FiltrosRetiradas, filial?: string): Promise<Retirada[]> {
   const supabase = await createClient();
@@ -43,17 +44,17 @@ async function buscarRetiradas(f: FiltrosRetiradas, filial?: string): Promise<Re
   return linhas.map((c) => ({ id: c.id, branchId: c.branch_id, caixa: c.numero_caixa, data: c.data, hora: c.hora ? c.hora.slice(0, 8) : null, operador: c.operador ?? "—", valor: Number(c.valor) }));
 }
 
+/** Os depósitos do período em todos os bancos; quem chama separa os do banco escolhido (`doBanco`). */
 async function buscarDeclarado(f: FiltrosRetiradas, filial?: string): Promise<Declarado[]> {
   const supabase = await createClient();
   const linhas = await lerTudo((de, ate) => {
     let q = supabase
       .from("caixa_sangrias")
-      .select("id, branch_id, data_deposito, data_retirada, conta_apelido, numero_deposito, valor, situacao, observacao")
+      .select("id, branch_id, data_deposito, data_retirada, conta_id, conta_apelido, numero_deposito, valor, situacao, observacao")
       .neq("situacao", "cancelada")
       .gte("data_deposito", f.depDe)
       .lte("data_deposito", f.depAte);
     if (filial) q = q.eq("branch_id", filial);
-    if (f.conta) q = q.eq("conta_id", f.conta);
     return q.order("data_deposito").order("criada_em").order("id").range(de, ate);
   });
   return linhas.map((s) => ({
@@ -61,12 +62,48 @@ async function buscarDeclarado(f: FiltrosRetiradas, filial?: string): Promise<De
     branchId: s.branch_id,
     deposito: s.data_deposito,
     retirada: s.data_retirada,
+    contaId: s.conta_id,
     banco: s.conta_apelido,
     numero: s.numero_deposito,
     valor: Number(s.valor),
     situacao: s.situacao,
     observacao: s.observacao,
   }));
+}
+
+const doBanco = (f: FiltrosRetiradas) => (d: Declarado) => !f.conta || d.contaId === f.conta;
+const somar = (l: { valor: number }[]) => centavos(l.reduce((a, x) => a + x.valor, 0));
+export type Parcela = { valor: number; quantidade: number };
+const parcela = (l: { valor: number }[]): Parcela => ({ valor: somar(l), quantidade: l.length });
+
+/** O que, na diferença, pode ser só data: não é dinheiro faltando nem muda a conta, serve para a pessoa saber onde olhar. */
+export type Prazos = {
+  /** Retiradas do período que a loja depositou fora das datas de depósito pesquisadas. */
+  depositadoFora: Parcela;
+  /** Depósitos do período que são de retiradas de outros dias. */
+  deOutrosDias: Parcela;
+  /** Depósitos do período que o financeiro ainda não achou no extrato. */
+  aConferir: Parcela;
+  /** Primeiro dia útil para depositar as últimas retiradas, quando ele cai depois da data final de depósito pesquisada. */
+  depositoSoEm: string | null;
+};
+
+async function prazosDosDepositos(f: FiltrosRetiradas, declarados: Declarado[], filial?: string): Promise<Prazos> {
+  const supabase = await createClient();
+  const [doPeriodo, feriados] = await Promise.all([
+    lerTudo((de, ate) => {
+      const q = supabase.from("caixa_sangrias").select("id, data_deposito, valor").neq("situacao", "cancelada").gte("data_retirada", f.retDe).lte("data_retirada", f.retAte);
+      return (filial ? q.eq("branch_id", filial) : q).order("id").range(de, ate);
+    }),
+    dados(supabase.from("ponto_feriados").select("data").is("branch_id", null).gte("data", f.retAte).lte("data", somarDias(f.retAte, 15))),
+  ]);
+  const prazo = proximoDiaUtil(f.retAte, feriados.map((x) => x.data));
+  return {
+    depositadoFora: parcela(doPeriodo.filter((s) => s.data_deposito < f.depDe || s.data_deposito > f.depAte).map((s) => ({ valor: Number(s.valor) }))),
+    deOutrosDias: parcela(declarados.filter((d) => d.retirada < f.retDe || d.retirada > f.retAte)),
+    aConferir: parcela(declarados.filter((d) => d.situacao === "pendente")),
+    depositoSoEm: prazo > f.depAte ? prazo : null,
+  };
 }
 
 /** De que dia a que dia as retiradas (movimentos de caixa) já foram buscadas no Trier (fora disso a retirada sai menor). */
@@ -110,10 +147,12 @@ function situacaoDaConferencia(ultima: Conferencia | undefined, totalRetirada: n
 
 /** Totais da filial no período (recalculados no servidor na hora de salvar a conferência) e em que pé está a conferência. */
 export async function totaisRetiradas(f: FiltrosRetiradas, filial: string) {
-  const [retiradas, declarados, [ultima]] = await Promise.all([buscarRetiradas(f, filial), buscarDeclarado(f, filial), conferenciasDoPeriodo(f, filial)]);
+  const [retiradas, todosBancos, [ultima]] = await Promise.all([buscarRetiradas(f, filial), buscarDeclarado(f, filial), conferenciasDoPeriodo(f, filial)]);
   const totalRetirada = centavos(retiradas.reduce((a, r) => a + r.valor, 0));
-  const totalDeclarado = centavos(declarados.reduce((a, d) => a + d.valor, 0));
-  return { retiradas, declarados, totalRetirada, totalDeclarado, diferenca: centavos(totalRetirada - totalDeclarado), ultima: ultima ?? null, situacao: situacaoDaConferencia(ultima, totalRetirada, totalDeclarado) };
+  const declarados = todosBancos.filter(doBanco(f));
+  const totalDeclarado = somar(declarados);
+  const declaradoTodos = somar(todosBancos);
+  return { retiradas, declarados, todosBancos, totalRetirada, totalDeclarado, declaradoTodos, diferencaLoja: centavos(totalRetirada - declaradoTodos), diferenca: centavos(totalRetirada - totalDeclarado), ultima: ultima ?? null, situacao: situacaoDaConferencia(ultima, totalRetirada, totalDeclarado) };
 }
 
 /** Uma filial: as retiradas de cada caixa, os depósitos declarados, os totais e o histórico de conferências. */
@@ -123,19 +162,24 @@ export async function detalheRetiradas(f: FiltrosRetiradas, filial: string) {
     totaisRetiradas(f, filial),
     dados(supabase.from("caixa_retirada_conferencias").select(COLUNAS_CONF).eq("branch_id", filial).order("criado_em", { ascending: false }).limit(30)),
   ]);
-  return { ...totais, conferencias };
+  return { ...totais, conferencias, prazos: await prazosDosDepositos(f, totais.todosBancos, filial) };
 }
 
-export type LinhaResumoRetiradas = { branchId: string; retirada: number; declarado: number; diferenca: number; retiradas: number; depositos: number; situacao: SituacaoConferencia };
+/**
+ * `declarado` e `diferenca` são do banco escolhido (é o que a conferência grava). `declaradoTodos` e `diferencaLoja` são de todos os
+ * bancos: como o Trier não diz o banco da retirada, só esta diferença pode ser lida como dinheiro a explicar.
+ */
+export type LinhaResumoRetiradas = { branchId: string; retirada: number; declarado: number; diferenca: number; declaradoTodos: number; diferencaLoja: number; retiradas: number; depositos: number; situacao: SituacaoConferencia };
 
 /** Todas as filiais: retirada × declarado × diferença de cada uma, e em que pé está a conferência deste mesmo período. */
 export async function resumoRetiradas(f: FiltrosRetiradas) {
   const [retiradas, declarados, conferencias] = await Promise.all([buscarRetiradas(f), buscarDeclarado(f), conferenciasDoPeriodo(f)]);
+  const noBanco = doBanco(f);
   const linhas = new Map<string, LinhaResumoRetiradas>();
   const linha = (id: string) => {
     let l = linhas.get(id);
     if (!l) {
-      l = { branchId: id, retirada: 0, declarado: 0, diferenca: 0, retiradas: 0, depositos: 0, situacao: "a_conferir" };
+      l = { branchId: id, retirada: 0, declarado: 0, diferenca: 0, declaradoTodos: 0, diferencaLoja: 0, retiradas: 0, depositos: 0, situacao: "a_conferir" };
       linhas.set(id, l);
     }
     return l;
@@ -147,6 +191,8 @@ export async function resumoRetiradas(f: FiltrosRetiradas) {
   }
   for (const d of declarados) {
     const l = linha(d.branchId);
+    l.declaradoTodos = centavos(l.declaradoTodos + d.valor);
+    if (!noBanco(d)) continue;
     l.declarado = centavos(l.declarado + d.valor);
     l.depositos += 1;
   }
@@ -156,9 +202,18 @@ export async function resumoRetiradas(f: FiltrosRetiradas) {
   for (const [id, c] of ultimas) if (situacaoDaConferencia(c, 0, 0) === "mudou") linha(id);
   for (const l of linhas.values()) {
     l.diferenca = centavos(l.retirada - l.declarado);
+    l.diferencaLoja = centavos(l.retirada - l.declaradoTodos);
     l.situacao = situacaoDaConferencia(ultimas.get(l.branchId), l.retirada, l.declarado);
   }
   const lista = [...linhas.values()];
-  const soma = (k: "retirada" | "declarado") => centavos(lista.reduce((a, l) => a + l[k], 0));
-  return { linhas: lista, totalRetirada: soma("retirada"), totalDeclarado: soma("declarado"), diferenca: centavos(soma("retirada") - soma("declarado")) };
+  const soma = (k: "retirada" | "declarado" | "declaradoTodos") => centavos(lista.reduce((a, l) => a + l[k], 0));
+  return {
+    linhas: lista,
+    totalRetirada: soma("retirada"),
+    totalDeclarado: soma("declarado"),
+    diferenca: centavos(soma("retirada") - soma("declarado")),
+    declaradoTodos: soma("declaradoTodos"),
+    diferencaLoja: centavos(soma("retirada") - soma("declaradoTodos")),
+    prazos: await prazosDosDepositos(f, declarados),
+  };
 }

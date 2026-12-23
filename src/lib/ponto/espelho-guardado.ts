@@ -26,6 +26,14 @@ export function guardarEspelho(dias: ApuracaoDia[]): Json {
   } as unknown as Json;
 }
 
+/** Datas em que a cópia e o cálculo de hoje mostram números ou situação diferentes. */
+export function compararEspelho(copia: ApuracaoDia[], hoje: ApuracaoDia[]): string[] {
+  const resumo = (d: ApuracaoDia | undefined) => (d ? [d.situacao, d.previsto.minutos, d.trabalhado, d.saldo, d.extra, d.extra100, d.noturno, d.falta].join("|") : "");
+  const a = new Map(copia.map((d) => [d.data, d]));
+  const b = new Map(hoje.map((d) => [d.data, d]));
+  return [...new Set([...a.keys(), ...b.keys()])].filter((data) => resumo(a.get(data)) !== resumo(b.get(data))).sort();
+}
+
 type DiaGuardado = Pick<ApuracaoDia, "data" | "situacao"> & Partial<ApuracaoDia> & { previsto: Partial<Previsto> & Pick<Previsto, "origem"> };
 
 /** Os dias guardados, ou null quando a cópia não é de um formato conhecido (aí o espelho é calculado na hora). */

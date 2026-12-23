@@ -3,6 +3,7 @@
 // linha já lida. Quem conta e quem lista passam por aqui, então o número do cartão é sempre o tamanho da lista que ele abre.
 // Módulo puro (servidor e navegador).
 import { STATUS_CHAMADO_LABEL, type PrioridadeChamado, type StatusChamado } from "./rotulos";
+import { ehMes, limitesDoMes } from "@/lib/validacao/datas";
 import { filtroSlaEstourado, situacaoSla } from "./sla";
 
 export const STATUS_EM_ABERTO: StatusChamado[] = ["aberto", "em_analise", "em_atendimento", "aguardando_usuario", "aguardando_terceiro"];
@@ -106,8 +107,17 @@ const NO_ENDERECO: Partial<Record<FiltroSituacao, Record<string, string>>> = {
   resolvidos_30: { status: "resolvido", dias: String(DIAS_RESOLVIDOS) },
 };
 
+/** Quando o chamado foi aberto: os últimos N dias ("30") ou um mês ("2026-12"). É o período dos indicadores e das perguntas prontas. */
+export const ehAbertura = (v: string) => /^[1-9]\d{0,2}$/.test(v) || ehMes(v);
+export const rotuloAbertura = (v: string) => (ehMes(v) ? `abertos em ${v.slice(5)}/${v.slice(0, 4)}` : `abertos nos últimos ${v} dias`);
+export function periodoAbertura(v: string, agora = Date.now()): { de: string; antesDe?: string } {
+  if (!ehMes(v)) return { de: new Date(agora - Number(v) * 86_400_000).toISOString() };
+  const { inicio, fim } = limitesDoMes(v);
+  return { de: inicio, antesDe: fim };
+}
+
 /** Endereço da lista de chamados já filtrada. Prioridade "urgente" = alta ou crítica. */
-export function linkChamados(f: { situacao?: FiltroSituacao; categoria?: string; tipo?: string; prioridade?: PrioridadeChamado | "urgente"; filial?: string; visao?: "meus" | "atendo" }) {
+export function linkChamados(f: { situacao?: FiltroSituacao; categoria?: string; tipo?: string; prioridade?: PrioridadeChamado | "urgente"; filial?: string; visao?: "meus" | "atendo"; abertura?: string }) {
   const q = new URLSearchParams();
   if (f.categoria) q.set("categoria", f.categoria);
   if (f.tipo) q.set("tipo", f.tipo);
@@ -115,6 +125,7 @@ export function linkChamados(f: { situacao?: FiltroSituacao; categoria?: string;
   if (f.prioridade) q.set("prioridade", f.prioridade);
   if (f.filial) q.set("filial", f.filial);
   if (f.visao) q.set("visao", f.visao);
+  if (f.abertura) q.set("abertura", f.abertura);
   const s = q.toString();
   return s ? `/chamados?${s}` : "/chamados";
 }

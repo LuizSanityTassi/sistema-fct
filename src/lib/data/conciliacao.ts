@@ -15,7 +15,7 @@ import {
 } from "@/lib/conciliacao/rotulos";
 import { CONCILIACOES_DESDE, INICIO_OPERACAO, vencimentoMinimoPendencias } from "@/lib/operacao";
 import { createClient } from "@/lib/supabase/server";
-import { ehData } from "@/lib/validacao/datas";
+import { ehData, instanteBrasil } from "@/lib/validacao/datas";
 
 export const TAMANHO_PAGINA_ITENS = 100;
 /** Igual ao máximo que as ações em lote da central aplicam de uma vez. */
@@ -347,6 +347,8 @@ export type FiltrosPendencias = {
   /** Vencimento entre estas datas (aaaa-mm-dd). */
   vencDe?: string;
   vencAte?: string;
+  /** Encontradas pela conciliação deste dia em diante (vem do cartão "Pendências novas"). */
+  desde?: string;
   /** Varela (filiais abaixo de 300) ou Nazário (300 em diante). */
   empresa?: "varela" | "nazario";
   /** Beneficiários que saem da lista (nome exato, sem diferença de maiúsculas), como o filtro de coluna do Omie. */
@@ -372,6 +374,7 @@ export function lerFiltrosPendencias(sp: Record<string, string | string[] | unde
     semBeneficiarios: [...new Set(sem)].slice(0, 300),
     vencDe: diaDoParametro(s("venc_de")),
     vencAte: diaDoParametro(s("venc_ate")),
+    desde: diaDoParametro(s("desde")),
     status: status === "todas" || ehStatusPendencia(status) ? status : "abertas",
     prioridade: pri === 1 || pri === 2 || pri === 3 ? pri : undefined,
     problema: ehProblema(problema) ? problema : undefined,
@@ -395,7 +398,10 @@ export async function listarPendencias(f: FiltrosPendencias, usuarioId: string) 
       );
     // em aberto: só o que vence de hoje em diante (o vencido até ontem sai da lista); resolvidas, ignoradas e "Todas" mostram tudo
     const emAberto = f.status === "abertas" || f.status === "pendente" || f.status === "em_analise";
-    consulta = consulta.gte("vencimento", emAberto ? vencimentoMinimoPendencias() : INICIO_OPERACAO);
+    if (emAberto) consulta = consulta.gte("vencimento", vencimentoMinimoPendencias());
+    // o cartão das novas conta pela data em que a conciliação encontrou, qualquer que seja o vencimento
+    else if (!f.desde) consulta = consulta.gte("vencimento", INICIO_OPERACAO);
+    if (f.desde) consulta = consulta.gte("criado_em", instanteBrasil(f.desde));
     if (f.status === "abertas") consulta = consulta.in("status", ["pendente", "em_analise"]);
     else if (f.status !== "todas") consulta = consulta.eq("status", f.status);
     if (f.problema) consulta = consulta.eq("problema", f.problema);

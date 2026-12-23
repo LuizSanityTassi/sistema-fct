@@ -39,6 +39,7 @@ export const VISOES_DRE = [
   ["demonstrativo", "Demonstrativo"],
   ["comparativo", "Comparativo"],
   ["rateio", "Rateio por faturamento"],
+  ["trier", "Digitado × Trier"],
   ["lancar", "Lançar mês"],
 ] as const;
 export type VisaoDre = (typeof VISOES_DRE)[number][0];

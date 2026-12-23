@@ -33,7 +33,7 @@ export default async function PendenciasPage({ searchParams }: PageProps<"/conci
   const erro = typeof sp.erro === "string" ? sp.erro : null;
   const ok = typeof sp.ok === "string" ? Number(sp.ok) : null;
   const query = new URLSearchParams();
-  for (const [k, v] of Object.entries({ status: filtros.status, prioridade: filtros.prioridade ? String(filtros.prioridade) : undefined, problema: filtros.problema, filial: filtros.filial !== undefined ? String(filtros.filial) : undefined, responsavel: filtros.responsavel, q: filtros.q, venc_de: filtros.vencDe, venc_ate: filtros.vencAte, ordem: filtros.ordem, empresa: filtros.empresa, sem: filtros.semBeneficiarios.join("|") || undefined })) {
+  for (const [k, v] of Object.entries({ status: filtros.status, prioridade: filtros.prioridade ? String(filtros.prioridade) : undefined, problema: filtros.problema, filial: filtros.filial !== undefined ? String(filtros.filial) : undefined, responsavel: filtros.responsavel, q: filtros.q, venc_de: filtros.vencDe, venc_ate: filtros.vencAte, desde: filtros.desde, ordem: filtros.ordem, empresa: filtros.empresa, sem: filtros.semBeneficiarios.join("|") || undefined })) {
     if (v) query.set(k, v);
   }
   // veio de um número ou atalho: paginar, atualizar e voltar mantêm qualquer data, e as datas guardadas da pessoa não mudam
@@ -78,6 +78,7 @@ export default async function PendenciasPage({ searchParams }: PageProps<"/conci
       )}
 
       <form method="get" className="mb-4 grid items-end gap-2 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
+        {filtros.desde && <input type="hidden" name="desde" value={filtros.desde} />}
         <SelectNativo name="status" defaultValue={filtros.status} aria-label="Situação">
           <option value="abertas">Abertas (pendente + em análise)</option>
           {STATUS_PENDENCIA.map((s) => (
@@ -157,6 +158,7 @@ export default async function PendenciasPage({ searchParams }: PageProps<"/conci
 
       <p className="mb-3 text-xs text-muted-foreground">
         {pluralizar(lista.length, "pendência", "pendências")} · {formatarMoeda(totalValor)}
+        {filtros.desde ? ` · encontradas desde ${formatarData(filtros.desde)}` : ""}
         {filiaisComPendencia.length ? ` · filiais ${filiaisComPendencia.join(", ")}` : ""}
         {tirados.length > 0 && ` · fora da lista: ${tirados.map((b) => `${b.nome} (${b.qtd})`).join(", ")}`}
       </p>

@@ -3,6 +3,7 @@ import { ehUuid } from "@/lib/data/filiais";
 import { createClient } from "@/lib/supabase/server";
 import type { CategoriaChamado, PrioridadeChamado, StatusChamado } from "@/lib/chamados/rotulos";
 import { CATEGORIA_CHAMADO_LABEL, PRIORIDADE_LABEL, STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
+import { ehAbertura, periodoAbertura } from "@/lib/chamados/situacoes";
 import { filtroSlaEstourado } from "@/lib/chamados/sla";
 
 export const TAMANHO_PAGINA = 25;
@@ -31,6 +32,8 @@ export type FiltrosChamados = {
   responsavel?: "sem";
   /** Só os resolvidos nos últimos N dias. */
   dias?: number;
+  /** Aberto nos últimos N dias ("30") ou num mês ("2026-12"). */
+  abertura?: string;
   /** Unidades (vários ao mesmo tempo). */
   filial: string[];
   /** Só os abertos sem resposta com o prazo de primeira resposta vencido. */
@@ -62,6 +65,7 @@ export function lerFiltrosChamados(sp: Record<string, string | string[] | undefi
     responsavel: s("responsavel") === "sem" ? "sem" : undefined,
     // recortes que vieram de um cartão: caem quando a pessoa troca para uma situação que os contradiz
     dias: status === "resolvido" && /^[1-9]\d{0,2}$/.test(s("dias")) ? Number(s("dias")) : undefined,
+    abertura: ehAbertura(s("abertura")) ? s("abertura") : undefined,
     filial: lerLista(sp, "filial").filter(ehUuid),
     sla: s("sla") === "estourado" && !encerrado ? "estourado" : undefined,
     pagina: Number.isFinite(pagina) && pagina > 0 ? Math.min(pagina, 100_000) : 1,
@@ -90,6 +94,11 @@ function consultaChamados(supabase: Awaited<ReturnType<typeof createClient>>, f:
   else if (f.prioridade) consulta = consulta.eq("prioridade", f.prioridade);
   if (f.responsavel === "sem") consulta = consulta.is("responsavel", null);
   if (f.dias) consulta = consulta.eq("status", "resolvido").gte("resolved_at", new Date(Date.now() - f.dias * 86_400_000).toISOString());
+  if (f.abertura) {
+    const { de, antesDe } = periodoAbertura(f.abertura);
+    consulta = consulta.gte("created_at", de);
+    if (antesDe) consulta = consulta.lt("created_at", antesDe);
+  }
   if (f.filial.length) consulta = consulta.in("branch_id", f.filial);
   if (f.sla === "estourado") consulta = consulta.not("status", "in", "(resolvido,cancelado)").is("primeira_resposta_em", null).or(filtroSlaEstourado());
   if (f.q) {

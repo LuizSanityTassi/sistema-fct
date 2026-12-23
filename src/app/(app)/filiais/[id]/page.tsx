@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { linkPendencias } from "@/lib/conciliacao/pendencias-link";
+import { codigoNumerico } from "@/lib/conciliacao/rotulos";
 import { exigirAcesso } from "@/lib/auth/session";
 import { COR_SITUACAO, ROTULO_CURTO, situacaoDoCaixa, textoDiferenca } from "@/lib/caixa/rotulos";
 import { CATEGORIA_CHAMADO_LABEL, PRIORIDADE_LABEL, STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
@@ -104,7 +105,7 @@ export default async function FilialPage({ params, searchParams }: PageProps<"/f
       ? [{ rotulo: `Resultado · ${rotuloCompetencia(ultimo.competencia)}`, valor: formatarMoeda(ultimo.resultado), nota: variacao(ultimo.resultado, anterior?.resultado) ? `${variacao(ultimo.resultado, anterior?.resultado)} vs mês anterior` : undefined, href: linkAba("financeiro"), icone: Wallet, tom: ultimo.resultado < 0 ? "text-red-700" : "text-emerald-700" }]
       : []),
     ...(d.ve.caixa ? [{ rotulo: "Quebras (30 dias)", valor: caixa ? String(caixa.quebras) : "—", nota: !caixa ? undefined : caixa.abertas ? `${caixa.abertas} em aberto` : "nenhuma em aberto", href: linkAba("caixa"), icone: Coins, tom: caixa?.abertas ? "text-orange-700" : "" }] : []),
-    ...(d.ve.conciliacao ? [{ rotulo: "DDA x Trier", valor: conciliacao ? pluralizar(conciliacao.abertas, "pendência", "pendências") : "—", href: d.ve.financeiro ? linkAba("financeiro") : "/conciliacao/pendencias", icone: Scale }] : []),
+    ...(d.ve.conciliacao ? [{ rotulo: "DDA x Trier", valor: conciliacao ? pluralizar(conciliacao.abertas, "pendência", "pendências") : "—", href: d.ve.financeiro ? linkAba("financeiro") : linkPendencias({ filial: codigoNumerico(filial.codigo) ?? undefined }), icone: Scale }] : []),
     { rotulo: "Equipamentos", valor: ativos ? String(ativos.length) : "—", href: linkAba("ti"), icone: Laptop, tom: ativos?.length ? "" : "text-muted-foreground" },
     { rotulo: "Chamados abertos", valor: chamados ? String(chamados.length) : "—", nota: temCritico ? "tem chamado crítico" : undefined, href: linkAba("ti"), icone: LifeBuoy, tom: temCritico ? "text-red-700" : "" },
   ];

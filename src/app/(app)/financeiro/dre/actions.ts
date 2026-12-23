@@ -6,6 +6,7 @@ import type { ResultadoAcao } from "@/components/form/usar-acao";
 import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { FUNCAO_NAO_EXISTE } from "@/lib/data/consulta";
 import { valoresGravados } from "@/lib/data/dre-contabil";
+import { ehLinhaTrier } from "@/lib/data/dre-trier";
 import { ehUuid } from "@/lib/data/filiais";
 import { lerConta } from "@/lib/financeiro/conta";
 import { comSinalDaConta, ehLinhaDre, ehLinhaRateio, ehMesManual, MESES_MANUAIS, mesmoItemRateio, ROTULO_LINHA, valorDaDigitacao, type LinhaDre } from "@/lib/financeiro/dre-contabil";
@@ -125,6 +126,7 @@ export async function lancarManual(_prev: EstadoManual, fd: FormData): Promise<E
     if (!lido) return { erro: `Valor inválido em ${ROTULO_LINHA[linha]} (${mes}): "${bruto}". Use 12.345,67 ou uma conta como 1.200+350-80.` };
     pedidos.push({ branch: filial === "empresa" ? null : filial, linha, mes, valor: Math.round(valorDaDigitacao(linha, bruto, lido.valor) * 100) / 100, formula: lido.conta });
   }
+  const motivo = texto(fd, "motivo").slice(0, 500);
   const meses = [...new Set(pedidos.map((p) => p.mes))];
   let atuais: Awaited<ReturnType<typeof valoresGravados>>;
   try {
@@ -144,11 +146,25 @@ export async function lancarManual(_prev: EstadoManual, fd: FormData): Promise<E
       userId: sessao.id,
       acao: "editar",
       entidade: "dre_contabil",
-      novo: { empresa, lancamento_manual: salvos.map((p) => ({ ...p, antes: atuais.get(`${p.branch ?? ""}|${p.mes}|${p.linha}`)?.valor ?? 0 })) },
+      novo: { empresa, ...(motivo ? { motivo } : {}), lancamento_manual: salvos.map((p) => ({ ...p, antes: atuais.get(`${p.branch ?? ""}|${p.mes}|${p.linha}`)?.valor ?? 0 })) },
     });
     revalidatePath(ROTA);
   }
   return erro ? { erro } : { ok: `${empresa}: ${pluralizar(salvos.length, "valor alterado", "valores alterados")}.` };
+}
+
+/** Troca o valor digitado de uma célula (venda, custo ou devolução) pelo último número do Trier. O histórico é gravado junto, no banco. */
+export async function voltarAoTrier(_prev: EstadoManual, fd: FormData): Promise<EstadoManual> {
+  const sessao = await sessaoPara(ROTA, PAPEIS_LANCAR);
+  if (!sessao) return { erro: SEM_PERMISSAO };
+  const [empresa, filial, mes, linha, motivo] = ["empresa", "filial", "mes", "linha", "motivo"].map((k) => texto(fd, k));
+  if (!empresa || !ehUuid(filial) || !ehMes(mes) || !ehLinhaTrier(linha)) return { erro: "Valor não encontrado. Atualize a página." };
+  if (motivo.length < 5) return { erro: "Escreva o motivo da troca." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("dre_voltar_ao_trier", { p_empresa: empresa, p_competencia: `${mes}-01`, p_branch: filial, p_linha: linha, p_motivo: motivo });
+  if (error) return { erro: recadoDe(error, "voltar ao número do Trier", "Não foi possível trocar. Nada mudou; tente de novo.") };
+  revalidatePath(ROTA);
+  return { ok: `${ROTULO_LINHA[linha]} de ${rotuloCompetencia(mes)} voltou ao número do Trier: ${formatarMoeda(data)}.` };
 }
 
 /** Uma célula do demonstrativo (clique, digita, Enter ou sai do campo): mesma gravação e mesmas regras de lancarManual. */

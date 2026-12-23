@@ -13,6 +13,7 @@ import {
   type StatusPendencia,
   type TipoArquivoConc,
 } from "@/lib/conciliacao/rotulos";
+import { lerTudo } from "@/lib/data/consulta";
 import { createClient } from "@/lib/supabase/server";
 
 export const TAMANHO_PAGINA_ITENS = 100;
@@ -264,8 +265,8 @@ export type PendenciaLista = Awaited<ReturnType<typeof listarPendencias>>[number
 
 export async function resumoPendencias() {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("gi_conc_pendencias").select("chave, status, problema, valor, vencimento, filial").in("status", ["pendente", "em_analise"]);
-  if (error) throw error;
+  // em lotes: a API corta em 1.000 linhas
+  const data = await lerTudo((de, ate) => supabase.from("gi_conc_pendencias").select("chave, status, problema, valor, vencimento, filial").in("status", ["pendente", "em_analise"]).order("chave").range(de, ate));
   const porPrioridade: Record<Prioridade, { qtd: number; valor: number }> = { 3: { qtd: 0, valor: 0 }, 2: { qtd: 0, valor: 0 }, 1: { qtd: 0, valor: 0 } };
   const porFilial = new Map<number | null, { qtd: number; valor: number }>();
   let valorTotal = 0;

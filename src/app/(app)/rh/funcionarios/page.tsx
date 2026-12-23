@@ -72,22 +72,18 @@ export default async function FuncionariosPage({ searchParams }: PageProps<"/rh/
       <section className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {(
           [
-            ["Ativos", contagem.ativo, "ativos"],
-            ["Afastados", contagem.afastado, null],
-            ["Em férias", contagem.ferias, null],
+            ["Ativos", contagem.ativo, "ativo"],
+            ["Afastados", contagem.afastado, "afastado"],
+            ["Em férias", contagem.ferias, "ferias"],
             ["Desligados", contagem.desligado, "desligados"],
           ] as const
         ).map(([rotulo, valor, situacao]) => (
           <div key={rotulo} className="rounded-xl border bg-card p-4">
             <p className="rotulo">{rotulo}</p>
             <p className="mt-1 numero">
-              {situacao ? (
-                <Link href={`/rh/funcionarios?situacao=${situacao}`} className="hover:underline">
-                  {valor}
-                </Link>
-              ) : (
-                valor
-              )}
+              <Link href={`/rh/funcionarios?situacao=${situacao}`} className="hover:underline">
+                {valor}
+              </Link>
             </p>
           </div>
         ))}
@@ -117,7 +113,10 @@ export default async function FuncionariosPage({ searchParams }: PageProps<"/rh/
           ))}
         </SelectNativo>
         <SelectNativo name="situacao" defaultValue={filtros.situacao} aria-label="Situação" className="sm:w-36">
-          <option value="ativos">Em atividade</option>
+          <option value="ativos">Em atividade (todos)</option>
+          <option value="ativo">Só ativos</option>
+          <option value="afastado">Afastados</option>
+          <option value="ferias">Em férias</option>
           <option value="desligados">Desligados</option>
           <option value="todos">Todos</option>
         </SelectNativo>

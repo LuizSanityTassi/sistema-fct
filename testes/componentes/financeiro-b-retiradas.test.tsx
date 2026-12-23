@@ -37,7 +37,7 @@ describe("formulário da conferência", () => {
 });
 
 const retirada = (l: Partial<Retirada> = {}): Retirada => ({ id: "r1", branchId: "loja", caixa: null, data: "2026-12-07", hora: "10:00:00", operador: "OPERADOR", valor: 10, ...l });
-const declarado: Declarado = { id: "d1", branchId: "loja", deposito: "2026-12-08", retirada: "2026-12-07", banco: "Banco", numero: null, valor: 10, situacao: "pendente", observacao: null };
+const declarado: Declarado = { id: "d1", branchId: "loja", deposito: "2026-12-08", retirada: "2026-12-07", contaId: null, banco: "Banco", numero: null, valor: 10, situacao: "pendente", observacao: null };
 
 /** Quantas colunas cada linha ocupa, no computador e no celular (onde as células `hidden sm:table-cell` somem). */
 function colunas() {
