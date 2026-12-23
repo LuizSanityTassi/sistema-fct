@@ -2,7 +2,7 @@
 
 Quem retomar em outra sessão começa por aqui. O repositório é público: nada de fornecedor, CNPJ, valor ou nome de pessoa neste arquivo.
 
-**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). A parte 2 segue na branch `fix/auditoria2-etapa2`. Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado.
+**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). A parte 2 está pronta e testada na branch `fix/auditoria2-etapa2`, com as migrações 0376 e 0377, à espera do ok para publicar. Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado.
 
 ## Atividades
 
@@ -13,14 +13,14 @@ Quem retomar em outra sessão começa por aqui. O repositório é público: nada
 | 2 | Aviso por e-mail dos incidentes | Aguardando decisão empresarial |
 | 4 | Aviso do DDA abre a mesma lista que contou | Testada |
 | 4 | Demais avisos da Central de Pendências | Testada, com uma exceção (abaixo) |
-| 4 | Cartões e atalhos das outras telas | Não iniciada |
+| 4 | Cartões e atalhos das outras telas | Testada; restam as telas listadas na parte 2 |
 | 5 | Fechamento do ponto: quais filiais entram e por quê | Testada |
 | 5 | Falta de quem tem escala e não usa o ponto | Aguardando decisão empresarial (RH) |
 | 1 | Testes de regressão do que já estava certo | Testada para avisos, ASO, chamados, sangrias, comprovantes e ajustes |
 | 3 | Data e fonte dos dados em todos os painéis | Não iniciada |
-| 6 | Espelho de mês fechado: revisão e prévia do impacto | Não iniciada |
-| 7 | Retiradas × conferência de caixa | Não iniciada |
-| 8 | DRE: proteção do que foi digitado | Não iniciada |
+| 6 | Espelho de mês fechado: revisão, versões reabertas e prévia do impacto | Testada; ligar é decisão do RH |
+| 7 | Retiradas × conferência de caixa | Testada; restringir a conferência é decisão do Financeiro |
+| 8 | DRE: digitado × Trier, histórico e volta ao automático | Testada; a prioridade é decisão do Financeiro |
 | 9 | Desempenho | Não iniciada |
 | 10 | Central de recursos | Não iniciada |
 | 11, 12, 13 | Página inicial, filial 360° e visual | Não iniciada |
@@ -66,11 +66,56 @@ Quem retomar em outra sessão começa por aqui. O repositório é público: nada
 - **Não mudou:** cálculo, marcações, jornadas e banco de horas.
 - **Arquivos:** `src/lib/ponto/fechamento.ts`, `src/app/(app)/ponto/fechamento/*`.
 
+## Parte 2
+
+### 5. Cartões e atalhos das outras telas
+
+- **Problema:** em várias telas o número do cartão e a lista que ele abre usavam critérios diferentes, ou o atalho levava um filtro que a lista não conhecia.
+- **Solução:** um critério só para contar e listar, e um gerador de endereço por módulo. Corrigidos: DDA (filial e novas do mês), quebras de caixa (inclusive as em aberto), prazo vencido da Central, funcionários por situação, chamados por loja e período, alvarás em dia, painel e equipe do ponto. Duas contagens que podiam parar em 1.000 linhas agora leem tudo.
+- **Falta conferir:** tabela por empresa e abas de `/conciliacao`, outros cartões da filial, compras e agenda, comprovantes, sangrias, micromarketing, coordenação e os cartões de SLA do painel.
+- **Arquivos:** `src/lib/conciliacao/pendencias-link.ts`, `src/lib/caixa/situacoes.ts`, `src/lib/data/*` e as telas. **Testes:** `cartoes-e-listas`.
+
+### 6. Retiradas × conferência de caixa
+
+- **Problema:** com um banco escolhido, a tela comparava as retiradas da loja inteira com os depósitos de um banco só, e a diferença parecia falta de dinheiro.
+- **Solução:** a diferença é sempre com todos os bancos. O depósito do banco escolhido aparece à parte, com o nome dele. Um quadro mostra o que olhar antes de tratar a diferença como falta: depósito fora do período, de outros dias e ainda não conferido no extrato, já contando fim de semana e feriado.
+- **Não mudou:** o que a conferência grava. O recurso que restringe a conferência continua desligado.
+- **Arquivos:** `src/lib/financeiro/retiradas.ts`, `src/lib/data/retiradas.ts`, `src/app/(app)/financeiro/retiradas`. **Testes:** `financeiro-b`, `recursos`.
+
+### 7. DRE: digitado × Trier
+
+- **Problema:** o robô trocava o valor digitado e o número antigo só existia na auditoria. Quando o digitado era mantido, o número do Trier se perdia e o total da rodada contava valor que não entrou.
+- **Solução:** a 0376 guarda o último número do Trier de cada filial, mês e conta. A aba "Digitado × Trier" mostra o que vale, a origem, o número do Trier com a hora, a diferença, quem mexeu, quando e por quê. Dá para voltar ao número do Trier, com motivo. Lançar à mão ganhou o campo de motivo, opcional.
+- **Não mudou:** quem vale mais. O recurso continua desligado, e o ajuste que faltava nele está feito.
+- **Limite:** números lidos antes da 0376 aparecem sem a hora da leitura. Valor digitado para a empresa inteira, sem filial, não é comparado.
+- **Arquivos:** migração 0376, `src/lib/data/dre-trier.ts`, `src/app/(app)/financeiro/dre`. **Testes:** `dre-digitado-trier`, `financeiro-a-dre`.
+
+### 8. Espelho de mês fechado
+
+- **Revisão:** espelho, folha para assinatura, relatórios e tela da filial usam a mesma cópia do fechamento quando o recurso está ligado. Reabrir já exigia administrador e motivo, e fechar de novo não duplica o saldo.
+- **Problema:** reabrir apagava o saldo lançado e a cópia do espelho. Não dava para saber o que constava antes.
+- **Solução:** a 0377 guarda cada fechamento reaberto, com saldo e espelho de cada pessoa, quem fechou, quem reabriu e o motivo. Só administrador e RH leem. A tela de fechamento mostra as versões, marca o mês fechado sem cópia e tem a prévia: pessoa por pessoa, o saldo do fechamento e o de hoje.
+- **Não mudou:** cálculo, marcações e banco de horas. O recurso continua desligado. Em 23/12/2026 a produção não tinha nenhum mês fechado: não há histórico a recuperar.
+- **Arquivos:** migração 0377, `src/lib/data/ponto-fechados.ts`, `src/lib/ponto/espelho-guardado.ts`, `src/app/(app)/ponto/{fechamento,espelho}`. **Testes:** `ponto-fechamento` (regras, tela e banco).
+
+### 9. Saúde das integrações: robô que falha sempre
+
+- **Problema:** um robô com falha em todas as rodadas não virava aviso se o vigia o encontrasse no meio de uma.
+- **Solução:** três falhas seguidas contam como problema, mesmo com uma rodada em andamento.
+
+### 10. Envio ignorado logo depois de uma recusa
+
+- **Problema:** em todos os formulários, a trava contra clique duplo só era liberada um instante depois de a resposta aparecer. Um novo envio nesse intervalo era ignorado sem aviso. Apareceu como teste que falhava às vezes.
+- **Solução:** a trava muda junto com a tela. **Arquivo:** `src/components/form/formulario.tsx`. **Teste:** `formulario-reenvio`, que falhava antes da correção.
+
 ## Decisões da empresa
 
 | Quem | Decisão |
 |---|---|
 | RH | Quem tem escala ou jornada e ainda não usa o ponto: tirar a escala, ou deixar a pessoa fora do fechamento? Decidir antes de fechar novembro. |
+| RH | Ligar "Espelho de mês fechado fica como estava"? Melhor decidir antes do primeiro fechamento; a prévia fica em Ponto → Fechamento. |
+| Financeiro | Restringir a conferência das retiradas quando há um banco escolhido? |
+| Financeiro e contador | O digitado na DRE deve valer mais que o Trier? A aba "Digitado × Trier" mostra os casos. |
 | TI | Mandar também e-mail quando uma integração parar? Hoje o aviso é só dentro do portal. |
 
 ## Implantação da parte 1
@@ -82,6 +127,14 @@ Quem retomar em outra sessão começa por aqui. O repositório é público: nada
 **Voltar atrás:** republicar a versão anterior. A tabela e as funções podem ficar; se for para tirar, o comando está no começo da migração.
 
 **Riscos:** nos primeiros dias, robô que ainda não rodou aparece como "situação desconhecida". O agendamento do caixa do Omie no banco de produção é diferente do que está na migração 0129; a tela usa o de produção.
+
+## Implantação da parte 2
+
+1. Aplicar a `0376_dre_origem_e_historico.sql` e a `0377_ponto_versoes_do_fechamento.sql`. Elas criam três tabelas, copiam os números do Trier que já estão na DRE e recriam as funções do robô da DRE e de reabrir o mês. Não apagam nem mudam valor.
+2. Publicar o código. As migrações funcionam com o código antigo; o contrário não: sem elas, a aba nova da DRE e o fechamento do ponto dão erro.
+3. Conferir: DRE → Digitado × Trier, Ponto → Fechamento, Retiradas com um banco escolhido e a próxima rodada do robô da DRE.
+
+**Voltar atrás:** republicar a versão anterior. As tabelas podem ficar; para desfazer as funções, o caminho está no começo de cada migração.
 
 ## Resultado dos testes
 
@@ -96,11 +149,23 @@ Parte 1, em 23/12/2026, com dados inventados:
 | Tela de saúde e fechamento do ponto em 360 e 1366 px | sem rolagem lateral da página |
 | Vigia rodado duas vezes com três falhas simuladas | três incidentes, sem repetir; a Central mostrou o mesmo número |
 
+Parte 2, em 23/12/2026, com dados inventados:
+
+| Verificação | Resultado |
+|---|---|
+| Regras | 1.345 testes passaram |
+| Componentes | 151 passaram |
+| Banco local, com todas as migrações | 176 passaram |
+| TypeScript, ESLint e build de produção | sem erro |
+| DRE, fechamento e retiradas em 360 e 1366 px | sem rolagem lateral da página |
+| Na tela: fechar, reabrir, fechar de novo e mudar a jornada | versão anterior guardada; prévia mostrou a diferença de cada pessoa |
+| Na tela: voltar um valor digitado ao número do Trier | valor trocado e sem diferença |
+| Gerente de teste | não vê as versões reabertas nem abre a DRE |
+
 ## Próximos passos, em ordem
 
-1. Cartões e atalhos das outras telas (item 4). Já localizados: `conciliacao/[id]`, `conciliacao/robos`, `filiais/[id]`, comparativos do painel, `perguntas/catalogo.ts` e `nav.ts`.
-2. Retiradas × conferência de caixa (7), DRE (8) e espelho de mês fechado (6), sem ligar nenhum recurso.
-3. Data e fonte dos dados (3), aproveitando a tela de saúde.
-4. Desempenho (9), com medida antes e depois.
-5. Recursos, página inicial, filial 360° e visual (10 a 13).
-6. Integridade e regressão completa (14 e 15).
+1. Cartões que faltam conferir (lista na parte 2, item 5).
+2. Data e fonte dos dados (3), aproveitando a tela de saúde.
+3. Desempenho (9), com medida antes e depois.
+4. Recursos, página inicial, filial 360° e visual (10 a 13).
+5. Integridade e regressão completa (14 e 15).

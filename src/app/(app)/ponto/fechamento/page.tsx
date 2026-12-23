@@ -247,7 +247,7 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/ponto
             <div className="border-t px-5 py-3 text-sm">
               <p>
                 {previa.mudam.length === 0 ? "Nenhum espelho com cópia está diferente do cálculo de hoje." : `${pluralizar(previa.mudam.length, "pessoa tem", "pessoas têm")} o espelho guardado diferente do calculado hoje.`}{" "}
-                {pluralizar(previa.iguais, "igual", "iguais")}.{previa.semCopia > 0 && ` ${pluralizar(previa.semCopia, "pessoa", "pessoas")} sem cópia: o espelho continua calculado na hora.`}
+                {previa.iguais > 0 && `${pluralizar(previa.iguais, "pessoa está igual", "pessoas estão iguais")}.`}{previa.semCopia > 0 && ` ${pluralizar(previa.semCopia, "pessoa", "pessoas")} sem cópia: o espelho continua calculado na hora.`}
               </p>
               {previa.mudam.length > 0 && (
                 <ul className="mt-2 divide-y">

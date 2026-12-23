@@ -66,10 +66,10 @@ export function Formulario({ estado, aoSalvar = "renovar", onSubmit, onReset, re
   );
 }
 
-/** Anota se a ação deste formulário está rodando (useFormStatus só funciona dentro do <form>). */
+/** Anota se a ação deste formulário está rodando (useFormStatus só funciona dentro do <form>). No mesmo instante em que a tela muda: depois disso, um envio logo após a resposta seria ignorado. */
 function Envio({ enviandoRef }: { enviandoRef: React.RefObject<boolean> }) {
   const { pending } = useFormStatus();
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     enviandoRef.current = pending;
   }, [pending, enviandoRef]);
   return null;

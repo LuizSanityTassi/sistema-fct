@@ -41,7 +41,7 @@ describe("calendário da escala", () => {
     expect(await within(janela).findByText("Esta escala mudou.")).toBeTruthy();
     expect(t.atualizar).toHaveBeenCalledTimes(1);
     rerender(tela("versão 2", mudada));
-    expect(within(janela).getByText("10:00 às 19:00, almoço 14:00 às 15:00")).toBeTruthy();
+    expect(await within(janela).findByText("10:00 às 19:00, almoço 14:00 às 15:00")).toBeTruthy();
 
     responde({ ok: "Ajuste salvo." });
     fireEvent.click(within(janela).getByRole("button", { name: "Salvar ajuste" }));
