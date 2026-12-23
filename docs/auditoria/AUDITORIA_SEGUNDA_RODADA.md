@@ -2,7 +2,7 @@
 
 Quem retomar em outra sessão começa por aqui. O repositório é público: nada de fornecedor, CNPJ, valor ou nome de pessoa neste arquivo.
 
-**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). Parte 2 no ar desde as 12h22 (PR 36, migrações 0376 e 0377 aplicadas; os valores da DRE conferidos iguais antes e depois). A parte 3 está pronta e testada na branch `fix/auditoria2-etapa3`, sem publicar (migração 0378). Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado.
+**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). Parte 2 no ar desde as 12h22 (PR 36, migrações 0376 e 0377 aplicadas; os valores da DRE conferidos iguais antes e depois). Parte 3 no ar desde as 12h59 (PR 37, migração 0378 aplicada; as 234 contas veem as mesmas quebras de antes, conferido uma a uma). Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado.
 
 ## Atividades
 
@@ -125,7 +125,8 @@ Quem retomar em outra sessão começa por aqui. O repositório é público: nada
 
 | Medida (banco de produção, só leitura) | Antes | Depois |
 |---|---|---|
-| Contagem das quebras para um gerente | 1.148 ms | 11 ms (mesma conta com a regra nova, sem aplicar) |
+| Contagem das quebras para um gerente | 1.148 ms | 11 ms |
+| Ler as quebras com cada uma das 234 contas, uma depois da outra | 191 s | 3,6 s |
 | Envios ao Omie | até 20 leituras seguidas, cerca de 136 ms cada | 1 leitura, 135 ms |
 | Regras automáticas sem regra | 11 páginas de pendências e as contas delas | 2 leituras |
 
