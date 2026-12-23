@@ -9,7 +9,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { exigirAcesso } from "@/lib/auth/session";
 import { filiaisDoTrier } from "@/lib/caixa/coleta";
 import { movimentadoDoCaixa, TOLERANCIA_CAIXA } from "@/lib/caixa/diferencas";
-import { COR_SITUACAO, FILTROS_SITUACAO, ROTULO_CURTO, situacaoDoCaixa, textoDiferenca } from "@/lib/caixa/rotulos";
+import { COR_SITUACAO, ROTULO_CURTO, situacaoDoCaixa, textoDiferenca } from "@/lib/caixa/rotulos";
+import { FILTROS_SITUACAO } from "@/lib/caixa/situacoes";
 import { coletasDoPeriodo, funcionariosDoCaixa, lerFiltrosCaixa, listarCaixas, quebraNaFolha, resumoCaixas, TAMANHO_PAGINA_CAIXA } from "@/lib/data/diferenca-caixa";
 import { formatarData, formatarMoeda } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";

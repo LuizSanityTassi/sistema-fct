@@ -2,6 +2,7 @@
 // responsável e gerente só as quebras do seu caixa ou da sua filial.
 import { cache } from "react";
 import { lerLista } from "@/lib/data/consulta";
+import { daGestao, filtrarCaixa, QUEBRA_EM_ABERTO } from "@/lib/caixa/situacoes";
 import { desdeOInicio, INICIO_OPERACAO } from "@/lib/operacao";
 import { createClient } from "@/lib/supabase/server";
 import { diasAtras, ehData, ehMes } from "@/lib/validacao/datas";
@@ -35,20 +36,13 @@ export function lerFiltrosCaixa(sp: Record<string, string | string[] | undefined
 const COLUNAS =
   "id, dia, numero_caixa, cod_operador, nome_operador, informado, diferenca, classe, andamento, valor_quebra, employee_id, gestor_id, origem, descricao, justificada_em, filial:branches!caixa_diferencas_branch_id_fkey(id, codigo, nome)";
 
-function aplicarSituacao<Q extends { eq: (c: string, v: string) => Q }>(consulta: Q, situacao: string): Q {
-  if (situacao === "quebras") return consulta.eq("classe", "quebra");
-  if (["pendente", "justificada", "mantida", "abonada"].includes(situacao)) return consulta.eq("classe", "quebra").eq("andamento", situacao);
-  if (situacao === "tolerancia" || situacao === "sem_diferenca") return consulta.eq("classe", situacao);
-  return consulta;
-}
-
 export async function listarCaixas(f: FiltrosCaixa) {
   const supabase = await createClient();
   const { linhas: itens, ...lista } = await lerLista(
     (de, ate) => {
       let consulta = supabase.from("caixa_diferencas").select(COLUNAS, { count: "exact" }).gte("dia", f.de).lte("dia", f.ate);
       if (f.filial) consulta = consulta.eq("branch_id", f.filial);
-      consulta = aplicarSituacao(consulta, f.situacao);
+      consulta = filtrarCaixa(consulta, f.situacao);
       if (f.q) {
         const termo = f.q.replace(/[%_,().]/g, " ").trim();
         if (/^\d+$/.test(termo)) consulta = consulta.or(`numero_caixa.eq.${termo},cod_operador.eq.${termo}`);
@@ -128,12 +122,14 @@ export async function listarOperadores() {
 }
 
 /** Quebras que a pessoa logada vê: as que ela justifica como gestor e, se for colaborador de caixa, as dela (só ver). */
-export async function minhasQuebras(abertas: boolean, soDoGestor?: string) {
+export async function minhasQuebras(ver: "abertas" | "todas" | "justificar", sessao: { id: string; papel: string }) {
   const supabase = await createClient();
   let q = supabase.from("caixa_diferencas").select(`${COLUNAS}, justificativa, decisao_obs`).eq("classe", "quebra").gte("dia", INICIO_OPERACAO);
-  if (abertas) q = q.in("andamento", ["pendente", "justificada"]);
+  if (ver === "justificar") q = q.eq("andamento", "pendente");
+  else if (ver === "abertas") q = q.in("andamento", QUEBRA_EM_ABERTO);
   // quem enxerga tudo pelo banco (administrador sem o Financeiro): só as quebras em que ele é o gestor
-  if (soDoGestor) q = q.eq("gestor_id", soDoGestor);
+  if (sessao.papel === "admin") q = q.eq("gestor_id", sessao.id);
+  else if (ver === "justificar") q = daGestao(q, sessao);
   const { data, error } = await q.order("dia", { ascending: false }).limit(200);
   if (error) throw new Error(error.message);
   return data ?? [];
@@ -159,10 +155,11 @@ export async function anexosDasQuebras(ids: string[]): Promise<Map<string, Anexo
 }
 
 /** Quebras que o usuário enxerga (coordenador: as da regional), por loja e mês ou só as em aberto. */
-export async function quebrasVisiveis(f: { abertas: boolean; filial?: string | null; mes?: string | null }) {
+export async function quebrasVisiveis(f: { abertas: boolean; semJustificativa?: boolean; filial?: string | null; mes?: string | null }) {
   const supabase = await createClient();
   let q = supabase.from("caixa_diferencas").select(`${COLUNAS}, justificativa, justificada_por_nome, decisao_obs, branch_id`).eq("classe", "quebra").gte("dia", INICIO_OPERACAO);
-  if (f.abertas) q = q.in("andamento", ["pendente", "justificada"]);
+  if (f.semJustificativa) q = q.eq("andamento", "pendente");
+  else if (f.abertas) q = q.in("andamento", QUEBRA_EM_ABERTO);
   if (f.filial && UUID.test(f.filial)) q = q.eq("branch_id", f.filial);
   if (f.mes && ehMes(f.mes)) q = q.eq("competencia", `${f.mes}-01`);
   const { data, error } = await q.order("dia", { ascending: false }).limit(1000);

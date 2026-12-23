@@ -7,7 +7,7 @@ import { EstadoVazio, Painel } from "@/components/layout/painel";
 import { Status } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { exigirAcesso } from "@/lib/auth/session";
-import { apurar, gerePonto, lerData, listarFechamentos, listarJustificativas, meuFuncionario, type JustificativaLinha } from "@/lib/data/ponto";
+import { apurar, gerePonto, lerData, listarFechamentos, listarJustificativas, meuFuncionario, recusadoHaPouco, type JustificativaLinha } from "@/lib/data/ponto";
 import { competenciasDoPeriodo } from "@/lib/data/ponto-filial";
 import { formatarData, formatarDataHora } from "@/lib/formatos";
 import { hojeLocal, somarDias, TIPO_MARCACAO_LABEL } from "@/lib/ponto/calculo";
@@ -82,7 +82,9 @@ export default async function JustificativasPage({ searchParams }: PageProps<"/p
   const paraDecidir = pendentes.filter((j) => j.solicitado_por !== sessao.id && j.employee_id !== eu?.id);
   const meses = [...new Set(paraDecidir.flatMap((j) => competenciasDoPeriodo(j.inicio, j.fim)))];
   const fechados = new Set((meses.length ? await listarFechamentos(meses) : []).filter((f) => f.status === "fechado").map((f) => `${f.branch_id}|${f.competencia}`));
-  const lista = aba === "decidir" ? paraDecidir : aba === "minhas" ? minhas : historico.filter((j) => j.status !== "pendente");
+  // o endereço do aviso: os pedidos da pessoa recusados há pouco
+  const soRecusados = aba === "minhas" && sp.so === "recusadas";
+  const lista = aba === "decidir" ? paraDecidir : aba === "minhas" ? (soRecusados ? minhas.filter((j) => recusadoHaPouco(j, sessao.id)) : minhas) : historico.filter((j) => j.status !== "pendente");
   const ok = sp.ok === "enviada" ? "Justificativa enviada. O gestor da filial vai decidir; você acompanha aqui e no sino." : null;
 
   const abas = [

@@ -505,6 +505,12 @@ export type AjusteLinha = {
 
 export type FiltroAjustes = { status?: string; filial?: string; funcionario?: string; de?: string; ate?: string; meus?: boolean; limite?: number };
 
+const DIAS_RECUSADO = 7;
+/** De quando em diante um pedido recusado ainda é avisado a quem pediu. */
+export const recusadoDesde = (agora = Date.now()) => new Date(agora - DIAS_RECUSADO * 86_400_000).toISOString();
+export const recusadoHaPouco = (p: { status: string; solicitado_por: string | null; decidido_em: string | null }, usuarioId: string) =>
+  p.status === "recusado" && p.solicitado_por === usuarioId && !!p.decidido_em && Date.parse(p.decidido_em) >= Date.parse(recusadoDesde());
+
 export async function listarAjustes(f: FiltroAjustes = {}): Promise<AjusteLinha[]> {
   const supabase = await createClient();
   const sessao = await getSessao();

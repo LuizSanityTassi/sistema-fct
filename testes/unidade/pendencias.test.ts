@@ -94,7 +94,7 @@ describe("carregarPendencias", () => {
   it.each<[string, AreaPendencia]>([
     ["caixa_diferencas", "Caixa"], ["caixa_coletas", "Caixa"], ["caixa_sangrias", "Caixa"], ["venda_comprovantes", "Caixa"], ["rpc:televendas_sangrias_abertas", "Caixa"],
     ["conc_pendencias", "DDA x Trier"], ["folha_observacoes", "Folha"], ["employee_aso", "RH"], ["employees", "RH"], ["employee_documents", "RH"], ["tickets", "Chamados"],
-    ["sistema_config", "DRE"], ["dre_contabil_importacoes", "DRE"], ["ponto_ajustes", "Ponto"], ["ponto_justificativas", "Ponto"], ["rpc:ponto_filiais_a_fechar", "Ponto"],
+    ["sistema_config", "DRE"], ["dre_contabil_importacoes", "DRE"], ["ponto_ajustes", "Ponto"], ["profiles", "Ponto"], ["ponto_justificativas", "Ponto"], ["rpc:ponto_filiais_a_fechar", "Ponto"],
     ["coord_checklists", "Coordenação"], ["acesso_solicitacoes", "Acessos"], ["filial_documentos", "Alvarás"],
   ])("sem conseguir ler %s, %s fica 'não verificado'", async (tabela, area) => {
     usar({ falhar: (c) => (c.tabela === tabela ? "permission denied" : undefined) });

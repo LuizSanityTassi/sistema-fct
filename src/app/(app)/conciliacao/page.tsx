@@ -3,6 +3,7 @@ import { FolderUp, Scale } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { linkPendencias } from "@/lib/conciliacao/pendencias-link";
 import { exigirAcesso } from "@/lib/auth/session";
 import { podeConciliar } from "@/lib/conciliacao/permissoes";
 import { TIPO_ARQUIVO_LABEL, type TipoArquivoConc } from "@/lib/conciliacao/rotulos";
@@ -187,14 +188,14 @@ export default async function ConciliacaoPage() {
         <section className="rounded-xl border bg-card">
           <div className="flex items-center justify-between px-5 py-4">
             <h2 className="text-sm font-semibold">Pendências abertas</h2>
-            <Link href="/conciliacao/pendencias" className="text-xs text-fct-tinta underline">
+            <Link href={linkPendencias()} className="text-xs text-fct-tinta underline">
               ver todas
             </Link>
           </div>
           <ul className="divide-y border-t text-sm">
             {([3, 2, 1] as const).map((p) => (
               <li key={p} className="flex items-center justify-between px-5 py-2.5">
-                <Link href={`/conciliacao/pendencias?prioridade=${p}`} className="flex items-center gap-2 hover:underline">
+                <Link href={linkPendencias({ prioridade: p })} className="flex items-center gap-2 hover:underline">
                   <BadgePrioridadePendencia prioridade={p} />
                   <span>{pluralizar(pend.porPrioridade[p].qtd, "pendência", "pendências")}</span>
                 </Link>

@@ -11,6 +11,7 @@ import { Status } from "@/components/layout/status";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { linkPendencias } from "@/lib/conciliacao/pendencias-link";
 import { exigirAcesso } from "@/lib/auth/session";
 import { COR_SITUACAO, ROTULO_CURTO, situacaoDoCaixa, textoDiferenca } from "@/lib/caixa/rotulos";
 import { CATEGORIA_CHAMADO_LABEL, PRIORIDADE_LABEL, STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
@@ -419,7 +420,7 @@ export default async function FilialPage({ params, searchParams }: PageProps<"/f
                       ))}
                     </ul>
                     {filialTrier !== null && (
-                      <Link href={`/conciliacao/pendencias?filial=${filialTrier}&ordem=vencimento`} className="mt-2 inline-block text-xs text-fct-tinta underline">
+                      <Link href={linkPendencias({ filial: filialTrier, ordem: "vencimento" })} className="mt-2 inline-block text-xs text-fct-tinta underline">
                         Abrir pendências da loja
                       </Link>
                     )}
