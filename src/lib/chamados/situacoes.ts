@@ -116,6 +116,9 @@ export function periodoAbertura(v: string, agora = Date.now()): { de: string; an
   return { de: inicio, antesDe: fim };
 }
 
+/** Os indicadores dos chamados abertos num mês ("2026-12"). */
+export const linkIndicadores = (mes: string) => `/chamados/indicadores?mes=${mes}`;
+
 /** Endereço da lista de chamados já filtrada. Prioridade "urgente" = alta ou crítica. */
 export function linkChamados(f: { situacao?: FiltroSituacao; categoria?: string; tipo?: string; prioridade?: PrioridadeChamado | "urgente"; filial?: string; visao?: "meus" | "atendo"; abertura?: string }) {
   const q = new URLSearchParams();

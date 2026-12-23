@@ -297,10 +297,10 @@ export function supabaseFalso(o: Opcoes) {
     arquivos,
     storage: { from: (bucket: string) => bucketFalso(bucket, arquivos, o.falharArquivo ?? (() => undefined)) },
     from: (tabela: string) => new ConsultaFalsa(tabela, (tabelas[tabela] ??= []), o, gravacoes),
-    rpc: (nome: string, args: Linha = {}) => {
+    rpc: (nome: string, args: Linha = {}, op: { count?: string } = {}) => {
       const r = o.rpc?.[nome]?.(args);
       const linhas = Array.isArray(r) ? (r as Linha[]) : [];
-      const c = new ConsultaFalsa(`rpc:${nome}`, linhas, o);
+      const c = new ConsultaFalsa(`rpc:${nome}`, linhas, o).select("*", op);
       if (Array.isArray(r)) return c;
       return Promise.resolve(o.falhar?.({ tabela: `rpc:${nome}`, colunas: "*", contagem: false, filtros: [], operacao: "ler" })).then((m) => (m ? { data: null, count: null, error: comoErro(m) } : { data: r ?? null, count: null, error: null }));
     },

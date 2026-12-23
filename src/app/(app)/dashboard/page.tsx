@@ -24,6 +24,7 @@ import { AvisoFalhas } from "@/components/layout/aviso";
 import { AvisoVerificacaoIncompleta, PendenciasIndisponiveis } from "@/components/layout/aviso-pendencias";
 import { BoasVindas, type SituacaoFaixa } from "@/components/layout/boas-vindas";
 import { Indisponivel } from "@/components/layout/indisponivel";
+import { DadosAtualizados } from "@/components/layout/dados-atualizados";
 import { EstadoVazio, Indicador, LinkPainel, Painel, type VariacaoIndicador } from "@/components/layout/painel";
 import { SetaLink } from "@/components/layout/seta-link";
 import { Status } from "@/components/layout/status";
@@ -40,6 +41,7 @@ import { formatarData, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { moduloBloqueado, podeAcessar } from "@/lib/nav";
 import type { AppRole } from "@/lib/roles";
 import { rotuloCargo } from "@/lib/roles";
+import { fontesDoPainel } from "@/lib/integracoes/frescor";
 import { linkAso } from "@/lib/rh/aso";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { ASO_TIPO_LABEL } from "@/lib/rh/rotulos";
@@ -194,6 +196,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       contexto: [totalVencidas ? vencidas.map((p) => `${p.quantidade} em ${p.area}`).join(" · ") : prazosSemConferir ? null : "Nenhum prazo estourado", prazosSemConferir ? "não deu para conferir todos os prazos" : null].filter(Boolean).join(" · "),
       href: "/pendencias?prazo=vencido",
     });
+  const fontes = fontesDoPainel(pode);
   const filiaisResumo = mostraFiliais
     ? {
         contagem,
@@ -308,6 +311,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
             </div>
           </div>
           <AvisoFalhas falhas={falhasDoMes} className="mb-4" />
+          {fontes.length > 0 && <DadosAtualizados fontes={fontes} />}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {comparativos.map((c) => {
               const v = variacaoDe(c);

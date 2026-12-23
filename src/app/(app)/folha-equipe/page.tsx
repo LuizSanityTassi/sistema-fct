@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, Search, Wallet } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
 import { PageHeader } from "@/components/layout/page-header";
+import { Paginacao } from "@/components/layout/paginacao";
 import { EstadoVazio } from "@/components/layout/painel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +10,8 @@ import { exigirAcesso } from "@/lib/auth/session";
 import { competenciaAtual, competenciaValida, rotuloCompetencia, somarMeses } from "@/lib/rh/competencia";
 import { competenciaParaData, funcaoCurta, normalizarNome } from "@/lib/rh/lancamentos";
 import { createClient } from "@/lib/supabase/server";
-import { TabelaEquipe, type EventoEquipe, type GrupoEquipe } from "./tabela";
+import { lerPagina } from "@/lib/validacao/parametros";
+import { paginaDosGrupos, TabelaEquipe, type EventoEquipe, type GrupoEquipe } from "./tabela";
 
 export const metadata = { title: "Folha da equipe" };
 
@@ -18,6 +20,9 @@ type DadosEquipe = {
   filiais: { id: string; codigo: string; nome: string }[];
   funcionarios: { id: string; nome: string; matricula: string | null; cargo: string | null; filial: string; no_mes: boolean; valores: Record<string, number> }[];
 };
+
+/** Colaboradores por página. */
+const TAMANHO_PAGINA = 100;
 
 const SITUACOES = { "": "Todos", valores: "Com lançamento", vazios: "Sem lançamento" } as const;
 
@@ -48,7 +53,11 @@ export default async function FolhaEquipePage({ searchParams }: PageProps<"/folh
         .filter((x) => (situacao === "valores" ? temValor(x) : situacao === "vazios" ? !temValor(x) : true))
         .map((x) => ({ id: x.id, nome: x.nome, matricula: x.matricula, funcao: funcaoCurta(x.cargo), noMes: x.no_mes, valores: x.valores })),
     }))
-    .filter((g) => g.funcionarios.length > 0);
+    .map((g) => ({ ...g, total: g.funcionarios.length }))
+    .filter((g) => g.total > 0);
+  const encontrados = grupos.reduce((s, g) => s + g.total, 0);
+  const paginas = Math.max(1, Math.ceil(encontrados / TAMANHO_PAGINA));
+  const pagina = Math.min(lerPagina(sp.pagina), paginas);
   const mes = (delta: number) => `/folha-equipe?${new URLSearchParams({ competencia: somarMeses(competencia, delta), ...(filial ? { filial } : {}) })}`;
 
   return (
@@ -105,7 +114,12 @@ export default async function FolhaEquipePage({ searchParams }: PageProps<"/folh
             ))}
           </dl>
 
-          <TabelaEquipe eventos={dados.eventos} grupos={grupos} />
+          <TabelaEquipe eventos={dados.eventos} grupos={paginaDosGrupos(grupos, pagina, TAMANHO_PAGINA)} />
+          {paginas > 1 && (
+            <div className="mt-3">
+              <Paginacao pagina={pagina} paginas={paginas} total={encontrados} tamanho={TAMANHO_PAGINA} params={{ competencia, filial: filial || undefined, so: situacao || undefined, q: txt("q") || undefined }} />
+            </div>
+          )}
         </>
       )}
     </>

@@ -37,3 +37,12 @@ export function descreverFrescor(l: LinhaAtualizacao, agora: Date): Frescor {
   if (l.fonte === "vendas-hoje" && quando.startsWith("hoje")) return { nome: def.nome, texto: `dados parciais do dia, atualizados ${quando}`, velho: false };
   return { nome: def.nome, texto: `atualizado ${quando}`, velho: false };
 }
+
+/** De onde vêm os números do painel geral, só das telas que a pessoa abre. */
+export function fontesDoPainel(pode: (href: string) => boolean): Fonte[] {
+  const f: Fonte[] = [];
+  if (pode("/vendas")) f.push("vendas-hoje");
+  if (pode("/financeiro/diferenca-caixa")) f.push("caixa-trier");
+  if (pode("/conciliacao")) f.push("conciliacao", "retorno");
+  return f;
+}

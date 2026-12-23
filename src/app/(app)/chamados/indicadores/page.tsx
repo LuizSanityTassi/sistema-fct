@@ -5,9 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import { CATEGORIA_CHAMADO_LABEL, PRIORIDADE_LABEL } from "@/lib/chamados/rotulos";
-import { linkChamados } from "@/lib/chamados/situacoes";
+import { linkChamados, linkIndicadores } from "@/lib/chamados/situacoes";
 import { duracao, SLA_PRIMEIRA_RESPOSTA_MIN } from "@/lib/chamados/sla";
 import { carregarIndicadoresChamados } from "@/lib/data/chamados-indicadores";
+import { rotuloCompetencia } from "@/lib/rh/competencia";
+import { ehMes } from "@/lib/validacao/datas";
 
 export const metadata = { title: "Indicadores de chamados" };
 
@@ -18,14 +20,17 @@ const pct = (p: number | null) => (p === null ? "—" : `${p.toLocaleString("pt-
 export default async function IndicadoresChamadosPage({ searchParams }: PageProps<"/chamados/indicadores">) {
   const [, sp] = await Promise.all([exigirAcesso("/chamados/indicadores"), searchParams]);
   const dias = PERIODOS.find((p) => String(p) === sp.dias) ?? 30;
-  const d = await carregarIndicadoresChamados(dias);
+  // o painel geral abre o mês dele; sem mês, são os últimos N dias
+  const mes = ehMes(sp.mes) ? sp.mes : null;
+  const abertura = mes ?? String(dias);
+  const d = await carregarIndicadoresChamados(abertura);
   const g = d.geral;
 
   const cartoes = [
     { r: "Chamados abertos no período", v: String(g.total), nota: `${g.resolvidos} resolvidos · ${g.emAberto} em aberto` },
     { r: "1ª resposta (média)", v: tempo(g.mediaResposta) },
     { r: "Resolução (média)", v: tempo(g.mediaResolucao) },
-    { r: "Dentro do SLA", v: pct(g.slaPct), nota: g.slaEstourados ? `${g.slaEstourados} estourado(s) agora` : undefined, tom: g.slaPct !== null && g.slaPct < 80 ? "text-red-700" : "text-emerald-700" },
+    { r: "Dentro do SLA", v: pct(g.slaPct), nota: g.slaEstourados ? `${g.slaEstourados} estourado(s) agora` : undefined, href: g.slaEstourados ? linkChamados({ situacao: "sla_estourado", abertura }) : undefined, tom: g.slaPct !== null && g.slaPct < 80 ? "text-red-700" : "text-emerald-700" },
   ];
 
   return (
@@ -44,9 +49,14 @@ export default async function IndicadoresChamadosPage({ searchParams }: PageProp
         }
       />
 
-      <nav aria-label="Período" className="mb-4 flex gap-2">
+      <nav aria-label="Período" className="mb-4 flex flex-wrap gap-2">
+        {mes && (
+          <Link href={linkIndicadores(mes)} aria-current="page" className="rounded-full border border-primary bg-primary px-3 py-1 text-sm text-primary-foreground">
+            Abertos em {rotuloCompetencia(mes)}
+          </Link>
+        )}
         {PERIODOS.map((p) => (
-          <Link key={p} href={`/chamados/indicadores?dias=${p}`} aria-current={dias === p ? "page" : undefined} className={`rounded-full border px-3 py-1 text-sm ${dias === p ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}>
+          <Link key={p} href={`/chamados/indicadores?dias=${p}`} aria-current={!mes && dias === p ? "page" : undefined} className={`rounded-full border px-3 py-1 text-sm ${!mes && dias === p ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}>
             Últimos {p} dias
           </Link>
         ))}
@@ -57,7 +67,17 @@ export default async function IndicadoresChamadosPage({ searchParams }: PageProp
           <div key={c.r} className="rounded-xl border bg-card p-4">
             <p className="rotulo">{c.r}</p>
             <p className={`mt-1 numero ${c.tom ?? ""}`}>{c.v}</p>
-            {c.nota && <p className="text-xs text-muted-foreground">{c.nota}</p>}
+            {c.nota && (
+              <p className="text-xs text-muted-foreground">
+                {c.href ? (
+                  <Link href={c.href} className="underline underline-offset-2">
+                    {c.nota}
+                  </Link>
+                ) : (
+                  c.nota
+                )}
+              </p>
+            )}
           </div>
         ))}
       </section>
@@ -65,7 +85,7 @@ export default async function IndicadoresChamadosPage({ searchParams }: PageProp
       {g.total === 0 ? (
         <p className="vazio rounded-xl border bg-card">Nenhum chamado aberto nesse período. Os indicadores aparecem conforme os chamados chegam.</p>
       ) : (
-        <div className="grid gap-4 xl:grid-cols-2">
+        <div className="grid gap-4 *:min-w-0 xl:grid-cols-2">
           <section className="rounded-xl border bg-card">
             <h2 className="px-5 pt-4 text-sm font-semibold">Por loja</h2>
             <Table>
@@ -83,7 +103,7 @@ export default async function IndicadoresChamadosPage({ searchParams }: PageProp
                   <TableRow key={l.loja}>
                     <TableCell>
                       {l.id ? (
-                        <Link href={linkChamados({ situacao: "todos", filial: l.id, abertura: String(dias) })} className="font-mono text-xs text-fct-tinta hover:underline">
+                        <Link href={linkChamados({ situacao: "todos", filial: l.id, abertura })} className="font-mono text-xs text-fct-tinta hover:underline">
                           {l.loja}
                         </Link>
                       ) : (

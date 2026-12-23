@@ -30,18 +30,18 @@ const tipoGenerico = (t: Linha) => !t.subcategoria?.trim() || t.subcategoria ===
 /** Assunto do chamado para achar repetição: o tipo (Câmeras, Férias…) ou, com tipo genérico, as 3 primeiras palavras do título. */
 const assunto = (t: Linha) => (t.subcategoria && !tipoGenerico(t) ? normalizarNome(t.subcategoria) : normalizarNome(t.titulo).split(" ").filter((p) => p.length > 2).slice(0, 3).join(" "));
 
-export async function carregarIndicadoresChamados(dias: number) {
+/** `abertura`: os últimos N dias ("30") ou um mês ("2026-12"), o mesmo período que a lista de chamados aceita. */
+export async function carregarIndicadoresChamados(abertura: string) {
   const supabase = await createClient();
-  const desde = periodoAbertura(String(dias)).de;
+  const { de: desde, antesDe } = periodoAbertura(abertura);
   const linhas: Linha[] = [];
   for (let de = 0; ; de += 1000) {
-    const { data, error } = await supabase
+    let consulta = supabase
       .from("tickets")
       .select("id, numero, titulo, categoria, subcategoria, prioridade, status, created_at, resolved_at, primeira_resposta_em, prazo_desde, unidade:branches(id, codigo, nome)")
-      .gte("created_at", desde)
-      .order("created_at")
-      .order("id")
-      .range(de, de + 999);
+      .gte("created_at", desde);
+    if (antesDe) consulta = consulta.lt("created_at", antesDe);
+    const { data, error } = await consulta.order("created_at").order("id").range(de, de + 999);
     if (error) throw error;
     linhas.push(...((data ?? []) as Linha[]));
     if ((data ?? []).length < 1000) break;
