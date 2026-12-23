@@ -92,7 +92,7 @@ describe("botões que gravam", () => {
     await quem.click(screen.getByRole("button", { name: "Sim, excluir" }));
     await screen.findByText("O mês está fechado.");
     expect(screen.getByLabelText<HTMLInputElement>("Tudo").checked).toBe(true);
-    await quem.click(screen.getByRole("button", { name: "Sim, excluir" }));
+    await quem.click(await screen.findByRole("button", { name: "Sim, excluir" })); // até a gravação terminar o botão diz "Aguarde…"
     await waitFor(() => expect(screen.queryByText("Excluir?")).toBeNull());
     expect(acao.mock.calls.map(([fd]) => fd.get("tudo"))).toEqual(["on", "on"]);
   });

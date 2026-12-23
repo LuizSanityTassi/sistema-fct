@@ -1,6 +1,8 @@
 # Plano de implantação
 
-Primeira entrega da auditoria (22/12/2026). Vale também de modelo para as próximas.
+Primeira entrega da auditoria. Vale também de modelo para as próximas.
+
+**Executado em 23/12/2026:** código no ar às 8h31 e migrações das 8h32 às 8h36, todas sem erro. Entrou junto a 0132, que estava no repositório e nunca tinha sido aplicada. A estrutura do banco ficou igual à do ensaio e as contagens de antes e depois bateram.
 
 ## Ordem
 

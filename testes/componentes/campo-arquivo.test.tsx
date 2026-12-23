@@ -100,6 +100,7 @@ describe("CampoArquivo", () => {
     await quem.click(salvar());
     await waitFor(() => expect(recebidos).toHaveLength(1));
     expect((recebidos[0].get("anexo") as File).name).toBe("laudo.pdf");
+    await screen.findByText("Escolher arquivo"); // o formulário se renova quando o resultado chega; antes disso, a escolha nova sumiria
     escolher(pdf("foto.pdf", 5 * 1024 * 1024));
     expect(await screen.findByText(/só consigo enviar até 4 MB/)).toBeTruthy();
   });

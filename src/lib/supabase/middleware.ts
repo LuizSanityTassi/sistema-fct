@@ -58,8 +58,10 @@ export async function updateSession(request: NextRequest) {
     if (path !== "/" && !path.startsWith("/api/")) url.searchParams.set("voltar", destino);
     return redirecionar(url);
   }
-  // Já logado tentando ver o login → manda para o portal (tela de entrada)
-  if (user && (path === "/login" || path === "/")) {
+  // Já logado tentando ver o login → manda para o portal (tela de entrada). Menos quem o portal acabou de barrar por estar
+  // desativado: a página não consegue apagar os cookies do login, e mandar de volta faria um vaivém até o token vencer.
+  const barrado = path === "/login" && request.nextUrl.searchParams.get("erro") === "inativo";
+  if (user && !barrado && (path === "/login" || path === "/")) {
     const url = request.nextUrl.clone();
     url.pathname = "/portal";
     return redirecionar(url);
