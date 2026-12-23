@@ -1,32 +1,41 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { Coins, FileCheck2, Laptop, LifeBuoy, Pencil, Scale, Users, Wallet } from "lucide-react";
+import { notFound, redirect } from "next/navigation";
+import { ArrowRight, CircleCheck, Pencil } from "lucide-react";
 import { AvisoSucesso } from "@/components/form/campo";
 import { AvisoFalhas } from "@/components/layout/aviso";
 import { BadgeAtivo, BadgeStatusFuncionario } from "@/components/layout/badge-status";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { Indisponivel } from "@/components/layout/indisponivel";
+import { Aviso } from "@/components/layout/aviso";
 import { Status } from "@/components/layout/status";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { linkPendencias } from "@/lib/conciliacao/pendencias-link";
-import { codigoNumerico } from "@/lib/conciliacao/rotulos";
 import { exigirAcesso } from "@/lib/auth/session";
 import { COR_SITUACAO, ROTULO_CURTO, situacaoDoCaixa, textoDiferenca } from "@/lib/caixa/rotulos";
 import { CATEGORIA_CHAMADO_LABEL, PRIORIDADE_LABEL, STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
-import { carregarFicha360Filial } from "@/lib/data/ficha-filial";
+import { acompanhaFilial, carregarFicha360Filial, type ParteFicha } from "@/lib/data/ficha-filial";
+import { podeVerGastos } from "@/lib/chamados/gastos";
+import { mensagemDoErro } from "@/lib/data/consulta";
 import { listarDocumentosDaFilial } from "@/lib/data/filial-documentos";
 import { obterFilial } from "@/lib/data/filiais";
-import { diasAte, ROTULO_DOCUMENTO, ROTULO_SITUACAO, SITUACOES_PENDENTES, situacaoDocumento, TIPOS_DOCUMENTO, TOM_SITUACAO } from "@/lib/filiais/documentos";
+import { diasAte, ROTULO_DOCUMENTO, ROTULO_SITUACAO, situacaoDocumento, TIPOS_DOCUMENTO, TOM_SITUACAO } from "@/lib/filiais/documentos";
+import { itensDeAtencao } from "@/lib/filiais/atencao";
 import { podeAcessar } from "@/lib/nav";
 import { SITUACAO_ASO } from "@/lib/rh/aso";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { STATUS_ATIVO_LABEL, TIPO_ATIVO_LABEL } from "@/lib/ti/rotulos";
 import { formatarData, formatarMoeda, pluralizar } from "@/lib/formatos";
-import { TEXTO } from "@/lib/tons";
+import { PONTO, TEXTO, type Tom } from "@/lib/tons";
 import { alterarStatusFilial } from "../actions";
+import { AbaAuditorias } from "./_abas/auditorias";
+import { BarraAbas } from "./_abas/barra";
+import { AbaHistorico } from "./_abas/historico";
+import { AbaManutencao } from "./_abas/manutencao";
+import { AbaPonto } from "./_abas/ponto";
+import { AbaVendas } from "./_abas/vendas";
 
 export async function generateMetadata({ params }: PageProps<"/filiais/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -43,7 +52,10 @@ function Dado({ rotulo, valor, mono }: { rotulo: string; valor?: string | null; 
   );
 }
 
-type Aba = "geral" | "documentos" | "pessoas" | "financeiro" | "caixa" | "folha" | "ti";
+const ABAS = ["geral", "documentos", "pessoas", "ponto", "vendas", "financeiro", "caixa", "folha", "ti", "manutencao", "auditorias", "historico"] as const;
+type Aba = (typeof ABAS)[number];
+/** Abas que a leitura principal alimenta; as outras leem o que é delas quando abrem. */
+const PARTES: readonly string[] = ["geral", "pessoas", "financeiro", "caixa", "folha", "ti"] satisfies ParteFicha[];
 
 /** Variação contra o mês anterior. Quando o resultado troca de sinal, a porcentagem não diz nada: avisa a virada. */
 const variacao = (atual: number, anterior: number | undefined) => {
@@ -59,19 +71,39 @@ export default async function FilialPage({ params, searchParams }: PageProps<"/f
   const [sessao, { id }, sp] = await Promise.all([exigirAcesso("/filiais"), params, searchParams]);
   const filial = await obterFilial(id);
   if (!filial) notFound();
-  const [d, documentos] = await Promise.all([carregarFicha360Filial(id, sessao.papel, sessao.bloqueios), listarDocumentosDaFilial(id)]);
+  // não deu para conferir: segue como quem acompanha, com o aviso de que falta uma consulta (a RLS continua valendo)
+  const acompanha = await acompanhaFilial(sessao, filial).catch((e: unknown) => {
+    console.error("[filial 360] filiais da pessoa:", mensagemDoErro(e));
+    return null;
+  });
+  const pedida: Aba = ABAS.find((a) => a === sp.aba) ?? "geral";
+  const [d, documentos] = await Promise.all([
+    carregarFicha360Filial(id, sessao, acompanha !== false && PARTES.includes(pedida) ? (pedida as ParteFicha) : null),
+    pedida === "geral" || pedida === "documentos" ? listarDocumentosDaFilial(id) : [],
+  ]);
   const admin = sessao.papel === "admin";
 
-  const abas: { chave: Aba; rotulo: string }[] = [
-    { chave: "geral", rotulo: "Visão geral" },
-    { chave: "documentos", rotulo: "Alvarás e licenças" },
-    ...(d.ve.pessoas ? [{ chave: "pessoas" as const, rotulo: "Pessoas" }] : []),
-    ...(d.ve.financeiro ? [{ chave: "financeiro" as const, rotulo: "Financeiro" }] : []),
-    ...(d.ve.caixa ? [{ chave: "caixa" as const, rotulo: "Caixa" }] : []),
-    ...(d.ve.folha ? [{ chave: "folha" as const, rotulo: "Folha" }] : []),
-    { chave: "ti", rotulo: "TI e chamados" },
-  ];
-  const aba: Aba = abas.some((a) => a.chave === sp.aba) ? (sp.aba as Aba) : "geral";
+  const abre = (rota: string) => podeAcessar(sessao.papel, rota, sessao.telasExtras, sessao.bloqueios);
+  const verTrilha = abre("/configuracoes/auditoria");
+  const abas = (
+    [
+      { chave: "geral", rotulo: "Visão geral", ve: true },
+      { chave: "documentos", rotulo: "Alvarás", ve: true },
+      { chave: "pessoas", rotulo: "Pessoas", ve: d.ve.pessoas },
+      { chave: "ponto", rotulo: "Ponto", ve: d.ve.ponto },
+      { chave: "vendas", rotulo: "Vendas", ve: d.ve.vendas },
+      { chave: "financeiro", rotulo: "Financeiro", ve: d.ve.financeiro },
+      { chave: "caixa", rotulo: "Caixa", ve: d.ve.caixa },
+      { chave: "folha", rotulo: "Folha", ve: d.ve.folha },
+      { chave: "ti", rotulo: "TI e chamados", ve: true },
+      { chave: "manutencao", rotulo: "Manutenção", ve: d.ve.chamados },
+      { chave: "auditorias", rotulo: "Auditorias", ve: d.ve.auditorias || d.ve.coordenacao },
+      { chave: "historico", rotulo: "Histórico", ve: d.ve.chamados || verTrilha },
+    ] satisfies { chave: Aba; rotulo: string; ve: boolean }[]
+  ).filter((a) => a.ve && (acompanha !== false || a.chave === "geral" || a.chave === "documentos"));
+  // aba de um módulo que a pessoa não abre: volta para a visão geral (redirecionando, porque a leitura foi a da aba pedida)
+  if (!abas.some((a) => a.chave === pedida)) redirect(`/filiais/${filial.id}`);
+  const aba = pedida;
   const linkAba = (a: Aba) => `/filiais/${filial.id}?aba=${a}`;
 
   const grupo = filial.organizations?.nome_fantasia ?? filial.organizations?.razao_social ?? "";
@@ -83,31 +115,47 @@ export default async function FilialPage({ params, searchParams }: PageProps<"/f
     const doc = documentos.find((x) => x.tipo === tipo) ?? null;
     return { tipo, doc, situacao: situacaoDocumento(doc, d.hoje) };
   });
-  const docsPendentes = docs.filter((x) => SITUACOES_PENDENTES.includes(x.situacao));
-  const docsVencidos = docs.filter((x) => x.situacao === "vencido" || x.situacao === "sem_documento").length;
-
   const { pessoas, caixa, conciliacao, folha, ativos, chamados, gestao } = d;
+  const falhas = acompanha === null ? [...d.falhas, "filiais que você acompanha"] : d.falhas;
+  const comSituacao = (...s: string[]) => docs.filter((x) => s.includes(x.situacao)).length;
+  const atencao =
+    aba === "geral"
+      ? itensDeAtencao({
+          filialId: filial.id,
+          hoje: d.hoje,
+          filialTrier,
+          documentos: { vencidos: comSituacao("vencido"), semDocumento: comSituacao("sem_documento", "desatualizado"), vencendo: comSituacao("vencendo") },
+          aso: pessoas?.aso ?? null,
+          quebrasAbertas: caixa?.abertas ?? null,
+          ddaAVencer: conciliacao?.aVencer ?? null,
+          chamados,
+          garantias: ativos?.map((a) => a.garantia_ate) ?? null,
+          ajustesPonto: d.ajustesPonto,
+          checklistsAguardando: d.visitas,
+        })
+      : [];
   // consulta que falhou aparece como "—" (o aviso no topo diz qual foi), nunca como zero
-  const temCritico = !!chamados?.some((c) => c.prioridade === "critica");
-  const resumo: { rotulo: string; valor: string; nota?: string; href: string; icone: typeof Users; tom?: string }[] = [
-    {
-      rotulo: "Alvarás e licenças",
-      valor: docsPendentes.length ? `${docsPendentes.length} pendência(s)` : "em dia",
-      nota: docsVencidos ? `${docsVencidos} vencido(s) ou sem documento` : docsPendentes.length ? "vencendo em até 60 dias" : undefined,
-      href: linkAba("documentos"),
-      icone: FileCheck2,
-      tom: docsVencidos ? "text-red-700" : docsPendentes.length ? "text-amber-800" : "text-emerald-700",
-    },
+  const numeros: { rotulo: string; valor: string; nota?: string; href: string; tom?: Tom }[] = [
     ...(d.ve.pessoas
-      ? [{ rotulo: "Funcionários", valor: pessoas ? String(pessoas.porStatus.ativo + pessoas.porStatus.afastado + pessoas.porStatus.ferias) : "—", nota: pessoas?.aso.vencido ? `${pessoas.aso.vencido} com ASO vencido` : pessoas?.aso.sem_aso ? `${pessoas.aso.sem_aso} sem ASO` : undefined, href: linkAba("pessoas"), icone: Users, tom: pessoas?.aso.vencido ? "text-red-700" : "" }]
+      ? [{ rotulo: "Funcionários", valor: pessoas ? String(pessoas.porStatus.ativo + pessoas.porStatus.afastado + pessoas.porStatus.ferias) : "—", nota: pessoas?.porStatus.afastado ? `${pluralizar(pessoas.porStatus.afastado, "afastado", "afastados")}` : undefined, href: linkAba("pessoas") }]
       : []),
-    ...(d.ve.financeiro && ultimo
-      ? [{ rotulo: `Resultado · ${rotuloCompetencia(ultimo.competencia)}`, valor: formatarMoeda(ultimo.resultado), nota: variacao(ultimo.resultado, anterior?.resultado) ? `${variacao(ultimo.resultado, anterior?.resultado)} vs mês anterior` : undefined, href: linkAba("financeiro"), icone: Wallet, tom: ultimo.resultado < 0 ? "text-red-700" : "text-emerald-700" }]
+    ...(d.ve.financeiro && (ultimo || !d.financeiro)
+      ? [
+          {
+            rotulo: ultimo ? `Resultado de ${rotuloCompetencia(ultimo.competencia)}` : "Resultado",
+            valor: ultimo ? formatarMoeda(ultimo.resultado) : "—",
+            nota: ultimo && variacao(ultimo.resultado, anterior?.resultado) ? `${variacao(ultimo.resultado, anterior?.resultado)} contra o mês anterior` : undefined,
+            href: linkAba("financeiro"),
+            tom: ultimo && ultimo.resultado < 0 ? ("perigo" as const) : undefined,
+          },
+        ]
       : []),
-    ...(d.ve.caixa ? [{ rotulo: "Quebras (30 dias)", valor: caixa ? String(caixa.quebras) : "—", nota: !caixa ? undefined : caixa.abertas ? `${caixa.abertas} em aberto` : "nenhuma em aberto", href: linkAba("caixa"), icone: Coins, tom: caixa?.abertas ? "text-orange-700" : "" }] : []),
-    ...(d.ve.conciliacao ? [{ rotulo: "DDA x Trier", valor: conciliacao ? pluralizar(conciliacao.abertas, "pendência", "pendências") : "—", href: d.ve.financeiro ? linkAba("financeiro") : linkPendencias({ filial: codigoNumerico(filial.codigo) ?? undefined }), icone: Scale }] : []),
-    { rotulo: "Equipamentos", valor: ativos ? String(ativos.length) : "—", href: linkAba("ti"), icone: Laptop, tom: ativos?.length ? "" : "text-muted-foreground" },
-    { rotulo: "Chamados abertos", valor: chamados ? String(chamados.length) : "—", nota: temCritico ? "tem chamado crítico" : undefined, href: linkAba("ti"), icone: LifeBuoy, tom: temCritico ? "text-red-700" : "" },
+    ...(d.ve.caixa ? [{ rotulo: "Quebras em 30 dias", valor: caixa ? String(caixa.quebras) : "—", nota: caixa ? `${caixa.abertas} em aberto` : undefined, href: linkAba("caixa") }] : []),
+    ...(d.ve.conciliacao
+      ? [{ rotulo: "Pendências do DDA", valor: conciliacao ? String(conciliacao.abertas) : "—", nota: conciliacao?.abertas ? formatarMoeda(conciliacao.valor) : undefined, href: d.ve.financeiro ? linkAba("financeiro") : linkPendencias({ filial: filialTrier ?? undefined }) }]
+      : []),
+    { rotulo: "Equipamentos", valor: ativos ? String(ativos.length) : "—", href: linkAba("ti") },
+    ...(d.ve.chamados ? [{ rotulo: "Chamados abertos", valor: chamados ? String(chamados.length) : "—", href: linkAba("ti") }] : []),
   ];
 
   return (
@@ -146,35 +194,64 @@ export default async function FilialPage({ params, searchParams }: PageProps<"/f
         </div>
       )}
 
-      <AvisoFalhas falhas={d.falhas} className="mb-4" />
+      <AvisoFalhas falhas={falhas} className="mb-4" />
+      {acompanha === false && (
+        <Aviso tom="info" className="mb-4">
+          Esta filial não é uma das que você acompanha. Aqui aparecem só o cadastro e os alvarás.
+        </Aviso>
+      )}
 
-      <nav aria-label="Seções da unidade" className="mb-4 flex gap-1 overflow-x-auto border-b">
-        {abas.map((a) => (
-          <Link
-            key={a.chave}
-            href={linkAba(a.chave)}
-            aria-current={aba === a.chave ? "page" : undefined}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm whitespace-nowrap ${aba === a.chave ? "border-primary font-semibold text-fct-tinta" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-          >
-            {a.rotulo}
-          </Link>
-        ))}
-      </nav>
+      <BarraAbas abas={abas.map((a) => ({ chave: a.chave, rotulo: a.rotulo, href: linkAba(a.chave) }))} atual={aba} />
 
       {aba === "geral" && (
         <>
-          <section aria-label="Resumo" className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            {resumo.map((r) => (
-              <Link key={r.rotulo} href={r.href} className="rounded-xl border bg-card p-4 transition-colors hover:border-primary/40">
-                <span className="flex items-center gap-1.5 rotulo">
-                  <r.icone className="size-3.5" aria-hidden />
-                  {r.rotulo}
-                </span>
-                <span className={`mt-1 block text-lg font-semibold tabular-nums ${r.tom ?? ""}`}>{r.valor}</span>
-                {r.nota && <span className="block text-xs text-muted-foreground">{r.nota}</span>}
-              </Link>
-            ))}
-          </section>
+          {acompanha !== false && (
+            <>
+              <section aria-label="Números da unidade" className="mb-4 overflow-hidden rounded-xl border bg-card">
+                <ul className="-mb-px -ml-px grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
+                  {numeros.map((n) => (
+                    <li key={n.rotulo} className="border-b border-l">
+                      <Link href={n.href} className="block h-full px-4 py-3 transition-colors hover:bg-muted/50">
+                        <span className="block text-xs text-muted-foreground">{n.rotulo}</span>
+                        <span className={`mt-0.5 block text-lg font-semibold tabular-nums ${n.tom ? TEXTO[n.tom] : ""}`}>{n.valor}</span>
+                        {n.nota && <span className="block text-xs text-muted-foreground">{n.nota}</span>}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+
+              <section aria-labelledby="atencao-titulo" className="mb-4 rounded-xl border bg-card">
+                <h2 id="atencao-titulo" className="px-5 pt-4 pb-3 text-sm font-semibold">
+                  Precisa de atenção
+                </h2>
+                {atencao.length > 0 ? (
+                  <ul className="divide-y border-t">
+                    {atencao.map((i) => (
+                      <li key={i.chave}>
+                        <Link href={i.href} className="group flex items-center gap-3 px-5 py-2.5 text-sm transition-colors hover:bg-muted/50">
+                          <span aria-hidden className={`size-2 shrink-0 rounded-full ${PONTO[i.tom]}`} />
+                          <span className="flex-1">{i.texto}</span>
+                          <ArrowRight aria-hidden className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="flex items-center gap-2 border-t px-5 py-4 text-sm text-muted-foreground">
+                    {falhas.length ? (
+                      "Nada no que deu para consultar agora. Faltou conferir o que está no aviso do topo."
+                    ) : (
+                      <>
+                        <CircleCheck aria-hidden className="size-4 text-emerald-700" />
+                        Nada pendente no que você acompanha desta unidade.
+                      </>
+                    )}
+                  </p>
+                )}
+              </section>
+            </>
+          )}
 
           <div className="grid gap-4 lg:grid-cols-3">
             <section className="rounded-xl border bg-card p-5 lg:col-span-2">
@@ -350,7 +427,7 @@ export default async function FilialPage({ params, searchParams }: PageProps<"/f
           <section className="rounded-xl border bg-card lg:col-span-2">
             <div className="flex items-center justify-between px-5 pt-4">
               <h2 className="text-sm font-semibold">Receitas × despesas (realizado)</h2>
-              {podeAcessar(sessao.papel, "/financeiro/lancamentos", sessao.telasExtras, sessao.bloqueios) && (
+              {abre("/financeiro/lancamentos") && (
                 <Link href={`/financeiro/lancamentos?filial=${filial.id}`} className="text-xs text-fct-tinta underline">
                   Ver lançamentos
                 </Link>
@@ -538,12 +615,18 @@ export default async function FilialPage({ params, searchParams }: PageProps<"/f
         </div>
       )}
 
+      {aba === "vendas" && <AbaVendas filialId={filial.id} rede={abre("/vendas/filiais")} />}
+      {aba === "ponto" && <AbaPonto filialId={filial.id} decide={d.ve.decidePonto} />}
+      {aba === "manutencao" && <AbaManutencao filialId={filial.id} verGastos={podeVerGastos(sessao)} />}
+      {aba === "auditorias" && <AbaAuditorias filialId={filial.id} auditorias={d.ve.auditorias} coordenacao={d.ve.coordenacao} />}
+      {aba === "historico" && <AbaHistorico filialId={filial.id} chamados={d.ve.chamados} alteracoes={verTrilha} />}
+
       {aba === "ti" && (
         <div className="grid gap-4 lg:grid-cols-2">
           <section className="rounded-xl border bg-card">
             <div className="flex items-center justify-between px-5 pt-4">
               <h2 className="text-sm font-semibold">Equipamentos{ativos ? ` (${ativos.length})` : ""}</h2>
-              {podeAcessar(sessao.papel, "/ti/ativos", sessao.telasExtras, sessao.bloqueios) && (
+              {abre("/ti/ativos") && (
                 <Link href={`/ti/ativos?filial=${filial.id}`} className="text-xs text-fct-tinta underline">
                   Abrir inventário
                 </Link>
