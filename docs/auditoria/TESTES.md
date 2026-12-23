@@ -18,7 +18,7 @@ Rode `npm test` e `npm run test:banco` um depois do outro: juntos, eles sobrecar
 
 | Pasta | Arquivos | Cobre |
 |---|---:|---|
-| `testes/unidade` | 74 | números, datas, fuso, ASO, chamados, conciliação, robôs, folha, ponto, DRE, acesso |
+| `testes/unidade` | 68 | números, datas, fuso, ASO, chamados, conciliação, robôs, folha, ponto, DRE, acesso |
 | `testes/componentes` | 28 | formulários, avisos, filtros, estados de erro e de vazio |
 | `testes/banco` | 27 | migrações do zero, funções, RLS por cargo, gravações simultâneas, volumes de 1.001 a 10.001 |
 
@@ -38,7 +38,7 @@ Nada acessa produção. Pessoas, empresas e valores são inventados.
 | Largura | todas as telas dentro da janela em 360, 390, 768, 1024, 1280, 1366, 1440 e 1920 px |
 | Gravações de ponta a ponta | chamado com foto, ponto, salário, sangria e documento, antes e depois das migrações |
 
-Depois da publicação entrou o teste da conta desativada na tela de login (`porta-login.test.ts`), conferido também no navegador com o mesmo tipo de assinatura de login da produção.
+Depois da publicação entrou o teste da conta desativada na tela de login (`porta-login.test.ts`), conferido também no navegador com o mesmo tipo de assinatura de login da produção. Rodada final, já com ele: 1.261 de regra, 147 de tela e 167 de banco, todos passando.
 
 ## O que falta
 
