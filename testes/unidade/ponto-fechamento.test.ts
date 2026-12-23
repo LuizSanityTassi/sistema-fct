@@ -14,6 +14,7 @@ import { fecharMes } from "@/app/(app)/ponto/fechamento/actions";
 import { removerFeriado, salvarConfigFilial, salvarFeriado } from "@/app/(app)/ponto/jornadas/actions";
 import { decidirJustificativa } from "@/app/(app)/ponto/justificativas/actions";
 import { apurar, listarEquipe } from "@/lib/data/ponto";
+import { fechamentosComCopia, previaDoCongelado } from "@/lib/data/ponto-fechados";
 import { apurarPeriodo, limitesMes, type ApuracaoDia, type ContextoFuncionario, type Marcacao, type TipoMarcacao } from "@/lib/ponto/calculo";
 import { guardarEspelho, lerEspelhoGuardado } from "@/lib/ponto/espelho-guardado";
 import { mesesAlcancados } from "@/lib/ponto/mes-fechado";
@@ -160,6 +161,31 @@ describe("espelho de mês fechado", () => {
     const [ap] = await apurar(await listarEquipe(), "2026-10-30", "2026-11-02", { comoFechado: true });
     expect(ap.dias.map((d) => d.previsto.minutos)).toEqual([480, 0, 0, 420]);
     expect(ap.totais.previsto).toBe(900);
+  });
+});
+
+describe("prévia do espelho congelado", () => {
+  const FECH = { id: ID, branch_id: LOJA };
+  async function previa(guardar: boolean, mudarJornada: boolean) {
+    usar();
+    const [antes] = await apurar(await listarEquipe(), OUT.de, OUT.ate);
+    const copia = { fechamento_id: ID, employee_id: FUNC, competencia: OUT.de, gravado_em: "2026-11-03T12:00:00Z", dados: guardarEspelho(antes.dias) };
+    usar({ tabelas: tabelas({ ...(mudarJornada ? { ponto_jornada_dias: dias("09:00", "17:00").map((d) => ({ jornada_id: J, ...d })) } : {}), ponto_fechamento_espelhos: guardar ? [copia] : [] }) });
+    const hoje = await apurar(await listarEquipe(), OUT.de, OUT.ate);
+    return { antes, hoje: hoje[0], p: await previaDoCongelado([FECH], hoje), copias: await fechamentosComCopia([ID]) };
+  }
+  it("a jornada mudou depois do fechamento: mostra o saldo de lá, o de hoje e os dias", async () => {
+    const { antes, hoje, p, copias } = await previa(true, true);
+    expect(p).toMatchObject({ iguais: 0, semCopia: 0, mudam: [{ id: FUNC, guardado: antes.totais.saldo, hoje: hoje.totais.saldo }] });
+    expect(p.mudam[0].guardado).not.toBe(p.mudam[0].hoje);
+    expect(p.mudam[0].dias).toHaveLength(22);
+    expect(copias.has(ID)).toBe(true);
+  });
+  it("nada mudou: igual; mês fechado sem cópia não é contado como igual", async () => {
+    expect((await previa(true, false)).p).toEqual({ mudam: [], iguais: 1, semCopia: 0 });
+    const sem = await previa(false, true);
+    expect(sem.p).toEqual({ mudam: [], iguais: 0, semCopia: 1 });
+    expect(sem.copias.size).toBe(0);
   });
 });
 

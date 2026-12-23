@@ -8,7 +8,8 @@ import { exigirAcesso } from "@/lib/auth/session";
 import { dados } from "@/lib/data/consulta";
 import { listarUnidadesParaSelecao } from "@/lib/data/funcionarios";
 import { administraPonto, apurar, listarAjustes, listarEquipe, listarFechamentos, mesAnterior, nomesDePerfis, rotuloMes } from "@/lib/data/ponto";
-import { formatarData, formatarDataHora } from "@/lib/formatos";
+import { espelhoCongelado, fechamentosComCopia, previaDoCongelado, versoesDoFechamento } from "@/lib/data/ponto-fechados";
+import { formatarData, formatarDataHora, pluralizar } from "@/lib/formatos";
 import { duracao, hojeLocal, limitesMes, saldoTexto } from "@/lib/ponto/calculo";
 import { classificarFilial, ehRecorte, RECORTES, ROTULO_SITUACAO_FECHAMENTO, type Classificacao, type FilialNoMes, type Recorte } from "@/lib/ponto/fechamento";
 import { createClient } from "@/lib/supabase/server";
@@ -35,7 +36,13 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/ponto
   // quem marcou no mês: administrador e RH leem a mesma função do aviso da Central; os outros, as marcações que enxergam
   const aFechar = pode ? new Set((await dados(supabase.rpc("ponto_filiais_a_fechar", { p_competencia: `${mes}-01` }))).map((f) => f.branch_id)) : null;
   const [unidades, aps, fechs, pendentes] = await Promise.all([listarUnidadesParaSelecao(), apurar(equipe, de, ate > hoje ? hoje : ate, { comoFechado: true }), listarFechamentos([`${mes}-01`]), listarAjustes({ status: "pendente", filial: filtros.filial, de, ate })]);
-  const nomes = await nomesDePerfis(supabase, fechs.flatMap((f) => [f.fechado_por, f.reaberto_por]).filter(Boolean) as string[]);
+  const fechados = fechs.filter((f) => f.status === "fechado" && (!filtros.filial || f.branch_id === filtros.filial));
+  const escolhido = filtros.filial ? fechs.find((f) => f.branch_id === filtros.filial) : undefined;
+  const [comCopia, versoes, congelado] = await Promise.all([pode ? fechamentosComCopia(fechados.map((f) => f.id)) : null, pode && escolhido ? versoesDoFechamento(escolhido.id) : [], pode && fechados.length ? espelhoCongelado() : false]);
+  // a prévia compara a cópia com o cálculo de hoje: com o recurso ligado, o que a tela já leu é a própria cópia
+  const verPrevia = pode && sp.previa === "1" && fechados.length > 0;
+  const previa = verPrevia ? await previaDoCongelado(fechados, congelado ? await apurar(equipe, de, ate) : aps) : null;
+  const nomes = await nomesDePerfis(supabase, [...fechs, ...versoes].flatMap((f) => [f.fechado_por, f.reaberto_por]).filter(Boolean) as string[]);
 
   type Linha = FilialNoMes & { id: string; nome: string; faltas: number; extra: number; saldo: number; saldoSemMarcar: number; semJornada: number; classe: Classificacao };
   const vazia = (id: string, nome: string): Linha => ({ id, nome, pessoas: 0, marcou: false, fechamento: null, ajustesPendentes: 0, inconsistencias: 0, marcaramSemJornada: 0, previstosSemMarcar: 0, faltas: 0, extra: 0, saldo: 0, saldoSemMarcar: 0, semJornada: 0, classe: classificarFilial({ pessoas: 0, marcou: false, fechamento: null, ajustesPendentes: 0, inconsistencias: 0, marcaramSemJornada: 0, previstosSemMarcar: 0 }) });
@@ -189,6 +196,78 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/ponto
         </Painel>
       )}
 
+      {versoes.length > 0 && (
+        <Painel className="mb-4" titulo="Fechamentos anteriores" descricao="Como o mês estava antes de cada reabertura. O saldo destas versões já saiu do banco de horas.">
+          <ul className="border-t">
+            {versoes.map((v) => (
+              <li key={v.id} className="border-b px-5 py-2.5 text-sm last:border-0">
+                <p className="font-medium">
+                  {v.versao}º fechamento · {v.fechado_em ? formatarDataHora(v.fechado_em) : "—"}
+                  {v.fechado_por && nomes.get(v.fechado_por) ? ` por ${nomes.get(v.fechado_por)}` : ""}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Reaberto em {formatarDataHora(v.reaberto_em)}
+                  {v.reaberto_por && nomes.get(v.reaberto_por) ? ` por ${nomes.get(v.reaberto_por)}` : ""}: {v.motivo}
+                </p>
+                <details className="mt-1 text-xs">
+                  <summary className="cursor-pointer underline">Saldo de cada pessoa ({v.pessoas.length})</summary>
+                  <ul className="mt-1 grid gap-x-6 gap-y-0.5 sm:grid-cols-2">
+                    {v.pessoas.map((p) => (
+                      <li key={p.employee_id} className="flex justify-between gap-2">
+                        <span>{equipe.find((f) => f.id === p.employee_id)?.nome ?? "Pessoa de outra filial hoje"}</span>
+                        <span className="tabular-nums">{saldoTexto(p.minutos)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </Painel>
+      )}
+
+      {pode && fechados.length > 0 && (
+        <Painel
+          className="mb-4"
+          titulo="Espelho dos meses fechados"
+          descricao={
+            congelado
+              ? "O recurso está ligado: mês fechado com cópia mostra o espelho como estava no fechamento."
+              : "O recurso está desligado: mês fechado é calculado de novo com as jornadas e os feriados de hoje. Quem decide ligar é o RH."
+          }
+          acao={
+            !verPrevia && (
+              <Link href={`${link(recorte)}&previa=1`} className="text-sm underline">
+                {congelado ? "Comparar com o cálculo de hoje" : "Ver o que mudaria se ligar"}
+              </Link>
+            )
+          }
+        >
+          {previa && (
+            <div className="border-t px-5 py-3 text-sm">
+              <p>
+                {previa.mudam.length === 0 ? "Nenhum espelho com cópia está diferente do cálculo de hoje." : `${pluralizar(previa.mudam.length, "pessoa tem", "pessoas têm")} o espelho guardado diferente do calculado hoje.`}{" "}
+                {pluralizar(previa.iguais, "igual", "iguais")}.{previa.semCopia > 0 && ` ${pluralizar(previa.semCopia, "pessoa", "pessoas")} sem cópia: o espelho continua calculado na hora.`}
+              </p>
+              {previa.mudam.length > 0 && (
+                <ul className="mt-2 divide-y">
+                  {previa.mudam.map((p) => (
+                    <li key={p.id} className="flex flex-wrap justify-between gap-x-4 py-1.5">
+                      <Link href={`/ponto/espelho?funcionario=${p.id}&mes=${mes}`} className="hover:underline">
+                        <span className="font-mono text-xs">{p.filial}</span> {p.nome}
+                      </Link>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        no fechamento {saldoTexto(p.guardado)} · hoje {saldoTexto(p.hoje)} · {pluralizar(p.dias.length, "dia muda", "dias mudam")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </Painel>
+      )}
+
       <Painel titulo="Por filial" descricao={uma ? undefined : "Escolha uma filial no filtro para ver os detalhes e fechar."}>
         {naTabela.length === 0 ? (
           <EstadoVazio icone={Lock} titulo="Nenhuma filial nesta situação" compacto />
@@ -227,6 +306,7 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/ponto
                       <TableCell className="whitespace-normal">
                         <Status tom={st.tom}>{st.rotulo}</Status>
                         <p className="mt-0.5 max-w-72 min-w-44 text-xs text-muted-foreground">{f.classe.motivo}</p>
+                        {comCopia && f.fechamento === "fechado" && !comCopia.has(fechDe.get(f.id)!.id) && <p className="mt-0.5 text-xs text-amber-800">Fechado sem a cópia do espelho: é sempre calculado na hora.</p>}
                       </TableCell>
                     </TableRow>
                   );

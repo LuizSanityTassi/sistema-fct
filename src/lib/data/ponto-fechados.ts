@@ -2,7 +2,7 @@
 import { dados, lerTudo, mensagemDoErro } from "@/lib/data/consulta";
 import { recursoLigado } from "@/lib/data/recursos";
 import type { ApuracaoDia } from "@/lib/ponto/calculo";
-import { lerEspelhoGuardado } from "@/lib/ponto/espelho-guardado";
+import { compararEspelho, lerEspelhoGuardado } from "@/lib/ponto/espelho-guardado";
 import { avisoMesFechado, mesesAlcancados, type Alcance } from "@/lib/ponto/mes-fechado";
 import { createClient } from "@/lib/supabase/server";
 
@@ -34,6 +34,63 @@ export async function espelhosDoFechamento(ids: string[], de: string, ate: strin
     }
   }
   return mapa;
+}
+
+/** Destes fechamentos, os que têm a cópia do espelho de alguém. Os outros foram fechados sem ela e continuam calculados na hora. */
+export async function fechamentosComCopia(ids: string[]) {
+  if (!ids.length) return new Set<string>();
+  const supabase = await createClient();
+  const linhas = await lerTudo((de, ate) => supabase.from("ponto_fechamento_espelhos").select("fechamento_id, employee_id").in("fechamento_id", ids).order("fechamento_id").order("employee_id").range(de, ate));
+  return new Set(linhas.map((l) => l.fechamento_id));
+}
+
+export type MudancaPrevia = { id: string; nome: string; filial: string; guardado: number; hoje: number; dias: string[] };
+
+/**
+ * O que muda na tela se o recurso do espelho congelado for ligado: de cada pessoa dos meses fechados, a cópia do fechamento contra o
+ * espelho calculado hoje (`apuradosHoje` vem sem a cópia). Só lê.
+ */
+export async function previaDoCongelado(fechamentos: { id: string; branch_id: string }[], apuradosHoje: { func: { id: string; nome: string; branch_id: string; filialCodigo: string }; dias: ApuracaoDia[]; totais: { saldo: number } }[]) {
+  const supabase = await createClient();
+  const copias = new Map<string, ApuracaoDia[] | null>();
+  for (let i = 0; i < fechamentos.length; i += 5) {
+    const ids = fechamentos.slice(i, i + 5).map((f) => f.id);
+    const linhas = await lerTudo((de, ate) => supabase.from("ponto_fechamento_espelhos").select("fechamento_id, employee_id, dados").in("fechamento_id", ids).order("fechamento_id").order("employee_id").range(de, ate));
+    for (const l of linhas) copias.set(l.employee_id, lerEspelhoGuardado(l.dados));
+  }
+  const fechadas = new Set(fechamentos.map((f) => f.branch_id));
+  const mudam: MudancaPrevia[] = [];
+  let iguais = 0;
+  let semCopia = 0;
+  for (const a of apuradosHoje) {
+    if (!fechadas.has(a.func.branch_id)) continue;
+    const copia = copias.get(a.func.id);
+    if (!copia) {
+      semCopia++;
+      continue;
+    }
+    const dias = compararEspelho(copia, a.dias);
+    if (dias.length) mudam.push({ id: a.func.id, nome: a.func.nome, filial: a.func.filialCodigo, guardado: copia.reduce((s, d) => s + d.saldo, 0), hoje: a.totais.saldo, dias });
+    else iguais++;
+  }
+  return { mudam: mudam.sort((a, b) => a.filial.localeCompare(b.filial) || a.nome.localeCompare(b.nome)), iguais, semCopia };
+}
+
+/** Versões do fechamento que foram reabertas, da mais nova para a mais antiga, com o saldo que cada pessoa tinha (só Administrador e RH). */
+export async function versoesDoFechamento(fechamentoId: string) {
+  const supabase = await createClient();
+  const versoes = await dados(supabase.from("ponto_fechamento_versoes").select("id, versao, fechado_por, fechado_em, reaberto_por, reaberto_em, motivo").eq("fechamento_id", fechamentoId).order("versao", { ascending: false }));
+  if (!versoes.length) return [];
+  const pessoas = await lerTudo((de, ate) =>
+    supabase
+      .from("ponto_fechamento_versao_pessoas")
+      .select("versao_id, employee_id, minutos")
+      .in("versao_id", versoes.map((v) => v.id))
+      .order("versao_id")
+      .order("employee_id")
+      .range(de, ate),
+  );
+  return versoes.map((v) => ({ ...v, pessoas: pessoas.filter((p) => p.versao_id === v.id) }));
 }
 
 /** Minutos do mês que o fechamento lançou no banco de horas da pessoa, na filial dela ou na anterior (sem lançamento = zero). */

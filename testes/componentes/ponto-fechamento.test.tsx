@@ -179,6 +179,23 @@ describe("telas que falam de mês fechado", () => {
     expect(screen.getByText("Ninguém marcou ponto no mês nem tem jornada ou escala.")).toBeTruthy();
     expect(screen.queryByText("T01 Loja 1", { selector: "a" })).toBeNull();
   });
+  it("fechamento: mostra as versões reabertas, o mês sem cópia e a prévia só quando pedida", async () => {
+    const o = {
+      tabelas: tabelas({
+        ponto_fechamento_versoes: [{ id: "v1", fechamento_id: "f", versao: 1, fechado_por: null, fechado_em: "2026-11-02T12:00:00Z", reaberto_por: null, reaberto_em: "2026-11-03T11:00:00Z", motivo: "Atestado entregue depois" }],
+        ponto_fechamento_versao_pessoas: [{ versao_id: "v1", employee_id: FUNC, minutos: -60 }],
+      }),
+      rpc: { ponto_filiais_a_fechar: () => [{ branch_id: LOJA, codigo: "T01", nome: "Loja de teste" }] },
+    };
+    await abrir(FechamentoPage, { mes: "2026-10", filial: LOJA }, o);
+    expect(screen.getByText(/Atestado entregue depois/)).toBeTruthy();
+    expect(screen.getByText("−1:00")).toBeTruthy();
+    expect(screen.getByText(/Fechado sem a cópia do espelho/)).toBeTruthy();
+    expect(screen.queryByText(/sem cópia: o espelho continua/)).toBeNull();
+    expect(screen.getByText("Ver o que mudaria se ligar").getAttribute("href")).toContain("previa=1");
+    await abrir(FechamentoPage, { mes: "2026-10", filial: LOJA, previa: "1" }, o);
+    expect(screen.getByText(/1 pessoa sem cópia: o espelho continua/)).toBeTruthy();
+  });
   it("fechamento: se não der para saber quem marcou, a tela dá erro em vez de dizer que ninguém marcou", async () => {
     await expect(abrir(FechamentoPage, { mes: "2026-10" }, { rpc: { ponto_equipe: equipe } })).rejects.toBeTruthy();
   });

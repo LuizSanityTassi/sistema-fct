@@ -232,6 +232,34 @@ describe("foto do espelho no fechamento", () => {
       expect(await db.numero("select count(*) from public.ponto_fechamentos where id = $1 and status = 'fechado'", [id])).toBe(1);
     }));
 
+  it("reabrir guarda a versão fechada: saldo, espelho, quem e por quê; cada reabertura é uma versão", () =>
+    emTransacao(async (db) => {
+      const { filial, func, rh, admin, gerente } = await loja(db);
+      const semSaldo = await db.funcionario({ branchId: filial });
+      const id = await fechar(db, rh, filial, OUT, [{ employee_id: func, minutos: 60 }], [foto(func, 480), foto(semSaldo, 400)]);
+      await reabrir(db, admin, id);
+      await fechar(db, rh, filial, OUT, [{ employee_id: func, minutos: 30 }]);
+      await reabrir(db, admin, id);
+      const ler = (quem: Usuario) =>
+        db.como(quem, (c) =>
+          c.linhas("select v.versao, v.motivo, v.fechado_por, v.reaberto_por, p.employee_id, p.minutos, (p.dados #>> '{dias,0,trabalhado}')::int trabalhado from public.ponto_fechamento_versoes v join public.ponto_fechamento_versao_pessoas p on p.versao_id = v.id order by v.versao, p.minutos desc"),
+        );
+      const base = { motivo: "Teste", fechado_por: rh.id, reaberto_por: admin.id };
+      expect(await ler(rh)).toEqual([
+        { ...base, versao: 1, employee_id: func, minutos: 60, trabalhado: 480 },
+        { ...base, versao: 1, employee_id: semSaldo, minutos: 0, trabalhado: 400 },
+        { ...base, versao: 2, employee_id: func, minutos: 30, trabalhado: null },
+      ]);
+      expect(await ler(gerente)).toEqual([]);
+      expect(await db.numero("select count(*) from public.ponto_banco_movimentos where employee_id = $1", [func])).toBe(0);
+      // reabrir o que já está aberto não cria versão
+      await db.linhas("savepoint t");
+      await expect(reabrir(db, admin, id)).rejects.toThrow("já reaberto");
+      await db.linhas("rollback to savepoint t");
+      expect(await db.numero("select count(*) from public.ponto_fechamento_versoes")).toBe(2);
+      await expect(db.como(admin, (c) => c.linhas("delete from public.ponto_fechamento_versoes"))).rejects.toThrow("permission denied");
+    }));
+
   it("só Administrador e RH fecham", () =>
     emTransacao(async (db) => {
       const { filial, func, gerente } = await loja(db);

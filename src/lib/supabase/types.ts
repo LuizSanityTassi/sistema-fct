@@ -3259,6 +3259,100 @@ export type Database = {
           },
         ]
       }
+      ponto_fechamento_versao_pessoas: {
+        Row: {
+          dados: Json | null
+          employee_id: string
+          minutos: number
+          versao_id: string
+        }
+        Insert: {
+          dados?: Json | null
+          employee_id: string
+          minutos: number
+          versao_id: string
+        }
+        Update: {
+          dados?: Json | null
+          employee_id?: string
+          minutos?: number
+          versao_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ponto_fechamento_versao_pessoas_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ponto_fechamento_versao_pessoas_versao_id_fkey"
+            columns: ["versao_id"]
+            isOneToOne: false
+            referencedRelation: "ponto_fechamento_versoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ponto_fechamento_versoes: {
+        Row: {
+          fechado_em: string | null
+          fechado_por: string | null
+          fechamento_id: string
+          id: string
+          motivo: string
+          reaberto_em: string
+          reaberto_por: string | null
+          resumo: Json | null
+          versao: number
+        }
+        Insert: {
+          fechado_em?: string | null
+          fechado_por?: string | null
+          fechamento_id: string
+          id?: string
+          motivo: string
+          reaberto_em?: string
+          reaberto_por?: string | null
+          resumo?: Json | null
+          versao: number
+        }
+        Update: {
+          fechado_em?: string | null
+          fechado_por?: string | null
+          fechamento_id?: string
+          id?: string
+          motivo?: string
+          reaberto_em?: string
+          reaberto_por?: string | null
+          resumo?: Json | null
+          versao?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ponto_fechamento_versoes_fechado_por_fkey"
+            columns: ["fechado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ponto_fechamento_versoes_fechamento_id_fkey"
+            columns: ["fechamento_id"]
+            isOneToOne: false
+            referencedRelation: "ponto_fechamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ponto_fechamento_versoes_reaberto_por_fkey"
+            columns: ["reaberto_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ponto_fechamentos: {
         Row: {
           branch_id: string
