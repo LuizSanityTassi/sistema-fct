@@ -40,6 +40,10 @@ Nada acessa produção. Pessoas, empresas e valores são inventados.
 
 Depois da publicação entrou o teste da conta desativada na tela de login (`porta-login.test.ts`), conferido também no navegador com o mesmo tipo de assinatura de login da produção. Rodada final, já com ele: 1.261 de regra, 147 de tela e 167 de banco, todos passando.
 
+## Segunda auditoria (23/12/2026)
+
+1.582 testes de regra e tela e 195 de banco passaram. Detalhe por parte em [AUDITORIA_SEGUNDA_RODADA.md](AUDITORIA_SEGUNDA_RODADA.md). A bateria de banco pode ser dividida com `--shard`, desde que cada parte use a sua cópia do banco em `TESTES_BANCO`.
+
 ## O que falta
 
 - Testes de ponta a ponta automáticos no navegador (hoje a conferência usa roteiros locais).

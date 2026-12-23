@@ -3055,6 +3055,12 @@ export type Database = {
         Update: { aberto_em?: string; area?: string; atualizado_em?: string; estado?: string; id?: string; integracao?: string; motivo?: string; nome?: string; normalizado_em?: string | null; verificacoes?: number }
         Relationships: []
       }
+      conferencia_dados: {
+        Row: { conferida_em: string; id: string; itens: Json }
+        Insert: { conferida_em?: string; id?: string; itens: Json }
+        Update: { conferida_em?: string; id?: string; itens?: Json }
+        Relationships: []
+      }
       robo_execucoes: {
         Row: {
           detalhes: Json
@@ -10020,6 +10026,7 @@ export type Database = {
       ponto_leitor_conferir: { Args: { p_leitor: string }; Returns: undefined }
       integracao_incidentes_atualizar: { Args: { p_itens: Json }; Returns: { abertos: number; normalizados: number; em_aberto: number }[] }
       integracoes_sinais: { Args: never; Returns: Json }
+      conferencia_dados_rodar: { Args: never; Returns: string }
       dados_atualizacao: { Args: { p_fontes: string[] }; Returns: { fonte: string; em: string | null; parado_desde: string | null }[] }
       conc_envios_lotes: { Args: { p_limite?: number; p_pular?: number }; Returns: { lote: string; quando: string; por: string | null; via: string; arquivo_id: string | null; arquivo: string | null; qtd: number; valor: number; filiais: number[]; empresa: string | null; total: number }[] }
       recursos_ligados: { Args: never; Returns: string[] }

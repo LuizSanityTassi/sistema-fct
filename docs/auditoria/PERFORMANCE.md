@@ -26,6 +26,10 @@ Medidas com dados fictícios num Postgres local e, onde está escrito "produçã
 | Busca Ctrl+K | 333 ms |
 | Compras, pedidos × notas, 60 dias | 1.463 ms (antes passava de 8 s) |
 
+## Segunda auditoria
+
+As medidas das quebras de caixa, do ponto, das escalas e do Omie estão no [relatório final](RELATORIO_FINAL_SEGUNDA_RODADA.md), item 4. A conferência dos dados foi medida em produção, só leitura: as quatro contas mais pesadas somam 0,3 segundo, uma vez por dia.
+
 ## O que ficou mais lento
 
 - Gravar uma conciliação grande (12,8 mil itens) foi de 1.063 para 1.469 ms: é o preço de manter pronta a última versão de cada boleto.

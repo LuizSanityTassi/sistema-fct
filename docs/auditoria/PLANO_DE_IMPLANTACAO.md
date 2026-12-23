@@ -52,6 +52,8 @@ O código novo funciona com o banco antigo e com o novo. O contrário não vale:
 
 Não existe a 0234. As 0224 e 0230 já estavam em produção.
 
+A segunda auditoria (0375 a 0384) tem a ordem e as conferências de cada parte em [AUDITORIA_SEGUNDA_RODADA.md](AUDITORIA_SEGUNDA_RODADA.md).
+
 ## Antes de publicar
 
 - [ ] `npm run tipos`, `npm run lint`, `npm test`, `npm run test:banco` e `npm run build` sem erro
