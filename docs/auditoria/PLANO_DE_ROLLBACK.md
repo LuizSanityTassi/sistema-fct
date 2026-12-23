@@ -1,6 +1,6 @@
 # Plano de rollback
 
-Nenhuma migração desta entrega apaga dado, então voltar atrás não exige restaurar backup.
+Nenhuma migração desta entrega apaga dado, então voltar atrás não exige restaurar backup. Até 23/12/2026 nada precisou ser desfeito.
 
 ## Se uma tela quebrar
 
