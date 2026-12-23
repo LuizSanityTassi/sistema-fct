@@ -31,7 +31,7 @@ import { PAPEIS, papelEfetivo, type AppRole } from "@/lib/roles";
 const PEDIDO = "00000000-0000-4000-8000-0000000000c1";
 const ACOES: [string, () => Promise<unknown>][] = [
   ["responder pedido de acesso", () => acessos.responderPedido({}, formulario({ id: PEDIDO, decisao: "atendida" }))],
-  ["ligar um recurso", () => recursos.mudarRecurso(formulario({ recurso: "ponto_aprovar_leitor", ligar: "sim" }))],
+  ["ligar um recurso", () => recursos.mudarRecurso(formulario({ recurso: "ponto_aprovar_leitor", situacao: "ligado", visto: "desligado" }))],
   ["integração do Trier", () => integracoes.salvarTrier({}, formulario({ usuario: "robo" }))],
   ["integração da Omie", () => integracoes.salvarOmie({}, formulario({ empresa: "varela", app_key: "1" }))],
   ["e-mail do sistema", () => integracoes.salvarSmtp({}, formulario({ porta: "465" }))],
@@ -88,7 +88,7 @@ describe("ações de Administração", () => {
   });
 
   it("bloqueio de outro módulo não atrapalha", async () => {
-    expect((await rodar("admin", ["Financeiro"], () => recursos.mudarRecurso(formulario({ recurso: "ponto_aprovar_leitor", ligar: "sim" })))).mexeu).toEqual(["sistema_config"]);
+    expect((await rodar("admin", ["Financeiro"], () => recursos.mudarRecurso(formulario({ recurso: "ponto_aprovar_leitor", situacao: "ligado", visto: "desligado" })))).mexeu).toEqual(["sistema_config"]);
     expect(banco.registros()).toMatchObject([{ user_id: EU, entidade: "sistema_config" }]);
   });
 });

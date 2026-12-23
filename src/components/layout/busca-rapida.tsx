@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { Banknote, Building2, ClipboardList, CornerDownLeft, LifeBuoy, Loader2, MessageCircleQuestion, MonitorCog, Search, Store, UserCog, Users, type LucideIcon } from "lucide-react";
 import { EntrarDeNovo } from "@/components/layout/entrar-de-novo";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useAtalhos } from "@/components/layout/usar-atalhos";
 import { buscaValida, type GrupoBusca, type TipoBusca } from "@/lib/busca";
+import { telasDaLista } from "@/lib/minhas-telas";
 import { podeAcessar, telasDaBusca } from "@/lib/nav";
 import { perguntasDaPessoa } from "@/lib/perguntas/catalogo";
 import type { AppRole } from "@/lib/roles";
@@ -32,7 +34,7 @@ type Secao = { rotulo: string | null; opcoes: Opcao[] };
  * filiais, chamados, equipamentos, pendências, fornecedores, caixas e usuários (só o que ele pode ver).
  * Padrão combobox + listbox (setas, Enter, Esc) para teclado e leitor de tela.
  */
-export function BuscaRapida({ papel, extras, bloqueios }: { papel: AppRole; extras?: string[]; bloqueios?: string[] }) {
+export function BuscaRapida({ usuario = "", papel, extras, bloqueios }: { /** de quem são os favoritos e os últimos acessos */ usuario?: string; papel: AppRole; extras?: string[]; bloqueios?: string[] }) {
   const router = useRouter();
   const [aberta, setAberta] = React.useState(false);
   const [termo, setTermo] = React.useState("");
@@ -69,9 +71,21 @@ export function BuscaRapida({ papel, extras, bloqueios }: { papel: AppRole; extr
     return todasPerguntas.filter((p) => palavras.every((w) => normalizar(`${p.pergunta} ${p.area} ${p.descricao}`).includes(w))).slice(0, 4);
   }, [termo, todasPerguntas]);
 
+  const favoritos = useAtalhos("favoritos", usuario);
+  const recentes = useAtalhos("recentes", usuario);
   const secoes = React.useMemo<Secao[]>(() => {
     const deTelas: Opcao[] = telas.map((i) => ({ chave: `tela:${i.href}`, href: i.href, titulo: i.label, detalhe: `${i.grupo} · ${i.descricao}`, icone: i.icon }));
     const lista: Secao[] = deTelas.length ? [{ rotulo: termo.trim() ? "Telas" : null, opcoes: deTelas }] : [];
+    if (!termo.trim()) {
+      // sem nada digitado, o que a pessoa usa vem antes da lista completa
+      const quem = { papel, telasExtras: extras, bloqueios };
+      const atalhos = (nome: string, hrefs: string[]): Secao[] => {
+        const opcoes = telasDaLista(hrefs, quem).map((i) => ({ chave: `${nome}:${i.href}`, href: i.href, titulo: i.label, detalhe: i.descricao, icone: i.icon }));
+        return opcoes.length ? [{ rotulo: nome, opcoes }] : [];
+      };
+      const deCima = [...atalhos("Favoritos", favoritos), ...atalhos("Últimos acessos", recentes.filter((h) => !favoritos.includes(h)).slice(0, 5))];
+      if (deCima.length) return [...deCima, ...lista.map((s) => ({ ...s, rotulo: "Todas as telas" }))];
+    }
     if (perguntas.length)
       lista.push({
         rotulo: "Perguntas prontas",
@@ -84,7 +98,7 @@ export function BuscaRapida({ papel, extras, bloqueios }: { papel: AppRole; extr
       });
     }
     return lista;
-  }, [telas, perguntas, grupos, termo]);
+  }, [telas, perguntas, grupos, termo, favoritos, recentes, papel, extras, bloqueios]);
   const opcoes = React.useMemo(() => secoes.flatMap((s) => s.opcoes), [secoes]);
   const atual = opcoes.length ? Math.min(ativo, opcoes.length - 1) : 0;
 
@@ -205,7 +219,7 @@ export function BuscaRapida({ papel, extras, bloqueios }: { papel: AppRole; extr
       aria-keyshortcuts="Control+K"
     >
       <Search className="size-4" aria-hidden />
-      <span className="sr-only flex-1 truncate text-left sm:not-sr-only">Buscar no sistema…</span>
+      <span className="sr-only text-left sm:not-sr-only sm:flex-1 sm:truncate">Buscar no sistema…</span>
       <kbd aria-hidden className="hidden rounded border bg-muted px-1.5 font-sans text-[10.5px] font-medium sm:inline">
         Ctrl K
       </kbd>

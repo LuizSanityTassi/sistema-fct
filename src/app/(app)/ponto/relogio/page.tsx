@@ -18,7 +18,7 @@ import {
 import { exigirAcesso } from "@/lib/auth/session";
 import { criarLeitor, dados } from "@/lib/data/consulta";
 import { lerUuid } from "@/lib/data/ponto";
-import { recursoLigado } from "@/lib/data/recursos";
+import { estadoDoRecurso } from "@/lib/data/recursos";
 import { formatarDataHora } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
 import { origemDoSistema } from "@/lib/ti/qr";
@@ -27,6 +27,8 @@ import { conferirLeitor, desativarLinkRelogio, gerarLinkRelogio, revogarLeitor, 
 import { filiaisDoRelogio } from "./filiais";
 
 export const metadata = { title: "Relógio da filial" };
+
+const COMPUTADOR_ESPERA = (onde: string) => `Em ${onde}, um computador novo só ativa depois que o RH, a TI ou um administrador abre o relógio nele uma vez.`;
 
 export default async function RelogioPage({
   searchParams,
@@ -61,19 +63,19 @@ export default async function RelogioPage({
   }[] = [];
   let links: { branch_id: string; token: string | null; criado_em: string; ultimo_uso: string | null; usos: number }[] = [];
   const { falhas, ler } = criarLeitor("ponto/relogio");
-  let aprovarLeitor = false;
+  let aprovar: Awaited<ReturnType<typeof estadoDoRecurso>> | null = null;
   if (admin) {
     const supabase = await createClient();
-    const [dadosAcessos, dadosLeitores, dadosLinks, aprovar] = await Promise.all([
+    const [dadosAcessos, dadosLeitores, dadosLinks, estadoAprovar] = await Promise.all([
       ler("os logins do relógio", () => dados(supabase.from("profiles").select("id, email, ativo, ultimo_acesso, branch_id").eq("papel", "relogio").order("email"))),
       ler("os leitores de digital", () => dados(supabase.rpc("ponto_leitores_lista"))),
       ler("os links do relógio", () => dados(supabase.from("relogio_links").select("branch_id, token, criado_em, ultimo_uso, usos").is("revogado_em", null))),
-      recursoLigado("ponto_aprovar_leitor"),
+      ler("a regra de computador novo", () => estadoDoRecurso("ponto_aprovar_leitor")),
     ]);
     acessos = dadosAcessos ?? [];
     leitores = dadosLeitores ?? [];
     links = dadosLinks ?? [];
-    aprovarLeitor = aprovar;
+    aprovar = estadoAprovar;
   }
   const aConferir = leitores.filter((l) => l.ativo && l.conferido_em === null).length;
   const filialPorId = new Map(opcoes.map((u) => [u.id, u]));
@@ -288,9 +290,13 @@ export default async function RelogioPage({
           icone={Fingerprint}
           titulo="Leitor de digital de cada filial"
           descricao={`Instale o programa do leitor no computador da loja e abra o relógio: o leitor se ativa sozinho. A pessoa só coloca o dedo; a matrícula com o PIN fica de reserva. ${
-            aprovarLeitor
-              ? "Em filial que já tem leitor, um computador novo só ativa depois que o RH, a TI ou um administrador abre o relógio nele uma vez."
-              : "Um computador novo também ativa sozinho: confira se ele é mesmo da filial e desative o que não reconhecer."
+            aprovar?.situacao === "ligado"
+              ? COMPUTADOR_ESPERA("filial que já tem leitor")
+              : aprovar?.situacao === "teste"
+                ? `${COMPUTADOR_ESPERA(`filial em teste (${aprovar.filiais.map((f) => filialPorId.get(f)?.codigo ?? "?").join(", ")})`)} Nas outras, ele ativa sozinho: confira se é mesmo da filial.`
+                : aprovar
+                  ? "Um computador novo também ativa sozinho: confira se ele é mesmo da filial e desative o que não reconhecer."
+                  : ""
           }`}
         >
           {aConferir > 0 && (

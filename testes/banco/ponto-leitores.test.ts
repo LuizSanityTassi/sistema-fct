@@ -45,6 +45,18 @@ describe("leitor de digital do relógio", () => {
     }));
 });
 
+describe("recurso em teste em algumas filiais", () => {
+  it("a filial escolhida pede aprovação do segundo computador; a outra continua ativando sozinha", () =>
+    emTransacao(async (db) => {
+      const [dentro, fora] = [await preparar(db), await preparar(db)];
+      await db.linhas("insert into public.sistema_config (chave, valor) values ('recurso_ponto_aprovar_leitor', jsonb_build_object('ligado', false, 'filiais', jsonb_build_array($1::text)))", [dentro.filial]);
+      for (const l of [dentro, fora]) expect((await abrirRelogio(db, l.relogio, l.filial)).id).toBeTruthy();
+      expect(await abrirRelogio(db, dentro.relogio, dentro.filial)).toEqual({ precisa_admin: true });
+      expect((await abrirRelogio(db, fora.relogio, fora.filial)).id).toBeTruthy();
+      expect(await db.como(fora.gerente, (c) => c.valor("select public.recursos_ligados()"))).toEqual([]);
+    }));
+});
+
 describe("interruptores de recursos", () => {
   it("todos sabem o que está ligado; só o administrador liga; o conteúdo das chaves não vaza", () =>
     emTransacao(async (db) => {

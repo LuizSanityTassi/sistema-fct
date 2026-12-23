@@ -116,7 +116,7 @@ describe("quando o registro falha, quem fez fica sabendo", () => {
   });
   it.each<[string, () => Promise<unknown>, string]>([
     ["responder pedido de acesso", () => responderPedido({}, formulario({ id: PEDIDO, decisao: "atendida" })), "acesso_solicitacoes"],
-    ["ligar um recurso", () => mudarRecurso(formulario({ recurso: "ponto_aprovar_leitor", ligar: "sim" })), "sistema_config"],
+    ["ligar um recurso", () => mudarRecurso(formulario({ recurso: "ponto_aprovar_leitor", situacao: "ligado", visto: "desligado" })), "sistema_config"],
     ["trocar uma credencial", () => salvarSmtp({}, formulario({ porta: "465" })), ""],
   ])("%s: vale, e a resposta avisa", async (_, acao, tabela) => {
     preparar({ falhar: semTrilha });

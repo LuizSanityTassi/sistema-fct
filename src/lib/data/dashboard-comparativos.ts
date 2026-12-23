@@ -329,23 +329,25 @@ async function pessoal(supabase: Cliente, p: Periodos): Promise<Comparativo[]> {
 
 const ORDEM_CARTOES = ["venda", "caixa", "conc-auto", "resultado", "conc-pend", "chamados", "sla", "folha", "admissoes"];
 
-/** Os cartões que deram certo e o nome do que não deu para consultar. */
-export async function carregarComparativos(sessao: Sessao): Promise<{ cartoes: Comparativo[]; falhas: string[] }> {
+/** Os cartões que deram certo e o nome do que não deu para consultar. Com `so`, consulta apenas as fontes desses cartões. */
+export async function carregarComparativos(sessao: Sessao, so?: readonly string[]): Promise<{ cartoes: Comparativo[]; falhas: string[] }> {
   const supabase = await createClient();
   const p = periodos();
   const pode = (rota: string) => podeAcessar(sessao.papel, rota, sessao.telasExtras, sessao.bloqueios);
   const { falhas, ler } = criarLeitor("dashboard, comparativo");
+  const quer = (...ids: string[]) => !so || ids.some((id) => so.includes(id));
   const fontes: Promise<Comparativo[] | null>[] = [];
-  if (pode("/vendas")) fontes.push(ler("venda do mês", vendas));
-  if (pode("/financeiro/diferenca-caixa")) fontes.push(ler("quebras de caixa", () => quebrasDeCaixa(supabase, p, linkCaixa("quebras", { de: desdeOInicio(p.inicio), ate: p.hoje }))));
-  else if ((sessao.papel === "gerente" || sessao.papel === "coordenador") && pode("/caixa")) fontes.push(ler("quebras de caixa", () => quebrasDeCaixa(supabase, p, "/caixa")));
-  if (pode("/conciliacao")) fontes.push(ler("conciliação", () => conciliacao(supabase, p)));
-  if (pode("/financeiro")) fontes.push(ler("resultado do mês", () => financeiro(supabase)));
-  if (pode("/rh/folha")) fontes.push(ler("folha", () => folha(supabase, p)));
-  if (pode("/rh/funcionarios")) fontes.push(ler("admissões", () => pessoal(supabase, p)));
-  if (pode("/chamados")) fontes.push(ler("chamados", () => chamados(supabase, p)));
-  const cartoes = (await Promise.all(fontes)).flatMap((c) => c ?? []);
+  if (quer("venda") && pode("/vendas")) fontes.push(ler("venda do mês", vendas));
+  if (quer("caixa") && pode("/financeiro/diferenca-caixa")) fontes.push(ler("quebras de caixa", () => quebrasDeCaixa(supabase, p, linkCaixa("quebras", { de: desdeOInicio(p.inicio), ate: p.hoje }))));
+  else if (quer("caixa") && (sessao.papel === "gerente" || sessao.papel === "coordenador") && pode("/caixa")) fontes.push(ler("quebras de caixa", () => quebrasDeCaixa(supabase, p, "/caixa")));
+  if (quer("conc-auto", "conc-pend") && pode("/conciliacao")) fontes.push(ler("conciliação", () => conciliacao(supabase, p)));
+  if (quer("resultado") && pode("/financeiro")) fontes.push(ler("resultado do mês", () => financeiro(supabase)));
+  if (quer("folha") && pode("/rh/folha")) fontes.push(ler("folha", () => folha(supabase, p)));
+  if (quer("admissoes") && pode("/rh/funcionarios")) fontes.push(ler("admissões", () => pessoal(supabase, p)));
+  if (quer("chamados", "sla") && pode("/chamados")) fontes.push(ler("chamados", () => chamados(supabase, p)));
+  const cartoes = (await Promise.all(fontes)).flatMap((c) => c ?? []).filter((c) => quer(c.id));
   // o que mais pesa para quem decide vem primeiro
-  const posicao = (id: string) => ORDEM_CARTOES.indexOf(id) + 1 || ORDEM_CARTOES.length + 1;
+  const ordem = so ?? ORDEM_CARTOES;
+  const posicao = (id: string) => ordem.indexOf(id) + 1 || ordem.length + 1;
   return { cartoes: cartoes.sort((a, b) => posicao(a.id) - posicao(b.id)), falhas };
 }
