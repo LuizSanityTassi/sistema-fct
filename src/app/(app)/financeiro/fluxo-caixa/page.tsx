@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DadosAtualizados } from "@/components/layout/dados-atualizados";
 import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
 import { fluxoDiario } from "@/lib/data/caixa";
@@ -212,6 +213,7 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
         }
       />
       <AvisoOmie falhas={falhasOmie} />
+      <DadosAtualizados fontes={["pagar-omie"]} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {VISOES.map((v) => (

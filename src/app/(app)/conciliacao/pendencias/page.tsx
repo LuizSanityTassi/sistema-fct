@@ -5,6 +5,7 @@ import { GuardarDatas } from "../guardar-datas";
 import Link from "next/link";
 import { Search, TriangleAlert } from "lucide-react";
 import { AvisoSucesso, SelectNativo } from "@/components/form/campo";
+import { DadosAtualizados } from "@/components/layout/dados-atualizados";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,6 +65,8 @@ export default async function PendenciasPage({ searchParams }: PageProps<"/conci
         titulo="Pendências"
         descricao="Divergências encontradas nas conciliações. Resolvem sozinhas quando conciliam ou são enviadas ao Omie; o resto é decidido aqui, com motivo. As que venceram até ontem saem da lista (continuam em “Todas”)."
       />
+
+      <DadosAtualizados fontes={["conciliacao", "retorno"]} />
 
       {ok !== null && Number.isFinite(ok) && (
         <div className="mb-4">

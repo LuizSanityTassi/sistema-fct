@@ -33,7 +33,7 @@ export function ResumoExecutivo({ filiais, metricas, atualizadoAs }: { filiais?:
           </h2>
           <p className="text-xs text-muted-foreground">Como está a operação agora</p>
         </div>
-        <p className="text-xs text-muted-foreground tabular-nums">Atualizado às {atualizadoAs}</p>
+        <p className="text-xs text-muted-foreground tabular-nums">Consultado às {atualizadoAs}</p>
       </div>
       <div className={cn("grid overflow-hidden rounded-xl border bg-card", filiais && metricas.length > 0 && "xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]")}>
         {filiais && (

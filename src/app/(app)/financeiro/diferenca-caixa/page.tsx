@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { FileSpreadsheet, Mail, Plus, Search, UserRoundCog, UsersRound } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
+import { DadosAtualizados } from "@/components/layout/dados-atualizados";
 import { PageHeader } from "@/components/layout/page-header";
 import { Paginacao } from "@/components/layout/paginacao";
 import { Button } from "@/components/ui/button";
@@ -73,6 +74,8 @@ export default async function DiferencaCaixaPage({ searchParams }: PageProps<"/f
           </>
         }
       />
+
+      <DadosAtualizados fontes={["caixa-trier"]} />
 
       <QuebraNaFolha ligado={naFolha} action={definirQuebraNaFolha} />
 

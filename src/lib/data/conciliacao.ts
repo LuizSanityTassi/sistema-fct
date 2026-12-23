@@ -1,3 +1,4 @@
+import { contar, dados, lerTudo } from "@/lib/data/consulta";
 import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ehUuid } from "@/lib/data/filiais";
@@ -126,13 +127,12 @@ export async function usosDeArquivos(ids: string[]) {
 /** Números do que vence de hoje em diante: o resumo gravado na conciliação é a foto inteira, de quando ela foi criada. */
 export async function resumoDoPeriodo(conciliacaoId: string) {
   const supabase = await createClient();
-  const [{ data, error }, { data: comDesconto }, { count: anomalias }] = await Promise.all([
-    supabase.rpc("conc_resumo_periodo", { p_conciliacao: conciliacaoId }),
-    supabase.from("conc_itens").select("desconto").eq("conciliacao_id", conciliacaoId).gte("vencimento", INICIO_OPERACAO).not("desconto", "is", null),
-    supabase.from("conc_itens").select("id", { count: "exact", head: true }).eq("conciliacao_id", conciliacaoId).gte("vencimento", INICIO_OPERACAO).not("dados->anomalias", "is", null),
+  // falha em qualquer uma interrompe: zero de desconto ou de boleto fora do padrão seria lido como "não há"
+  const [linhas, comDesconto, anomalias] = await Promise.all([
+    dados(supabase.rpc("conc_resumo_periodo", { p_conciliacao: conciliacaoId })),
+    lerTudo((de, ate) => supabase.from("conc_itens").select("desconto, enviado_em").eq("conciliacao_id", conciliacaoId).gte("vencimento", INICIO_OPERACAO).not("desconto", "is", null).order("id").range(de, ate)),
+    contar(supabase.from("conc_itens").select("id", { count: "exact", head: true }).eq("conciliacao_id", conciliacaoId).gte("vencimento", INICIO_OPERACAO).not("dados->anomalias", "is", null)),
   ]);
-  if (error) throw error;
-  const linhas = data ?? [];
   const total = (grupo: string, campo: "qtd" | "valor" | "qtd_aberto" | "valor_aberto") => linhas.filter((l) => l.grupo === grupo).reduce((s, l) => s + Number(l[campo]), 0);
   const bateu = total("exato", "qtd");
   const conferir = total("aproximado", "qtd");
@@ -145,12 +145,14 @@ export async function resumoDoPeriodo(conciliacaoId: string) {
   const qtdTrier = bateu + conferir + soTrier;
   const totalTrier = valorBateu + valorConferir + valorSoTrier;
   const desconto = { noVencimento: { qtd: 0, valor: 0 }, soAntecipado: { qtd: 0, valor: 0 } };
-  for (const { desconto: d } of comDesconto ?? []) {
+  let descontoAberto = 0;
+  for (const { desconto: d, enviado_em } of comDesconto) {
     const item = d as { valor?: number; noVencimento?: boolean | null } | null;
     const alvo = item?.noVencimento ? desconto.noVencimento : item?.noVencimento === false ? desconto.soAntecipado : null;
     if (alvo) {
       alvo.qtd += 1;
       alvo.valor += Number(item?.valor ?? 0);
+      if (item?.noVencimento && !enviado_em) descontoAberto += Number(item.valor ?? 0);
     }
   }
   const filiais = new Map<string, { filial: string; titulos: number; boletos: number; exatos: number; conferir: number; soTrier: number; soDDA: number; valorSoTrier: number; valorSoDDA: number }>();
@@ -182,6 +184,8 @@ export async function resumoDoPeriodo(conciliacaoId: string) {
     valorSoDDA,
     /** O que falta tratar: sem o que já foi enviado ao Omie. É o mesmo número das abas. */
     aberto: {
+      exato: total("exato", "qtd_aberto"),
+      descontoNoVencimento: descontoAberto,
       conferir: total("aproximado", "qtd_aberto"),
       soTrier: total("so_trier", "qtd_aberto"),
       soDDA: total("so_dda", "qtd_aberto"),
@@ -195,7 +199,7 @@ export async function resumoDoPeriodo(conciliacaoId: string) {
     pctBateu: qtdTrier ? bateu / qtdTrier : 0,
     pctValorBateu: totalTrier ? valorBateu / totalTrier : 0,
     desconto,
-    anomalias: anomalias ?? 0,
+    anomalias,
     porFilial: [...filiais.values()].sort((a, b) => (a.filial === "—" ? 1 : b.filial === "—" ? -1 : Number(a.filial) - Number(b.filial))),
   };
 }
@@ -309,6 +313,8 @@ export async function listarItens(conciliacaoId: string, f: FiltrosItens) {
   const { data, error, count } = await consultaItens(supabase, conciliacaoId, f, "*", { count: "exact" })
     .order("vencimento", { ascending: true })
     .order("beneficiario", { ascending: true })
+    // desempate: sem ele a mesma conta podia aparecer em duas páginas e outra em nenhuma
+    .order("id")
     .range(inicio, inicio + TAMANHO_PAGINA_ITENS - 1);
   if (error) throw error;
   const total = count ?? 0;
@@ -617,6 +623,8 @@ export async function resumoPorEmpresa() {
     soTrier: soma((p) => p.soTrier),
     soDDA: soma((p) => p.soDDA),
     aberto: {
+      exato: soma((p) => p.aberto.exato),
+      descontoNoVencimento: soma((p) => p.aberto.descontoNoVencimento),
       conferir: soma((p) => p.aberto.conferir),
       soTrier: soma((p) => p.aberto.soTrier),
       soDDA: soma((p) => p.aberto.soDDA),

@@ -1,6 +1,7 @@
 // Checklist da loja (Coordenação): leitura. Quem vê o quê fica com a RLS (admin, quem fez, o gerente escolhido e o
 // coordenador da regional da loja).
 import { SITUACOES_CHECKLIST, type SituacaoChecklist } from "@/lib/coordenacao/checklist";
+import { contar } from "@/lib/data/consulta";
 import { ehUuid } from "@/lib/data/filiais";
 import { createClient } from "@/lib/supabase/server";
 
@@ -33,17 +34,17 @@ export async function listarChecklists(f: FiltrosChecklist, usuarioId: string) {
   if (f.para) q = checklistsParaMim(q, f.para, usuarioId);
   else if (f.situacao) q = q.eq("situacao", f.situacao);
   const ini = (f.pagina - 1) * TAMANHO_PAGINA_CHECKLISTS;
-  const contar = (sit: SituacaoChecklist) => {
+  const contarSituacao = (sit: SituacaoChecklist) => {
     let c = supabase.from("coord_checklists").select("id", { count: "exact", head: true }).eq("situacao", sit);
     if (f.filial) c = c.eq("branch_id", f.filial);
-    return c;
+    return contar(c);
   };
   const [{ data, count, error }, ...contagens] = await Promise.all([
     q.order("data", { ascending: false }).order("criado_em", { ascending: false }).range(ini, ini + TAMANHO_PAGINA_CHECKLISTS - 1),
-    ...(Object.keys(SITUACOES_CHECKLIST) as SituacaoChecklist[]).map(contar),
+    ...(Object.keys(SITUACOES_CHECKLIST) as SituacaoChecklist[]).map(contarSituacao),
   ]);
   if (error) throw error;
-  const qtd = Object.fromEntries((Object.keys(SITUACOES_CHECKLIST) as SituacaoChecklist[]).map((s, i) => [s, contagens[i].count ?? 0])) as Record<SituacaoChecklist, number>;
+  const qtd = Object.fromEntries((Object.keys(SITUACOES_CHECKLIST) as SituacaoChecklist[]).map((s, i) => [s, contagens[i]])) as Record<SituacaoChecklist, number>;
   return { itens: data ?? [], total: count ?? 0, qtd };
 }
 
@@ -79,6 +80,5 @@ export async function rankingLojas(de: string, ate: string) {
 /** Checklists esperando a resposta deste gerente (para a central de pendências). */
 export async function checklistsParaConfirmar(userId: string) {
   const supabase = await createClient();
-  const { count } = await supabase.from("coord_checklists").select("id", { count: "exact", head: true }).eq("gerente_id", userId).eq("situacao", "aguardando");
-  return count ?? 0;
+  return contar(supabase.from("coord_checklists").select("id", { count: "exact", head: true }).eq("gerente_id", userId).eq("situacao", "aguardando"));
 }

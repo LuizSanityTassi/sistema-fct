@@ -756,37 +756,17 @@ export async function enviarExatosAutomatico(supabase: Cliente, conc: Conciliaca
 
 export type LoteEnvio = { lote: string; quando: string; por: string | null; via: string; arquivoId: string | null; arquivo: string | null; qtd: number; valor: number; filiais: number[]; empresa: string | null };
 
-export async function listarEnvios(supabase: Cliente, limite = 200): Promise<LoteEnvio[]> {
-  // o PostgREST devolve no máximo 1000 linhas por vez: pagina (até 20 mil envios mais recentes)
-  type Envio = { chave: string; enviado_em: string; via: string; empresa: string | null; filial: number | null; valor: number | null; arquivo_id: string | null; enviado_por: string | null; quem: { nome: string } | null; arquivo: { nome: string } | null };
-  const data: Envio[] = [];
-  for (let inicio = 0; inicio < 20_000; inicio += 1000) {
-    const { data: pagina, error } = await supabase
-      .from("conc_enviados_omie")
-      .select("chave, enviado_em, via, empresa, filial, valor, arquivo_id, enviado_por, quem:profiles!conc_enviados_omie_enviado_por_fkey(nome), arquivo:conc_arquivos!conc_enviados_omie_arquivo_id_fkey(nome)")
-      .is("desfeito_em", null)
-      .order("enviado_em", { ascending: false })
-      .order("chave")
-      .range(inicio, inicio + 999);
-    if (error) throw new Error(error.message);
-    data.push(...(pagina as unknown as Envio[]));
-    if (pagina.length < 1000) break;
-  }
-  const lotes = new Map<string, LoteEnvio>();
-  for (const e of data) {
-    // lote da API = mesmo minuto + mesma pessoa (pelo id, não pelo nome)
-    const lote = e.arquivo_id ? `arq:${e.arquivo_id}` : `api:${e.enviado_em.slice(0, 16)}|${e.enviado_por ?? "sistema"}`;
-    const g = lotes.get(lote) ?? { lote, quando: e.enviado_em, por: e.quem?.nome ?? null, via: e.via, arquivoId: e.arquivo_id, arquivo: e.arquivo?.nome ?? null, qtd: 0, valor: 0, filiais: [], empresa: e.empresa };
-    g.qtd += 1;
-    g.valor = r2(g.valor + Number(e.valor ?? 0));
-    if (e.filial != null && !g.filiais.includes(e.filial)) g.filiais.push(e.filial);
-    if (e.enviado_em > g.quando) g.quando = e.enviado_em;
-    lotes.set(lote, g);
-  }
-  return [...lotes.values()]
-    .map((g) => ({ ...g, filiais: g.filiais.sort((a, b) => a - b) }))
-    .sort((a, b) => b.quando.localeCompare(a.quando))
-    .slice(0, limite);
+export const TAMANHO_PAGINA_ENVIOS = 50;
+
+/** Os lotes já somados pelo banco, do mais novo para o mais antigo. */
+export async function listarEnvios(supabase: Cliente, pagina = 1) {
+  const buscar = (p: number) => dados(supabase.rpc("conc_envios_lotes", { p_limite: TAMANHO_PAGINA_ENVIOS, p_pular: (p - 1) * TAMANHO_PAGINA_ENVIOS }));
+  let linhas = await buscar(pagina);
+  // página que não existe mais (um envio foi desfeito): volta para a primeira
+  if (!linhas.length && pagina > 1) linhas = await buscar((pagina = 1));
+  const total = Number(linhas[0]?.total ?? 0);
+  const lotes = linhas.map((l): LoteEnvio => ({ lote: l.lote, quando: l.quando, por: l.por, via: l.via, arquivoId: l.arquivo_id, arquivo: l.arquivo, qtd: Number(l.qtd), valor: Number(l.valor), filiais: l.filiais, empresa: l.empresa }));
+  return { lotes, total, pagina, paginas: Math.max(1, Math.ceil(total / TAMANHO_PAGINA_ENVIOS)) };
 }
 
 /** As contas voltam para "Enviar ao Omie"; nada é apagado (fica registrado quem desfez e por quê). */

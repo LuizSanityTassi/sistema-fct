@@ -3,15 +3,17 @@ import { Download, FlaskConical, TriangleAlert } from "lucide-react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso } from "@/components/form/campo";
 import { PageHeader } from "@/components/layout/page-header";
+import { Paginacao } from "@/components/layout/paginacao";
 import { Ponto } from "@/components/layout/status";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import { EMPRESAS_OMIE, statusChaves, type CacheOmie, type EmpresaOmie } from "@/lib/conciliacao/omie-api";
-import { CONFIG_OMIE_PADRAO, listarEnvios } from "@/lib/conciliacao/omie-envio";
+import { CONFIG_OMIE_PADRAO, listarEnvios, TAMANHO_PAGINA_ENVIOS } from "@/lib/conciliacao/omie-envio";
 import { podeConciliar, podeConfigurarConciliacao } from "@/lib/conciliacao/permissoes";
 import { dados } from "@/lib/data/consulta";
 import { formatarDataHora, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
+import { lerPagina } from "@/lib/validacao/parametros";
 import { buscarCadastrosOmie, desfazerEnvioOmie, liberarLoteOmie, salvarConfigOmie } from "../omie-actions";
 import { ConfigOmieForm } from "./config-omie-form";
 import { DesfazerForm } from "./desfazer-form";
@@ -24,10 +26,9 @@ export default async function OmiePage({ searchParams }: PageProps<"/conciliacao
   const [sessao, sp] = await Promise.all([exigirAcesso("/conciliacao/omie"), searchParams]);
   const supabase = await createClient();
   // sem a configuração a tela mostraria os valores de fábrica, e salvar por cima apagaria os certos: melhor avisar do erro
-  const [cfgs, envios] = await Promise.all([dados(supabase.from("conc_config").select("chave, valor, atualizado_em").like("chave", "omie%")), listarEnvios(supabase)]);
+  const [cfgs, envios, chaves] = await Promise.all([dados(supabase.from("conc_config").select("chave, valor, atualizado_em").like("chave", "omie%")), listarEnvios(supabase, lerPagina(sp.pagina)), statusChaves(supabase)]);
   const cfg = new Map(cfgs.map((c) => [c.chave, c.valor]));
   const config = (cfg.get("omie") as { categoria: string; conta: string } | undefined) ?? CONFIG_OMIE_PADRAO;
-  const chaves = await statusChaves(supabase);
   const escreve = podeConciliar(sessao.papel);
   const admin = podeConfigurarConciliacao(sessao.papel);
   const erro = typeof sp.erro === "string" ? sp.erro : null;
@@ -151,14 +152,14 @@ export default async function OmiePage({ searchParams }: PageProps<"/conciliacao
             </TableRow>
           </TableHeader>
           <TableBody>
-            {envios.length === 0 ? (
+            {envios.lotes.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="vazio">
                   Nenhum envio ainda.
                 </TableCell>
               </TableRow>
             ) : (
-              envios.map((l) => (
+              envios.lotes.map((l) => (
                 <TableRow key={l.lote}>
                   <TableCell className="tabular-nums">{formatarDataHora(l.quando)}</TableCell>
                   <TableCell>
@@ -185,6 +186,11 @@ export default async function OmiePage({ searchParams }: PageProps<"/conciliacao
             )}
           </TableBody>
         </Table>
+        {envios.paginas > 1 && (
+          <div className="border-t px-5 py-3">
+            <Paginacao pagina={envios.pagina} paginas={envios.paginas} total={envios.total} tamanho={TAMANHO_PAGINA_ENVIOS} params={{}} />
+          </div>
+        )}
       </section>
     </>
   );

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Activity, BarChart3, CalendarDays, ChartLine, CircleAlert, CircleCheck, Headset, Info, MapPinned, PieChart, Sparkles, Target, Trophy } from "lucide-react";
 import { cn } from "cn";
 import { BarrasDuplas } from "@/components/graficos";
+import { DadosAtualizados } from "@/components/layout/dados-atualizados";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio, LinkPainel } from "@/components/layout/painel";
 import { exigirAcesso } from "@/lib/auth/session";
@@ -297,6 +298,7 @@ export default async function PainelVendasPage({ searchParams }: PageProps<"/ven
       />
       <AbasVendas ativa="/vendas" papel={sessao.papel} />
       <AtualizaSozinho />
+      <DadosAtualizados fontes={["vendas-hoje", "vendas-trier"]} />
       <AvisoDiasFaltando
         faltam={faltamMes.length}
         texto={`em ${nomeMes.toLowerCase()} (${faixasDeDias(faltamMes)})${faltamMesAnt.length ? ` e ${faltamMesAnt.length} em ${nomeMesAnt} (base das comparações)` : ""}`}

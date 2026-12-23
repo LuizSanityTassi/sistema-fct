@@ -399,7 +399,7 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
                 {itens.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={marcavel ? 7 : 6} className="vazio">
-                      Nada em “{filtros.grupo === "enviados" ? "Enviados ao Omie" : (GRUPO_LABEL[filtros.grupo as GrupoItem] ?? "Descontos")}” com esses filtros.
+                      Nada em “{filtros.grupo === "enviados" ? "Enviados ao Omie" : (GRUPO_LABEL[filtros.grupo as GrupoItem] ?? "Descontos")}” com esses filtros.{filtros.grupo !== "enviados" && " O que já foi ao Omie está em “Enviados ao Omie”."}
                     </TableCell>
                   </TableRow>
                 ) : (

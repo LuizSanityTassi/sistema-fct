@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Boxes, ChartColumnBig, CloudDownload, Gauge, Layers, PackageSearch, Store } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
 import { Sparkline } from "@/components/graficos";
+import { DadosAtualizados } from "@/components/layout/dados-atualizados";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio, Painel, Variacao, type VariacaoIndicador } from "@/components/layout/painel";
 import { Button } from "@/components/ui/button";
@@ -260,6 +261,8 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
         descricao="Venda, clientes, ticket, margem, aproveitamento, desconto, mix por linha e estoque, com os números do Click (os mesmos do Trier). M = contra o mês anterior; A = contra o mesmo mês do ano passado."
       />
       <AbasVendas ativa="/vendas/indicadores" papel={sessao.papel} />
+
+      <DadosAtualizados fontes={["click-indicadores"]} />
 
       <form method="get" className="mb-4 flex flex-wrap items-end gap-2 rounded-xl border bg-card p-3">
         <label className="grid gap-1 text-sm">

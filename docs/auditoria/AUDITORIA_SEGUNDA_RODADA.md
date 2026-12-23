@@ -2,7 +2,7 @@
 
 Quem retomar em outra sessão começa por aqui. O repositório é público: nada de fornecedor, CNPJ, valor ou nome de pessoa neste arquivo.
 
-**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). A parte 2 está pronta e testada na branch `fix/auditoria2-etapa2`, com as migrações 0376 e 0377, à espera do ok para publicar. Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado.
+**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). Parte 2 no ar desde as 12h22 (PR 36, migrações 0376 e 0377 aplicadas; os valores da DRE conferidos iguais antes e depois). A parte 3 está pronta e testada na branch `fix/auditoria2-etapa3`, sem publicar (migração 0378). Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado.
 
 ## Atividades
 
@@ -13,15 +13,15 @@ Quem retomar em outra sessão começa por aqui. O repositório é público: nada
 | 2 | Aviso por e-mail dos incidentes | Aguardando decisão empresarial |
 | 4 | Aviso do DDA abre a mesma lista que contou | Testada |
 | 4 | Demais avisos da Central de Pendências | Testada, com uma exceção (abaixo) |
-| 4 | Cartões e atalhos das outras telas | Testada; restam as telas listadas na parte 2 |
+| 4 | Cartões e atalhos das outras telas | Testada; restam os cartões de SLA do painel |
 | 5 | Fechamento do ponto: quais filiais entram e por quê | Testada |
 | 5 | Falta de quem tem escala e não usa o ponto | Aguardando decisão empresarial (RH) |
 | 1 | Testes de regressão do que já estava certo | Testada para avisos, ASO, chamados, sangrias, comprovantes e ajustes |
-| 3 | Data e fonte dos dados em todos os painéis | Não iniciada |
+| 3 | Data e fonte dos dados | Testada em 11 telas; falta DRE, painel geral e as que não dependem de robô |
 | 6 | Espelho de mês fechado: revisão, versões reabertas e prévia do impacto | Testada; ligar é decisão do RH |
 | 7 | Retiradas × conferência de caixa | Testada; restringir a conferência é decisão do Financeiro |
 | 8 | DRE: digitado × Trier, histórico e volta ao automático | Testada; a prioridade é decisão do Financeiro |
-| 9 | Desempenho | Não iniciada |
+| 9 | Desempenho | Testada para quebras de caixa, Omie e Regras; faltam as tabelas compridas e as consultas listadas na parte 3 |
 | 10 | Central de recursos | Não iniciada |
 | 11, 12, 13 | Página inicial, filial 360° e visual | Não iniciada |
 | 14 | Rotina de integridade entre módulos | Não iniciada |
@@ -72,7 +72,7 @@ Quem retomar em outra sessão começa por aqui. O repositório é público: nada
 
 - **Problema:** em várias telas o número do cartão e a lista que ele abre usavam critérios diferentes, ou o atalho levava um filtro que a lista não conhecia.
 - **Solução:** um critério só para contar e listar, e um gerador de endereço por módulo. Corrigidos: DDA (filial e novas do mês), quebras de caixa (inclusive as em aberto), prazo vencido da Central, funcionários por situação, chamados por loja e período, alvarás em dia, painel e equipe do ponto. Duas contagens que podiam parar em 1.000 linhas agora leem tudo.
-- **Falta conferir:** tabela por empresa e abas de `/conciliacao`, outros cartões da filial, compras e agenda, comprovantes, sangrias, micromarketing, coordenação e os cartões de SLA do painel.
+- **Falta conferir:** os cartões de SLA do painel. O restante foi conferido na parte 3.
 - **Arquivos:** `src/lib/conciliacao/pendencias-link.ts`, `src/lib/caixa/situacoes.ts`, `src/lib/data/*` e as telas. **Testes:** `cartoes-e-listas`.
 
 ### 6. Retiradas × conferência de caixa
@@ -108,6 +108,39 @@ Quem retomar em outra sessão começa por aqui. O repositório é público: nada
 - **Problema:** em todos os formulários, a trava contra clique duplo só era liberada um instante depois de a resposta aparecer. Um novo envio nesse intervalo era ignorado sem aviso. Apareceu como teste que falhava às vezes.
 - **Solução:** a trava muda junto com a tela. **Arquivo:** `src/components/form/formulario.tsx`. **Teste:** `formulario-reenvio`, que falhava antes da correção.
 
+## Parte 3
+
+### 11. Cartões que faltavam
+
+- **Problema:** em `/conciliacao`, "Bateram" e "Desconto no vencimento" contam tudo, mas a aba que abrem mostra só o que ainda não foi ao Omie: milhares no cartão, poucas linhas na lista. Além disso, a soma dos descontos parava em 1.000 linhas, e falha ao ler descontos, boletos fora do padrão ou checklists virava zero.
+- **Solução:** o cartão diz quantas já foram enviadas e quanto desconto falta enviar; a aba vazia aponta para "Enviados ao Omie"; a leitura vai até o fim e a falha aparece. Na lista de contas entrou um desempate, para a mesma conta não cair em duas páginas. Em Regras, "Pendências em aberto" passou a contar como a lista de pendências.
+- **Conferidos sem diferença:** tabela por empresa, outros cartões da filial, compras e agenda, comprovantes, sangrias, micromarketing e coordenação.
+- **Arquivos:** `src/lib/data/conciliacao.ts`, `src/lib/data/coordenacao.ts`, telas de `/conciliacao`. **Testes:** `desempenho-telas`.
+
+### 12. Lentidão
+
+- **Quebras de caixa (a maior causa):** a regra de quem pode ler rodava duas funções para cada linha da tabela, e o aviso de pendências faz essa conta em toda tela. Agora o banco pergunta uma vez quem é a pessoa e quais são as lojas dela. Um teste compara a regra nova com a antiga em mais de 50 contas (17 perfis, com e sem loja, loja extra, regional, ficha e conta desativada): as linhas são as mesmas.
+- **Omie:** a tela lia envio por envio, em até 20 leituras seguidas, e deixava os mais antigos de fora sem avisar. Agora o banco soma por lote e a tela mostra 50 por página, com todos.
+- **Regras automáticas:** sem nenhuma regra cadastrada, a tela lia todas as pendências e as contas delas. Agora só conta. Com regras, lê em paralelo, no máximo quatro por vez. O mesmo na GI.
+
+| Medida (banco de produção, só leitura) | Antes | Depois |
+|---|---|---|
+| Contagem das quebras para um gerente | 1.148 ms | 11 ms (mesma conta com a regra nova, sem aplicar) |
+| Envios ao Omie | até 20 leituras seguidas, cerca de 136 ms cada | 1 leitura, 135 ms |
+| Regras automáticas sem regra | 11 páginas de pendências e as contas delas | 2 leituras |
+
+O tempo das telas no navegador só dá para comparar depois de publicar.
+
+- **Ainda lentas, para uma próxima parte:** `fin_resumo_unidades`, `dashboard_filiais`, `vendas_serie`, lista de contas da conciliação e as tabelas compridas sem página (arquivos do DDA, folha da equipe, fornecedores, lançamentos, categorias, Click e orçamento).
+- **Arquivos:** migração 0378, `src/lib/conciliacao/omie-envio.ts`, `src/lib/conciliacao/regras.ts` e o par da GI. **Testes:** `desempenho-e-data` (banco) e `desempenho-telas`.
+
+### 13. De quando são os dados
+
+- **Problema:** com um robô parado, a tela mostrava o número antigo como se fosse de agora.
+- **Solução:** uma faixa única (`DadosAtualizados`) diz a fonte e a hora: discreta quando está em dia, destacada quando passou do prazo do robô ou há incidente aberto. Se a consulta falhar, ela diz que não conseguiu consultar. Está em painel de vendas, CRM, indicadores, diferença de caixa, retiradas, caixa, fluxo de caixa, pedidos, notas, DDA e pendências do DDA. No painel geral, "Atualizado às" virou "Consultado às", porque era a hora da abertura da tela.
+- **Quem vê:** qualquer conta ativa lê só a data e se há parada. O motivo do incidente continua restrito.
+- **Arquivos:** `src/lib/integracoes/frescor.ts`, `src/lib/data/atualizacao.ts`, `src/components/layout/dados-atualizados.tsx`. **Testes:** `data-dos-dados`, `desempenho-e-data`.
+
 ## Decisões da empresa
 
 | Quem | Decisão |
@@ -136,6 +169,16 @@ Quem retomar em outra sessão começa por aqui. O repositório é público: nada
 
 **Voltar atrás:** republicar a versão anterior. As tabelas podem ficar; para desfazer as funções, o caminho está no começo de cada migração.
 
+## Implantação da parte 3
+
+1. Guardar quantas quebras cada conta ativa enxerga hoje.
+2. Aplicar a `0378_desempenho_e_data_dos_dados.sql`: troca a regra de leitura das quebras e cria três funções. Não mexe em dado.
+3. Repetir a contagem do passo 1. Se uma conta mudar, voltar a regra antiga na hora (está no fim da migração).
+4. Publicar o código. A migração funciona com o código antigo; sem ela, a tela do Omie dá erro.
+5. Conferir Omie, Regras, DDA e a faixa da data em vendas e financeiro.
+
+**Voltar atrás:** republicar a versão anterior; a regra antiga e os comandos estão na migração.
+
 ## Resultado dos testes
 
 Parte 1, em 23/12/2026, com dados inventados:
@@ -162,10 +205,21 @@ Parte 2, em 23/12/2026, com dados inventados:
 | Na tela: voltar um valor digitado ao número do Trier | valor trocado e sem diferença |
 | Gerente de teste | não vê as versões reabertas nem abre a DRE |
 
+Parte 3, em 23/12/2026, com dados inventados:
+
+| Verificação | Resultado |
+|---|---|
+| Regras | 1.362 testes passaram |
+| Componentes | 154 passaram |
+| Banco local, com todas as migrações | 180 passaram |
+| TypeScript, ESLint e build de produção | sem erro |
+| 13 telas em 360 e 1366 px | sem erro e sem rolagem lateral da página |
+| Omie com 130 lotes | 50 por página, 3 páginas |
+| Indicadores do Click | a faixa não foi vista com dados: a base de teste só mostra a tela vazia |
+
 ## Próximos passos, em ordem
 
-1. Cartões que faltam conferir (lista na parte 2, item 5).
-2. Data e fonte dos dados (3), aproveitando a tela de saúde.
-3. Desempenho (9), com medida antes e depois.
-4. Recursos, página inicial, filial 360° e visual (10 a 13).
-5. Integridade e regressão completa (14 e 15).
+1. Desempenho: as consultas e as tabelas compridas que restaram (parte 3, item 12).
+2. Data dos dados na DRE e no painel geral; cartões de SLA do painel.
+3. Recursos, página inicial, filial 360° e visual (10 a 13).
+4. Integridade e regressão completa (14 e 15).

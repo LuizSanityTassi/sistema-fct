@@ -4,6 +4,8 @@
 // e tipo de divergência — e ações: categoria e/ou departamento da Omie no envio, e tratar sozinha a pendência
 // (resolver ou justificar). Para cada ação vale a 1ª regra ativa que casa (ordem crescente, depois nome).
 // Regra nunca troca decisão de uma pessoa: só mexe em pendência "pendente" ou que ela mesma tratou.
+import { contar, dados, emLotes, lerTudo } from "@/lib/data/consulta";
+import { emParalelo } from "@/lib/conciliacao/paralelo";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/supabase/types";
 import type { Linha } from "@/lib/tipos";
@@ -218,17 +220,16 @@ async function alvosDasPendencias(supabase: Cliente, pend: Pendencia[]) {
   const porConc = new Map<string, string[]>();
   for (const p of pend) if (p.conciliacao_id) porConc.set(p.conciliacao_id, [...(porConc.get(p.conciliacao_id) ?? []), p.chave]);
   const itens = new Map<string, AlvoRegra>();
-  for (const [conc, chaves] of porConc) {
-    for (let i = 0; i < chaves.length; i += 300) {
-      const { data, error } = await supabase
-        .from("gi_conc_itens")
-        .select("chave, beneficiario, fornecedor, fornecedor_real, cnpj, barra, filial, valor, categoria, grupo, dados")
-        .eq("conciliacao_id", conc)
-        .in("chave", chaves.slice(i, i + 300));
-      if (error) throw new Error(`Itens da conciliação: ${error.message}`);
-      for (const l of data) if (!itens.has(`${conc}|${l.chave}`)) itens.set(`${conc}|${l.chave}`, alvoDeLinha(l));
-    }
-  }
+  const partes = [...porConc].flatMap(([conc, chaves]) => emLotes(chaves, 300).map((parte) => ({ conc, parte })));
+  await emParalelo(partes, 4, async ({ conc, parte }) => {
+    const { data, error } = await supabase
+      .from("gi_conc_itens")
+      .select("chave, beneficiario, fornecedor, fornecedor_real, cnpj, barra, filial, valor, categoria, grupo, dados")
+      .eq("conciliacao_id", conc)
+      .in("chave", parte);
+    if (error) throw new Error(`Itens da conciliação: ${error.message}`);
+    for (const l of data) if (!itens.has(`${conc}|${l.chave}`)) itens.set(`${conc}|${l.chave}`, alvoDeLinha(l));
+  });
   return new Map(
     pend.map((p) => {
       const doItem = p.conciliacao_id ? itens.get(`${p.conciliacao_id}|${p.chave}`) : undefined;
@@ -243,10 +244,19 @@ async function alvosDasPendencias(supabase: Cliente, pend: Pendencia[]) {
 
 /** Quantas pendências cada regra pega hoje (abertas ou já tratadas por regra) e quantas ela tratou. */
 export async function previaPendencias(supabase: Cliente, regras: Regra[]) {
-  const pend = await pendenciasDasRegras(supabase);
-  const alvos = await alvosDasPendencias(supabase, pend);
   const casam = new Map<string, number>();
   const tratadas = new Map<string, number>();
+  // sem regra que trate pendência não há o que comparar: só conta, sem ler as pendências e as contas delas
+  if (!regras.some((r) => r.pendencia_acao)) {
+    const [abertas, porRegra] = await Promise.all([
+      contar(supabase.from("gi_conc_pendencias").select("chave", { count: "exact", head: true }).eq("status", "pendente")),
+      lerTudo((de, ate) => supabase.from("gi_conc_pendencias").select("regra_id").is("auto", true).not("regra_id", "is", null).order("chave").range(de, ate)),
+    ]);
+    for (const { regra_id } of porRegra) if (regra_id) tratadas.set(regra_id, (tratadas.get(regra_id) ?? 0) + 1);
+    return { casam, tratadas, abertas };
+  }
+  const pend = await pendenciasDasRegras(supabase);
+  const alvos = await alvosDasPendencias(supabase, pend);
   for (const p of pend) {
     if (p.auto && p.regra_id) tratadas.set(p.regra_id, (tratadas.get(p.regra_id) ?? 0) + 1);
     const a = alvos.get(p.chave)!;
@@ -260,7 +270,7 @@ export async function previaUltimaConciliacao(supabase: Cliente, regras: Regra[]
   const comOmie = regras.filter((r) => r.categoria_omie || r.departamento_omie);
   const casam = new Map<string, number>();
   if (!comOmie.length) return { casam, conciliacao: null as { id: string; titulo: string | null; criado_em: string } | null };
-  const { data: conc } = await supabase.from("gi_conc_conciliacoes").select("id, titulo, criado_em").order("criado_em", { ascending: false }).limit(1).maybeSingle();
+  const conc = await dados(supabase.from("gi_conc_conciliacoes").select("id, titulo, criado_em").order("criado_em", { ascending: false }).limit(1).maybeSingle());
   if (!conc) return { casam, conciliacao: null };
   const vistos = new Set<string>();
   for (let inicio = 0; ; inicio += 1000) {
