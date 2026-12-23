@@ -7,6 +7,7 @@ import { EstadoVazio, Painel } from "@/components/layout/painel";
 import { Status } from "@/components/layout/status";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
+import { dados } from "@/lib/data/consulta";
 import { apurar, chamadosDeExtraAbertos, extrasLiberadas, listarEquipe, listarJornadas } from "@/lib/data/ponto";
 import { hojeLocal } from "@/lib/ponto/calculo";
 import { situacaoAgora } from "@/lib/ponto/situacao";
@@ -37,7 +38,8 @@ export default async function EquipePage({ searchParams }: PageProps<"/ponto/equ
   const agora = new Date();
   const apHoje = await apurar(todos, hoje, hoje, { agora });
   const linhas = apHoje.map((a) => ({ ...a, agora: situacaoAgora(a.dias[0], agora) }));
-  const filtradas = situacao === "sem_jornada" ? linhas.filter((l) => !l.jornadaAtual) : situacao ? linhas.filter((l) => l.agora.codigo === situacao) : linhas;
+  const idsComPin = situacao === "sem_pin" ? new Set(await dados(supabase.rpc("ponto_tem_pin", { p_employees: linhas.map((l) => l.func.id) }))) : null;
+  const filtradas = idsComPin ? linhas.filter((l) => !idsComPin.has(l.func.id)) : situacao === "sem_jornada" ? linhas.filter((l) => !l.jornadaAtual) : situacao ? linhas.filter((l) => l.agora.codigo === situacao) : linhas;
   const paginas = Math.max(1, Math.ceil(filtradas.length / TAMANHO));
   const pag = filtradas.slice((pagina - 1) * TAMANHO, pagina * TAMANHO);
   const [{ data: comPin }, { data: comDigital }] = await Promise.all([supabase.rpc("ponto_tem_pin", { p_employees: pag.map((l) => l.func.id) }), supabase.rpc("ponto_digitais_cadastradas", { p_employees: pag.map((l) => l.func.id) })]);
@@ -89,6 +91,7 @@ export default async function EquipePage({ searchParams }: PageProps<"/ponto/equ
             <option value="ausente">Ausente</option>
             <option value="folga">Folga</option>
             <option value="sem_jornada">Sem jornada</option>
+            <option value="sem_pin">Sem PIN do relógio</option>
           </SelectNativo>
         }
       />

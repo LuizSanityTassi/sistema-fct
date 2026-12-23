@@ -3,6 +3,8 @@
 // na tela e não vai para a planilha.
 import { linkPendencias } from "@/lib/conciliacao/pendencias-link";
 import type { Sessao } from "@/lib/auth/session";
+import { linkCaixa } from "@/lib/caixa/situacoes";
+import { linkChamados } from "@/lib/chamados/situacoes";
 import { INICIO_OPERACAO, vencimentoMinimoPendencias } from "@/lib/operacao";
 import { PRIORIDADE_LABEL } from "@/lib/chamados/rotulos";
 import { PROBLEMA_LABEL, type Problema } from "@/lib/conciliacao/rotulos";
@@ -60,7 +62,7 @@ async function quebrasPorLoja(supabase: Cliente, mes: string): Promise<Relatorio
     faltas: ls.filter((l) => Number(l.diferenca) > 0).length,
     sobras: ls.filter((l) => Number(l.diferenca) < 0).length,
     valor: r2(ls.reduce((s, l) => s + Number(l.valor_quebra), 0)),
-    _href: `/financeiro/diferenca-caixa?filial=${id}&situacao=quebra`,
+    _href: linkCaixa("quebras", { filial: id, de: `${mes}-01`, ate: ultimoDiaDoMes(mes) }),
   }));
   out.sort((a, b) => Number(b.valor) - Number(a.valor));
   return {
@@ -482,7 +484,7 @@ async function chamadosPorLoja(supabase: Cliente, mes: string): Promise<Relatori
     abertos: ls.filter((l) => l.status !== "resolvido" && l.status !== "cancelado").length,
     resolvidos: ls.filter((l) => l.status === "resolvido").length,
     urgentes: ls.filter((l) => l.prioridade === "alta" || l.prioridade === "critica").length,
-    _href: id ? `/chamados?filial=${id}&status=todos` : undefined,
+    _href: id ? linkChamados({ situacao: "todos", filial: id, abertura: mes }) : undefined,
   }));
   out.sort((a, b) => Number(b.chamados) - Number(a.chamados));
   return {

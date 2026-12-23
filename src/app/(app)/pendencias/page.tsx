@@ -17,12 +17,13 @@ export default async function PendenciasPage({ searchParams }: PageProps<"/pende
   const areas = [...new Set(todas.map((p) => p.area))];
   const area = areas.find((a) => a === sp.area) ?? "";
   const nivel = ehNivel(sp.nivel) ? sp.nivel : "";
-  const lista = todas.filter((p) => (!soMinhas || p.minha) && (!area || p.area === area) && (!nivel || nivelDaPendencia(p) === nivel));
+  const prazo = sp.prazo === "vencido" ? sp.prazo : "";
+  const lista = todas.filter((p) => (!prazo || p.prazo === prazo) && (!soMinhas || p.minha) && (!area || p.area === area) && (!nivel || nivelDaPendencia(p) === nivel));
   const emDia = modulos.filter((m) => m.estado === "em_dia");
   const semVerificar = modulos.filter((m) => m.estado === "nao_verificado");
   const link = (extra: Record<string, string | undefined>) => {
     const q = new URLSearchParams();
-    const v = { minhas: soMinhas ? "1" : undefined, area: area || undefined, nivel: nivel || undefined, ...extra };
+    const v = { minhas: soMinhas ? "1" : undefined, area: area || undefined, nivel: nivel || undefined, prazo: prazo || undefined, ...extra };
     for (const [k, x] of Object.entries(v)) if (x) q.set(k, x);
     const s = q.toString();
     return s ? `/pendencias?${s}` : "/pendencias";
@@ -48,12 +49,17 @@ export default async function PendenciasPage({ searchParams }: PageProps<"/pende
       </section>
 
       <nav aria-label="Filtros" className="mb-4 flex flex-wrap items-center gap-2">
-        <Link href={link({ minhas: undefined, nivel: undefined })} aria-current={!soMinhas && !nivel ? "page" : undefined} className={chip(!soMinhas && !nivel)}>
+        <Link href={link({ minhas: undefined, nivel: undefined, prazo: undefined })} aria-current={!soMinhas && !nivel && !prazo ? "page" : undefined} className={chip(!soMinhas && !nivel && !prazo)}>
           Todas ({todas.length})
         </Link>
         <Link href={link({ minhas: "1" })} aria-current={soMinhas ? "page" : undefined} className={chip(soMinhas)}>
           Minha responsabilidade ({todas.filter((p) => p.minha).length})
         </Link>
+        {todas.some((p) => p.prazo === "vencido") && (
+          <Link href={link({ nivel: undefined, prazo: prazo ? undefined : "vencido" })} aria-current={prazo ? "page" : undefined} className={chip(!!prazo)}>
+            Prazo vencido ({todas.filter((p) => p.prazo === "vencido").length})
+          </Link>
+        )}
         {areas.length > 1 && <span className="mx-1 h-5 w-px bg-border" aria-hidden />}
         {areas.length > 1 &&
           [{ v: "", r: "Todos os módulos" }, ...areas.map((a) => ({ v: a, r: a }))].map((x) => (

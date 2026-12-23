@@ -2,8 +2,10 @@
 // competência com dados × a anterior (financeiro e folha). Tudo pelo RLS de quem vê; cada cartão só aparece para
 // quem abre a tela dele. Um cartão que falhar não derruba o painel, mas o painel diz qual faltou.
 import type { Sessao } from "@/lib/auth/session";
+import { linkCaixa } from "@/lib/caixa/situacoes";
 import type { LinhaChamado } from "@/lib/chamados/situacoes";
 import { situacaoSla } from "@/lib/chamados/sla";
+import { linkPendencias } from "@/lib/conciliacao/pendencias-link";
 import { contar, criarLeitor, dados, lerTudo } from "@/lib/data/consulta";
 import { podeAcessar } from "@/lib/nav";
 import { horaNoBrasil, mesmoDia, metasDoMes, porPeriodo, serieVendas, ultimoDia, ultimoDiaVendas } from "@/lib/data/vendas";
@@ -226,7 +228,7 @@ async function conciliacao(supabase: Cliente, p: Periodos): Promise<Comparativo[
   cards.push({
     id: "conc-pend",
     titulo: "Pendências novas na conciliação",
-    href: "/conciliacao/pendencias",
+    href: linkPendencias({ status: "todas", desde: desdeOInicio(p.inicio) }),
     atual: somaNovas(novasEm((d) => noAtual(d, p))),
     anterior: temBase ? somaNovas(novasEm((d) => noAnterior(d, p))) : null,
     formato: "numero",
@@ -335,7 +337,7 @@ export async function carregarComparativos(sessao: Sessao): Promise<{ cartoes: C
   const { falhas, ler } = criarLeitor("dashboard, comparativo");
   const fontes: Promise<Comparativo[] | null>[] = [];
   if (pode("/vendas")) fontes.push(ler("venda do mês", vendas));
-  if (pode("/financeiro/diferenca-caixa")) fontes.push(ler("quebras de caixa", () => quebrasDeCaixa(supabase, p, "/financeiro/diferenca-caixa")));
+  if (pode("/financeiro/diferenca-caixa")) fontes.push(ler("quebras de caixa", () => quebrasDeCaixa(supabase, p, linkCaixa("quebras", { de: desdeOInicio(p.inicio), ate: p.hoje }))));
   else if ((sessao.papel === "gerente" || sessao.papel === "coordenador") && pode("/caixa")) fontes.push(ler("quebras de caixa", () => quebrasDeCaixa(supabase, p, "/caixa")));
   if (pode("/conciliacao")) fontes.push(ler("conciliação", () => conciliacao(supabase, p)));
   if (pode("/financeiro")) fontes.push(ler("resultado do mês", () => financeiro(supabase)));

@@ -219,7 +219,7 @@ export default async function ConciliacaoPage() {
             <ul className="divide-y border-t text-sm">
               {pend.porFilial.slice(0, 8).map((f) => (
                 <li key={String(f.filial)} className="flex items-center justify-between px-5 py-2.5">
-                  <Link href={`/conciliacao/pendencias${f.filial != null ? `?filial=${f.filial}` : ""}`} className="hover:underline">
+                  <Link href={linkPendencias({ filial: f.filial ?? undefined })} className="hover:underline">
                     <span className="font-mono text-xs text-fct-tinta">{f.filial != null ? String(f.filial).padStart(3, "0") : "—"}</span> · {pluralizar(f.qtd, "pendência", "pendências")}
                   </Link>
                   <span className="tabular-nums text-muted-foreground">{formatarMoeda(f.valor)}</span>

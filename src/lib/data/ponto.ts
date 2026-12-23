@@ -511,6 +511,10 @@ export const recusadoDesde = (agora = Date.now()) => new Date(agora - DIAS_RECUS
 export const recusadoHaPouco = (p: { status: string; solicitado_por: string | null; decidido_em: string | null }, usuarioId: string) =>
   p.status === "recusado" && p.solicitado_por === usuarioId && !!p.decidido_em && Date.parse(p.decidido_em) >= Date.parse(recusadoDesde());
 
+/** Quem pediu ou é o dono do ponto não decide o próprio pedido. */
+export const paraDecidir = <T extends { solicitado_por: string | null; employee_id: string }>(pedidos: T[], usuarioId: string, meuCadastro: string | undefined) =>
+  pedidos.filter((a) => a.solicitado_por !== usuarioId && a.employee_id !== meuCadastro);
+
 export async function listarAjustes(f: FiltroAjustes = {}): Promise<AjusteLinha[]> {
   const supabase = await createClient();
   const sessao = await getSessao();

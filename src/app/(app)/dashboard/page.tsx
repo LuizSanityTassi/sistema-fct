@@ -28,6 +28,7 @@ import { EstadoVazio, Indicador, LinkPainel, Painel, type VariacaoIndicador } fr
 import { SetaLink } from "@/components/layout/seta-link";
 import { Status } from "@/components/layout/status";
 import { exigirAcesso } from "@/lib/auth/session";
+import { linkCaixa } from "@/lib/caixa/situacoes";
 import { PRIORIDADE_LABEL, STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
 import { linkChamados } from "@/lib/chamados/situacoes";
 import { carregarDashboard } from "@/lib/data/dashboard";
@@ -166,7 +167,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       contexto: `${pluralizar(quebrasAbertas, "quebra", "quebras")} · ${pctTexto((100 * quebrasAbertas) / quebrasTotal)} do total`,
       variacao: variacaoDe(cartaoCaixa),
       comparado: `novas em ${nomeMesAtual}: ${moedaInteira(cartaoCaixa.atual)}${cartaoCaixa.anterior === null ? " (sem base para comparar)" : ""}`,
-      href: cartaoCaixa.href,
+      href: pode("/financeiro/diferenca-caixa") ? linkCaixa("em_aberto") : cartaoCaixa.href,
     });
   const cartaoConc = cartao("conc-auto");
   if (cartaoConc)
@@ -191,7 +192,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       valor: totalVencidas || !prazosSemConferir ? totalVencidas.toLocaleString("pt-BR") : "—",
       tom: totalVencidas ? "perigo" : prazosSemConferir ? undefined : "sucesso",
       contexto: [totalVencidas ? vencidas.map((p) => `${p.quantidade} em ${p.area}`).join(" · ") : prazosSemConferir ? null : "Nenhum prazo estourado", prazosSemConferir ? "não deu para conferir todos os prazos" : null].filter(Boolean).join(" · "),
-      href: "/pendencias?nivel=critico",
+      href: "/pendencias?prazo=vencido",
     });
   const filiaisResumo = mostraFiliais
     ? {

@@ -2,6 +2,7 @@
 // os assuntos que se repetem. Tudo pela RLS (cada atendente vê os chamados que atende).
 import type { CategoriaChamado, PrioridadeChamado, StatusChamado } from "@/lib/chamados/rotulos";
 import { situacaoSla } from "@/lib/chamados/sla";
+import { periodoAbertura } from "@/lib/chamados/situacoes";
 import { rotuloTipo } from "@/lib/chamados/tipos";
 import { normalizarNome } from "@/lib/rh/lancamentos";
 import { createClient } from "@/lib/supabase/server";
@@ -31,7 +32,7 @@ const assunto = (t: Linha) => (t.subcategoria && !tipoGenerico(t) ? normalizarNo
 
 export async function carregarIndicadoresChamados(dias: number) {
   const supabase = await createClient();
-  const desde = new Date(Date.now() - dias * 86_400_000).toISOString();
+  const desde = periodoAbertura(String(dias)).de;
   const linhas: Linha[] = [];
   for (let de = 0; ; de += 1000) {
     const { data, error } = await supabase

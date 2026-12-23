@@ -6,7 +6,7 @@ import { EstadoVazio, Indicador, LinkPainel, Painel } from "@/components/layout/
 import { Ponto } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { exigirAcesso } from "@/lib/auth/session";
-import { apurar, bancoDeHoras, listarAjustes, listarEquipe, lerMes, rotuloMes } from "@/lib/data/ponto";
+import { apurar, bancoDeHoras, listarAjustes, listarEquipe, lerMes, meuFuncionario, paraDecidir, rotuloMes } from "@/lib/data/ponto";
 import { formatarData } from "@/lib/formatos";
 import { duracao, hojeLocal, limitesMes, saldoTexto, type ApuracaoDia } from "@/lib/ponto/calculo";
 import { situacaoAgora } from "@/lib/ponto/situacao";
@@ -44,13 +44,19 @@ export default async function PainelPontoPage({ searchParams }: PageProps<"/pont
     );
   }
 
-  const [aps, bancos, pendentes, { data: comPin }] = await Promise.all([
+  const [aps, bancos, pendentes, { data: comPin }, eu] = await Promise.all([
     de <= ate ? apurar(equipe, de, ate, { agora }) : Promise.resolve([]),
     bancoDeHoras(equipe, { agora }),
     listarAjustes({ status: "pendente", filial: filtros.filial }),
     supabase.rpc("ponto_tem_pin", { p_employees: equipe.map((f) => f.id) }),
+    meuFuncionario(),
   ]);
   const comPinSet = new Set(comPin ?? []);
+  const decide = sessao.papel !== "coordenador";
+  const ajustes = decide ? paraDecidir(pendentes, sessao.id, eu?.id) : pendentes;
+  // o destino abre com a mesma filial, departamento e nome ("todas" vai escrito: sem ele a tela do gerente volta para a filial dele)
+  const link = (rota: string, extra: Record<string, string> = {}) =>
+    `${rota}?${new URLSearchParams({ ...extra, filial: filtros.filial ?? "todas", ...(filtros.departamento ? { departamento: filtros.departamento } : {}), ...(filtros.q ? { q: filtros.q } : {}) })}`;
   const doDia = mesCorrente ? aps.map((a) => ({ a, dia: a.dias[a.dias.length - 1] })) : [];
   const agoraSit = doDia.map(({ a, dia }) => ({ func: a.func, dia, s: situacaoAgora(dia, agora) }));
   const conta = (c: string) => agoraSit.filter((x) => x.s.codigo === c).length;
@@ -138,12 +144,12 @@ export default async function PainelPontoPage({ searchParams }: PageProps<"/pont
 
       {mesCorrente && (
         <section className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label="Agora">
-          <Indicador rotulo="Trabalhando agora" icone={UserRoundCheck} valor={conta("trabalhando")} tomValor="sucesso" href={`/ponto/equipe?situacao=trabalhando${filtros.filial ? `&filial=${filtros.filial}` : ""}`} />
-          <Indicador rotulo="Em intervalo" icone={Coffee} valor={conta("intervalo")} tomValor="info" href={`/ponto/equipe?situacao=intervalo${filtros.filial ? `&filial=${filtros.filial}` : ""}`} />
-          <Indicador rotulo="Não marcaram" icone={AlarmClock} valor={conta("nao_marcou")} tomValor={conta("nao_marcou") ? "perigo" : undefined} href={`/ponto/equipe?situacao=nao_marcou${filtros.filial ? `&filial=${filtros.filial}` : ""}`} />
-          <Indicador rotulo="Ausentes (férias, atestado…)" icone={UserX} valor={conta("ausente")} tomValor="destaque" />
-          <Indicador rotulo="Ajustes para aprovar" icone={TimerReset} valor={pendentes.length} tomValor={pendentes.length ? "atencao" : undefined} href="/ponto/ajustes?aba=aprovar" />
-          <Indicador rotulo="Banco de horas da equipe" icone={Hourglass} valor={saldoTexto(bancoTotal)} tomValor={bancoTotal < 0 ? "perigo" : "sucesso"} href="/ponto/banco" />
+          <Indicador rotulo="Trabalhando agora" icone={UserRoundCheck} valor={conta("trabalhando")} tomValor="sucesso" href={link("/ponto/equipe", { situacao: "trabalhando" })} />
+          <Indicador rotulo="Em intervalo" icone={Coffee} valor={conta("intervalo")} tomValor="info" href={link("/ponto/equipe", { situacao: "intervalo" })} />
+          <Indicador rotulo="Não marcaram" icone={AlarmClock} valor={conta("nao_marcou")} tomValor={conta("nao_marcou") ? "perigo" : undefined} href={link("/ponto/equipe", { situacao: "nao_marcou" })} />
+          <Indicador rotulo="Ausentes (férias, atestado…)" icone={UserX} valor={conta("ausente")} tomValor="destaque" href={link("/ponto/equipe", { situacao: "ausente" })} />
+          <Indicador rotulo={decide ? "Ajustes para aprovar" : "Ajustes pendentes"} icone={TimerReset} valor={ajustes.length} tomValor={ajustes.length ? "atencao" : undefined} detalhe={decide ? undefined : "o gestor da filial decide"} href={decide ? `/ponto/ajustes?aba=aprovar${filtros.filial ? `&filial=${filtros.filial}` : ""}` : undefined} />
+          <Indicador rotulo="Banco de horas da equipe" icone={Hourglass} valor={saldoTexto(bancoTotal)} tomValor={bancoTotal < 0 ? "perigo" : "sucesso"} href={link("/ponto/banco")} />
         </section>
       )}
 
@@ -151,9 +157,9 @@ export default async function PainelPontoPage({ searchParams }: PageProps<"/pont
         <Indicador rotulo="Horas trabalhadas" icone={CalendarClock} valor={duracao(tot.trabalhado)} />
         <Indicador rotulo="Horas extras" valor={duracao(tot.extra)} detalhe={tot.extra100 ? `${duracao(tot.extra100)} a 100%` : "todas a 50%"} tomValor={tot.extra ? "info" : undefined} />
         <Indicador rotulo="Horas negativas" valor={duracao(tot.debito)} tomValor={tot.debito ? "atencao" : undefined} />
-        <Indicador rotulo="Faltas" valor={tot.faltas} tomValor={tot.faltas ? "perigo" : undefined} href={`/ponto/relatorios?relatorio=faltas&mes=${mes}${filtros.filial ? `&filial=${filtros.filial}` : ""}`} />
+        <Indicador rotulo="Faltas" valor={tot.faltas} tomValor={tot.faltas ? "perigo" : undefined} href={link("/ponto/relatorios", { relatorio: "faltas", mes })} />
         <Indicador rotulo="Atrasos" valor={tot.atrasos} tomValor={tot.atrasos ? "atencao" : undefined} />
-        <Indicador rotulo="Dias com inconsistência" icone={TriangleAlert} valor={tot.inconsistencias} detalhe={tot.incompletos ? `${tot.incompletos} com marcação faltando` : undefined} tomValor={tot.inconsistencias ? "alerta" : undefined} href={`/ponto/relatorios?relatorio=inconsistencias&mes=${mes}${filtros.filial ? `&filial=${filtros.filial}` : ""}`} />
+        <Indicador rotulo="Dias com inconsistência" icone={TriangleAlert} valor={tot.inconsistencias} detalhe={tot.incompletos ? `${tot.incompletos} com marcação faltando` : undefined} tomValor={tot.inconsistencias ? "alerta" : undefined} href={link("/ponto/relatorios", { relatorio: "inconsistencias", mes })} />
       </section>
 
       <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
@@ -169,14 +175,14 @@ export default async function PainelPontoPage({ searchParams }: PageProps<"/pont
             <ul className="max-h-96 overflow-y-auto border-t">
               {semJornada > 0 && (
                 <li className="border-b px-5 py-2 text-sm">
-                  <Link href="/ponto/equipe?situacao=sem_jornada" className="flex items-start gap-2 hover:underline">
+                  <Link href={link("/ponto/equipe", { situacao: "sem_jornada" })} className="flex items-start gap-2 hover:underline">
                     <Ponto tom="atencao" className="mt-1.5" /> {semJornada} funcionário(s) sem jornada definida: o ponto deles não gera saldo
                   </Link>
                 </li>
               )}
               {semPin > 0 && (
                 <li className="border-b px-5 py-2 text-sm">
-                  <Link href="/ponto/equipe" className="flex items-start gap-2 hover:underline">
+                  <Link href={link("/ponto/equipe", { situacao: "sem_pin" })} className="flex items-start gap-2 hover:underline">
                     <Ponto tom="neutro" className="mt-1.5" /> {semPin} funcionário(s) sem PIN para o relógio da filial
                   </Link>
                 </li>
@@ -198,7 +204,7 @@ export default async function PainelPontoPage({ searchParams }: PageProps<"/pont
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Painel titulo={variasFiliais ? "Horas extras por filial" : "Quem mais fez hora extra"} acao={<LinkPainel href={`/ponto/relatorios?relatorio=extras&mes=${mes}`}>Relatório</LinkPainel>}>
+        <Painel titulo={variasFiliais ? "Horas extras por filial" : "Quem mais fez hora extra"} acao={<LinkPainel href={link("/ponto/relatorios", { relatorio: "extras", mes })}>Relatório</LinkPainel>}>
           {rankingExtras.every((r) => !r.valor) ? (
             <p className="border-t px-5 py-4 text-sm text-muted-foreground">Nenhuma hora extra no mês.</p>
           ) : (
@@ -223,7 +229,7 @@ export default async function PainelPontoPage({ searchParams }: PageProps<"/pont
             </ul>
           )}
         </Painel>
-        <Painel titulo="Faltas e atrasos" acao={<LinkPainel href={`/ponto/relatorios?relatorio=faltas&mes=${mes}`}>Relatório</LinkPainel>}>
+        <Painel titulo="Faltas e atrasos" acao={<LinkPainel href={link("/ponto/relatorios", { relatorio: "faltas", mes })}>Relatório</LinkPainel>}>
           {rankingFaltas.length === 0 ? (
             <p className="border-t px-5 py-4 text-sm text-muted-foreground">Nenhuma falta ou atraso no mês.</p>
           ) : (

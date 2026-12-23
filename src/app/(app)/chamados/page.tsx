@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import { CATEGORIA_CHAMADO_LABEL, PRIORIDADE_LABEL, STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
+import { rotuloAbertura } from "@/lib/chamados/situacoes";
 import { TIPOS_CHAMADO } from "@/lib/chamados/tipos";
 import { COR_SLA, situacaoSla } from "@/lib/chamados/sla";
 import { podeAcessar } from "@/lib/nav";
@@ -38,12 +39,14 @@ export default async function ChamadosPage({ searchParams }: PageProps<"/chamado
     sla: filtros.sla,
     responsavel: filtros.responsavel,
     dias: filtros.dias ? String(filtros.dias) : undefined,
+    abertura: filtros.abertura,
   };
   // recortes que vêm dos cartões e não têm campo próprio no formulário: aparecem escritos e seguem ao filtrar de novo
   const recortes = [
     filtros.sla ? "SLA estourado" : null,
     filtros.responsavel ? "sem responsável" : null,
     filtros.dias ? `resolvidos nos últimos ${filtros.dias} dias` : null,
+    filtros.abertura ? rotuloAbertura(filtros.abertura) : null,
   ].filter(Boolean);
   const temFiltro = Boolean(filtros.q || filtros.categoria.length || filtros.tipo.length || filtros.prioridade || filtros.filial.length || recortes.length || filtros.status !== "abertos" || filtros.visao !== "todos");
 
@@ -95,6 +98,7 @@ export default async function ChamadosPage({ searchParams }: PageProps<"/chamado
         {filtros.sla && <input type="hidden" name="sla" value={filtros.sla} />}
         {filtros.responsavel && <input type="hidden" name="responsavel" value={filtros.responsavel} />}
         {filtros.dias && <input type="hidden" name="dias" value={filtros.dias} />}
+        {filtros.abertura && <input type="hidden" name="abertura" value={filtros.abertura} />}
         <div className="relative sm:col-span-2">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input name="q" defaultValue={filtros.q ?? ""} placeholder="Número ou título" className="pl-8" aria-label="Buscar chamado" />

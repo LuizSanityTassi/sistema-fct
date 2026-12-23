@@ -23,6 +23,8 @@ type FiltrosLink = {
   ordem?: "vencimento" | "valor" | "filial" | "antigas";
   /** Vencimento: sem ele o endereço diz "qualquer data". */
   vencimento?: { de: string; ate: string };
+  /** Só as que a conciliação encontrou deste dia em diante (aaaa-mm-dd). */
+  desde?: string;
 };
 
 /** Marca o endereço que veio de um número ou atalho: as datas dele não trocam as que a pessoa deixou guardadas. */
@@ -34,7 +36,7 @@ export const PARAMETRO_ATALHO = "atalho";
  */
 export function linkPendencias(f: FiltrosLink = {}) {
   const q = new URLSearchParams();
-  for (const [nome, valor] of Object.entries({ status: f.status, prioridade: f.prioridade, filial: f.filial, responsavel: f.responsavel, q: f.q, ordem: f.ordem })) {
+  for (const [nome, valor] of Object.entries({ status: f.status, prioridade: f.prioridade, filial: f.filial, responsavel: f.responsavel, q: f.q, ordem: f.ordem, desde: f.desde })) {
     if (valor !== undefined && valor !== "") q.set(nome, String(valor));
   }
   q.set("venc_de", f.vencimento?.de ?? "");

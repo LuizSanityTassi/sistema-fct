@@ -9,6 +9,7 @@ export const QUEBRA_EM_ABERTO = ["pendente", "justificada"];
 export const FILTROS_SITUACAO = [
   { valor: "", rotulo: "Todas as situações" },
   { valor: "quebras", rotulo: "Todas as quebras (acima de R$ 2,00)" },
+  { valor: "em_aberto", rotulo: "Em aberto (sem decisão)" },
   { valor: "pendente", rotulo: "Aguardando justificativa" },
   { valor: "parada", rotulo: `Sem justificativa há mais de ${DIAS_PARADA} dias` },
   { valor: "justificada", rotulo: "Justificadas (aguardando decisão)" },
@@ -35,6 +36,8 @@ export function filtrarCaixa<Q extends Consulta<Q>>(consulta: Q, situacao: strin
   switch (situacao) {
     case "quebras":
       return quebra();
+    case "em_aberto":
+      return quebra().in("andamento", QUEBRA_EM_ABERTO);
     case "pendente":
     case "justificada":
     case "mantida":
@@ -59,5 +62,5 @@ export const daGestao = <Q extends { eq: (c: string, v: string) => Q; or: (f: st
   sessao.papel === "gerente" ? q.or(`gestor_id.eq.${sessao.id},gestor_id.is.null`) : q.eq("gestor_id", sessao.id);
 
 /** Endereço da lista na situação, desde o início da operação (é o período que os avisos contam). */
-export const linkCaixa = (situacao: FiltroCaixa, periodo: { de?: string; ate?: string } = {}) =>
-  `/financeiro/diferenca-caixa?${new URLSearchParams({ de: periodo.de ?? INICIO_OPERACAO, ate: periodo.ate ?? hojeBrasil(), ...(situacao ? { situacao } : {}) })}`;
+export const linkCaixa = (situacao: FiltroCaixa, periodo: { de?: string; ate?: string; filial?: string } = {}) =>
+  `/financeiro/diferenca-caixa?${new URLSearchParams({ de: periodo.de ?? INICIO_OPERACAO, ate: periodo.ate ?? hojeBrasil(), ...(periodo.filial ? { filial: periodo.filial } : {}), ...(situacao ? { situacao } : {}) })}`;
