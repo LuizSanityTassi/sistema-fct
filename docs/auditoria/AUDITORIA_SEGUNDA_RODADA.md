@@ -323,6 +323,8 @@ Sem migração: só o código. Para desfazer, reverter o PR; nenhum dado é alte
 
 Reversão: voltar à publicação anterior na Vercel. O banco não muda.
 
+**Feito em 23/12/2026.** PR 41 na main às 18h29. O log mostra "Bad uncompressed size" em Compras → Importar: é um aviso do leitor de planilhas, já existia e não impede a importação (conferido no banco).
+
 ## Resultado dos testes
 
 Parte 1, em 23/12/2026, com dados inventados:
