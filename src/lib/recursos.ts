@@ -34,7 +34,7 @@ export const RECURSOS = {
     area: "Financeiro",
     nome: "Retiradas de caixa: com um banco escolhido, só os depósitos",
     ligado: "Com um banco escolhido, a tela mostra os depósitos daquele banco, sem a diferença, e não aceita conferência. Para conferir a loja, é preciso escolher “Todos”.",
-    desligado: "Com um banco escolhido, a diferença compara todas as retiradas da loja com os depósitos só daquele banco, e a conferência grava esse valor. A tela avisa.",
+    desligado: "Com um banco escolhido, a tela mostra os depósitos daquele banco e a diferença da loja com todos os bancos. A conferência continua gravando a diferença só daquele banco, e a tela avisa antes de salvar.",
     antes: "Confirmar com o financeiro se alguém confere as lojas com um banco escolhido.",
   },
   dre_digitado_vale_sobre_trier: {

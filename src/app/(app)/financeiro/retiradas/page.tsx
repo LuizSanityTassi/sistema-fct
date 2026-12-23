@@ -11,8 +11,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { exigirAcesso } from "@/lib/auth/session";
 import { dados } from "@/lib/data/consulta";
 import { recursoLigado } from "@/lib/data/recursos";
-import { caixasColetados, detalheRetiradas, lerFiltrosRetiradas, paramsRetiradas, resumoRetiradas, type SituacaoConferencia } from "@/lib/data/retiradas";
-import { formatarData, formatarDataHora, formatarMoeda } from "@/lib/formatos";
+import { caixasColetados, detalheRetiradas, lerFiltrosRetiradas, paramsRetiradas, resumoRetiradas, type Parcela, type Prazos, type SituacaoConferencia } from "@/lib/data/retiradas";
+import { formatarData, formatarDataHora, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
 import type { Tom } from "@/lib/tons";
 import { salvarConferenciaRetirada } from "./actions";
@@ -46,6 +46,7 @@ export default async function RetiradasPage({ searchParams }: PageProps<"/financ
   const filial = f.filial ? porId.get(f.filial) : undefined;
   const podeConferir = sessao.papel === "admin" || sessao.papel === "financeiro";
   const soDepositos = !!f.conta && bancoSoDepositos;
+  const banco = f.conta ? (contas.find((c) => c.id === f.conta)?.apelido ?? "banco escolhido") : null;
   const faltaColetar = !coletados.ate || coletados.ate < f.retAte || !coletados.de || coletados.de > f.retDe;
 
   return (
@@ -122,15 +123,15 @@ export default async function RetiradasPage({ searchParams }: PageProps<"/financ
       )}
 
       {f.conta && (
-        <Aviso tom="atencao" className="mb-4" titulo={soDepositos ? "Com um banco escolhido aparecem só os depósitos" : "Com um banco escolhido, a diferença não quer dizer dinheiro faltando"}>
-          O Trier não diz para qual banco foi cada retirada{soDepositos ? "." : ": entram todas, contra os depósitos só deste banco."} Para {soDepositos ? "ver a diferença e conferir" : "conferir"} a loja, escolha “Todos” em Banco do depósito.
+        <Aviso tom="atencao" className="mb-4" titulo={soDepositos ? "Com um banco escolhido aparecem só os depósitos" : `O banco escolhido vale só para os depósitos${banco ? ` (${banco})` : ""}`}>
+          O Trier não diz para qual banco foi cada retirada{soDepositos ? "." : ": as retiradas e a diferença são da loja inteira, com os depósitos de todos os bancos."} Para {soDepositos ? "ver a diferença e conferir" : "conferir"} a loja, escolha “Todos” em Banco do depósito.
         </Aviso>
       )}
 
       {filial && f.filial ? (
-        <DetalheFilial filtros={f} params={params} podeConferir={podeConferir} soDepositos={soDepositos} />
+        <DetalheFilial filtros={f} params={params} podeConferir={podeConferir} soDepositos={soDepositos} banco={banco} />
       ) : (
-        <ResumoFiliais filtros={f} params={params} porId={porId} soDepositos={soDepositos} />
+        <ResumoFiliais filtros={f} params={params} porId={porId} soDepositos={soDepositos} banco={banco} />
       )}
     </>
   );
@@ -141,27 +142,35 @@ async function ResumoFiliais({
   params,
   porId,
   soDepositos,
+  banco,
 }: {
   filtros: ReturnType<typeof lerFiltrosRetiradas>;
   params: Record<string, string | undefined>;
   porId: Map<string, { codigo: string; nome: string }>;
   soDepositos: boolean;
+  /** Nome do banco escolhido no filtro; null = todos. */
+  banco: string | null;
 }) {
   const r = await resumoRetiradas(filtros);
   const linhas = r.linhas
     .filter((l) => !soDepositos || l.depositos > 0)
     .map((l) => ({ ...l, loja: porId.get(l.branchId) }))
-    .sort((a, b) => Math.abs(b.diferenca) - Math.abs(a.diferenca) || (a.loja?.codigo ?? "").localeCompare(b.loja?.codigo ?? ""));
-  const comDiferenca = linhas.filter((l) => Math.abs(l.diferenca) >= 0.005).length;
+    .sort((a, b) => Math.abs(b.diferencaLoja) - Math.abs(a.diferencaLoja) || (a.loja?.codigo ?? "").localeCompare(b.loja?.codigo ?? ""));
+  const comDiferenca = linhas.filter((l) => Math.abs(l.diferencaLoja) >= 0.005).length;
 
   return (
     <>
       <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
         {!soDepositos && <Cartao rotulo="Total de retirada" valor={formatarMoeda(r.totalRetirada)} nota={`${formatarData(filtros.retDe)} a ${formatarData(filtros.retAte)}`} />}
-        <Cartao rotulo="Total declarado" valor={formatarMoeda(r.totalDeclarado)} nota={`depósitos de ${formatarData(filtros.depDe)} a ${formatarData(filtros.depAte)}`} />
-        {!soDepositos && <Cartao rotulo="Diferença" valor={formatarMoeda(r.diferenca)} tom={tomDiferenca(r.diferenca)} nota="retirada − declarado" />}
+        <Cartao
+          rotulo={banco ? `Declarado · ${banco}` : "Total declarado"}
+          valor={formatarMoeda(r.totalDeclarado)}
+          nota={`depósitos de ${formatarData(filtros.depDe)} a ${formatarData(filtros.depAte)}${banco && !soDepositos ? ` · todos os bancos: ${formatarMoeda(r.declaradoTodos)}` : ""}`}
+        />
+        {!soDepositos && <Cartao rotulo={banco ? "Diferença · todos os bancos" : "Diferença"} valor={formatarMoeda(r.diferencaLoja)} tom={tomDiferenca(r.diferencaLoja)} nota={banco ? "retirada − declarado em todos os bancos" : "retirada − declarado"} />}
         {!soDepositos && <Cartao rotulo="Filiais com diferença" valor={String(comDiferenca)} nota={`de ${linhas.length} na lista`} />}
       </div>
+      {!soDepositos && <PrazosDaDiferenca prazos={r.prazos} depAte={filtros.depAte} />}
       <section className="rounded-xl border bg-card">
         {linhas.length === 0 ? (
           <EstadoVazio icone={ArrowLeftRight} titulo="Nenhuma retirada nem depósito nesse período" descricao="Mude as datas. As retiradas do Trier entram sozinhas toda manhã." />
@@ -171,7 +180,8 @@ async function ResumoFiliais({
               <TableRow>
                 <TableHead>Filial</TableHead>
                 {!soDepositos && <TableHead className="text-right">Retirada</TableHead>}
-                <TableHead className="text-right">Declarado</TableHead>
+                <TableHead className="text-right">{banco ? `Declarado · ${banco}` : "Declarado"}</TableHead>
+                {banco && !soDepositos && <TableHead className="text-right">Todos os bancos</TableHead>}
                 {!soDepositos && <TableHead className="text-right">Diferença</TableHead>}
                 {!soDepositos && <TableHead>Conferência</TableHead>}
               </TableRow>
@@ -194,7 +204,8 @@ async function ResumoFiliais({
                     {formatarMoeda(l.declarado)}
                     <span className="block text-[11px] text-muted-foreground">{l.depositos === 1 ? "1 depósito" : `${l.depositos} depósitos`}</span>
                   </TableCell>
-                  {!soDepositos && <TableCell className={`text-right font-medium tabular-nums ${tomDiferenca(l.diferenca)}`}>{formatarMoeda(l.diferenca)}</TableCell>}
+                  {banco && !soDepositos && <TableCell className="text-right tabular-nums">{formatarMoeda(l.declaradoTodos)}</TableCell>}
+                  {!soDepositos && <TableCell className={`text-right font-medium tabular-nums ${tomDiferenca(l.diferencaLoja)}`}>{formatarMoeda(l.diferencaLoja)}</TableCell>}
                   {!soDepositos && (
                     <TableCell>
                       <Status tom={SITUACAO[l.situacao].tom}>{SITUACAO[l.situacao].rotulo}</Status>
@@ -215,11 +226,13 @@ async function DetalheFilial({
   params,
   podeConferir,
   soDepositos,
+  banco,
 }: {
   filtros: ReturnType<typeof lerFiltrosRetiradas> & { filial?: string };
   params: Record<string, string | undefined>;
   podeConferir: boolean;
   soDepositos: boolean;
+  banco: string | null;
 }) {
   const d = await detalheRetiradas(filtros, filtros.filial!);
   return (
@@ -240,9 +253,15 @@ async function DetalheFilial({
           <div className="grid gap-4 px-5 pb-5">
             <div className="grid grid-cols-3 gap-3">
               <Cartao rotulo="Total de retirada" valor={formatarMoeda(d.totalRetirada)} />
-              <Cartao rotulo="Total declarado" valor={formatarMoeda(d.totalDeclarado)} />
-              <Cartao rotulo="Diferença" valor={formatarMoeda(d.diferenca)} tom={tomDiferenca(d.diferenca)} />
+              <Cartao rotulo="Total declarado" valor={formatarMoeda(d.declaradoTodos)} nota={banco ? "todos os bancos" : undefined} />
+              <Cartao rotulo="Diferença" valor={formatarMoeda(d.diferencaLoja)} tom={tomDiferenca(d.diferencaLoja)} />
             </div>
+            <PrazosDaDiferenca prazos={d.prazos} depAte={filtros.depAte} />
+            {banco && podeConferir && (
+              <Aviso tom="info" titulo={`Salvar aqui registra só os depósitos de ${banco}`}>
+                Fica gravado: retirada {formatarMoeda(d.totalRetirada)}, declarado {formatarMoeda(d.totalDeclarado)}, diferença {formatarMoeda(d.diferenca)}. Para registrar a diferença da loja, escolha “Todos” em Banco do depósito.
+              </Aviso>
+            )}
             {d.situacao === "mudou" && d.ultima && (
               <Aviso tom="atencao" titulo="Os valores mudaram depois da conferência">
                 Na hora de conferir, a retirada era {formatarMoeda(Number(d.ultima.total_retirada))} e o declarado, {formatarMoeda(Number(d.ultima.total_declarado))}. Confira de novo e marque “Conferido”.
@@ -283,6 +302,28 @@ async function DetalheFilial({
         )}
       </Painel>
     </div>
+  );
+}
+
+/** O que pode explicar a diferença sem ser dinheiro faltando: depósito em outra data, fim de semana, feriado, extrato por conferir. */
+function PrazosDaDiferenca({ prazos: p, depAte }: { prazos: Prazos; depAte: string }) {
+  const n = (x: Parcela) => `${formatarMoeda(x.valor)} (${pluralizar(x.quantidade, "depósito", "depósitos")})`;
+  const itens = [
+    p.depositoSoEm && `As últimas retiradas só podem ser depositadas em ${formatarData(p.depositoSoEm)}, o próximo dia útil. A busca de depósitos vai até ${formatarData(depAte)}.`,
+    p.depositadoFora.quantidade > 0 && `Retiradas deste período depositadas fora das datas pesquisadas: ${n(p.depositadoFora)}.`,
+    p.deOutrosDias.quantidade > 0 && `Depósitos deste período que são de retiradas de outros dias: ${n(p.deOutrosDias)}.`,
+    p.aConferir.quantidade > 0 && `Depósitos declarados que ainda não foram conferidos no extrato: ${n(p.aConferir)}.`,
+  ].filter((x): x is string => !!x);
+  if (!itens.length) return null;
+  return (
+    <section aria-label="O que pode explicar a diferença" className="mb-4 rounded-xl border bg-card px-4 py-3 text-sm">
+      <h2 className="font-semibold">Antes de tratar a diferença como falta</h2>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
+        {itens.map((t) => (
+          <li key={t}>{t}</li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
