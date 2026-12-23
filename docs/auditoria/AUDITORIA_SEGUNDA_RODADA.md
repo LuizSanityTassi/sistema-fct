@@ -2,7 +2,7 @@
 
 Quem retomar em outra sessão começa por aqui. O repositório é público: nada de fornecedor, CNPJ, valor ou nome de pessoa neste arquivo.
 
-**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). A parte 2 está pronta e testada na branch `fix/auditoria2-etapa2`, com as migrações 0376 e 0377, à espera do ok para publicar. Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado.
+**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). Parte 2 no ar desde as 12h22 (PR 36, migrações 0376 e 0377 aplicadas; os valores da DRE conferidos iguais antes e depois). A parte 3 segue na branch `fix/auditoria2-etapa3`. Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado.
 
 ## Atividades
 
