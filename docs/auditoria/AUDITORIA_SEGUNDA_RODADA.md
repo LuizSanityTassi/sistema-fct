@@ -2,7 +2,7 @@
 
 Quem retomar em outra sessão começa por aqui. O repositório é público: nada de fornecedor, CNPJ, valor ou nome de pessoa neste arquivo.
 
-**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). Parte 2 no ar desde as 12h22 (PR 36, migrações 0376 e 0377 aplicadas; os valores da DRE conferidos iguais antes e depois). Parte 3 no ar desde as 12h59 (PR 37, migração 0378 aplicada; as 234 contas veem as mesmas quebras de antes, conferido uma a uma). Parte 4 no ar desde as 13h55 (PR 38, migração 0379 aplicada; as 240 contas leem o mesmo de antes, conferido uma a uma). Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado.
+**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). Parte 2 no ar desde as 12h22 (PR 36, migrações 0376 e 0377 aplicadas; os valores da DRE conferidos iguais antes e depois). Parte 3 no ar desde as 12h59 (PR 37, migração 0378 aplicada; as 234 contas veem as mesmas quebras de antes, conferido uma a uma). Parte 4 no ar desde as 13h55 (PR 38, migração 0379 aplicada; as 240 contas leem o mesmo de antes, conferido uma a uma). Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado. Parte 5 no ar desde as 17h25 (PR 39, migrações 0382 e 0383 aplicadas).
 
 ## Atividades
 
@@ -166,7 +166,7 @@ Em produção (só leitura), contando a tabela inteira:
 | Colaboradores das escalas, gerente | 501 ms | 1 ms |
 | Programação de folgas, gerente | 276 ms | 240 ms |
 
-- **Resto da programação de folgas:** a função refazia as perguntas para cada funcionário. A migração 0382 corrige (3 ms, mesma resposta) e vai na próxima publicação.
+- **Resto da programação de folgas:** a função refazia as perguntas para cada funcionário. A migração 0382 corrigiu, com a mesma resposta; no ar em 23/12/2026.
 - **Não mudaram:** `fin_resumo_unidades`, `dashboard_filiais`, `vendas_serie`, `vendas_filiais` e `fin_dre`. Medidas em produção, hoje respondem entre 12 e 240 ms; a média alta era de antes.
 - **Arquivos:** migração 0379. **Testes:** `ponto-mais-rapido` (banco).
 
@@ -264,6 +264,8 @@ Em produção (só leitura), contando a tabela inteira:
 
 **Voltar atrás:** reverter o PR. As duas migrações podem ficar: sem filial em teste, respondem como antes.
 
+**Feito em 23/12/2026.** Nas 240 contas, a lista de funcionários visíveis no ponto ficou idêntica antes e depois da 0382, e a leitura de todas caiu de 33,2 s para 0,5 s. O estado dos recursos não mudou: o do leitor de digital segue ligado para todas as filiais e os outros, desligados.
+
 ## Resultado dos testes
 
 Parte 1, em 23/12/2026, com dados inventados:
@@ -323,6 +325,5 @@ Parte 5, em 23/12/2026, com dados inventados:
 
 ## Próximos passos, em ordem
 
-1. Publicar a parte 5, com as migrações 0382 e 0383.
-2. Filial 360° e visual das demais telas (12 e 13).
-3. Integridade e regressão completa (14 e 15).
+1. Filial 360° e visual das demais telas (12 e 13).
+2. Integridade e regressão completa (14 e 15).
