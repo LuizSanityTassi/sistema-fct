@@ -2,7 +2,7 @@
 
 Quem retomar em outra sessão começa por aqui. O repositório é público: nada de fornecedor, CNPJ, valor ou nome de pessoa neste arquivo.
 
-**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). Parte 2 no ar desde as 12h22 (PR 36, migrações 0376 e 0377 aplicadas; os valores da DRE conferidos iguais antes e depois). Parte 3 no ar desde as 12h59 (PR 37, migração 0378 aplicada; as 234 contas veem as mesmas quebras de antes, conferido uma a uma). Parte 4 pronta e testada na branch `fix/auditoria2-etapa4`, ainda não publicada (migração 0379). Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado.
+**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). Parte 2 no ar desde as 12h22 (PR 36, migrações 0376 e 0377 aplicadas; os valores da DRE conferidos iguais antes e depois). Parte 3 no ar desde as 12h59 (PR 37, migração 0378 aplicada; as 234 contas veem as mesmas quebras de antes, conferido uma a uma). Parte 4 no ar desde as 13h55 (PR 38, migração 0379 aplicada; as 240 contas leem o mesmo de antes, conferido uma a uma). Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado.
 
 ## Atividades
 
@@ -156,6 +156,16 @@ O tempo das telas no navegador só dá para comparar depois de publicar.
 | Coordenador | 2.656 ms | 27 ms |
 | Gerente | 9.464 ms | 34 ms |
 
+Em produção (só leitura), contando a tabela inteira:
+
+| Medida | Antes | Depois |
+|---|---|---|
+| Marcações, gerente | 2.699 ms | 2 ms |
+| Marcações, coordenador | 1.198 ms | 2 ms |
+| Colaboradores das escalas, gerente | 501 ms | 1 ms |
+| Programação de folgas, gerente | 276 ms | 240 ms |
+
+- **Resto da programação de folgas:** a função refazia as perguntas para cada funcionário. A migração 0380 corrige (3 ms, mesma resposta) e vai na próxima publicação.
 - **Não mudaram:** `fin_resumo_unidades`, `dashboard_filiais`, `vendas_serie`, `vendas_filiais` e `fin_dre`. Medidas em produção, hoje respondem entre 12 e 240 ms; a média alta era de antes.
 - **Arquivos:** migração 0379. **Testes:** `ponto-mais-rapido` (banco).
 
@@ -273,6 +283,6 @@ Parte 4, em 23/12/2026, com dados inventados:
 
 ## Próximos passos, em ordem
 
-1. Publicar a parte 4 e medir de novo no ar.
+1. Publicar a migração 0380 junto com a parte 5.
 2. Recursos, página inicial, filial 360° e visual (10 a 13).
 3. Integridade e regressão completa (14 e 15).
