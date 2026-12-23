@@ -296,6 +296,8 @@ Em produção (só leitura), contando a tabela inteira:
 
 Sem migração: só o código. Para desfazer, reverter o PR; nenhum dado é alterado.
 
+**Feito em 23/12/2026.** PR 40 na main às 17h51.
+
 ## Resultado dos testes
 
 Parte 1, em 23/12/2026, com dados inventados:
