@@ -2,11 +2,17 @@
 
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
-import { CAMPOS_CONTRATACAO, DOCUMENTOS_CONTRATACAO } from "@/lib/rh/contratacao";
+import { Campo } from "@/components/form/campo";
+import { CampoArquivo } from "@/components/form/campo-arquivo";
+import { Formulario } from "@/components/form/formulario";
+import { reduzirFoto } from "@/lib/caixa/foto";
+import { ARQUIVO_CONTRATACAO, CAMPOS_CONTRATACAO, DOCUMENTOS_CONTRATACAO } from "@/lib/rh/contratacao";
 import type { EstadoEnvio } from "./actions";
 
 type Props = {
   action: (estado: EstadoEnvio, fd: FormData) => Promise<EstadoEnvio>;
+  /** Token do link: é o que deixa a pessoa, sem login, mandar os arquivos. */
+  token: string;
   nomePrevisto: string | null;
 };
 
@@ -23,7 +29,7 @@ function Enviar() {
   );
 }
 
-export function FormularioContratacao({ action, nomePrevisto }: Props) {
+export function FormularioContratacao({ action, token, nomePrevisto }: Props) {
   const [estado, formAction] = useActionState(action, {});
 
   if (estado.enviado) {
@@ -38,7 +44,7 @@ export function FormularioContratacao({ action, nomePrevisto }: Props) {
   }
 
   return (
-    <form action={formAction} className="space-y-6 rounded-lg border bg-white p-5" noValidate>
+    <Formulario estado={estado} action={formAction} className="space-y-6 rounded-lg border bg-white p-5" noValidate>
       <div>
         <h1 className="text-xl font-semibold">Formulário de admissão</h1>
         <p className="mt-1 text-sm text-neutral-600">
@@ -83,20 +89,9 @@ export function FormularioContratacao({ action, nomePrevisto }: Props) {
       <section className="space-y-3">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">Documentos (foto ou PDF)</h2>
         {DOCUMENTOS_CONTRATACAO.map((d) => (
-          <label key={d.tipo} className="block text-sm">
-            <span className="font-medium">
-              {d.rotulo}
-              {d.obrigatorio ? " *" : ""}
-            </span>
-            <input
-              name={`doc_${d.tipo}`}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,application/pdf"
-              capture={d.tipo === "foto" ? "user" : "environment"}
-              className="mt-1 block w-full text-sm"
-            />
-            {estado.erros?.[`doc_${d.tipo}`] && <span className="text-xs text-red-700">{estado.erros[`doc_${d.tipo}`]}</span>}
-          </label>
+          <Campo key={d.tipo} id={`doc_${d.tipo}`} label={d.rotulo} obrigatorio={d.obrigatorio} erro={estado.erros?.[`doc_${d.tipo}`]}>
+            <CampoArquivo id={`doc_${d.tipo}`} name={`doc_${d.tipo}`} regra={ARQUIVO_CONTRATACAO} convite={token} preparar={reduzirFoto} />
+          </Campo>
         ))}
       </section>
 
@@ -105,6 +100,6 @@ export function FormularioContratacao({ action, nomePrevisto }: Props) {
       </p>
 
       <Enviar />
-    </form>
+    </Formulario>
   );
 }

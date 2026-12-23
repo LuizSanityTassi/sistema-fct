@@ -1,41 +1,25 @@
 // Central de pendências (servidor): o que precisa de ação agora, reunido de todos os módulos.
 // Cada contagem passa pela RLS do banco (cada papel só conta o que pode ver) e cada item só aparece para quem pode
 // abrir a tela de destino (mesma regra do menu). O link já leva para a tela filtrada.
+//
+// Verificação que falha não vira zero: fica anotada (area + o que não deu para ver) e o módulo não aparece "em dia".
 import type { Sessao } from "@/lib/auth/session";
-import { INICIO_OPERACAO, vencimentoMinimoPendencias } from "@/lib/operacao";
 import { categoriasQueAtende } from "@/lib/chamados/rotulos";
-import { filtroSlaEstourado } from "@/lib/chamados/sla";
+import { filtrarSituacao, linkChamados, type Situacao } from "@/lib/chamados/situacoes";
+import { resumoAso } from "@/lib/data/aso";
+import { contar, dados, FUNCAO_NAO_EXISTE, mensagemDoErro } from "@/lib/data/consulta";
 import { CHAVE_LEMBRETE_DRE, lerLembreteDre, mesesAtrasadosDre } from "@/lib/financeiro/dre-lembrete";
 import { podeAcessar } from "@/lib/nav";
-import { competenciaAtual, rotuloCompetencia } from "@/lib/rh/competencia";
+import { INICIO_OPERACAO, vencimentoMinimoPendencias } from "@/lib/operacao";
+import { montarCentral, type AreaPendencia, type CentralPendencias, type Falha, type Pendencia } from "@/lib/pendencias/central";
+import { linkAso } from "@/lib/rh/aso";
+import { competenciaAtual, rotuloCompetencia, somarMeses } from "@/lib/rh/competencia";
 import { createClient } from "@/lib/supabase/server";
+import { diasAtras, hojeBrasil, limitesDoMes, somarDias } from "@/lib/validacao/datas";
 
-export type Severidade = "critico" | "alto" | "atencao" | "info";
-export type AreaPendencia = "Caixa" | "DDA x Trier" | "DRE" | "Folha" | "RH" | "Ponto" | "Chamados" | "Denúncias" | "Acessos" | "Coordenação" | "Alvarás" | "Fluxo de caixa";
-
-export type Pendencia = {
-  id: string;
-  severidade: Severidade;
-  area: AreaPendencia;
-  titulo: string;
-  detalhe?: string;
-  quantidade: number;
-  href: string;
-  /** Depende de uma ação da própria pessoa (é dela, não só do setor). */
-  minha?: boolean;
-  /** Tem data: já passou do prazo ou está para vencer (separa o "Vencendo" na central de prioridades). */
-  prazo?: "vencido" | "vencendo";
-  /** De quantos em aberto a quantidade faz parte, quando isso diz alguma coisa. */
-  total?: number;
-};
-
-export const ORDEM_SEVERIDADE: Severidade[] = ["critico", "alto", "atencao", "info"];
-
-const DIA = 86_400_000;
-const isoBrasil = (ms: number) => new Date(ms - 3 * 3_600_000).toISOString().slice(0, 10);
 const plural = (n: number, um: string, varios: string) => (n === 1 ? um : varios);
 
-/** Módulos que a central acompanha para esta pessoa (os que não têm pendência estão "em dia"). */
+/** Módulos que a central acompanha para esta pessoa. */
 export function modulosMonitorados(sessao: Sessao): { area: AreaPendencia; href: string }[] {
   const pode = (rota: string) => podeAcessar(sessao.papel, rota, sessao.telasExtras, sessao.bloqueios);
   const financeiro = sessao.papel === "admin" || sessao.papel === "financeiro";
@@ -55,28 +39,57 @@ export function modulosMonitorados(sessao: Sessao): { area: AreaPendencia; href:
   return modulos.filter((m) => m.ve).map(({ area, href }) => ({ area, href }));
 }
 
-export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
+type Erro = { message: string };
+
+/** Filiais com marcação no mês e sem o ponto fechado. Antes da migração 0241 só dá para saber se falta alguma: `codigos` vem null. */
+async function pontoAFechar(supabase: Awaited<ReturnType<typeof createClient>>, mes: string): Promise<{ falta: boolean; codigos: string[] | null }> {
+  const { data, error } = await supabase.rpc("ponto_filiais_a_fechar", { p_competencia: `${mes}-01` });
+  if (!error) return { falta: data.length > 0, codigos: data.map((f) => f.codigo) };
+  if (error.code !== FUNCAO_NAO_EXISTE) throw error;
+  const { inicio, fim } = limitesDoMes(mes);
+  const fechadas = (await dados(supabase.from("ponto_fechamentos").select("branch_id").eq("competencia", `${mes}-01`).eq("status", "fechado"))).map((f) => f.branch_id);
+  // basta uma: contar o mês inteiro passa pela regra de acesso linha a linha e demora
+  const marcacao = supabase.from("ponto_marcacoes").select("id").eq("anulada", false).gte("momento", inicio).lt("momento", fim).limit(1);
+  return { falta: (await dados(fechadas.length ? marcacao.not("branch_id", "in", `(${fechadas.join(",")})`) : marcacao)).length > 0, codigos: null };
+}
+
+export async function carregarPendencias(sessao: Sessao): Promise<CentralPendencias> {
   const supabase = await createClient();
   const agora = Date.now();
-  const hoje = isoBrasil(agora);
-  const ontem = isoBrasil(agora - DIA);
-  const em3dias = isoBrasil(agora + 3 * DIA);
-  const ha5dias = new Date(agora - 5 * DIA).toISOString();
-  const ha7dias = isoBrasil(agora - 7 * DIA);
-  const ha120dias = isoBrasil(agora - 120 * DIA);
-  const em30dias = isoBrasil(agora + 30 * DIA);
+  const hoje = hojeBrasil(agora);
+  const ontem = diasAtras(1, agora);
+  const em3dias = somarDias(hoje, 3);
+  const haDias = (n: number) => new Date(agora - n * 86_400_000).toISOString();
+  const ha120dias = diasAtras(120, agora);
   const comp = competenciaAtual();
-  const compAnterior = (() => {
-    const [a, m] = comp.split("-").map(Number);
-    return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
-  })();
+  const compAnterior = somarMeses(comp, -1);
   const pode = (rota: string) => podeAcessar(sessao.papel, rota, sessao.telasExtras, sessao.bloqueios);
   const financeiro = sessao.papel === "admin" || sessao.papel === "financeiro";
+
   const out: Pendencia[] = [];
-  const contar = async (q: PromiseLike<{ count: number | null; error: unknown }>) => {
-    const r = await q;
-    return r.error ? 0 : (r.count ?? 0);
+  const falhas: Falha[] = [];
+  let verificadas = 0;
+  /** Faz a verificação e devolve o resultado; se falhar, anota e devolve null (null nunca é "zero"). */
+  const verificar = async <T>(area: AreaPendencia, verificacao: string, ler: () => PromiseLike<T>): Promise<T | null> => {
+    try {
+      const r = await ler();
+      verificadas += 1;
+      return r;
+    } catch (e) {
+      falhas.push({ area, verificacao });
+      console.error(`[pendencias] ${area} · ${verificacao}:`, mensagemDoErro(e));
+      return null;
+    }
   };
+  const quantos = (area: AreaPendencia, verificacao: string, consulta: () => PromiseLike<{ count: number | null; error: Erro | null }>) => verificar(area, verificacao, () => contar(consulta()));
+  /** Lê linhas (não contagem). */
+  const linhas = <T>(area: AreaPendencia, verificacao: string, consulta: () => PromiseLike<{ data: T; error: Erro | null }>) =>
+    verificar(area, verificacao, async () => {
+      const { data, error } = await consulta();
+      if (error) throw error;
+      return { data };
+    });
+
   const quebras = () => supabase.from("caixa_diferencas").select("id", { count: "exact", head: true }).eq("classe", "quebra").gte("dia", INICIO_OPERACAO);
   const caixa = (extra: Record<string, string>) => `/financeiro/diferenca-caixa?${new URLSearchParams({ de: ha120dias, ate: hoje, ...extra })}`;
 
@@ -87,13 +100,13 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
     tarefas.push(
       (async () => {
         const [paraDecidir, aguardando, atrasadas, semFuncionario, abertasSemGestor, ontemLido, errosColeta] = await Promise.all([
-          contar(quebras().eq("andamento", "justificada")),
-          contar(quebras().eq("andamento", "pendente")),
-          contar(quebras().eq("andamento", "pendente").lt("coletado_em", ha5dias)),
-          contar(quebras().in("andamento", ["pendente", "justificada"]).is("employee_id", null)),
-          contar(quebras().in("andamento", ["pendente", "justificada"]).is("gestor_id", null)),
-          contar(supabase.from("caixa_coletas").select("dia", { count: "exact", head: true }).eq("dia", ontem)),
-          contar(supabase.from("caixa_coletas").select("dia", { count: "exact", head: true }).eq("status", "erro").gte("dia", ha7dias)),
+          quantos("Caixa", "quebras para decidir", () => quebras().eq("andamento", "justificada")),
+          quantos("Caixa", "quebras sem justificativa", () => quebras().eq("andamento", "pendente")),
+          quantos("Caixa", "quebras paradas", () => quebras().eq("andamento", "pendente").lt("coletado_em", haDias(5))),
+          quantos("Caixa", "quebras sem funcionário", () => quebras().in("andamento", ["pendente", "justificada"]).is("employee_id", null)),
+          quantos("Caixa", "quebras sem gestor", () => quebras().in("andamento", ["pendente", "justificada"]).is("gestor_id", null)),
+          quantos("Caixa", "busca dos caixas de ontem", () => supabase.from("caixa_coletas").select("dia", { count: "exact", head: true }).eq("dia", ontem)),
+          quantos("Caixa", "erros da busca no Trier", () => supabase.from("caixa_coletas").select("dia", { count: "exact", head: true }).eq("status", "erro").gte("dia", diasAtras(7, agora))),
         ]);
         if (paraDecidir)
           out.push({
@@ -145,7 +158,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
             href: caixa({ situacao: "pendente" }),
             titulo: `${aguardando} ${plural(aguardando, "quebra aguardando", "quebras aguardando")} justificativa do gestor`,
           });
-        if (!ontemLido)
+        if (ontemLido === 0)
           out.push({
             id: "caixa-ontem",
             severidade: "atencao",
@@ -172,7 +185,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
     // coordenador de vendas: acompanha as quebras da regional (quem justifica é o gestor de cada loja)
     tarefas.push(
       (async () => {
-        const n = await contar(quebras().eq("andamento", "pendente"));
+        const n = await quantos("Caixa", "quebras da regional", () => quebras().eq("andamento", "pendente"));
         if (n)
           out.push({
             id: "caixa-regional",
@@ -190,7 +203,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
     // gestor (justifica) ou colaborador (só vê a dele)
     tarefas.push(
       (async () => {
-        const comoGestor = await contar(
+        const comoGestor = await quantos("Caixa", "quebras para justificar", () =>
           sessao.papel === "gerente" ? quebras().eq("andamento", "pendente").or(`gestor_id.eq.${sessao.id},gestor_id.is.null`) : quebras().eq("andamento", "pendente").eq("gestor_id", sessao.id),
         );
         if (comoGestor) {
@@ -206,7 +219,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
           });
           return;
         }
-        const minhas = await contar(quebras().eq("andamento", "pendente"));
+        const minhas = await quantos("Caixa", "suas quebras de caixa", () => quebras().eq("andamento", "pendente"));
         if (minhas)
           out.push({
             id: "caixa-minhas",
@@ -229,9 +242,9 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
         // a que venceu até ontem saiu das telas (vencimentoMinimoPendencias): não há mais aviso de pendência vencida
         const abertas = () => supabase.from("conc_pendencias").select("chave", { count: "exact", head: true }).in("status", ["pendente", "em_analise"]).gte("vencimento", vencimentoMinimoPendencias());
         const [aVencer, minhas, total] = await Promise.all([
-          contar(abertas().gte("vencimento", hoje).lte("vencimento", em3dias)),
-          contar(abertas().eq("responsavel", sessao.id)),
-          contar(abertas()),
+          quantos("DDA x Trier", "pendências que vencem em 3 dias", () => abertas().gte("vencimento", hoje).lte("vencimento", em3dias)),
+          quantos("DDA x Trier", "pendências atribuídas a você", () => abertas().eq("responsavel", sessao.id)),
+          quantos("DDA x Trier", "pendências em aberto", () => abertas()),
         ]);
         if (aVencer)
           out.push({
@@ -240,7 +253,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
             area: "DDA x Trier",
             quantidade: aVencer,
             prazo: "vencendo",
-            total,
+            total: total ?? undefined,
             href: "/conciliacao/pendencias?ordem=vencimento",
             titulo: `${aVencer} ${plural(aVencer, "pendência vence", "pendências vencem")} em até 3 dias`,
           });
@@ -271,10 +284,8 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
   if (pode("/rh/lancamentos")) {
     tarefas.push(
       (async () => {
-        const [obsAtual, obsAnterior] = await Promise.all([
-          contar(supabase.from("folha_observacoes").select("employee_id", { count: "exact", head: true }).eq("pendente", true).eq("competencia", `${comp}-01`)),
-          contar(supabase.from("folha_observacoes").select("employee_id", { count: "exact", head: true }).eq("pendente", true).eq("competencia", `${compAnterior}-01`)),
-        ]);
+        const pendentesDe = (competencia: string) => () => supabase.from("folha_observacoes").select("employee_id", { count: "exact", head: true }).eq("pendente", true).eq("competencia", `${competencia}-01`);
+        const [obsAtual, obsAnterior] = await Promise.all([quantos("Folha", "observações deste mês", pendentesDe(comp)), quantos("Folha", "observações do mês passado", pendentesDe(compAnterior))]);
         if (obsAnterior)
           out.push({
             id: "folha-obs-anterior",
@@ -302,12 +313,13 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
   if (sessao.papel === "admin") {
     tarefas.push(
       (async () => {
-        const em60dias = isoBrasil(agora + 60 * DIA);
+        const em60dias = somarDias(hoje, 60);
         const docs = () => supabase.from("filial_documentos").select("id, branches!inner(ativo)", { count: "exact", head: true }).eq("branches.ativo", true);
         const [vencidos, semDocumento, vencendo] = await Promise.all([
-          contar(docs().lt("vencimento", hoje).neq("andamento", "sem_documento")),
-          contar(docs().in("andamento", ["sem_documento", "desatualizado"]).or(`vencimento.is.null,vencimento.gte.${hoje}`)),
-          contar(docs().gte("vencimento", hoje).lte("vencimento", em60dias).not("andamento", "in", "(sem_documento,desatualizado)")),
+          quantos("Alvarás", "documentos vencidos", () => docs().lt("vencimento", hoje).neq("andamento", "sem_documento")),
+          // "sem documento" vale com qualquer data; o desatualizado com data passada já entrou em vencidos
+          quantos("Alvarás", "documentos que faltam", () => docs().or(`andamento.eq.sem_documento,and(andamento.eq.desatualizado,or(vencimento.is.null,vencimento.gte.${hoje}))`)),
+          quantos("Alvarás", "documentos vencendo", () => docs().gte("vencimento", hoje).lte("vencimento", em60dias).not("andamento", "in", "(sem_documento,desatualizado)")),
         ]);
         if (vencidos)
           out.push({
@@ -346,29 +358,51 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
   if (pode("/rh/aso")) {
     tarefas.push(
       (async () => {
-        const aso = () => supabase.from("employee_aso").select("id, employees!inner(status)", { count: "exact", head: true }).eq("ativo", true).neq("employees.status", "desligado");
-        const [vencidos, vencendo] = await Promise.all([contar(aso().lt("data_validade", hoje)), contar(aso().gte("data_validade", hoje).lte("data_validade", em30dias))]);
-        if (vencidos)
+        // por funcionário, com a mesma conta da tela de ASO: o número daqui é o tamanho da lista que o link abre
+        const [aso, assinaturas] = await Promise.all([
+          verificar("RH", "situação dos ASOs", resumoAso),
+          quantos("RH", "documentos a assinar", () => supabase.from("employee_documents").select("id", { count: "exact", head: true }).eq("ativo", true).eq("assinatura", "aguardando")),
+        ]);
+        if (aso?.vencido)
           out.push({
             id: "aso-vencidos",
             severidade: "critico",
             area: "RH",
-            quantidade: vencidos,
+            quantidade: aso.vencido,
             prazo: "vencido",
-            href: "/rh/aso?situacao=vencidos",
-            titulo: `${vencidos} ${plural(vencidos, "ASO vencido", "ASOs vencidos")}`,
+            href: linkAso("vencido"),
+            titulo: `${aso.vencido} ${plural(aso.vencido, "funcionário com ASO vencido", "funcionários com ASO vencido")}`,
           });
-        if (vencendo)
+        if (aso?.sem_aso)
+          out.push({
+            id: "aso-sem-registro",
+            severidade: "atencao",
+            area: "RH",
+            quantidade: aso.sem_aso,
+            href: linkAso("sem_aso"),
+            titulo: `${aso.sem_aso} ${plural(aso.sem_aso, "funcionário sem ASO registrado", "funcionários sem ASO registrado")}`,
+            detalhe: "Registre o exame na ficha de cada um: sem ele o sistema não avisa o vencimento.",
+          });
+        if (aso?.vencendo)
           out.push({
             id: "aso-vencendo",
             severidade: "atencao",
             area: "RH",
-            quantidade: vencendo,
+            quantidade: aso.vencendo,
             prazo: "vencendo",
-            href: "/rh/aso?situacao=proximos",
-            titulo: `${vencendo} ${plural(vencendo, "ASO vence", "ASOs vencem")} nos próximos 30 dias`,
+            href: linkAso("vencendo"),
+            titulo: `${aso.vencendo} ${plural(aso.vencendo, "ASO vence", "ASOs vencem")} nos próximos 30 dias`,
           });
-        const assinaturas = await contar(supabase.from("employee_documents").select("id", { count: "exact", head: true }).eq("ativo", true).eq("assinatura", "aguardando"));
+        if (aso?.sem_validade)
+          out.push({
+            id: "aso-sem-validade",
+            severidade: "atencao",
+            area: "RH",
+            quantidade: aso.sem_validade,
+            href: linkAso("sem_validade"),
+            titulo: `${aso.sem_validade} ${plural(aso.sem_validade, "ASO sem validade informada", "ASOs sem validade informada")}`,
+            detalhe: "Sem a data, não dá para saber se está em dia.",
+          });
         if (assinaturas)
           out.push({
             id: "assinaturas-aguardando",
@@ -386,19 +420,18 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
   if (pode("/chamados")) {
     tarefas.push(
       (async () => {
-        const abertos = () => supabase.from("tickets").select("id", { count: "exact", head: true }).not("status", "in", "(resolvido,cancelado)");
+        const tickets = () => supabase.from("tickets").select("id", { count: "exact", head: true });
         // quem só atende manutenção é cobrado só dela; os outros setores contam todos os chamados que a pessoa vê
         const setores = categoriasQueAtende(sessao);
         const atende = setores.length > 0;
-        const soManutencao = setores.length === 1 && setores[0] === "manutencao";
-        const daFila = () => (soManutencao ? abertos().eq("categoria", "manutencao") : abertos());
-        const doSetor = soManutencao ? "&categoria=manutencao" : "";
+        const categoria = setores.length === 1 && setores[0] === "manutencao" ? "manutencao" : undefined;
+        const daFila = (situacao: Situacao) => filtrarSituacao(categoria ? tickets().eq("categoria", categoria) : tickets(), situacao, agora);
         const [slaEstourado, criticos, semResponsavel, aguardandoMim, meusAtendimentos] = await Promise.all([
-          atende ? contar(daFila().is("primeira_resposta_em", null).or(filtroSlaEstourado())) : Promise.resolve(0),
-          contar(daFila().eq("prioridade", "critica")),
-          atende ? contar(daFila().is("responsavel", null)) : Promise.resolve(0),
-          contar(abertos().eq("status", "aguardando_usuario").eq("solicitante", sessao.id)),
-          contar(abertos().eq("responsavel", sessao.id)),
+          atende ? quantos("Chamados", "SLA estourado", () => daFila("sla_estourado")) : 0,
+          quantos("Chamados", "chamados críticos", () => daFila("abertos").eq("prioridade", "critica")),
+          atende ? quantos("Chamados", "chamados sem responsável", () => daFila("sem_responsavel")) : 0,
+          quantos("Chamados", "chamados esperando a sua resposta", () => tickets().eq("status", "aguardando_usuario").eq("solicitante", sessao.id)),
+          quantos("Chamados", "chamados com você", () => filtrarSituacao(tickets(), "abertos", agora).eq("responsavel", sessao.id)),
         ]);
         if (slaEstourado)
           out.push({
@@ -407,7 +440,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
             area: "Chamados",
             quantidade: slaEstourado,
             prazo: "vencido",
-            href: `/chamados?sla=estourado${doSetor}`,
+            href: linkChamados({ situacao: "sla_estourado", categoria }),
             titulo: `${slaEstourado} ${plural(slaEstourado, "chamado com SLA estourado", "chamados com SLA estourado")}`,
             detalhe: "Passou do prazo de primeira resposta e ninguém respondeu.",
           });
@@ -417,7 +450,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
             severidade: "critico",
             area: "Chamados",
             quantidade: criticos,
-            href: `/chamados?prioridade=critica${doSetor}`,
+            href: linkChamados({ prioridade: "critica", categoria }),
             titulo: `${criticos} ${plural(criticos, "chamado crítico", "chamados críticos")} em aberto`,
           });
         if (aguardandoMim)
@@ -427,7 +460,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
             area: "Chamados",
             quantidade: aguardandoMim,
             minha: true,
-            href: "/chamados?status=aguardando_usuario&visao=meus",
+            href: linkChamados({ situacao: "aguardando_usuario", visao: "meus" }),
             titulo: `${aguardandoMim} ${plural(aguardandoMim, "chamado seu espera", "chamados seus esperam")} uma resposta sua`,
           });
         if (semResponsavel)
@@ -436,7 +469,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
             severidade: "alto",
             area: "Chamados",
             quantidade: semResponsavel,
-            href: `/chamados?responsavel=sem${doSetor}`,
+            href: linkChamados({ situacao: "sem_responsavel", categoria }),
             titulo: `${semResponsavel} ${plural(semResponsavel, "chamado sem responsável", "chamados sem responsável")}`,
           });
         if (meusAtendimentos)
@@ -446,7 +479,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
             area: "Chamados",
             quantidade: meusAtendimentos,
             minha: true,
-            href: "/chamados?visao=atendo",
+            href: linkChamados({ visao: "atendo" }),
             titulo: `${meusAtendimentos} ${plural(meusAtendimentos, "chamado em atendimento", "chamados em atendimento")} com você`,
           });
       })(),
@@ -457,7 +490,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
   if (financeiro) {
     tarefas.push(
       (async () => {
-        const aConferir = await contar(supabase.from("caixa_sangrias").select("id", { count: "exact", head: true }).eq("situacao", "pendente"));
+        const aConferir = await quantos("Caixa", "sangrias a conferir", () => supabase.from("caixa_sangrias").select("id", { count: "exact", head: true }).eq("situacao", "pendente"));
         if (aConferir)
           out.push({
             id: "sangrias-conferir",
@@ -476,7 +509,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
   if (financeiro && pode("/financeiro/comprovantes")) {
     tarefas.push(
       (async () => {
-        const aConferir = await contar(supabase.from("venda_comprovantes").select("id", { count: "exact", head: true }).eq("situacao", "ativo").eq("conferencia", "pendente"));
+        const aConferir = await quantos("Caixa", "comprovantes a conferir", () => supabase.from("venda_comprovantes").select("id", { count: "exact", head: true }).eq("situacao", "ativo").eq("conferencia", "pendente"));
         if (aConferir)
           out.push({
             id: "comprovantes-conferir",
@@ -494,7 +527,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
     tarefas.push(
       (async () => {
         // o RLS deixa contar só os da loja da pessoa
-        const comProblema = await contar(supabase.from("venda_comprovantes").select("id", { count: "exact", head: true }).eq("situacao", "ativo").eq("conferencia", "divergente"));
+        const comProblema = await quantos("Caixa", "comprovantes com problema", () => supabase.from("venda_comprovantes").select("id", { count: "exact", head: true }).eq("situacao", "ativo").eq("conferencia", "divergente"));
         if (comProblema)
           out.push({
             id: "comprovantes-problema",
@@ -514,13 +547,14 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
   if (pode("/financeiro/dre") && (financeiro || sessao.papel === "contador")) {
     tarefas.push(
       (async () => {
-        const [{ data: cfg }, { data: importacoes }] = await Promise.all([
-          supabase.from("sistema_config").select("valor").eq("chave", CHAVE_LEMBRETE_DRE).maybeSingle(),
-          supabase.from("dre_contabil_importacoes").select("empresa, meses"),
+        const [cfg, importacoes] = await Promise.all([
+          linhas("DRE", "configuração do lembrete", () => supabase.from("sistema_config").select("valor").eq("chave", CHAVE_LEMBRETE_DRE).maybeSingle()),
+          linhas("DRE", "DREs importadas", () => supabase.from("dre_contabil_importacoes").select("empresa, meses")),
         ]);
-        const config = lerLembreteDre(cfg?.valor);
+        if (!cfg || !importacoes) return; // sem os dois não dá para dizer o que falta
+        const config = lerLembreteDre(cfg.data?.valor);
         const porEmpresa = new Map<string, string[]>();
-        for (const i of importacoes ?? []) porEmpresa.set(i.empresa, [...(porEmpresa.get(i.empresa) ?? []), ...i.meses.map((m) => m.slice(0, 7))]);
+        for (const i of importacoes.data ?? []) porEmpresa.set(i.empresa, [...(porEmpresa.get(i.empresa) ?? []), ...i.meses.map((m) => m.slice(0, 7))]);
         for (const [empresa, meses] of porEmpresa) {
           const faltam = mesesAtrasadosDre(meses, hoje, config);
           if (!faltam.length) continue;
@@ -544,8 +578,8 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
   if (pode("/sangrias")) {
     tarefas.push(
       (async () => {
-        const { data, error } = await supabase.rpc("televendas_sangrias_abertas");
-        const n = error ? 0 : Number(data ?? 0);
+        const r = await linhas("Caixa", "sangrias do televendas", () => supabase.rpc("televendas_sangrias_abertas"));
+        const n = Number(r?.data ?? 0);
         if (n)
           out.push({
             id: "televendas-sangrias",
@@ -565,12 +599,24 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
   tarefas.push(
     (async () => {
       const decide = ["admin", "rh", "gerente"].includes(sessao.papel);
-      const [paraDecidir, recusados, justParaDecidir, justRecusadas] = await Promise.all([
-        decide ? contar(supabase.from("ponto_ajustes").select("id", { count: "exact", head: true }).eq("status", "pendente").neq("solicitado_por", sessao.id)) : Promise.resolve(0),
-        contar(supabase.from("ponto_ajustes").select("id", { count: "exact", head: true }).eq("status", "recusado").eq("solicitado_por", sessao.id).gte("decidido_em", new Date(agora - 7 * DIA).toISOString())),
-        decide ? contar(supabase.from("ponto_justificativas").select("id", { count: "exact", head: true }).eq("status", "pendente").neq("solicitado_por", sessao.id)) : Promise.resolve(0),
-        contar(supabase.from("ponto_justificativas").select("id", { count: "exact", head: true }).eq("status", "recusado").eq("solicitado_por", sessao.id).gte("decidido_em", new Date(agora - 7 * DIA).toISOString())),
+      const [paraDecidir, recusados, justParaDecidir, justRecusadas, leitores] = await Promise.all([
+        decide ? quantos("Ponto", "ajustes para decidir", () => supabase.from("ponto_ajustes").select("id", { count: "exact", head: true }).eq("status", "pendente").neq("solicitado_por", sessao.id)) : 0,
+        quantos("Ponto", "ajustes seus recusados", () => supabase.from("ponto_ajustes").select("id", { count: "exact", head: true }).eq("status", "recusado").eq("solicitado_por", sessao.id).gte("decidido_em", haDias(7))),
+        decide ? quantos("Ponto", "justificativas para decidir", () => supabase.from("ponto_justificativas").select("id", { count: "exact", head: true }).eq("status", "pendente").neq("solicitado_por", sessao.id)) : 0,
+        quantos("Ponto", "justificativas suas recusadas", () => supabase.from("ponto_justificativas").select("id", { count: "exact", head: true }).eq("status", "recusado").eq("solicitado_por", sessao.id).gte("decidido_em", haDias(7))),
+        sessao.papel === "admin" ? linhas("Ponto", "leitores de digital a conferir", () => supabase.rpc("ponto_leitores_lista")) : null,
       ]);
+      const aConferir = (leitores?.data ?? []).filter((l) => l.ativo && l.conferido_em === null).length;
+      if (aConferir)
+        out.push({
+          id: "ponto-leitores",
+          severidade: "atencao",
+          area: "Ponto",
+          quantidade: aConferir,
+          href: "/ponto/relogio#leitores",
+          titulo: `${aConferir} ${plural(aConferir, "computador novo com leitor de digital a conferir", "computadores novos com leitor de digital a conferir")}`,
+          detalhe: "Confirme que o computador é da filial ou desative.",
+        });
       if (justParaDecidir)
         out.push({
           id: "ponto-justificativas",
@@ -616,22 +662,20 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
           detalhe: "Veja a resposta do gestor.",
         });
       if ((sessao.papel === "admin" || sessao.papel === "rh") && Number(hoje.slice(8, 10)) >= 5) {
-        const ini = new Date(`${compAnterior}-01T00:00:00-03:00`).toISOString();
-        const fim = new Date(`${comp}-01T00:00:00-03:00`).toISOString();
-        const [marcou, fechadas] = await Promise.all([
-          contar(supabase.from("ponto_marcacoes").select("id", { count: "exact", head: true }).gte("momento", ini).lt("momento", fim).limit(1)),
-          contar(supabase.from("ponto_fechamentos").select("id", { count: "exact", head: true }).eq("competencia", `${compAnterior}-01`).eq("status", "fechado")),
-        ]);
-        if (marcou && !fechadas)
+        const aberto = await verificar("Ponto", "fechamento do mês passado", () => pontoAFechar(supabase, compAnterior));
+        if (aberto?.falta) {
+          const n = aberto.codigos?.length ?? 0;
+          const quais = aberto.codigos ? `Falta fechar: ${aberto.codigos.slice(0, 6).join(", ")}${n > 6 ? ` e mais ${n - 6}` : ""}. ` : "";
           out.push({
             id: "ponto-fechamento",
             severidade: "atencao",
             area: "Ponto",
-            quantidade: 1,
+            quantidade: n || 1,
             href: `/ponto/fechamento?mes=${compAnterior}`,
-            titulo: `Ponto de ${rotuloCompetencia(compAnterior)} ainda não foi fechado`,
-            detalhe: "Confira as inconsistências e feche para lançar o saldo no banco de horas.",
+            titulo: `Ponto de ${rotuloCompetencia(compAnterior)} ainda não foi fechado em ${n ? `${n} ${plural(n, "filial", "filiais")}` : "todas as filiais"}`,
+            detalhe: `${quais}Confira as inconsistências e feche para lançar o saldo no banco de horas.`,
           });
+        }
       }
     })(),
   );
@@ -641,8 +685,8 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
     tarefas.push(
       (async () => {
         const [paraConfirmar, contestados] = await Promise.all([
-          contar(supabase.from("coord_checklists").select("id", { count: "exact", head: true }).eq("gerente_id", sessao.id).eq("situacao", "aguardando")),
-          contar(supabase.from("coord_checklists").select("id", { count: "exact", head: true }).eq("coordenador_id", sessao.id).eq("situacao", "contestado").gte("respondido_em", new Date(agora - 7 * DIA).toISOString())),
+          quantos("Coordenação", "checklists para confirmar", () => supabase.from("coord_checklists").select("id", { count: "exact", head: true }).eq("gerente_id", sessao.id).eq("situacao", "aguardando")),
+          quantos("Coordenação", "checklists contestados", () => supabase.from("coord_checklists").select("id", { count: "exact", head: true }).eq("coordenador_id", sessao.id).eq("situacao", "contestado").gte("respondido_em", haDias(7))),
         ]);
         if (paraConfirmar)
           out.push({
@@ -674,7 +718,10 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
     tarefas.push(
       (async () => {
         const abertas = () => supabase.from("fin_fluxo_notas").select("id", { count: "exact", head: true }).is("resolvida_em", null).neq("autor", sessao.id);
-        const [total, importantes] = await Promise.all([contar(abertas()), contar(abertas().eq("importante", true))]);
+        const [total, importantes] = await Promise.all([
+          quantos("Fluxo de caixa", "anotações para você", () => abertas()),
+          quantos("Fluxo de caixa", "anotações importantes", () => abertas().eq("importante", true)),
+        ]);
         if (total)
           out.push({
             id: "fluxo-anotacoes",
@@ -695,7 +742,7 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
   if (sessao.papel === "admin" && pode("/configuracoes/acessos")) {
     tarefas.push(
       (async () => {
-        const pedidos = await contar(supabase.from("acesso_solicitacoes").select("id", { count: "exact", head: true }).eq("status", "pendente").neq("solicitante", sessao.id));
+        const pedidos = await quantos("Acessos", "pedidos de acesso", () => supabase.from("acesso_solicitacoes").select("id", { count: "exact", head: true }).eq("status", "pendente").neq("solicitante", sessao.id));
         if (pedidos)
           out.push({
             id: "acessos-pedidos",
@@ -713,9 +760,9 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
   // ---------- Denúncias (só o comitê) ----------
   tarefas.push(
     (async () => {
-      const { data: comite } = await supabase.from("denuncia_responsaveis").select("user_id").eq("user_id", sessao.id).maybeSingle();
-      if (!comite) return;
-      const novas = await contar(supabase.from("denuncias").select("id", { count: "exact", head: true }).eq("status", "recebida"));
+      const comite = await linhas("Denúncias", "se você é do comitê", () => supabase.from("denuncia_responsaveis").select("user_id").eq("user_id", sessao.id).maybeSingle());
+      if (!comite?.data) return;
+      const novas = await quantos("Denúncias", "denúncias novas", () => supabase.from("denuncias").select("id", { count: "exact", head: true }).eq("status", "recebida"));
       if (novas)
         out.push({
           id: "denuncias-novas",
@@ -730,5 +777,5 @@ export async function carregarPendencias(sessao: Sessao): Promise<Pendencia[]> {
   );
 
   await Promise.all(tarefas);
-  return out.sort((a, b) => ORDEM_SEVERIDADE.indexOf(a.severidade) - ORDEM_SEVERIDADE.indexOf(b.severidade) || Number(!!b.minha) - Number(!!a.minha) || b.quantidade - a.quantidade);
+  return montarCentral({ itens: out, falhas, modulos: modulosMonitorados(sessao), verificadas });
 }

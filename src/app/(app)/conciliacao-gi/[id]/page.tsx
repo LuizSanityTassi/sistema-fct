@@ -9,9 +9,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
+import { chaveSemFornecedor } from "@/lib/conciliacao/chave";
+import { Omie } from "@/lib/conciliacao/omie";
 import { CATEGORIA_LABEL, GRUPO_LABEL, type GrupoItem } from "@/lib/conciliacao/rotulos";
-import { anomaliaGrave, type ResumoAnomalia } from "@/lib/conciliacao-gi/servico";
+import { escolherPendencias } from "@/lib/conciliacao/situacao";
+import { anomaliaGrave, type ResumoAnomalia } from "@/lib/conciliacao/anomalias";
 import { chavesEnviadas, lerFiltrosItens, listarItens, mapaFiliais, obterConciliacao, TAMANHO_PAGINA_ITENS } from "@/lib/data/conciliacao-gi";
+import { dados } from "@/lib/data/consulta";
 import { formatarData, formatarDataHora, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
 import { BadgeCategoria, BadgeStatusPendencia, Filial } from "../badges-conc";
@@ -69,8 +73,9 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
     (async () => {
       if (!itens.length) return new Map<string, { status: "pendente" | "em_analise" | "resolvido" | "justificado"; auto: boolean; motivo: string | null }>();
       const supabase = await createClient();
-      const { data } = await supabase.from("gi_conc_pendencias").select("chave, status, auto, motivo").in("chave", itens.map((i) => i.chave));
-      return new Map((data ?? []).map((p) => [p.chave, p]));
+      // o título é procurado com e sem o fornecedor na chave
+      const chaves = [...new Set(itens.flatMap((i) => [i.chave, chaveSemFornecedor(i.chave), Omie.chaveComFornecedor(i.chave, i.fornecedor)]))];
+      return escolherPendencias(itens, await dados(supabase.from("gi_conc_pendencias").select("chave, beneficiario, status, auto, motivo").in("chave", chaves)));
     })(),
   ]);
   const base = `/conciliacao-gi/${c.id}`;

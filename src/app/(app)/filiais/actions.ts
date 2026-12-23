@@ -4,8 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
+import type { ResultadoAcao } from "@/components/form/usar-acao";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
+import { COLUNAS_EMPRESA } from "@/lib/data/filiais";
 import { createClient } from "@/lib/supabase/server";
 import { cnpjValido, formatarCnpj } from "@/lib/validacao/cnpj";
 
@@ -41,7 +43,14 @@ function errosDoZod(e: z.ZodError) {
 function mensagemErroBanco(e: PostgrestError) {
   if (e.code === "23505") return "Já existe um registro com esse código/CNPJ neste grupo.";
   if (e.code === "42501") return "Sem permissão para esta operação.";
-  return `Não foi possível salvar: ${e.message}`;
+  console.error("[filiais] gravar:", e.message);
+  return "Não foi possível salvar agora. Tente de novo em instantes.";
+}
+
+/** Falha ao ler não é "não encontrado", nem pode virar um "antes" vazio na auditoria. */
+function leituraFalhou(e: PostgrestError) {
+  console.error("[filiais] ler o cadastro:", e.message);
+  return { erro: "Não consegui ler o cadastro atual. Nada foi alterado; tente de novo." };
 }
 
 const opcional = (max: number) => z.string().trim().max(max, `Máximo de ${max} caracteres.`).optional();
@@ -108,8 +117,8 @@ export async function salvarFilial(
   _prev: EstadoFormulario,
   fd: FormData,
 ): Promise<EstadoFormulario> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin") return { erro: "Só administradores podem cadastrar ou alterar unidades." };
+  const sessao = await sessaoPara("/filiais", ["admin"]);
+  if (!sessao) return { erro: SEM_PERMISSAO };
 
   const r = esquemaFilial.safeParse(lerCampos(fd, CAMPOS_FILIAL));
   if (!r.success) return { erro: "Confira os campos destacados.", erros: errosDoZod(r.error) };
@@ -139,7 +148,8 @@ export async function salvarFilial(
   let destino = id;
 
   if (id) {
-    const { data: atual } = await supabase.from("branches").select("*").eq("id", id).maybeSingle();
+    const { data: atual, error: erroAtual } = await supabase.from("branches").select("*").eq("id", id).maybeSingle();
+    if (erroAtual) return leituraFalhou(erroAtual);
     if (!atual) return { erro: "Unidade não encontrada." };
     const { error } = await supabase.from("branches").update(registro).eq("id", id);
     if (error) return { erro: mensagemErroBanco(error) };
@@ -171,19 +181,26 @@ export async function salvarFilial(
 }
 
 /** Inativa/reativa uma unidade (exclusão lógica). Só admin. */
-export async function alterarStatusFilial(fd: FormData) {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin") return;
+export async function alterarStatusFilial(fd: FormData): Promise<ResultadoAcao> {
+  const sessao = await sessaoPara("/filiais", ["admin"]);
+  if (!sessao) return { erro: SEM_PERMISSAO };
 
   const id = String(fd.get("id") ?? "");
   const ativo = fd.get("ativo") === "true";
   const supabase = await createClient();
 
-  const { data: atual } = await supabase.from("branches").select("id, ativo").eq("id", id).maybeSingle();
-  if (!atual || atual.ativo === ativo) return;
+  const { data: atual, error: erroAtual } = await supabase.from("branches").select("id, ativo").eq("id", id).maybeSingle();
+  if (erroAtual) return leituraFalhou(erroAtual);
+  if (!atual) return { erro: "Unidade não encontrada. Volte à lista e abra de novo." };
+  const feito = { ok: ativo ? "Unidade reativada." : "Unidade inativada." };
+  if (atual.ativo === ativo) {
+    revalidatePath(`/filiais/${id}`); // outra pessoa já tinha mudado: a tela é que está velha
+    return feito;
+  }
 
-  const { error } = await supabase.from("branches").update({ ativo }).eq("id", id);
-  if (error) return;
+  const { data: mudou, error } = await supabase.from("branches").update({ ativo }).eq("id", id).select("id");
+  if (error) return { erro: mensagemErroBanco(error) };
+  if (!mudou.length) return { erro: "Nada foi alterado. Atualize a página e tente de novo." };
 
   await registrarAuditoria(supabase, {
     userId: sessao.id,
@@ -195,6 +212,7 @@ export async function alterarStatusFilial(fd: FormData) {
   });
   revalidatePath("/filiais");
   revalidatePath(`/filiais/${id}`);
+  return feito;
 }
 
 // ---------- grupos (organizations) ----------
@@ -221,15 +239,16 @@ export async function salvarOrganizacao(
   _prev: EstadoFormulario,
   fd: FormData,
 ): Promise<EstadoFormulario> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin") return { erro: "Só administradores podem alterar grupos." };
+  const sessao = await sessaoPara("/filiais", ["admin"]);
+  if (!sessao) return { erro: SEM_PERMISSAO };
 
   const r = esquemaOrganizacao.safeParse(lerCampos(fd, CAMPOS_ORGANIZACAO));
   if (!r.success) return { erro: "Confira os campos destacados.", erros: errosDoZod(r.error) };
   const registro = { ...r.data, cnpj: r.data.cnpj ?? null };
 
   const supabase = await createClient();
-  const { data: atual } = await supabase.from("organizations").select("*").eq("id", id).maybeSingle();
+  const { data: atual, error: erroAtual } = await supabase.from("organizations").select(COLUNAS_EMPRESA).eq("id", id).maybeSingle();
+  if (erroAtual) return leituraFalhou(erroAtual);
   if (!atual) return { erro: "Grupo não encontrado." };
 
   const { error } = await supabase.from("organizations").update(registro).eq("id", id);

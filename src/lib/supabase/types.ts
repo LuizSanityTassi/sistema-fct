@@ -477,9 +477,13 @@ export type Database = {
       audit_logs: {
         Row: {
           acao: string
+          autor_email: string | null
+          autor_id: string | null
+          autor_nome: string | null
           created_at: string
           entidade: string
           id: string
+          origem: string | null
           registro_id: string | null
           user_id: string | null
           valor_anterior: Json | null
@@ -487,9 +491,13 @@ export type Database = {
         }
         Insert: {
           acao: string
+          autor_email?: string | null
+          autor_id?: string | null
+          autor_nome?: string | null
           created_at?: string
           entidade: string
           id?: string
+          origem?: string | null
           registro_id?: string | null
           user_id?: string | null
           valor_anterior?: Json | null
@@ -497,9 +505,13 @@ export type Database = {
         }
         Update: {
           acao?: string
+          autor_email?: string | null
+          autor_id?: string | null
+          autor_nome?: string | null
           created_at?: string
           entidade?: string
           id?: string
+          origem?: string | null
           registro_id?: string | null
           user_id?: string | null
           valor_anterior?: Json | null
@@ -713,6 +725,61 @@ export type Database = {
           vezes?: number
         }
         Relationships: []
+      }
+      conc_avisos_liberados: {
+        Row: {
+          chave: string | null
+          conciliacao_id: string | null
+          desfeito_em: string | null
+          desfeito_por: string | null
+          id: string
+          liberado_em: string
+          liberado_por: string | null
+          observacao: string | null
+          raiz: string
+          tipo: string
+          valor: string
+        }
+        Insert: {
+          chave?: string | null
+          conciliacao_id?: string | null
+          desfeito_em?: string | null
+          desfeito_por?: string | null
+          id?: string
+          liberado_em?: string
+          liberado_por?: string | null
+          observacao?: string | null
+          raiz: string
+          tipo: string
+          valor: string
+        }
+        Update: {
+          desfeito_em?: string | null
+          desfeito_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conc_avisos_liberados_conciliacao_id_fkey"
+            columns: ["conciliacao_id"]
+            isOneToOne: false
+            referencedRelation: "conc_conciliacoes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conc_avisos_liberados_desfeito_por_fkey"
+            columns: ["desfeito_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conc_avisos_liberados_liberado_por_fkey"
+            columns: ["liberado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       conc_arquivos: {
         Row: {
@@ -932,6 +999,7 @@ export type Database = {
           grupo: string | null
           motivo_desfazer: string | null
           omie_codigo: string | null
+          outras_chaves: string[]
           valor: number | null
           vencimento: string | null
           via: string
@@ -951,6 +1019,7 @@ export type Database = {
           grupo?: string | null
           motivo_desfazer?: string | null
           omie_codigo?: string | null
+          outras_chaves?: string[]
           valor?: number | null
           vencimento?: string | null
           via?: string
@@ -970,6 +1039,7 @@ export type Database = {
           grupo?: string | null
           motivo_desfazer?: string | null
           omie_codigo?: string | null
+          outras_chaves?: string[]
           valor?: number | null
           vencimento?: string | null
           via?: string
@@ -2979,6 +3049,36 @@ export type Database = {
           },
         ]
       }
+      robo_execucoes: {
+        Row: {
+          detalhes: Json
+          id: string
+          iniciada_em: string
+          resumo: string | null
+          rotina: string
+          situacao: string
+          terminada_em: string | null
+        }
+        Insert: {
+          detalhes?: Json
+          id?: string
+          iniciada_em?: string
+          resumo?: string | null
+          rotina: string
+          situacao?: string
+          terminada_em?: string | null
+        }
+        Update: {
+          detalhes?: Json
+          id?: string
+          iniciada_em?: string
+          resumo?: string | null
+          rotina?: string
+          situacao?: string
+          terminada_em?: string | null
+        }
+        Relationships: []
+      }
       rh_contratacoes: {
         Row: {
           arquivos: Json
@@ -3110,6 +3210,45 @@ export type Database = {
             columns: ["jornada_padrao_id"]
             isOneToOne: false
             referencedRelation: "ponto_jornadas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ponto_fechamento_espelhos: {
+        Row: {
+          competencia: string
+          dados: Json
+          employee_id: string
+          fechamento_id: string
+          gravado_em: string
+        }
+        Insert: {
+          competencia: string
+          dados: Json
+          employee_id: string
+          fechamento_id: string
+          gravado_em?: string
+        }
+        Update: {
+          competencia?: string
+          dados?: Json
+          employee_id?: string
+          fechamento_id?: string
+          gravado_em?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ponto_fechamento_espelhos_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ponto_fechamento_espelhos_fechamento_id_fkey"
+            columns: ["fechamento_id"]
+            isOneToOne: false
+            referencedRelation: "ponto_fechamentos"
             referencedColumns: ["id"]
           },
         ]
@@ -3337,9 +3476,11 @@ export type Database = {
           momento: string
           nsr: number
           origem: string
+          pelo_portal: boolean | null
           precisao_m: number | null
           registrado_por: string | null
           relogio_branch_id: string | null
+          sessao_relogio: string | null
           tipo: string
         }
         Insert: {
@@ -3360,9 +3501,11 @@ export type Database = {
           momento: string
           nsr?: never
           origem?: string
+          pelo_portal?: boolean | null
           precisao_m?: number | null
           registrado_por?: string | null
           relogio_branch_id?: string | null
+          sessao_relogio?: string | null
           tipo: string
         }
         Update: {
@@ -3383,9 +3526,11 @@ export type Database = {
           momento?: string
           nsr?: never
           origem?: string
+          pelo_portal?: boolean | null
           precisao_m?: number | null
           registrado_por?: string | null
           relogio_branch_id?: string | null
+          sessao_relogio?: string | null
           tipo?: string
         }
         Relationships: [
@@ -5202,6 +5347,20 @@ export type Database = {
           valores?: number
         }
         Relationships: []
+      }
+      dre_filiais_bloqueadas: {
+        Row: { branch_id: string; criado_em: string; criado_por: string | null; motivo: string }
+        Insert: { branch_id: string; criado_em?: string; criado_por?: string | null; motivo: string }
+        Update: { branch_id?: string; criado_em?: string; criado_por?: string | null; motivo?: string }
+        Relationships: [
+          {
+            foreignKeyName: "dre_filiais_bloqueadas_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: true
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       dre_contabil_rateios: {
         Row: {
@@ -8740,6 +8899,7 @@ export type Database = {
       }
       tickets: {
         Row: {
+          asset_id: string | null
           prazo_desde: string
           primeira_resposta_em: string | null
           branch_id: string | null
@@ -8758,6 +8918,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          asset_id?: string | null
           prazo_desde?: string
           primeira_resposta_em?: string | null
           branch_id?: string | null
@@ -8776,6 +8937,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          asset_id?: string | null
           prazo_desde?: string
           primeira_resposta_em?: string | null
           branch_id?: string | null
@@ -8794,6 +8956,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "tickets_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "it_assets"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "tickets_branch_id_fkey"
             columns: ["branch_id"]
@@ -9340,6 +9509,10 @@ export type Database = {
         Args: { p_ids: string[]; p_qtds: number[] }
         Returns: undefined
       }
+      conc_fornecedor_habitos: {
+        Args: { p_gi?: boolean; p_raizes: string[] }
+        Returns: { habitos: Json; raiz: string; valores: Json }[]
+      }
       conc_fornecedor_historico: {
         Args: { p_raizes: string[] }
         Returns: {
@@ -9619,6 +9792,7 @@ export type Database = {
         Args: {
           p_branch: string
           p_competencia: string
+          p_espelhos?: Json
           p_resumo: Json
           p_saldos: Json
         }
@@ -9725,10 +9899,25 @@ export type Database = {
       ponto_extra_liberar: { Args: { p_employee: string; p_dia: string; p_ticket: string }; Returns: string }
       ponto_extra_liberar_dias: { Args: { p_employee: string; p_de: string; p_ate: string | null; p_observacao: string | null }; Returns: number }
       ponto_extras_da_pessoa: { Args: { p_employee: string }; Returns: { id: string; dia: string; observacao: string | null; chamado: number | null; liberado_por: string | null; liberado_em: string; entrada_extra: string | null; saida_extra: string | null }[] }
+      ponto_filiais_a_fechar: { Args: { p_competencia: string }; Returns: { branch_id: string; codigo: string; nome: string }[] }
       ponto_leitor_garantir: { Args: { p_branch: string; p_leitor: string | null; p_nome: string }; Returns: Json }
       ponto_leitor_revogar: { Args: { p_leitor: string }; Returns: undefined }
-      ponto_leitores_lista: { Args: never; Returns: { id: string; branch_id: string; nome: string | null; ativo: boolean; ativado_em: string | null; codigo_expira: string | null; ultimo_uso: string | null }[] }
+      ponto_leitores_lista: { Args: never; Returns: { id: string; branch_id: string; nome: string | null; ativo: boolean; ativado_em: string | null; codigo_expira: string | null; ultimo_uso: string | null; conferido_em?: string | null }[] }
+      ponto_leitor_conferir: { Args: { p_leitor: string }; Returns: undefined }
+      recursos_ligados: { Args: never; Returns: string[] }
+      robo_execucao_abrir: { Args: { p_rotina: string }; Returns: string }
+      esc_publicar: { Args: { p_id: string; p_continua: boolean; p_lida_em: string }; Returns: string | null }
+      equipamentos_resumo: { Args: { p_filial?: string; p_funcionario?: string; p_id?: string }; Returns: { id: string; branch_id: string; unidade_codigo: string; unidade_nome: string; tipo: string; descricao: string; patrimonio: string | null; numero_serie: string | null; status: Database["public"]["Enums"]["it_asset_status"]; garantia_ate: string | null; responsavel_employee_id: string | null }[] }
+      chamado_equipamento: { Args: { p_chamado: string }; Returns: { id: string; tipo: string; descricao: string; patrimonio: string | null; status: Database["public"]["Enums"]["it_asset_status"]; garantia_ate: string | null }[] }
+      robo_saude: { Args: never; Returns: { rotina: string; ultima_em: string; ultima_situacao: string; ultimo_resumo: string | null; ultimo_sucesso_em: string | null; falhas_seguidas: number; rodadas_7d: number; falhas_7d: number }[] }
+      sangrias_totais: { Args: { p_de: string; p_ate: string; p_filial?: string; p_conta?: string }; Returns: { situacao: string; qtd: number; valor: number }[] }
+      rh_socio_da_empresa: { Args: { p_empresa: string }; Returns: { nome: string | null; cpf: string | null }[] }
+      rh_dados_pessoais: { Args: { p_employee: string }; Returns: Json }
+      rh_definir_salario: { Args: { p_employee: string; p_salario: number; p_admissao?: string | null }; Returns: Json }
+      ponto_folha_documentos: { Args: { p_employees: string[] }; Returns: { employee_id: string; cpf: string | null; pis: string | null }[] }
       ponto_registrar_digital: { Args: { p_desafio: string; p_dedo: number; p_assinatura: string; p_tipo: string | null; p_dispositivo: string | null; p_ip: string | null }; Returns: Json }
+      ponto_registrar_digital_servidor: { Args: { p_usuario: string; p_desafio: string; p_dedo: number; p_assinatura: string; p_tipo: string | null; p_dispositivo: string | null; p_ip: string | null }; Returns: Json }
+      ponto_registrar_servidor: { Args: { p_usuario: string; p_employee: string; p_tipo: string | null; p_pin: string; p_dispositivo: string | null; p_ip: string | null; p_branch: string | null }; Returns: Json }
       rh_documento_devolver_assinado: { Args: { p_documento: string; p_caminho: string }; Returns: undefined }
       ponto_remover_digital: { Args: { p_employee: string; p_dedo: number }; Returns: undefined }
       ponto_tem_pin: { Args: { p_employees: string[] }; Returns: string[] }
@@ -9761,6 +9950,10 @@ export type Database = {
       }
       dre_contabil_lancar_manual: {
         Args: { p_competencia: string; p_empresa: string; p_valores: Json }
+        Returns: number
+      }
+      dre_contabil_lancar_manual_meses: {
+        Args: { p_empresa: string; p_valores: Json }
         Returns: number
       }
       dre_contabil_preencher_omie: {
@@ -9834,6 +10027,8 @@ export type Database = {
           ultimo_login: string | null
         }[]
       }
+      vendas_trocar: { Args: { p_coleta: string; p_linhas: Json }; Returns: number }
+      vendas_trocar_horas: { Args: { p_branch: string; p_data: string; p_linhas: Json }; Returns: number }
       vendas_divergencias_horario: {
         Args: {
           p_de: string
@@ -10086,6 +10281,10 @@ export type Database = {
         }[]
       }
       compras_pode_escrever: { Args: never; Returns: boolean }
+      conc_pendencias_dos_codigos: {
+        Args: { p_codigos: string[] }
+        Returns: Database["public"]["Tables"]["conc_pendencias"]["Row"][]
+      }
       conc_boletos_da_raiz: {
         Args: { p_raizes: string[] }
         Returns: {

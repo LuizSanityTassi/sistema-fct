@@ -3,8 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Emblema } from "@/components/layout/marca";
 import { getSessao, semAcesso } from "@/lib/auth/session";
-import { lerUuid } from "@/lib/data/ponto";
-import { podeAcessar } from "@/lib/nav";
+import { lerUuid, operaRelogio } from "@/lib/data/ponto";
 import { createClient } from "@/lib/supabase/server";
 import {
   identificarDigitalNoRelogio,
@@ -37,11 +36,7 @@ export default async function RelogioQuiosquePage({
 }: PageProps<"/relogio">) {
   const [sessao, sp] = await Promise.all([getSessao(), searchParams]);
   const doRelogio = sessao.papel === "relogio";
-  if (
-    !doRelogio &&
-    !podeAcessar(sessao.papel, "/ponto/relogio", sessao.telasExtras, sessao.bloqueios)
-  )
-    semAcesso("/ponto/relogio");
+  if (!operaRelogio(sessao)) semAcesso("/ponto/relogio");
 
   let filial: { id: string; codigo: string; nome: string } | undefined;
   if (doRelogio) {

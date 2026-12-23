@@ -8,6 +8,7 @@ import { comAdicional, PRAZO_MAXIMO } from "@/lib/ponto/banco-regras";
 import { duracao, hojeLocal } from "@/lib/ponto/calculo";
 import { mensagemBanco, texto, type EstadoPonto } from "@/lib/ponto/form";
 import { createClient } from "@/lib/supabase/server";
+import { ehData } from "@/lib/validacao/datas";
 
 const TIPOS = ["compensacao", "pagamento", "ajuste", "saldo_inicial"] as const;
 
@@ -32,7 +33,7 @@ export async function lancarMovimento(employeeId: string, _prev: EstadoPonto, fd
   const descricao = texto(fd, "descricao") ?? null;
   const erros: Record<string, string> = {};
   if (!tipo || !TIPOS.includes(tipo)) erros.tipo = "Escolha o tipo.";
-  if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data)) erros.data = "Informe a data.";
+  if (!data || !ehData(data)) erros.data = "Informe a data.";
   if (!minutos) erros.horas = "Use H:MM (ex.: 2:30) ou horas decimais (2,5).";
   if (!descricao || descricao.length < 3) erros.descricao = "Explique o lançamento (aparece no histórico).";
   if (descricao && descricao.length > 300) erros.descricao = "Máximo de 300 caracteres.";
@@ -73,7 +74,7 @@ export async function salvarRegrasBanco(_prev: EstadoPonto, fd: FormData): Promi
   if (limPos === null || limPos > 1000 * 60) erros.limite_positivo = "Use H:MM ou horas (ex.: 40).";
   if (limNeg === null || limNeg > 1000 * 60) erros.limite_negativo = "Use H:MM ou horas (ex.: 20).";
   if (!Number.isFinite(adicional) || adicional < 50 || adicional > 200) erros.adicional_pct = "A CLT exige pelo menos 50%.";
-  if (vigente && !/^\d{4}-\d{2}-\d{2}$/.test(vigente)) erros.vigente_desde = "Data inválida.";
+  if (vigente && !ehData(vigente)) erros.vigente_desde = "Data inválida.";
   if (observacao && observacao.length > 500) erros.observacao = "Máximo de 500 caracteres.";
   if (Object.keys(erros).length) return { erro: "Confira os campos destacados.", erros };
   const supabase = await createClient();
@@ -97,7 +98,7 @@ export async function salvarAcordoBanco(employeeId: string, _prev: EstadoPonto, 
   const assinado = texto(fd, "assinado_em");
   const observacao = texto(fd, "observacao") ?? null;
   if (!id) return { erro: "Funcionário inválido." };
-  if (!assinado || !/^\d{4}-\d{2}-\d{2}$/.test(assinado)) return { erro: "Informe a data em que foi assinado.", erros: { assinado_em: "Informe a data." } };
+  if (!assinado || !ehData(assinado)) return { erro: "Informe a data em que foi assinado.", erros: { assinado_em: "Informe a data." } };
   if (assinado > hojeLocal()) return { erro: "A data de assinatura não pode ser no futuro.", erros: { assinado_em: "Data no futuro." } };
   const supabase = await createClient();
   const { error } = await supabase

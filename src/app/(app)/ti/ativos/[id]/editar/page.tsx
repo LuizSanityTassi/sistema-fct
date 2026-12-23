@@ -41,6 +41,7 @@ export default async function EditarAtivoPage({ params }: PageProps<"/ti/ativos/
           anydesk: a.anydesk,
           garantia_ate: a.garantia_ate,
         }}
+        responsavelAtual={a.responsavel}
         voltarPara={`/ti/ativos/${a.id}`}
       />
     </>

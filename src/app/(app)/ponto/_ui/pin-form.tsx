@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { KeyRound } from "lucide-react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -32,7 +33,7 @@ export function PinForm({ action, nome, temPin, compacto }: Props) {
             <DialogTitle>PIN do relógio · {nome}</DialogTitle>
             <DialogDescription>De 4 a 6 números. Usado com a matrícula no relógio da filial. Ninguém consegue ver o PIN depois de salvo; se esquecer, cadastre outro.</DialogDescription>
           </DialogHeader>
-          <form action={formAction} noValidate className="space-y-3">
+          <Formulario estado={estado} action={formAction} noValidate className="space-y-3">
             <ErroFormulario mensagem={estado.erro} />
             <AvisoSucesso mensagem={estado.ok} />
             <div className="grid gap-3 sm:grid-cols-2">
@@ -44,7 +45,7 @@ export function PinForm({ action, nome, temPin, compacto }: Props) {
               </Campo>
             </div>
             <BotaoSalvar>Salvar PIN</BotaoSalvar>
-          </form>
+          </Formulario>
         </DialogContent>
       </Dialog>
     </>

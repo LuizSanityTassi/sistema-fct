@@ -4,11 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import type { ResultadoAcao } from "@/components/form/usar-acao";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
+import { ehUuid } from "@/lib/data/filiais";
 import { mesFechado } from "@/lib/data/financeiro";
-import { podeExcluirLancamento, podeFecharMes, podeLancar, podeReabrirMes } from "@/lib/financeiro/permissoes";
+import { recadoDe } from "@/lib/financeiro/erros";
+import { PAPEIS_FINANCEIRO, PAPEIS_LANCAR, SO_ADMIN } from "@/lib/financeiro/permissoes";
 import { TIPO_FIN_LABEL } from "@/lib/financeiro/rotulos";
-import { lerDecimal } from "@/lib/formatos";
+import { lerNumero } from "@/lib/validacao/numeros";
 import { competenciaValida } from "@/lib/rh/competencia";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
@@ -37,7 +40,7 @@ const esquema = z.object({
   tipo: z.enum(Constants.public.Enums.fin_tipo, { error: "Escolha entre receber e pagar." }),
   categoria_id: z.uuid({ error: "Selecione a categoria." }),
   valor: z.preprocess(
-    (v) => (typeof v === "string" ? (lerDecimal(v) ?? Number.NaN) : v),
+    (v) => (typeof v === "string" ? (lerNumero(v) ?? Number.NaN) : v),
     z.number({ error: "Informe o valor." }).gt(0, "O valor precisa ser maior que zero.").max(100_000_000, "Valor muito alto."),
   ),
   data: z.iso.date({ error: "Informe uma data válida." }),
@@ -46,26 +49,41 @@ const esquema = z.object({
 
 const CAMPOS = ["branch_id", "tipo", "categoria_id", "valor", "data", "descricao"] as const;
 
+const ROTA = "/financeiro/lancamentos";
+const naoSalvou = (error: unknown) => ({ erro: recadoDe(error, "salvar lançamento", "Não foi possível salvar o lançamento. Tente de novo.") });
+
 function revalidar() {
   revalidatePath("/financeiro");
-  revalidatePath("/financeiro/lancamentos");
+  revalidatePath(ROTA);
 }
 
-const mensagemFechado = (competencia: string) => `A competência ${competencia} está fechada pelo financeiro ou travada pelo contador. Peça para reabrir (administrador) ou liberar a trava (contador).`;
+/** Por que esta pessoa não pode mexer no mês; null quando pode. Sem resposta do banco, também não deixa. */
+async function impedimento(competencia: string, admin: boolean): Promise<string | null> {
+  if (admin) return null;
+  try {
+    return (await mesFechado(competencia))
+      ? `A competência ${competencia} está fechada pelo financeiro ou travada pelo contador. Peça para reabrir (administrador) ou liberar a trava (contador).`
+      : null;
+  } catch (e) {
+    return recadoDe(e, "mês fechado", `Não foi possível conferir se ${competencia.slice(5)}/${competencia.slice(0, 4)} está fechado. Nada foi gravado; tente de novo.`);
+  }
+}
 
 export async function salvarLancamento(id: string | null, _prev: EstadoLancamento, fd: FormData): Promise<EstadoLancamento> {
-  const sessao = await getSessao();
-  if (!podeLancar(sessao.papel)) return { erro: "Só Administrador, Financeiro e Contador lançam no financeiro." };
+  const sessao = await sessaoPara(ROTA, PAPEIS_LANCAR);
+  if (!sessao) return { erro: SEM_PERMISSAO };
 
   const r = esquema.safeParse(Object.fromEntries(CAMPOS.map((c) => [c, texto(fd, c)])));
   if (!r.success) return { erro: "Confira os campos destacados.", erros: errosDoZod(r.error) };
   const d = r.data;
   const competencia = d.data.slice(0, 7);
   const admin = sessao.papel === "admin";
-  if (!admin && (await mesFechado(competencia))) return { erro: mensagemFechado(competencia), erros: { data: "Mês fechado." } };
+  const noMes = await impedimento(competencia, admin);
+  if (noMes) return { erro: noMes, erros: { data: "Este mês não aceita lançamento agora." } };
 
   const supabase = await createClient();
-  const { data: categoria } = await supabase.from("fin_categorias").select("id, tipo, ativo").eq("id", d.categoria_id).maybeSingle();
+  const { data: categoria, error: erroNaCategoria } = await supabase.from("fin_categorias").select("id, tipo, ativo").eq("id", d.categoria_id).maybeSingle();
+  if (erroNaCategoria) return naoSalvou(erroNaCategoria);
   if (!categoria) return { erro: "Categoria não encontrada.", erros: { categoria_id: "Selecione uma categoria válida." } };
   if (categoria.tipo !== d.tipo) {
     return { erro: "A categoria não é do mesmo tipo do lançamento.", erros: { categoria_id: `Escolha uma categoria de "${TIPO_FIN_LABEL[d.tipo]}".` } };
@@ -82,11 +100,13 @@ export async function salvarLancamento(id: string | null, _prev: EstadoLancament
   };
 
   if (id) {
-    const { data: atual } = await supabase.from("fin_lancamentos").select("*").eq("id", id).maybeSingle();
+    const { data: atual, error: erroAoLer } = await supabase.from("fin_lancamentos").select("*").eq("id", id).maybeSingle();
+    if (erroAoLer) return naoSalvou(erroAoLer);
     if (!atual) return { erro: "Lançamento não encontrado." };
-    if (!admin && (await mesFechado(atual.competencia.trim()))) return { erro: mensagemFechado(atual.competencia.trim()) };
+    const noMesDeOrigem = await impedimento(atual.competencia.trim(), admin);
+    if (noMesDeOrigem) return { erro: noMesDeOrigem };
     const { error } = await supabase.from("fin_lancamentos").update(registro).eq("id", id);
-    if (error) return { erro: `Não foi possível salvar: ${error.message}` };
+    if (error) return naoSalvou(error);
     const dif = diferencas(atual, registro);
     await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "fin_lancamentos", registroId: id, anterior: dif.anterior, novo: dif.novo });
   } else {
@@ -96,43 +116,44 @@ export async function salvarLancamento(id: string | null, _prev: EstadoLancament
       .insert({ ...registro, origem: "manual", created_by: sessao.id })
       .select("id")
       .single();
-    if (error) return { erro: `Não foi possível salvar: ${error.message}` };
+    if (error) return naoSalvou(error);
     await registrarAuditoria(supabase, { userId: sessao.id, acao: "criar", entidade: "fin_lancamentos", registroId: criado.id, novo: registro });
   }
 
   revalidar();
-  redirect(`/financeiro/lancamentos?competencia=${competencia}&salvo=1`);
+  redirect(`${ROTA}?competencia=${competencia}&salvo=1`);
 }
 
 /** Exclusão definitiva (há auditoria com o registro anterior). Só Administrador e Financeiro. */
-export async function excluirLancamento(fd: FormData) {
-  const sessao = await getSessao();
-  if (!podeExcluirLancamento(sessao.papel)) return;
+export async function excluirLancamento(fd: FormData): Promise<ResultadoAcao> {
+  const sessao = await sessaoPara(ROTA, PAPEIS_FINANCEIRO);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const id = texto(fd, "id");
-  if (!id) return;
+  if (!id || !ehUuid(id)) return { erro: "Lançamento não encontrado." };
 
+  const naoExcluiu = (error: unknown) => ({ erro: recadoDe(error, "excluir lançamento", "Não foi possível excluir o lançamento. Tente de novo.") });
   const supabase = await createClient();
-  const { data: atual } = await supabase.from("fin_lancamentos").select("*").eq("id", id).maybeSingle();
-  if (!atual) return;
+  const { data: atual, error: erroAoLer } = await supabase.from("fin_lancamentos").select("*").eq("id", id).maybeSingle();
+  if (erroAoLer) return naoExcluiu(erroAoLer);
+  if (!atual) return { erro: "Este lançamento já não existe: outra pessoa pode ter excluído. Atualize a página." };
   const competencia = atual.competencia.trim();
-  if (sessao.papel !== "admin" && (await mesFechado(competencia))) {
-    redirect(`/financeiro/lancamentos/${id}/editar?erro=${encodeURIComponent(mensagemFechado(competencia))}`);
-  }
-  const { error } = await supabase.from("fin_lancamentos").delete().eq("id", id);
-  if (error) redirect(`/financeiro/lancamentos/${id}/editar?erro=${encodeURIComponent(error.message)}`);
+  const noMes = await impedimento(competencia, sessao.papel === "admin");
+  if (noMes) return { erro: noMes };
+  const { data: excluidos, error } = await supabase.from("fin_lancamentos").delete().eq("id", id).select("id");
+  if (error) return naoExcluiu(error);
+  if (!excluidos.length) return { erro: "O lançamento não foi excluído. Atualize a página e tente de novo." };
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "excluir", entidade: "fin_lancamentos", registroId: id, anterior: atual });
   revalidar();
-  redirect(`/financeiro/lancamentos?competencia=${competencia}&excluido=1`);
+  redirect(`${ROTA}?competencia=${competencia}&excluido=1`);
 }
 
 /** Fecha (admin/financeiro) ou reabre (admin) uma competência. Mês fechado bloqueia inclusão, edição e exclusão. */
-export async function alterarFechamentoMes(fd: FormData) {
-  const sessao = await getSessao();
-  const competencia = texto(fd, "competencia");
+export async function alterarFechamentoMes(fd: FormData): Promise<ResultadoAcao> {
   const acao = texto(fd, "acao");
-  if (!competenciaValida(competencia) || (acao !== "fechar" && acao !== "reabrir")) return;
-  if (acao === "fechar" && !podeFecharMes(sessao.papel)) return;
-  if (acao === "reabrir" && !podeReabrirMes(sessao.papel)) return;
+  const sessao = await sessaoPara(ROTA, acao === "fechar" ? PAPEIS_FINANCEIRO : SO_ADMIN);
+  if (!sessao) return { erro: SEM_PERMISSAO };
+  const competencia = texto(fd, "competencia");
+  if (!competenciaValida(competencia) || (acao !== "fechar" && acao !== "reabrir")) return { erro: "Escolha o mês que quer fechar ou reabrir." };
 
   const supabase = await createClient();
   const { error } =
@@ -141,7 +162,7 @@ export async function alterarFechamentoMes(fd: FormData) {
           .from("fin_meses_fechados")
           .upsert({ competencia, fechado_por: sessao.id, fechado_em: new Date().toISOString() }, { onConflict: "competencia" })
       : await supabase.from("fin_meses_fechados").delete().eq("competencia", competencia);
-  if (error) redirect(`/financeiro/lancamentos?competencia=${competencia}&erro=${encodeURIComponent(error.message)}`);
+  if (error) return { erro: recadoDe(error, `${acao} o mês`, `Não foi possível ${acao} o mês. Tente de novo.`) };
 
   await registrarAuditoria(supabase, {
     userId: sessao.id,
@@ -151,5 +172,5 @@ export async function alterarFechamentoMes(fd: FormData) {
     novo: { competencia, fechado: acao === "fechar" },
   });
   revalidar();
-  redirect(`/financeiro/lancamentos?competencia=${competencia}&fechamento=${acao === "fechar" ? "fechado" : "reaberto"}`);
+  redirect(`${ROTA}?competencia=${competencia}&fechamento=${acao === "fechar" ? "fechado" : "reaberto"}`);
 }

@@ -4,15 +4,15 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import type { ResultadoAcao } from "@/components/layout/confirmar-acao";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
 import { enviarLinksAcesso, perfilPorEmail, smtpPronto } from "@/lib/auth/acesso-link";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { ehUuid } from "@/lib/data/filiais";
 import { convitesPendentes } from "@/lib/data/usuarios";
 import { filtrarTelasEscolhiveis, MODULOS_BLOQUEAVEIS, PAPEL_TELAS_ESCOLHIDAS, papeisDeLeitura } from "@/lib/nav";
-import { ehCargoAdmin, PAPEIS } from "@/lib/roles";
-import { randomBytes } from "node:crypto";
-import { createClient as createClientPublico } from "@supabase/supabase-js";
+import { contar, mensagemDoErro } from "@/lib/data/consulta";
+import { ehCargoAdmin, PAPEIS, temPoderesDeAdmin } from "@/lib/roles";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -51,10 +51,20 @@ async function regionalDoPapel(papel: string, bruto: string | undefined): Promis
   if (papel !== "coordenador") return { regional: null };
   if (!bruto) return { erro: "Escolha a regional que ele coordena." };
   const supabase = await createClient();
-  const { count } = await supabase.from("branches").select("id", { count: "exact", head: true }).eq("regional", bruto);
-  if (!count) return { erro: "Nenhuma loja nessa regional." };
-  return { regional: bruto };
+  try {
+    const lojas = await contar(supabase.from("branches").select("id", { count: "exact", head: true }).eq("regional", bruto));
+    return lojas ? { regional: bruto } : { erro: "Nenhuma loja nessa regional." };
+  } catch (e) {
+    return { erro: `Não foi possível conferir a regional: ${mensagemDoErro(e)}` };
+  }
 }
+
+/** Quem passa a ter todos os poderes de administrador precisa da confirmação marcada na tela; sem ela, nada é gravado. */
+const PEDIR_CONFIRMACAO: EstadoUsuario = {
+  erro: "Confira os campos destacados.",
+  erros: { confirma_admin: "Marque esta confirmação para dar todos os poderes de administrador." },
+};
+const faltaConfirmar = (fd: FormData) => fd.get("confirma_admin") !== "on";
 
 /**
  * Diretor de Compras: as telas marcadas viram as linhas de acesso_telas da pessoa (só consulta). Tira as desmarcadas e
@@ -77,11 +87,11 @@ async function gravarTelas(supabase: Awaited<ReturnType<typeof createClient>>, u
   return { erro: null, antes };
 }
 
-async function exigirAdmin() {
-  const sessao = await getSessao();
-  // administrador com o módulo Administração bloqueado não mexe em usuários
-  return sessao.papel === "admin" && !sessao.bloqueios.includes("Administração") ? sessao : null;
-}
+/** Só administrador, e com o módulo Administração liberado para ele. */
+const exigirAdmin = () => sessaoPara("/configuracoes/usuarios", ["admin"]);
+
+/** Volta para a lista com o resultado; se a mudança ficou fora da auditoria, a lista também avisa. */
+const voltarParaLista = (resultado: string, registrou: boolean) => redirect(`/configuracoes/usuarios?${resultado}=1${registrou ? "" : "&sem_registro=1"}`);
 
 // ---------- convidar ----------
 
@@ -128,7 +138,10 @@ function erroDoConvite(error: { code?: string; message: string } | null): Estado
 /** Convida por e-mail (Supabase Auth, chave service_role só no servidor) e define papel/unidade. Só admin. */
 export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promise<EstadoUsuario> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só administradores convidam usuários." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
+  // só o servidor do portal cria conta: o cadastro aberto do Supabase fica desligado (README)
+  const admin = createAdminClient();
+  if (!admin) return { erro: "Falta a variável SUPABASE_SERVICE_ROLE_KEY no servidor. Sem ela o portal não cria contas: veja como colocar em Administração → Integrações." };
 
   // ficha do RH escolhida no campo Nome: liga o usuário a ela e o nome passa a ser o da ficha
   const fichaTexto = texto(fd, "employee_id");
@@ -148,57 +161,40 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
     branch_id: texto(fd, "branch_id"),
   });
   if (!r.success) return { erro: "Confira os campos destacados.", erros: errosDoZod(r.error) };
+  const adminSistema = ehCargoAdmin(r.data.papel) || (r.data.papel !== "admin" && fd.get("admin_sistema") === "on");
+  if (temPoderesDeAdmin(r.data.papel, adminSistema) && faltaConfirmar(fd)) return PEDIR_CONFIRMACAO;
   const reg = await regionalDoPapel(r.data.papel, texto(fd, "regional"));
   if ("erro" in reg) return { erro: "Confira os campos destacados.", erros: { regional: reg.erro } };
   const filiaisConvite = [...new Set(fd.getAll("filiais").filter((v): v is string => typeof v === "string" && ehUuid(v)))];
 
   const destino = `${await origem()}/auth/confirm?next=/auth/atualizar-senha`;
-  const admin = createAdminClient();
-  let userId: string;
-  let modo: "convite" | "confirmacao";
-  const linkProprio = admin ? await smtpPronto(admin) : false;
-  if (admin && linkProprio) {
-    // Com a caixa de e-mail do sistema: cria o login sem e-mail do Supabase; o convite (link que não expira) sai no fim
-    const { data, error } = await admin.auth.admin.createUser({ email: r.data.email, email_confirm: false, user_metadata: { nome: r.data.nome } });
-    if (error || !data.user) return erroDoConvite(error);
-    userId = data.user.id;
-    modo = "convite";
-  } else if (admin) {
-    // Com a service_role no servidor: convite oficial do Supabase (e-mail "você foi convidado").
-    const { data, error } = await admin.auth.admin.inviteUserByEmail(r.data.email, { data: { nome: r.data.nome }, redirectTo: destino });
-    if (error || !data.user) return erroDoConvite(error);
-    userId = data.user.id;
-    modo = "convite";
-  } else {
-    // Sem service_role: cria a conta com a chave pública (signUp) e uma senha aleatória que ninguém conhece;
-    // a pessoa recebe o e-mail de confirmação do Supabase e define a própria senha no primeiro acesso.
-    const publico = createClientPublico(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    });
-    const { data, error } = await publico.auth.signUp({ email: r.data.email, password: randomBytes(32).toString("base64url"), options: { data: { nome: r.data.nome }, emailRedirectTo: destino } });
-    if (error) return { erro: `Não foi possível criar a conta: ${error.message}` };
-    if (!data.user) return { erro: "O Supabase não devolveu o usuário criado." };
-    if (data.user.identities && data.user.identities.length === 0) return { erro: "Já existe uma conta com esse e-mail. Use “Redefinir senha” na lista." };
-    userId = data.user.id;
-    modo = "confirmacao";
-  }
+  const linkProprio = await smtpPronto(admin);
+  // Com a caixa de e-mail do sistema: cria o login sem e-mail do Supabase; o convite (link que não expira) sai no fim.
+  // Sem ela: convite oficial do Supabase (e-mail "você foi convidado").
+  const { data: conta, error: erroConta } = linkProprio
+    ? await admin.auth.admin.createUser({ email: r.data.email, email_confirm: false, user_metadata: { nome: r.data.nome } })
+    : await admin.auth.admin.inviteUserByEmail(r.data.email, { data: { nome: r.data.nome }, redirectTo: destino });
+  if (erroConta || !conta.user) return erroDoConvite(erroConta);
+  const userId = conta.user.id;
 
-  // O trigger handle_new_user já criou o perfil; aqui definimos papel e unidade.
+  // O gatilho handle_new_user já criou o perfil, desativado; aqui a conta passa a valer, com papel e unidade.
   const supabase = await createClient();
   const telasConvite = r.data.papel === PAPEL_TELAS_ESCOLHIDAS ? filtrarTelasEscolhiveis(fd.getAll("telas")) : [];
   const perfil = {
+    ativo: true,
     nome: r.data.nome,
     papel: r.data.papel,
-    admin_sistema: ehCargoAdmin(r.data.papel) || (r.data.papel !== "admin" && fd.get("admin_sistema") === "on"),
+    admin_sistema: adminSistema,
     equipe_manutencao: podeTerEquipeManutencao(r.data.papel) && fd.get("equipe_manutencao") === "on",
     branch_id: r.data.branch_id ?? null,
     regional: reg.regional,
     papeis_leitura: r.data.papel === PAPEL_TELAS_ESCOLHIDAS ? papeisDeLeitura(telasConvite) : [],
   };
-  const { error: erroPerfil } = await supabase
+  const { data: ajustado, error: erroPerfil } = await supabase
     .from("profiles")
     .update({ ...perfil, employee_id: fichaId })
-    .eq("id", userId);
+    .eq("id", userId)
+    .select("id");
   let vinculoPerdido = false;
   if (erroPerfil?.code === "23505" && fichaId) {
     // outra pessoa ligou a mesma ficha entre a conferência e agora (employee_id é único): o login já existe, então
@@ -208,6 +204,7 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
     fichaId = null;
     vinculoPerdido = true;
   } else if (erroPerfil) return { erro: `Conta criada, mas o perfil não pôde ser ajustado: ${erroPerfil.message}` };
+  else if (!ajustado.length) return { erro: "Conta criada, mas o perfil não pôde ser ajustado, e a pessoa ainda não consegue entrar. Abra o usuário na lista, confira o papel e marque “Acesso ativo”." };
   // a conta já existe com o cargo dela: se telas ou filiais falharem, o convite ainda fica na auditoria antes de avisar
   let falha: string | null = null;
   if (telasConvite.length) {
@@ -219,7 +216,7 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
     if (erroAcesso) falha = `Conta criada, mas as outras filiais não foram gravadas: ${erroAcesso.message}`;
   }
 
-  await registrarAuditoria(supabase, {
+  const registrou = await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: "convidar",
     entidade: "profiles",
@@ -235,20 +232,19 @@ export async function convidarUsuario(_prev: EstadoUsuario, fd: FormData): Promi
       regional: reg.regional,
       filiais_adicionais: filiaisConvite,
       telas: telasConvite,
-      modo,
       ...(falha && { falha }),
     },
   });
   if (falha) return { erro: falha };
   revalidatePath("/configuracoes/usuarios");
-  if (admin && linkProprio) {
+  if (linkProprio) {
     const env = await enviarLinksAcesso(admin, [{ id: userId, nome: r.data.nome, email: r.data.email }], "convite", await origem(), sessao.id);
     if (!env.enviados.length) return { erro: `Conta criada, mas o e-mail do convite não saiu (${env.falhas[0] ?? "caixa de e-mail sem configuração"}). Use “Enviar convite” na lista.` };
     await supabase.from("profiles").update({ convite_enviado_em: new Date().toISOString() }).eq("id", userId);
   }
   if (vinculoPerdido)
     return { erro: "Convite feito, mas sem o vínculo com a ficha do RH: essa ficha acabou de ser ligada a outro usuário. Não convide de novo; abra o usuário na lista para conferir." };
-  redirect(`/configuracoes/usuarios?convidado=1&modo=${modo}`);
+  return voltarParaLista("convidado", registrou);
 }
 
 // ---------- editar ----------
@@ -261,7 +257,7 @@ const esquemaUsuario = z.object({
 
 export async function salvarUsuario(id: string, _prev: EstadoUsuario, fd: FormData): Promise<EstadoUsuario> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só administradores alteram usuários." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   if (!ehUuid(id)) return { erro: "Usuário inválido." };
 
   const r = esquemaUsuario.safeParse({ nome: texto(fd, "nome"), papel: texto(fd, "papel"), branch_id: texto(fd, "branch_id") });
@@ -279,11 +275,13 @@ export async function salvarUsuario(id: string, _prev: EstadoUsuario, fd: FormDa
   }
 
   const supabase = await createClient();
-  const [{ data: atual }, { data: acessosAtuais }] = await Promise.all([
+  const [{ data: atual, error: erroAtual }, { data: acessosAtuais, error: erroAcessos }] = await Promise.all([
     supabase.from("profiles").select("id, nome, papel, admin_sistema, equipe_manutencao, branch_id, ativo, employee_id, regional, modulos_bloqueados, papeis_leitura").eq("id", id).maybeSingle(),
     supabase.from("user_branch_access").select("branch_id").eq("user_id", id),
   ]);
+  if (erroAtual || erroAcessos) return { erro: `Não foi possível ler o cadastro atual, e nada foi alterado: ${(erroAtual ?? erroAcessos)?.message}` };
   if (!atual) return { erro: "Usuário não encontrado." };
+  if (temPoderesDeAdmin(r.data.papel, admin_sistema) && !temPoderesDeAdmin(atual.papel, atual.admin_sistema) && faltaConfirmar(fd)) return PEDIR_CONFIRMACAO;
 
   const empTexto = texto(fd, "employee_id") ?? "";
   const employee_id = fd.has("employee_id") ? (ehUuid(empTexto) ? empTexto : null) : atual.employee_id;
@@ -323,6 +321,7 @@ export async function salvarUsuario(id: string, _prev: EstadoUsuario, fd: FormDa
   }
 
   // comitê do canal de denúncias
+  let registrou = true;
   const querComite = fd.get("responde_denuncias") === "on";
   const { data: noComite } = await supabase.from("denuncia_responsaveis").select("user_id").eq("user_id", id).maybeSingle();
   if (querComite !== !!noComite) {
@@ -330,11 +329,11 @@ export async function salvarUsuario(id: string, _prev: EstadoUsuario, fd: FormDa
       ? await supabase.from("denuncia_responsaveis").insert({ user_id: id, liberado_por: sessao.id })
       : await supabase.from("denuncia_responsaveis").delete().eq("user_id", id);
     if (erroComite) return { erro: `Perfil salvo, mas o acesso ao canal de denúncias falhou: ${erroComite.message}` };
-    await registrarAuditoria(supabase, { userId: sessao.id, acao: querComite ? "criar" : "excluir", entidade: "denuncia_responsaveis", registroId: id, novo: { comite: querComite } });
+    registrou = await registrarAuditoria(supabase, { userId: sessao.id, acao: querComite ? "criar" : "excluir", entidade: "denuncia_responsaveis", registroId: id, novo: { comite: querComite } });
   }
 
   const dif = diferencas({ ...atual, filiais_adicionais: antes, telas: telasAntes }, { ...patch, filiais_adicionais: depois, telas: ehDiretorCompras || telasAntes.length ? telas : telasAntes });
-  await registrarAuditoria(supabase, {
+  const registrouPerfil = await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: !atual.ativo && ativo ? "reativar" : atual.ativo && !ativo ? "inativar" : "editar",
     entidade: "profiles",
@@ -343,7 +342,7 @@ export async function salvarUsuario(id: string, _prev: EstadoUsuario, fd: FormDa
     novo: dif.novo,
   });
   revalidatePath("/configuracoes/usuarios");
-  redirect("/configuracoes/usuarios?salvo=1");
+  return voltarParaLista("salvo", registrou && registrouPerfil);
 }
 
 // ---------- convites dos logins criados sem e-mail ----------
@@ -360,7 +359,7 @@ const PRAZO_CONVITES_MS = 240_000;
  */
 export async function enviarConvites(_prev: EstadoConvites, fd: FormData): Promise<EstadoConvites> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só administradores enviam convites." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const admin = createAdminClient();
   if (!admin) return { erro: "Falta a variável SUPABASE_SERVICE_ROLE_KEY no servidor para mandar convites." };
 
@@ -432,23 +431,27 @@ export async function enviarConvites(_prev: EstadoConvites, fd: FormData): Promi
 
 // ---------- redefinição de senha ----------
 
-export async function enviarRedefinicaoSenha(fd: FormData) {
+export async function enviarRedefinicaoSenha(fd: FormData): Promise<ResultadoAcao> {
   const sessao = await exigirAdmin();
-  if (!sessao) return;
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const email = texto(fd, "email");
-  if (!email) return;
+  if (!email) return { erro: "Este usuário está sem e-mail no cadastro." };
+  const supabase = await createClient();
   const admin = createAdminClient();
+  const p = await perfilPorEmail(admin ?? supabase, email);
+  if (!p) return { erro: "Nada foi enviado: nenhum usuário com o acesso ativo tem esse e-mail." };
   if (admin && (await smtpPronto(admin))) {
     // link do portal que não expira (vale até a senha ser criada), pela caixa de e-mail do sistema
-    const p = await perfilPorEmail(admin, email);
-    if (p) await enviarLinksAcesso(admin, [p], "recuperacao", await origem(), sessao.id);
+    const env = await enviarLinksAcesso(admin, [p], "recuperacao", await origem(), sessao.id);
+    if (!env.enviados.length) return { erro: "O e-mail não saiu. Confira a caixa de envio em Administração → Integrações e tente de novo." };
   } else {
-    const supabase = await createClient();
-    await supabase.auth.resetPasswordForEmail(email, {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${await origem()}/auth/confirm?next=/auth/atualizar-senha`,
     });
+    if (error) return { erro: "O e-mail não saiu. Espere alguns minutos e tente de novo." };
   }
-  redirect("/configuracoes/usuarios?reset=1");
+  const registrou = await registrarAuditoria(supabase, { userId: sessao.id, acao: "senha", entidade: "profiles", registroId: p.id, novo: { acesso: "link para criar nova senha enviado por e-mail" } });
+  return voltarParaLista("reset", registrou);
 }
 
 // ---------- excluir ----------
@@ -463,7 +466,7 @@ export type EstadoExclusao = { erro?: string };
  */
 export async function excluirUsuario(id: string, _prev: EstadoExclusao, fd: FormData): Promise<EstadoExclusao> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só administradores excluem usuários." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   if (!ehUuid(id)) return { erro: "Usuário inválido." };
   if (id === sessao.id) return { erro: "Você não pode excluir o seu próprio usuário." };
   const supabase = await createClient();
@@ -473,25 +476,34 @@ export async function excluirUsuario(id: string, _prev: EstadoExclusao, fd: Form
   const confirmacao = (texto(fd, "confirmacao") ?? "").toLowerCase();
   if (confirmacao !== (alvo.email || alvo.nome).trim().toLowerCase()) return { erro: "Digite o e-mail do usuário exatamente como aparece para confirmar." };
   if (alvo.papel === "admin" || alvo.admin_sistema) {
-    const { count } = await supabase.from("profiles").select("id", { count: "exact", head: true }).eq("ativo", true).or("papel.eq.admin,admin_sistema.eq.true").neq("id", id);
-    if (!count) return { erro: "Este é o último administrador ativo: cadastre outro antes de excluir." };
+    let outros: number;
+    try {
+      outros = await contar(supabase.from("profiles").select("id", { count: "exact", head: true }).eq("ativo", true).or("papel.eq.admin,admin_sistema.eq.true").neq("id", id));
+    } catch (e) {
+      return { erro: `Não foi possível conferir se há outro administrador, e nada foi excluído: ${mensagemDoErro(e)}` };
+    }
+    if (!outros) return { erro: "Este é o último administrador ativo: cadastre outro antes de excluir." };
   }
   const admin = createAdminClient();
   if (!admin) return { erro: "Falta a variável SUPABASE_SERVICE_ROLE_KEY no servidor para excluir o login." };
 
-  const { error } = await admin.auth.admin.deleteUser(id);
-  if (error) {
-    // a resposta pode se perder no caminho com a exclusão já feita: só é falha se a pessoa continua no cadastro
-    const { data: ficou, error: erroConferencia } = await supabase.from("profiles").select("id").eq("id", id).maybeSingle();
-    if (ficou || erroConferencia) return { erro: `Não consegui excluir: ${error.message}` };
-  }
-  await registrarAuditoria(supabase, {
+  const registrou = await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: "excluir",
     entidade: "profiles",
     registroId: id,
     anterior: { nome: alvo.nome, email: alvo.email, papel: alvo.papel, admin_sistema: alvo.admin_sistema, ativo: alvo.ativo },
   });
+  if (!registrou) return { erro: "Nada foi excluído: não consegui gravar esta exclusão na auditoria, e sem o registro ela não acontece. Tente de novo em instantes." };
+  const { error } = await admin.auth.admin.deleteUser(id);
+  if (error) {
+    // a resposta pode se perder no caminho com a exclusão já feita: só é falha se a pessoa continua no cadastro
+    const { data: ficou, error: erroConferencia } = await supabase.from("profiles").select("id").eq("id", id).maybeSingle();
+    if (ficou || erroConferencia) {
+      await registrarAuditoria(supabase, { userId: sessao.id, acao: "excluir", entidade: "profiles", registroId: id, novo: { excluido: false } });
+      return { erro: `Não consegui excluir: ${error.message}` };
+    }
+  }
   revalidatePath("/configuracoes/usuarios");
   redirect("/configuracoes/usuarios?excluido=1");
 }

@@ -4,20 +4,24 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
+import type { ResultadoAcao } from "@/components/layout/confirmar-acao";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
-import { hojeIso, lerDecimal } from "@/lib/formatos";
+import { SEM_PERMISSAO } from "@/lib/auth/session";
+import { dados, FUNCAO_NAO_EXISTE, mensagemDoErro } from "@/lib/data/consulta";
+import { obterFuncionario } from "@/lib/data/funcionarios";
+import { sessaoDoRh } from "@/lib/rh/acesso";
+import { lerNumero } from "@/lib/validacao/numeros";
 import { diasEntre, hojeLocal, somarDias } from "@/lib/ponto/calculo";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
 import { cpfValido, formatarCpf } from "@/lib/validacao/cpf";
+import { hojeBrasil } from "@/lib/validacao/datas";
 
 export type EstadoFormulario = {
   erro?: string;
   erros?: Record<string, string>;
 };
 
-const PAPEIS_RH = ["admin", "rh"] as const;
 function texto(fd: FormData, nome: string) {
   const v = fd.get(nome);
   if (typeof v !== "string") return undefined;
@@ -37,8 +41,10 @@ function errosDoZod(e: z.ZodError) {
 
 function mensagemErroBanco(e: PostgrestError) {
   if (e.code === "23505") return "Já existe um funcionário com essa matrícula nesta unidade.";
-  if (e.code === "42501") return "Sem permissão para esta operação.";
-  return `Não foi possível salvar: ${e.message}`;
+  if (e.code === "42501") return SEM_PERMISSAO;
+  if (e.code === "P0001") return e.message; // regra do banco: a frase já vem pronta
+  console.error("[rh/funcionarios] gravar:", mensagemDoErro(e));
+  return "Não foi possível salvar agora. Tente de novo.";
 }
 
 const opcional = (max: number) => z.string().trim().max(max, `Máximo de ${max} caracteres.`).optional();
@@ -47,13 +53,13 @@ const dataOpcional = z.iso.date({ error: "Data inválida." }).optional();
 /** Número vindo de texto ("2.022,02" / "220"), opcional. */
 const numeroOpcional = (max: number, mensagem = "Número inválido.") =>
   z.preprocess(
-    (v) => (typeof v === "string" ? (lerDecimal(v) ?? Number.NaN) : v),
+    (v) => (typeof v === "string" ? (lerNumero(v) ?? Number.NaN) : v),
     z.number({ error: mensagem }).min(0, "Não pode ser negativo.").max(max, `Máximo: ${max}.`).optional(),
   );
 
 const inteiroOpcional = (max: number) =>
   z.preprocess(
-    (v) => (typeof v === "string" ? (lerDecimal(v) ?? Number.NaN) : v),
+    (v) => (typeof v === "string" ? (lerNumero(v) ?? Number.NaN) : v),
     z.number({ error: "Número inválido." }).int("Use um número inteiro.").min(0).max(max).optional(),
   );
 
@@ -169,16 +175,39 @@ const esquema = z.object({
 /** Documentos pessoais não vão para a auditoria em claro. */
 const SENSIVEIS = ["cpf", "pis", "rg", "titulo_eleitor", "cnh", "reservista"] as const;
 
+type Cliente = Awaited<ReturnType<typeof createClient>>;
+type MudancaSalario = { anterior: number | null; salario: number; vigencia_inicio: string };
+
+/**
+ * Nova vigência de salário; null quando o valor já era esse. O banco encerra a de hoje e abre a nova numa gravação só
+ * (rh_definir_salario, migração 0251). Erro vira exceção.
+ */
+async function definirSalario(supabase: Cliente, id: string, salario: number, admissao: string | null): Promise<MudancaSalario | null> {
+  const { data, error } = await supabase.rpc("rh_definir_salario", { p_employee: id, p_salario: salario, p_admissao: admissao });
+  if (!error) return data as MudancaSalario | null;
+  if (error.code !== FUNCAO_NAO_EXISTE) throw error;
+  // enquanto a 0251 não é aplicada são gravações soltas: o novo entra primeiro, e uma falha no meio não deixa a pessoa sem salário
+  const vigente = await dados(supabase.from("employee_current_salary").select("salario").eq("employee_id", id).maybeSingle());
+  if (vigente && Number(vigente.salario) === salario) return null;
+  const inicio = vigente ? hojeBrasil() : (admissao ?? hojeBrasil());
+  const novo = await dados(
+    supabase.from("employee_salaries").insert({ employee_id: id, salario, vigencia_inicio: inicio, origem: vigente ? "Alteração manual no cadastro" : "Cadastro" }).select("id").single(),
+  );
+  if (vigente) {
+    const { error: aberto } = await supabase.from("employee_salaries").update({ vigencia_fim: inicio }).eq("employee_id", id).is("vigencia_fim", null).neq("id", novo.id);
+    if (aberto) console.error("[rh/funcionarios] encerrar o salário anterior:", mensagemDoErro(aberto)); // já vale o novo, que começa depois
+  }
+  return { anterior: vigente ? Number(vigente.salario) : null, salario, vigencia_inicio: inicio };
+}
+
 /** Cria (id = null) ou atualiza um funcionário. Só admin/RH. */
 export async function salvarFuncionario(
   id: string | null,
   _prev: EstadoFormulario,
   fd: FormData,
 ): Promise<EstadoFormulario> {
-  const sessao = await getSessao();
-  if (!PAPEIS_RH.includes(sessao.papel as (typeof PAPEIS_RH)[number])) {
-    return { erro: "Só Administrador e RH podem cadastrar ou alterar funcionários." };
-  }
+  const sessao = await sessaoDoRh("/rh/funcionarios");
+  if (!sessao) return { erro: SEM_PERMISSAO };
 
   const r = esquema.safeParse(Object.fromEntries(CAMPOS.map((c) => [c, texto(fd, c)])));
   if (!r.success) return { erro: "Confira os campos destacados.", erros: errosDoZod(r.error) };
@@ -243,11 +272,13 @@ export async function salvarFuncionario(
   let mudouFilial = false;
 
   if (id) {
-    const { data: atual } = await supabase.from("employees").select("*").eq("id", id).maybeSingle();
+    const atual = await obterFuncionario(id).catch((e) => void console.error("[rh/funcionarios] ler a ficha:", mensagemDoErro(e)));
+    if (atual === undefined) return { erro: "Não foi possível ler a ficha agora, e nada foi salvo. Tente de novo." };
     if (!atual) return { erro: "Funcionário não encontrado." };
     // trocar a filial leva junto todos os lançamentos da folha da pessoa (gatilho do banco, migrações 0058/0059)
-    const { error } = await supabase.from("employees").update(registro).eq("id", id);
+    const { data: salvo, error } = await supabase.from("employees").update(registro).eq("id", id).select("id");
     if (error) return { erro: mensagemErroBanco(error) };
+    if (!salvo.length) return { erro: "Nada foi salvo: a ficha não pôde ser alterada. Atualize a página e tente de novo." };
     mudouFilial = atual.branch_id !== registro.branch_id;
     const dif = diferencas(atual, registro);
     for (const campo of SENSIVEIS) {
@@ -277,45 +308,29 @@ export async function salvarFuncionario(
     });
   }
 
-  // Salário: nova vigência só quando o valor muda.
-  if (d.salario !== undefined && destino) {
-    const { data: vigente } = await supabase
-      .from("employee_current_salary")
-      .select("salario, vigencia_inicio")
-      .eq("employee_id", destino)
-      .maybeSingle();
-    if (!vigente || Number(vigente.salario) !== d.salario) {
-      const inicio = vigente ? hojeIso() : (d.data_admissao ?? hojeIso());
-      if (vigente) {
-        await supabase
-          .from("employee_salaries")
-          .update({ vigencia_fim: inicio })
-          .eq("employee_id", destino)
-          .is("vigencia_fim", null);
-      }
-      const { error } = await supabase.from("employee_salaries").insert({
-        employee_id: destino,
-        salario: d.salario,
-        vigencia_inicio: inicio,
-        origem: vigente ? "Alteração manual no cadastro" : "Cadastro",
-      });
-      if (!error) {
-        await registrarAuditoria(supabase, {
-          userId: sessao.id,
-          acao: "editar",
-          entidade: "employee_salaries",
-          registroId: destino,
-          anterior: vigente ? { salario: vigente.salario } : null,
-          novo: { salario: d.salario, vigencia_inicio: inicio },
-        });
-      }
-    }
-  }
-
   revalidatePath("/rh/funcionarios");
   revalidatePath(`/rh/funcionarios/${destino}`);
   revalidatePath(`/filiais/${d.branch_id}`);
   if (mudouFilial) revalidatePath("/rh/lancamentos");
+
+  if (d.salario !== undefined && destino) {
+    const mudanca = await definirSalario(supabase, destino, d.salario, registro.data_admissao).catch((e) => void console.error("[rh/funcionarios] mudar o salário:", mensagemDoErro(e)));
+    if (mudanca === undefined) {
+      // no cadastro novo a pessoa já existe: ficar no formulário levaria a cadastrar de novo
+      if (!id) redirect(`/rh/funcionarios/${destino}/editar?salario=falhou`);
+      return { erro: "Os outros dados da ficha foram salvos, mas o salário não mudou. Tente salvar de novo." };
+    }
+    if (mudanca) {
+      await registrarAuditoria(supabase, {
+        userId: sessao.id,
+        acao: "editar",
+        entidade: "employee_salaries",
+        registroId: destino,
+        anterior: mudanca.anterior === null ? null : { salario: mudanca.anterior },
+        novo: { salario: mudanca.salario, vigencia_inicio: mudanca.vigencia_inicio },
+      });
+    }
+  }
   redirect(`/rh/funcionarios/${destino}?salvo=1${mudouFilial ? "&folha=1" : ""}`);
 }
 
@@ -349,7 +364,7 @@ const esquemaStatus = z
  * sozinha: na hora, se as férias já começaram; senão no dia do início (rotina diária das 00:05), e volta para Ativo
  * no dia do retorno (migração 0151).
  */
-async function agendarFerias(supabase: Awaited<ReturnType<typeof createClient>>, sessaoId: string, id: string, inicio: string, retorno: string): Promise<EstadoFormulario> {
+async function agendarFerias(supabase: Cliente, sessaoId: string, id: string, inicio: string, retorno: string): Promise<EstadoFormulario> {
   const fim = somarDias(retorno, -1);
   const { data: sobrepostas } = await supabase.from("ponto_ausencias").select("tipo, inicio, fim").eq("employee_id", id).lte("inicio", fim).gte("fim", inicio).limit(1);
   if (sobrepostas?.length) {
@@ -364,7 +379,7 @@ async function agendarFerias(supabase: Awaited<ReturnType<typeof createClient>>,
 }
 
 /** Volta antes da hora: as férias em andamento passam a terminar ontem (ou somem, se começariam hoje). */
-async function anteciparRetorno(supabase: Awaited<ReturnType<typeof createClient>>, id: string, hoje: string): Promise<EstadoFormulario> {
+async function anteciparRetorno(supabase: Cliente, id: string, hoje: string): Promise<EstadoFormulario> {
   const { data: emAndamento } = await supabase.from("ponto_ausencias").select("id, inicio").eq("employee_id", id).eq("tipo", "ferias").lte("inicio", hoje).gte("fim", hoje);
   for (const a of emAndamento ?? []) {
     const { error } = a.inicio < hoje ? await supabase.from("ponto_ausencias").update({ fim: somarDias(hoje, -1) }).eq("id", a.id) : await supabase.from("ponto_ausencias").delete().eq("id", a.id);
@@ -375,10 +390,8 @@ async function anteciparRetorno(supabase: Awaited<ReturnType<typeof createClient
 
 /** Muda a situação (ativo/afastado/férias/desligado). Só admin/RH. */
 export async function alterarStatusFuncionario(_prev: EstadoFormulario, fd: FormData): Promise<EstadoFormulario> {
-  const sessao = await getSessao();
-  if (!PAPEIS_RH.includes(sessao.papel as (typeof PAPEIS_RH)[number])) {
-    return { erro: "Só Administrador e RH podem alterar a situação." };
-  }
+  const sessao = await sessaoDoRh("/rh/funcionarios");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const r = esquemaStatus.safeParse({
     id: texto(fd, "id"),
     status: texto(fd, "status"),
@@ -436,28 +449,35 @@ const ITENS_CHECKLIST = ["equipamentos", "acessos", "documentos", "folha", "gest
 
 /** Marca ou desmarca um item do checklist de desligamento (os itens automáticos o sistema confere sozinho). */
 export async function marcarItemDesligamento(employeeId: string, item: string, feito: boolean): Promise<{ erro?: string }> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin" && sessao.papel !== "rh") return { erro: "Só o RH e o administrador mexem no desligamento." };
+  const sessao = await sessaoDoRh("/rh/funcionarios");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   if (!/^[0-9a-f-]{36}$/i.test(employeeId) || !(ITENS_CHECKLIST as readonly string[]).includes(item)) return { erro: "Item inválido." };
   const supabase = await createClient();
   const { error } = feito
     ? await supabase.from("rh_desligamento_checklist").upsert({ employee_id: employeeId, item, feito_por: sessao.id, feito_por_nome: sessao.nome, feito_em: new Date().toISOString() }, { onConflict: "employee_id,item" })
     : await supabase.from("rh_desligamento_checklist").delete().eq("employee_id", employeeId).eq("item", item);
-  if (error) return { erro: error.message };
+  if (error) return { erro: mensagemErroBanco(error) };
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "employees", registroId: employeeId, novo: { desligamento: item, feito } });
   revalidatePath(`/rh/funcionarios/${employeeId}`);
   return {};
 }
 
 /** Cancela férias agendadas que ainda não começaram (as em andamento se encerram mudando a situação). Só admin/RH. */
-export async function cancelarFeriasAgendadas(fd: FormData) {
-  const sessao = await getSessao();
-  if (!PAPEIS_RH.includes(sessao.papel as (typeof PAPEIS_RH)[number])) return;
+export async function cancelarFeriasAgendadas(fd: FormData): Promise<ResultadoAcao> {
+  if (!(await sessaoDoRh("/rh/funcionarios"))) return { erro: SEM_PERMISSAO };
   const ausencia = z.uuid().safeParse(texto(fd, "ausencia_id"));
   const employee = z.uuid().safeParse(texto(fd, "employee_id"));
-  if (!ausencia.success || !employee.success) return;
+  if (!ausencia.success || !employee.success) return { erro: "Estas férias não foram encontradas. Atualize a página." };
   const supabase = await createClient();
-  await supabase.from("ponto_ausencias").delete().eq("id", ausencia.data).eq("employee_id", employee.data).eq("tipo", "ferias").gt("inicio", hojeLocal());
+  const { data, error } = await supabase.from("ponto_ausencias").delete().eq("id", ausencia.data).eq("employee_id", employee.data).eq("tipo", "ferias").gt("inicio", hojeLocal()).select("id");
+  // P0001: a trava do ponto recusou e já explica o motivo (mês fechado)
+  if (error) {
+    if (error.code === "P0001") return { erro: error.message };
+    console.error("[rh/funcionarios] cancelar férias:", mensagemDoErro(error));
+    return { erro: "Não foi possível cancelar as férias. Elas continuam agendadas; tente de novo." };
+  }
   revalidatePath(`/rh/funcionarios/${employee.data}`);
   revalidatePath("/ponto", "layout");
+  if (!data.length) return { erro: "Estas férias já começaram ou já foram canceladas. Atualize a página." };
+  return { ok: "Férias canceladas." };
 }

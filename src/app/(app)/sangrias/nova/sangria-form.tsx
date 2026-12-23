@@ -8,6 +8,7 @@ import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cadastrarSangria, registrarComprovantes } from "../actions";
+import { CampoValor } from "../campo-valor";
 import { enviarComprovantes, EscolherComprovantes } from "../comprovantes";
 
 type Props = {
@@ -92,12 +93,7 @@ export function SangriaForm({ lojas, contas, hoje }: Props) {
           <Campo id="numero_deposito" label="Nº do depósito (CTR)" erro={erroDe("numero_deposito")} dica="O número que vem no comprovante">
             <Input id="numero_deposito" name="numero_deposito" maxLength={40} autoComplete="off" className="font-mono" aria-invalid={!!erroDe("numero_deposito")} />
           </Campo>
-          <Campo id="valor" label="Valor" obrigatorio erro={erroDe("valor")}>
-            <div className="relative">
-              <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground">R$</span>
-              <Input id="valor" name="valor" inputMode="decimal" placeholder="0,00" autoComplete="off" className="pl-9 tabular-nums" aria-invalid={!!erroDe("valor")} />
-            </div>
-          </Campo>
+          <CampoValor label="Valor" erro={erroDe("valor")} />
           <Campo id="observacao" label="Observação" erro={erroDe("observacao")} className="sm:col-span-2">
             <textarea
               id="observacao"

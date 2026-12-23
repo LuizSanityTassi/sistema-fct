@@ -1,10 +1,12 @@
 // Sangrias: situações, comprovantes e valores. Módulo puro (tela e servidor).
 import { nomeSeguro } from "@/lib/rh/arquivos";
 import type { Tom } from "@/lib/tons";
+import { lerNumero } from "@/lib/validacao/numeros";
+import { ehChaveDe } from "@/lib/validacao/parametros";
 
 export const SITUACOES_SANGRIA = { pendente: "A conferir", conferida: "Conferida", cancelada: "Cancelada" } as const;
 export type SituacaoSangria = keyof typeof SITUACOES_SANGRIA;
-export const ehSituacaoSangria = (v: unknown): v is SituacaoSangria => typeof v === "string" && v in SITUACOES_SANGRIA;
+export const ehSituacaoSangria = (v: unknown): v is SituacaoSangria => ehChaveDe(SITUACOES_SANGRIA, v);
 export const TOM_SANGRIA: Record<SituacaoSangria, Tom> = { pendente: "atencao", conferida: "sucesso", cancelada: "neutro" };
 
 /** Como a sangria está no Omie, para o selo: só a conferida vai para o Omie. */
@@ -21,12 +23,8 @@ export function situacaoNoOmie(s: { situacao: string; omie_codigo: number | null
 export const caminhoAnexoSangria = (sangriaId: string, nome: string) => `sangrias/${sangriaId}/${crypto.randomUUID()}-${nomeSeguro(nome)}`;
 export const caminhoDaSangria = (sangriaId: string, caminho: string) => caminho.startsWith(`sangrias/${sangriaId}/`) && !caminho.includes("..") && caminho.split("/").length === 3;
 
-/** "2.530,00", "2530,5" ou "2530.50" → 2530.5 (null se não for valor válido). */
+/** Valor digitado maior que zero; null se não for um valor válido. */
 export function lerValor(texto: string | null | undefined): number | null {
-  if (!texto) return null;
-  const limpo = texto.replace(/[R$\s]/g, "");
-  // "2.530,00" (vírgula decimal) · "1.234" (ponto de milhar) · "2530.50" (ponto decimal)
-  const normal = /,\d{1,2}$/.test(limpo) ? limpo.replace(/\./g, "").replace(",", ".") : /^\d{1,3}(\.\d{3})+$/.test(limpo) ? limpo.replace(/\./g, "") : limpo.replace(/,/g, "");
-  const n = Number(normal);
-  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+  const n = lerNumero(texto);
+  return n !== null && n > 0 ? n : null;
 }

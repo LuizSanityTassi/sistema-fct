@@ -39,21 +39,30 @@ export async function updateSession(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const publica = ROTAS_PUBLICAS.some((r) => path === r || path.startsWith(r + "/"));
 
+  /** Redireciona levando os cookies: se a sessão foi renovada neste pedido, a nova não se perde. */
+  const redirecionar = (url: URL) => {
+    const r = NextResponse.redirect(url);
+    for (const c of response.cookies.getAll()) r.cookies.set(c);
+    return r;
+  };
+
   // Sem sessão em rota privada → manda para o login
   if (!user && !publica) {
+    // chamada feita pela tela (sino, busca): a página de login no lugar da resposta só confundiria
+    if (path.startsWith("/api/") && request.headers.get("sec-fetch-mode") !== "navigate") return NextResponse.json({ erro: "Seu login venceu. Entre de novo." }, { status: 401 });
     const url = request.nextUrl.clone();
     const destino = path + request.nextUrl.search;
     url.pathname = "/login";
     url.search = "";
     // volta para onde a pessoa ia depois do login (ex.: QR do equipamento); só caminhos internos
     if (path !== "/" && !path.startsWith("/api/")) url.searchParams.set("voltar", destino);
-    return NextResponse.redirect(url);
+    return redirecionar(url);
   }
   // Já logado tentando ver o login → manda para o portal (tela de entrada)
   if (user && (path === "/login" || path === "/")) {
     const url = request.nextUrl.clone();
     url.pathname = "/portal";
-    return NextResponse.redirect(url);
+    return redirecionar(url);
   }
 
   return response;

@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { exigirAcesso } from "@/lib/auth/session";
-import { carregarAssinaturaDoSocio, carregarEmpresaDaFilial } from "@/lib/data/documentos";
+import { carregarAssinaturaDoSocio, carregarEmpresaDaFilial, carregarSocioDaEmpresa } from "@/lib/data/documentos";
 import { obterFuncionario } from "@/lib/data/funcionarios";
 import { BarraImpressao } from "../../../_ui/barra-impressao";
 import { DeclaracaoBanco } from "../../../_ui/documentos-impressos";
@@ -19,16 +19,16 @@ export default async function DeclaracaoBancoPage({ params }: PageProps<"/rh/fun
   const f = await obterFuncionario(id);
   if (!f) notFound();
   const org = (await carregarEmpresaDaFilial(f.branch_id))?.organizations ?? null;
-  const assinatura = org ? await carregarAssinaturaDoSocio(org.id) : null;
-  const obrigatorios: [string, unknown][] = [["CPF", f.cpf], ["cidade", f.cidade], ["UF", f.uf], ["dados do sócio da empresa (fale com o administrador)", org?.socio_nome && org.socio_cpf && org.endereco_declaracao]];
+  const [socio, assinatura] = org ? await Promise.all([carregarSocioDaEmpresa(org.id), carregarAssinaturaDoSocio(org.id)]) : [null, null];
+  const obrigatorios: [string, unknown][] = [["CPF", f.cpf], ["cidade", f.cidade], ["UF", f.uf], ["dados do sócio da empresa (fale com o administrador)", socio?.nome && socio.cpf && org?.endereco_declaracao]];
 
   return (
     <>
       <BarraImpressao voltar={`/rh/funcionarios/${id}?aba=documentos`} editar={`/rh/funcionarios/${id}/editar`} faltam={obrigatorios.filter(([, v]) => !v).map(([n]) => n)} />
       <DeclaracaoBanco
         d={{
-          socioNome: org?.socio_nome ?? "",
-          socioCpf: org?.socio_cpf ?? "",
+          socioNome: socio?.nome ?? "",
+          socioCpf: socio?.cpf ?? "",
           razaoSocial: org?.razao_declaracao ?? org?.razao_social ?? "",
           cnpj: org?.cnpj ?? "",
           enderecoEmpresa: org?.endereco_declaracao ?? "",

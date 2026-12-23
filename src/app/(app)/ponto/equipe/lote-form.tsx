@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Input } from "@/components/ui/input";
 import type { EstadoPonto } from "@/lib/ponto/form";
 
@@ -18,7 +19,7 @@ type Props = {
 export function LoteJornadaForm({ action, jornadas, hoje }: Props) {
   const [estado, formAction] = useActionState(action, {});
   return (
-    <form id={ID_FORM_LOTE} action={formAction} className="space-y-2 border-t bg-muted/30 px-5 py-3">
+    <Formulario estado={estado} id={ID_FORM_LOTE} action={formAction} className="space-y-2 border-t bg-muted/30 px-5 py-3">
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={estado.ok} />
       <div className="grid gap-2 sm:grid-cols-[auto_minmax(12rem,20rem)_10rem_auto] sm:items-center">
@@ -39,8 +40,8 @@ export function LoteJornadaForm({ action, jornadas, hoje }: Props) {
           Aplicar jornada
         </BotaoSalvar>
       </div>
-      <p className="text-xs text-muted-foreground">A jornada anterior termina na véspera; o histórico fica guardado. Datas no passado recalculam os dias dos meses ainda abertos.</p>
-    </form>
+      <p className="text-xs text-muted-foreground">A jornada anterior termina na véspera; o histórico fica guardado. Com uma data no passado, o espelho é recalculado dali em diante.</p>
+    </Formulario>
   );
 }
 

@@ -7,9 +7,12 @@
 // dia inteiro de novo) e de cada relatório fica só a última.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buscarVendasTrier, RELATORIOS_VENDAS, type PedidoVendasTrier, type RelatorioVendas } from "@/lib/conciliacao/trier-robo";
+import { dados, lerTudo, mensagemDoErro } from "@/lib/data/consulta";
 import type { CredenciaisTrier } from "@/lib/integracoes/segredos";
 import type { Database } from "@/lib/supabase/types";
-import { lerColetaAnotando, mapaFiliaisTrier } from "./leitura";
+import { diasAtras } from "@/lib/validacao/datas";
+import { ehChaveDe } from "@/lib/validacao/parametros";
+import { excelGuardados, lerColetaAnotando, lerGuardados, mapaFiliaisTrier } from "./leitura";
 
 type Cliente = SupabaseClient<Database>;
 
@@ -19,19 +22,20 @@ const RELATORIOS_DE_MES: RelatorioVendas[] = ["vendedores", "receita", "devoluco
 /** Relatórios da DRE (mês fechado, Vendas Produtos): receita + CMV e devoluções. */
 const RELATORIOS_DRE = ["receita", "devolucoes"] as const;
 export const RELATORIOS_DIARIOS = RELATORIOS_COLETA.filter((r) => !RELATORIOS_DE_MES.includes(r));
-export const ehRelatorioVendas = (v: string): v is RelatorioVendas => v in RELATORIOS_VENDAS;
+export const ehRelatorioVendas = (v: string): v is RelatorioVendas => ehChaveDe(RELATORIOS_VENDAS, v);
 
 /** Primeiro dia do histórico (gráfico do ano contra o ano anterior). */
 export const INICIO_HISTORICO = "2025-01-01";
 /** Do histórico, só o que os gráficos de meses usam (venda, atendimentos, grupos/CMV). */
 const RELATORIOS_HISTORICO: RelatorioVendas[] = ["filiais", "grupos"];
 
-export type ResultadoColetaVendas = { ok: number; vazios: number; erros: { relatorio: RelatorioVendas; de: string; ate: string; erro: string }[]; restantes: PedidoVendasTrier[]; ms: number };
+export type ResultadoColetaVendas = { ok: number; vazios: number; erros: { relatorio: RelatorioVendas; de: string; ate: string; erro: string }[]; avisos: string[]; restantes: PedidoVendasTrier[]; ms: number };
 
 export async function coletarVendas(client: Cliente, cred: CredenciaisTrier, pedidos: PedidoVendasTrier[], quem: string | null, prazoMs: number, parcial = false): Promise<ResultadoColetaVendas> {
   let ok = 0;
   let vazios = 0;
   const erros: ResultadoColetaVendas["erros"] = [];
+  const avisos: string[] = [];
   const filiais = await mapaFiliaisTrier(client);
   const r = await buscarVendasTrier(
     cred,
@@ -45,22 +49,29 @@ export async function coletarVendas(client: Cliente, cred: CredenciaisTrier, ped
         .select("id")
         .single();
       let erro = error ? `não consegui gravar: ${error.message}` : resp.erro;
-      if (!erro && data && arquivo_b64) erro = (await lerColetaAnotando(client, { id: data.id, relatorio: resp.relatorio, de: resp.de, ate: resp.ate, arquivo_b64 }, filiais)).erro ?? undefined;
+      if (!erro && data && arquivo_b64) {
+        const lida = await lerColetaAnotando(client, { id: data.id, relatorio: resp.relatorio, de: resp.de, ate: resp.ate, arquivo_b64 }, filiais);
+        erro = lida.erro ?? undefined;
+        avisos.push(...lida.avisos);
+      }
       if (erro) {
         erros.push({ relatorio: resp.relatorio, de: resp.de, ate: resp.ate, erro });
         return;
       }
       // parcial lida: as leituras parciais anteriores do mesmo relatório e período saem (os números já são os desta)
-      if (data && parcial) await client.from("vendas_coletas").delete().eq("parcial", true).eq("relatorio", resp.relatorio).eq("de", resp.de).eq("ate", resp.ate).neq("id", data.id);
+      if (data && parcial) {
+        const { error: sobrou } = await client.from("vendas_coletas").delete().eq("parcial", true).eq("relatorio", resp.relatorio).eq("de", resp.de).eq("ate", resp.ate).neq("id", data.id);
+        if (sobrou) console.error("[vendas] não consegui apagar a leitura parcial anterior:", mensagemDoErro(sobrou)); // sai na próxima rodada
+      }
       if (status === "ok") ok++;
       else vazios++;
     },
     prazoMs,
   );
-  return { ok, vazios, erros, restantes: r.restantes, ms: r.ms };
+  return { ok, vazios, erros, avisos, restantes: r.restantes, ms: r.ms };
 }
 
-const diaBrasil = (agora: Date, diasAtras: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(agora.getTime() - diasAtras * 86_400_000));
+const diaBrasil = (agora: Date, dias: number) => diasAtras(dias, agora);
 export const ontemNoBrasil = (agora = new Date()) => diaBrasil(agora, 1);
 
 function diasEntre(de: string, ate: string) {
@@ -95,19 +106,39 @@ export function mesAnteriorFechado(agora = new Date()) {
   return { de: inicio, ate: fimDoMes(inicio) };
 }
 
-/** Tira os pedidos que já foram buscados (ok ou sem movimento) para o mesmo relatório e período. Erro de leitura se
- * resolve lendo de novo o Excel guardado, sem buscar outra vez. A leitura parcial (dia ainda correndo) não conta. */
+const chaveDe = (p: { relatorio: string; de: string; ate: string }) => `${p.relatorio}|${p.de}|${p.ate}`;
+
+/** Tira os pedidos que já estão prontos: relatório lido (ou sem movimento) do mesmo período. O que veio do Trier e não deu
+ * para ler conta como não feito. A leitura parcial (dia ainda correndo) também. */
 export async function pedidosPendentes(client: Cliente, pedidos: PedidoVendasTrier[]) {
   if (!pedidos.length) return [];
   const datas = pedidos.map((p) => p.de).sort();
-  const feitos = new Set<string>();
-  for (let desde = 0; ; desde += 1000) {
-    const { data, error } = await client.from("vendas_coletas").select("relatorio, de, ate").in("status", ["ok", "vazio"]).eq("parcial", false).gte("de", datas[0]).lte("de", datas[datas.length - 1]).range(desde, desde + 999);
-    if (error) throw new Error(error.message);
-    for (const c of data ?? []) feitos.add(`${c.relatorio}|${c.de}|${c.ate}`);
-    if ((data?.length ?? 0) < 1000) break;
-  }
-  return pedidos.filter((p) => !feitos.has(`${p.relatorio}|${p.de}|${p.ate}`));
+  const buscas = await lerTudo((a, b) =>
+    client.from("vendas_coletas").select("relatorio, de, ate, status, lido_em").in("status", ["ok", "vazio"]).eq("parcial", false).gte("de", datas[0]).lte("de", datas[datas.length - 1]).order("id").range(a, b),
+  );
+  const prontos = new Set(buscas.filter((c) => c.lido_em || c.status === "vazio").map(chaveDe));
+  return pedidos.filter((p) => !prontos.has(chaveDe(p)));
+}
+
+/** Dos pedidos, os que ainda não foram ao Trier desde esse instante, com sucesso ou não: numa busca em várias rodadas, cada um vai uma vez. */
+export async function naoTentados(client: Cliente, pedidos: PedidoVendasTrier[], desde: string) {
+  const feitas = await lerTudo((a, b) => client.from("vendas_coletas").select("relatorio, de, ate").eq("parcial", false).gte("coletado_em", desde).order("id").range(a, b));
+  const tentados = new Set(feitas.map(chaveDe));
+  return pedidos.filter((p) => !tentados.has(chaveDe(p)));
+}
+
+const HORA_MS = 60 * 60_000;
+/** Excel que chegou há mais tempo e segue sem ler espera uma busca nova ou o botão da tela: o robô não o relê para sempre. */
+const RELER_ATE_MS = 48 * HORA_MS;
+const idade = (instante: string, agora: Date) => agora.getTime() - Date.parse(instante);
+
+/**
+ * Antes de ir ao Trier, o robô da madrugada lê de novo o Excel que veio e ficou sem ler. O que falhar pela segunda vez continua sem
+ * leitura, então pedidosPendentes manda buscar outra vez.
+ */
+export async function lerOQueFicou(admin: Cliente, prazoMs: number, agora = new Date()) {
+  const guardados = await excelGuardados(admin, { soNaoLidos: true });
+  return lerGuardados(admin, guardados.filter((c) => !c.parcial && idade(c.coletado_em, agora) < RELER_ATE_MS), prazoMs);
 }
 
 /** Quantos dias para trás o robô diário confere (dia que ficou sem leitura por Trier fora do ar, por exemplo). */
@@ -177,8 +208,9 @@ export async function diasDivergentes(admin: Cliente, agora = new Date()) {
 }
 
 /**
- * Receita do mês que fechou, para o robô de 10 em 10 minutos: só se ainda não foi guardada e se não houve tentativa na
- * última meia hora (um erro no Trier não vira um pedido a cada 10 minutos).
+ * Receita do mês que fechou, para o robô de 10 em 10 minutos: só se ainda não foi lida. Depois de um erro do Trier, tenta de novo em
+ * meia hora. Se o Excel veio e não deu para ler, busca outro depois da segunda leitura (uma hora) e no máximo dois por dia: são
+ * relatórios do mês inteiro, e um motivo que não muda não pode virar um pedido atrás do outro.
  */
 export async function receitaPendente(admin: Cliente, agora = new Date()): Promise<PedidoVendasTrier[]> {
   // todos os meses fechados desde o primeiro da DRE pelo Trier, do mais recente para trás
@@ -190,10 +222,14 @@ export async function receitaPendente(admin: Cliente, agora = new Date()): Promi
     ...meses.filter((m) => m.de >= INICIO_DEVOLUCOES_DRE).map((m) => ({ relatorio: "devolucoes" as const, ...m })),
   ]);
   if (!pend.length) return [];
-  const { data, error } = await admin.from("vendas_coletas").select("relatorio, de").in("relatorio", [...RELATORIOS_DRE]).gt("coletado_em", new Date(agora.getTime() - 25 * 60_000).toISOString());
-  if (error) throw new Error(error.message);
-  const tentados = new Set((data ?? []).map((c) => `${c.relatorio}|${c.de}`));
-  return pend.filter((p) => !tentados.has(`${p.relatorio}|${p.de}`));
+  const doDia = await dados(
+    admin.from("vendas_coletas").select("relatorio, de, status, lido_em, coletado_em").in("relatorio", [...RELATORIOS_DRE]).gt("coletado_em", new Date(agora.getTime() - 24 * HORA_MS).toISOString()),
+  );
+  return pend.filter((p) => {
+    const tentativas = doDia.filter((c) => c.relatorio === p.relatorio && c.de === p.de);
+    const semLer = tentativas.filter((c) => c.status === "ok" && !c.lido_em).length;
+    return semLer < 2 && !tentativas.some((c) => idade(c.coletado_em, agora) < (semLer ? 55 : 25) * 60_000);
+  });
 }
 
 /** Primeiro mês com a receita da DRE vinda do Trier (pedido do Luiz em 05/11/2026: setembro e outubro de 2026). */
@@ -201,19 +237,14 @@ export const INICIO_RECEITA_DRE = "2026-09-01";
 /** Primeiro mês com as devoluções da DRE vindas do Trier (pedido do Luiz em 10/11/2026). */
 export const INICIO_DEVOLUCOES_DRE = "2026-10-01";
 
-/** Receitas guardadas e ainda não lidas (leitor novo ou erro de leitura): lê de novo o Excel guardado, sem ir ao Trier. */
-export async function lerReceitasGuardadas(admin: Cliente) {
-  const { data, error } = await admin.from("vendas_coletas").select("id, relatorio, de, ate").in("relatorio", [...RELATORIOS_DRE]).eq("status", "ok").is("lido_em", null).not("arquivo_b64", "is", null).order("coletado_em").limit(3);
-  if (error) throw new Error(error.message);
-  if (!data?.length) return [];
-  const filiais = await mapaFiliaisTrier(admin);
-  const out: { de: string; erro: string | null }[] = [];
-  for (const c of data) {
-    const { data: arq } = await admin.from("vendas_coletas").select("arquivo_b64").eq("id", c.id).single();
-    const r = await lerColetaAnotando(admin, { ...c, arquivo_b64: arq?.arquivo_b64 ?? null }, filiais);
-    out.push({ de: c.de, erro: r.erro });
-  }
-  return out;
+/**
+ * Receitas guardadas e ainda não lidas: lê de novo o Excel guardado, sem ir ao Trier. A que já deu erro volta a ser lida uma vez por hora
+ * (filial que faltava cadastrar, leitor corrigido), e não a cada rodada de 10 minutos.
+ */
+export async function lerReceitasGuardadas(admin: Cliente, agora = new Date()) {
+  const guardados = await excelGuardados(admin, { soNaoLidos: true, relatorios: RELATORIOS_DRE });
+  const daVez = guardados.filter((c) => idade(c.coletado_em, agora) < RELER_ATE_MS && (!c.erro || agora.getUTCMinutes() < 10));
+  return lerGuardados(admin, daVez.slice(0, 3), 60_000);
 }
 
 /** Relatórios de Excel grande (laboratórios, vendedor por grupo do mês): no robô de hoje entram uma vez por hora. */

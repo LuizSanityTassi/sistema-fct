@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Input } from "@/components/ui/input";
 import type { EstadoPonto } from "@/lib/ponto/form";
 
@@ -14,7 +15,7 @@ export function MovimentoForm({ action, hoje }: Props) {
   return (
     <details className="group border-t">
       <summary className="cursor-pointer px-5 py-3 text-sm font-medium select-none">Lançar no banco (compensação, pagamento, saldo inicial…)</summary>
-      <form action={formAction} noValidate className="space-y-3 px-5 pb-4">
+      <Formulario estado={estado} action={formAction} noValidate className="space-y-3 px-5 pb-4">
         <ErroFormulario mensagem={estado.erro} />
         <AvisoSucesso mensagem={estado.ok} />
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -43,7 +44,7 @@ export function MovimentoForm({ action, hoje }: Props) {
           </Campo>
         </div>
         <BotaoSalvar>Lançar</BotaoSalvar>
-      </form>
+      </Formulario>
     </details>
   );
 }

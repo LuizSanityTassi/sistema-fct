@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getSessao, semAcesso } from "@/lib/auth/session";
-import { linkDoAtivo, origemDoSistema, svgQr } from "@/lib/ti/qr";
+import { Indisponivel } from "@/components/layout/indisponivel";
+import { semAcesso, sessaoPara } from "@/lib/auth/session";
+import { criarLeitor, dados } from "@/lib/data/consulta";
+import { linkDoAtivo, svgQr } from "@/lib/ti/qr";
 import { TIPO_ATIVO_LABEL } from "@/lib/ti/rotulos";
 import { createClient } from "@/lib/supabase/server";
 import { BotaoImprimir } from "./imprimir";
@@ -24,8 +26,8 @@ const inteiro = (v: unknown, min: number, max: number, padrao: number) => {
  * ?copias=N repete cada etiqueta; ?inicio=N começa na N-ª posição da folha (folha de adesivo já usada em parte).
  */
 export default async function EtiquetasTiPage({ searchParams }: PageProps<"/etiquetas/ti">) {
-  const [sessao, sp] = await Promise.all([getSessao(), searchParams]);
-  if (sessao.papel !== "admin" && sessao.papel !== "ti") semAcesso("/etiquetas/ti");
+  const [sessao, sp] = await Promise.all([sessaoPara("/ti/ativos", ["admin", "ti"]), searchParams]);
+  if (!sessao) semAcesso("/ti/ativos");
   const ids = [...new Set([...(typeof sp.ids === "string" ? sp.ids.split(",") : []), ...[sp.id].flat().filter((x): x is string => typeof x === "string")])]
     .map((x) => x.trim())
     .filter((x) => UUID.test(x))
@@ -38,9 +40,9 @@ export default async function EtiquetasTiPage({ searchParams }: PageProps<"/etiq
   if (ids.length) consulta = consulta.in("id", ids);
   else if (filial) consulta = consulta.eq("branch_id", filial);
   else consulta = consulta.limit(0);
-  const { data: ativos } = await consulta;
-  const origem = await origemDoSistema();
-  const etiquetas = await Promise.all((ativos ?? []).map(async (a) => ({ ...a, qr: await svgQr(linkDoAtivo(origem, a.id)) })));
+  const { ler } = criarLeitor("etiquetas de TI");
+  const ativos = await ler("os equipamentos", () => dados(consulta));
+  const etiquetas = await Promise.all((ativos ?? []).map(async (a) => ({ ...a, qr: await svgQr(linkDoAtivo(a.id)) })));
   // cada equipamento repetido N vezes, depois das posições já usadas da primeira folha
   const lista = etiquetas.flatMap((a) => Array.from({ length: copias }, (_, i) => ({ ...a, chave: `${a.id}-${i}` })));
   const total = lista.length;
@@ -86,7 +88,9 @@ export default async function EtiquetasTiPage({ searchParams }: PageProps<"/etiq
         )}
       </div>
 
-      {etiquetas.length === 0 ? (
+      {!ativos ? (
+        <Indisponivel oque="os equipamentos das etiquetas" className="nao-imprimir" />
+      ) : etiquetas.length === 0 ? (
         <p className="nao-imprimir text-sm text-muted-foreground">
           Nenhum equipamento para imprimir. Abra a partir de um equipamento, marque vários no inventário ou filtre uma loja.
         </p>

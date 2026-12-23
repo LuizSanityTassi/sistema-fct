@@ -1,23 +1,33 @@
 import Link from "next/link";
 import { ArrowLeftRight, ChevronLeft, TriangleAlert } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
+import { Aviso } from "@/components/layout/aviso";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio, Painel } from "@/components/layout/painel";
 import { Status } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
-import { caixasColetados, detalheRetiradas, lerFiltrosRetiradas, paramsRetiradas, resumoRetiradas } from "@/lib/data/retiradas";
+import { dados } from "@/lib/data/consulta";
+import { recursoLigado } from "@/lib/data/recursos";
+import { caixasColetados, detalheRetiradas, lerFiltrosRetiradas, paramsRetiradas, resumoRetiradas, type SituacaoConferencia } from "@/lib/data/retiradas";
 import { formatarData, formatarDataHora, formatarMoeda } from "@/lib/formatos";
-import { SITUACOES_SANGRIA, TOM_SANGRIA, type SituacaoSangria } from "@/lib/sangrias/rotulos";
 import { createClient } from "@/lib/supabase/server";
+import type { Tom } from "@/lib/tons";
 import { salvarConferenciaRetirada } from "./actions";
 import { ConferenciaRetiradaForm } from "./conferencia-form";
+import { TabelaDeclarados, TabelaRetiradas } from "./tabelas";
 
 export const metadata = { title: "Retiradas de caixa" };
 
 const tomDiferenca = (v: number) => (Math.abs(v) < 0.005 ? "text-emerald-700" : "text-red-700");
+const SITUACAO: Record<SituacaoConferencia, { tom: Tom; rotulo: string }> = {
+  a_conferir: { tom: "atencao", rotulo: "A conferir" },
+  comentado: { tom: "info", rotulo: "Comentado" },
+  conferido: { tom: "sucesso", rotulo: "Conferido" },
+  mudou: { tom: "alerta", rotulo: "Conferido, mas mudou depois" },
+};
 const query = (p: Record<string, string | undefined>) => new URLSearchParams(Object.entries(p).filter((e): e is [string, string] => !!e[1])).toString();
 
 /** Retiradas de dinheiro dos caixas (Trier) × depósitos declarados pelas lojas (sangrias) — a tela "Pesquisar Retirada de Caixa" da Zanini. */
@@ -26,14 +36,16 @@ export default async function RetiradasPage({ searchParams }: PageProps<"/financ
   const f = lerFiltrosRetiradas(sp);
   const params = paramsRetiradas(f);
   const supabase = await createClient();
-  const [{ data: lojas }, { data: contas }, coletados] = await Promise.all([
-    supabase.from("branches").select("id, codigo, nome, ativo").order("codigo"),
-    supabase.from("fin_contas_bancarias").select("id, apelido").eq("ativa", true).eq("aceita_sangria", true).order("apelido"),
+  const [lojas, contas, coletados, bancoSoDepositos] = await Promise.all([
+    dados(supabase.from("branches").select("id, codigo, nome, ativo").order("codigo")),
+    dados(supabase.from("fin_contas_bancarias").select("id, apelido").eq("ativa", true).eq("aceita_sangria", true).order("apelido")),
     caixasColetados(),
+    recursoLigado("retiradas_banco_so_depositos"),
   ]);
-  const porId = new Map((lojas ?? []).map((l) => [l.id, l]));
+  const porId = new Map(lojas.map((l) => [l.id, l]));
   const filial = f.filial ? porId.get(f.filial) : undefined;
   const podeConferir = sessao.papel === "admin" || sessao.papel === "financeiro";
+  const soDepositos = !!f.conta && bancoSoDepositos;
   const faltaColetar = !coletados.ate || coletados.ate < f.retAte || !coletados.de || coletados.de > f.retDe;
 
   return (
@@ -57,7 +69,7 @@ export default async function RetiradasPage({ searchParams }: PageProps<"/financ
           <span className="font-medium">Filial</span>
           <SelectNativo name="filial" defaultValue={f.filial ?? ""}>
             <option value="">Todas</option>
-            {(lojas ?? [])
+            {lojas
               .filter((l) => l.ativo || l.id === f.filial)
               .map((l) => (
                 <option key={l.id} value={l.id}>
@@ -70,7 +82,7 @@ export default async function RetiradasPage({ searchParams }: PageProps<"/financ
           <span className="font-medium">Banco do depósito</span>
           <SelectNativo name="conta" defaultValue={f.conta ?? ""}>
             <option value="">Todos</option>
-            {(contas ?? []).map((c) => (
+            {contas.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.apelido}
               </option>
@@ -109,10 +121,16 @@ export default async function RetiradasPage({ searchParams }: PageProps<"/financ
         </p>
       )}
 
+      {f.conta && (
+        <Aviso tom="atencao" className="mb-4" titulo={soDepositos ? "Com um banco escolhido aparecem só os depósitos" : "Com um banco escolhido, a diferença não quer dizer dinheiro faltando"}>
+          O Trier não diz para qual banco foi cada retirada{soDepositos ? "." : ": entram todas, contra os depósitos só deste banco."} Para {soDepositos ? "ver a diferença e conferir" : "conferir"} a loja, escolha “Todos” em Banco do depósito.
+        </Aviso>
+      )}
+
       {filial && f.filial ? (
-        <DetalheFilial filtros={f} params={params} podeConferir={podeConferir} />
+        <DetalheFilial filtros={f} params={params} podeConferir={podeConferir} soDepositos={soDepositos} />
       ) : (
-        <ResumoFiliais filtros={f} params={params} porId={porId} />
+        <ResumoFiliais filtros={f} params={params} porId={porId} soDepositos={soDepositos} />
       )}
     </>
   );
@@ -122,13 +140,16 @@ async function ResumoFiliais({
   filtros,
   params,
   porId,
+  soDepositos,
 }: {
   filtros: ReturnType<typeof lerFiltrosRetiradas>;
   params: Record<string, string | undefined>;
   porId: Map<string, { codigo: string; nome: string }>;
+  soDepositos: boolean;
 }) {
   const r = await resumoRetiradas(filtros);
   const linhas = r.linhas
+    .filter((l) => !soDepositos || l.depositos > 0)
     .map((l) => ({ ...l, loja: porId.get(l.branchId) }))
     .sort((a, b) => Math.abs(b.diferenca) - Math.abs(a.diferenca) || (a.loja?.codigo ?? "").localeCompare(b.loja?.codigo ?? ""));
   const comDiferenca = linhas.filter((l) => Math.abs(l.diferenca) >= 0.005).length;
@@ -136,23 +157,23 @@ async function ResumoFiliais({
   return (
     <>
       <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Cartao rotulo="Total de retirada" valor={formatarMoeda(r.totalRetirada)} nota={`${formatarData(filtros.retDe)} a ${formatarData(filtros.retAte)}`} />
+        {!soDepositos && <Cartao rotulo="Total de retirada" valor={formatarMoeda(r.totalRetirada)} nota={`${formatarData(filtros.retDe)} a ${formatarData(filtros.retAte)}`} />}
         <Cartao rotulo="Total declarado" valor={formatarMoeda(r.totalDeclarado)} nota={`depósitos de ${formatarData(filtros.depDe)} a ${formatarData(filtros.depAte)}`} />
-        <Cartao rotulo="Diferença" valor={formatarMoeda(r.diferenca)} tom={tomDiferenca(r.diferenca)} nota="retirada − declarado" />
-        <Cartao rotulo="Filiais com diferença" valor={String(comDiferenca)} nota={`de ${linhas.length} com movimento`} />
+        {!soDepositos && <Cartao rotulo="Diferença" valor={formatarMoeda(r.diferenca)} tom={tomDiferenca(r.diferenca)} nota="retirada − declarado" />}
+        {!soDepositos && <Cartao rotulo="Filiais com diferença" valor={String(comDiferenca)} nota={`de ${linhas.length} na lista`} />}
       </div>
       <section className="rounded-xl border bg-card">
         {linhas.length === 0 ? (
-          <EstadoVazio icone={ArrowLeftRight} titulo="Nenhuma retirada nem depósito nesse período" descricao="Mude as datas ou busque os caixas do Trier em Diferença de caixa." />
+          <EstadoVazio icone={ArrowLeftRight} titulo="Nenhuma retirada nem depósito nesse período" descricao="Mude as datas. As retiradas do Trier entram sozinhas toda manhã." />
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Filial</TableHead>
-                <TableHead className="text-right">Retirada</TableHead>
+                {!soDepositos && <TableHead className="text-right">Retirada</TableHead>}
                 <TableHead className="text-right">Declarado</TableHead>
-                <TableHead className="text-right">Diferença</TableHead>
-                <TableHead>Conferência</TableHead>
+                {!soDepositos && <TableHead className="text-right">Diferença</TableHead>}
+                {!soDepositos && <TableHead>Conferência</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -163,18 +184,22 @@ async function ResumoFiliais({
                       <span className="font-mono text-xs">{l.loja?.codigo ?? "?"}</span> {l.loja?.nome}
                     </Link>
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatarMoeda(l.retirada)}
-                    <span className="block text-[11px] text-muted-foreground">{l.caixas === 1 ? "1 caixa" : `${l.caixas} caixas`}</span>
-                  </TableCell>
+                  {!soDepositos && (
+                    <TableCell className="text-right tabular-nums">
+                      {formatarMoeda(l.retirada)}
+                      <span className="block text-[11px] text-muted-foreground">{l.retiradas === 1 ? "1 retirada" : `${l.retiradas} retiradas`}</span>
+                    </TableCell>
+                  )}
                   <TableCell className="text-right tabular-nums">
                     {formatarMoeda(l.declarado)}
                     <span className="block text-[11px] text-muted-foreground">{l.depositos === 1 ? "1 depósito" : `${l.depositos} depósitos`}</span>
                   </TableCell>
-                  <TableCell className={`text-right font-medium tabular-nums ${tomDiferenca(l.diferenca)}`}>{formatarMoeda(l.diferenca)}</TableCell>
-                  <TableCell>
-                    {l.conferido ? <Status tom="sucesso">Conferido</Status> : l.comentarios ? <Status tom="info">Comentado</Status> : <Status tom="atencao">A conferir</Status>}
-                  </TableCell>
+                  {!soDepositos && <TableCell className={`text-right font-medium tabular-nums ${tomDiferenca(l.diferenca)}`}>{formatarMoeda(l.diferenca)}</TableCell>}
+                  {!soDepositos && (
+                    <TableCell>
+                      <Status tom={SITUACAO[l.situacao].tom}>{SITUACAO[l.situacao].rotulo}</Status>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
@@ -185,99 +210,48 @@ async function ResumoFiliais({
   );
 }
 
-async function DetalheFilial({ filtros, params, podeConferir }: { filtros: ReturnType<typeof lerFiltrosRetiradas> & { filial?: string }; params: Record<string, string | undefined>; podeConferir: boolean }) {
+async function DetalheFilial({
+  filtros,
+  params,
+  podeConferir,
+  soDepositos,
+}: {
+  filtros: ReturnType<typeof lerFiltrosRetiradas> & { filial?: string };
+  params: Record<string, string | undefined>;
+  podeConferir: boolean;
+  soDepositos: boolean;
+}) {
   const d = await detalheRetiradas(filtros, filtros.filial!);
   return (
     <div className="grid gap-4">
       <div className="grid gap-4 lg:grid-cols-2">
-        <Painel id="retiradas" titulo="Retiradas dos caixas" descricao={`Trier · retiradas de caixa para depósito de ${formatarData(filtros.retDe)} a ${formatarData(filtros.retAte)}`}>
-          {d.retiradas.length === 0 ? (
-            <EstadoVazio compacto icone={ArrowLeftRight} titulo="Nenhuma retirada no período" />
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Caixa</TableHead>
-                  <TableHead>Data</TableHead>
-                  <TableHead className="hidden sm:table-cell">Hora</TableHead>
-                  <TableHead className="hidden sm:table-cell">Operador</TableHead>
-                  <TableHead className="text-right">Valor</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {d.retiradas.map((r) => (
-                  <TableRow key={r.id}>
-                    <TableCell className="font-mono text-xs">{r.caixa ?? "—"}</TableCell>
-                    <TableCell className="tabular-nums">{formatarData(r.data)}</TableCell>
-                    <TableCell className="hidden tabular-nums sm:table-cell">{r.hora ?? "—"}</TableCell>
-                    <TableCell className="hidden text-xs sm:table-cell">{r.operador}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatarMoeda(r.valor)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-              <TableFooter>
-                <TableRow>
-                  <TableCell colSpan={4}>Total de retirada</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatarMoeda(d.totalRetirada)}</TableCell>
-                </TableRow>
-              </TableFooter>
-            </Table>
-          )}
-        </Painel>
+        {!soDepositos && (
+          <Painel id="retiradas" titulo="Retiradas dos caixas" descricao={`Trier · retiradas de caixa para depósito de ${formatarData(filtros.retDe)} a ${formatarData(filtros.retAte)}`}>
+            <TabelaRetiradas retiradas={d.retiradas} total={d.totalRetirada} />
+          </Painel>
+        )}
         <Painel id="declarado" titulo="Depósitos declarados (sangrias)" descricao={`Depósito de ${formatarData(filtros.depDe)} a ${formatarData(filtros.depAte)}, sem as canceladas`}>
-          {d.declarados.length === 0 ? (
-            <EstadoVazio compacto icone={ArrowLeftRight} titulo="A loja não lançou sangria nesse período" />
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Depósito</TableHead>
-                  <TableHead>Banco</TableHead>
-                  <TableHead className="hidden sm:table-cell">Observação</TableHead>
-                  <TableHead className="text-right">Valor</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {d.declarados.map((s) => (
-                  <TableRow key={s.id}>
-                    <TableCell className="tabular-nums">
-                      <Link href={`/financeiro/sangrias/${s.id}`} className="hover:underline">
-                        {formatarData(s.deposito)}
-                      </Link>
-                      <span className="block text-[11px] text-muted-foreground">retirada {formatarData(s.retirada)}</span>
-                    </TableCell>
-                    <TableCell>
-                      {s.banco}
-                      <span className="block">
-                        <Status tom={TOM_SANGRIA[s.situacao as SituacaoSangria] ?? "neutro"}>{SITUACOES_SANGRIA[s.situacao as SituacaoSangria] ?? s.situacao}</Status>
-                      </span>
-                    </TableCell>
-                    <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">{s.observacao ?? "—"}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatarMoeda(s.valor)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-              <TableFooter>
-                <TableRow>
-                  <TableCell colSpan={3}>Total declarado</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatarMoeda(d.totalDeclarado)}</TableCell>
-                </TableRow>
-              </TableFooter>
-            </Table>
-          )}
+          <TabelaDeclarados declarados={d.declarados} total={d.totalDeclarado} />
         </Painel>
       </div>
 
-      <Painel id="conferencia" titulo="Conferência" descricao="Retirada − declarado no período pesquisado">
-        <div className="grid gap-4 px-5 pb-5">
-          <div className="grid grid-cols-3 gap-3">
-            <Cartao rotulo="Total de retirada" valor={formatarMoeda(d.totalRetirada)} />
-            <Cartao rotulo="Total declarado" valor={formatarMoeda(d.totalDeclarado)} />
-            <Cartao rotulo="Diferença" valor={formatarMoeda(d.diferenca)} tom={tomDiferenca(d.diferenca)} />
+      {!soDepositos && (
+        <Painel id="conferencia" titulo="Conferência" descricao="Retirada − declarado no período pesquisado" acao={<Status tom={SITUACAO[d.situacao].tom}>{SITUACAO[d.situacao].rotulo}</Status>}>
+          <div className="grid gap-4 px-5 pb-5">
+            <div className="grid grid-cols-3 gap-3">
+              <Cartao rotulo="Total de retirada" valor={formatarMoeda(d.totalRetirada)} />
+              <Cartao rotulo="Total declarado" valor={formatarMoeda(d.totalDeclarado)} />
+              <Cartao rotulo="Diferença" valor={formatarMoeda(d.diferenca)} tom={tomDiferenca(d.diferenca)} />
+            </div>
+            {d.situacao === "mudou" && d.ultima && (
+              <Aviso tom="atencao" titulo="Os valores mudaram depois da conferência">
+                Na hora de conferir, a retirada era {formatarMoeda(Number(d.ultima.total_retirada))} e o declarado, {formatarMoeda(Number(d.ultima.total_declarado))}. Confira de novo e marque “Conferido”.
+              </Aviso>
+            )}
+            {podeConferir && <ConferenciaRetiradaForm key={query(params)} action={salvarConferenciaRetirada} filtros={params} conferido={d.situacao === "conferido"} />}
           </div>
-          {podeConferir && <ConferenciaRetiradaForm action={salvarConferenciaRetirada} filtros={params} />}
-        </div>
-      </Painel>
+        </Painel>
+      )}
 
       <Painel id="comentarios" titulo="Comentários" descricao="Conferências e comentários salvos desta filial (o mais recente primeiro)">
         {d.conferencias.length === 0 ? (

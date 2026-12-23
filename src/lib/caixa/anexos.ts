@@ -3,6 +3,8 @@
 // ao servidor; o servidor só registra a linha em caixa_anexos. O RLS do banco e do Storage decide quem pode.
 import { nomeSeguro } from "@/lib/rh/arquivos";
 
+export { tamanhoLegivel } from "@/lib/arquivos/regras";
+
 export const BUCKET_ANEXOS_CAIXA = "documentos";
 export const TAMANHO_MAXIMO_ANEXO = 20 * 1024 * 1024; // igual ao limite do bucket
 export const MAX_ANEXOS_POR_ENVIO = 5;
@@ -23,8 +25,3 @@ export const caminhoAnexoCaixa = (quebraId: string, nome: string) => `caixa/${qu
 
 /** O caminho é da pasta desta quebra e não tenta sair dela. */
 export const caminhoDaQuebra = (quebraId: string, caminho: string) => caminho.startsWith(`caixa/${quebraId}/`) && !caminho.includes("..") && caminho.split("/").length === 3;
-
-export function tamanhoLegivel(bytes: number | null | undefined) {
-  if (!bytes) return "";
-  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}

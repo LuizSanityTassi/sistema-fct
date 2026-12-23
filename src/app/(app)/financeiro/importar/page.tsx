@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { TriangleAlert } from "lucide-react";
 import { AvisoSucesso } from "@/components/form/campo";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { PageHeader } from "@/components/layout/page-header";
@@ -11,6 +10,7 @@ import { listarLotes } from "@/lib/data/financeiro";
 import { podeExcluirLancamento, podeLancar } from "@/lib/financeiro/permissoes";
 import { ORIGEM_FIN_LABEL } from "@/lib/financeiro/rotulos";
 import { formatarData, formatarDataHora, formatarMoeda, pluralizar } from "@/lib/formatos";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { desfazerLoteImportacao, importarOmie } from "./actions";
 import { ImportarForm } from "./importar-form";
 
@@ -20,10 +20,9 @@ export default async function ImportarPage({ searchParams }: PageProps<"/finance
   const [sessao, sp] = await Promise.all([exigirAcesso("/financeiro/importar"), searchParams]);
   if (!podeLancar(sessao.papel)) redirect("/financeiro");
   const lotes = await listarLotes();
-  const erro = typeof sp.erro === "string" ? sp.erro : null;
   const inseridos = typeof sp.inseridos === "string" ? Number(sp.inseridos) : null;
   const desfeito = typeof sp.desfeito === "string" ? Number(sp.desfeito) : null;
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = hojeBrasil();
 
   return (
     <>
@@ -48,14 +47,8 @@ export default async function ImportarPage({ searchParams }: PageProps<"/finance
           <AvisoSucesso mensagem={`Importação desfeita: ${pluralizar(desfeito, "lançamento removido", "lançamentos removidos")}.`} />
         </div>
       )}
-      {erro && (
-        <div role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <p>{erro}</p>
-        </div>
-      )}
 
-      <ImportarForm action={importarOmie} anoPadrao={new Date().getFullYear()} hoje={hoje} />
+      <ImportarForm action={importarOmie} anoPadrao={Number(hoje.slice(0, 4))} hoje={hoje} />
 
       <section className="mt-6 rounded-xl border bg-card">
         <div className="px-5 py-4">

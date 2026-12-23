@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { Trash2 } from "lucide-react";
 import { ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -39,10 +40,10 @@ export function ExcluirUsuario({ action, nome, confirmacao }: { action: (prev: E
           </DialogHeader>
           <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
             <li>Saem junto: lojas extras, gestor de loja, comitê de denúncias e pedidos de acesso dela.</li>
-            <li>Fica o histórico (chamados, lançamentos, justificativas, auditoria), sem o vínculo com a pessoa.</li>
-            <li>Nome, e-mail e cargo ficam registrados na auditoria.</li>
+            <li>Fica o histórico (chamados, lançamentos, justificativas), sem o vínculo com a pessoa.</li>
+            <li>Nome, e-mail e cargo ficam guardados na auditoria.</li>
           </ul>
-          <form action={enviar} className="space-y-3">
+          <Formulario estado={estado} action={enviar} className="space-y-3">
             <div className="grid gap-1.5">
               <label htmlFor={idCampo} className="text-sm">
                 Para confirmar, digite <strong className="font-mono">{confirmacao}</strong>
@@ -56,7 +57,7 @@ export function ExcluirUsuario({ action, nome, confirmacao }: { action: (prev: E
                 {pendente ? "Excluindo…" : "Excluir de vez"}
               </Button>
             </DialogFooter>
-          </form>
+          </Formulario>
         </DialogContent>
       </Dialog>
     </>

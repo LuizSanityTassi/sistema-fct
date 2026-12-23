@@ -9,6 +9,7 @@ import { exigirAcesso } from "@/lib/auth/session";
 import { analisarCesta, opcoesCesta, TIPOS_ALVO, type LinhaCesta, type PorCesta, type TipoAlvo } from "@/lib/data/crm-cesta";
 import { hojeNoBrasil, somarDias } from "@/lib/data/vendas";
 import { createClient } from "@/lib/supabase/server";
+import { ehChaveDe } from "@/lib/validacao/parametros";
 import { cn } from "cn";
 import { AbasVendas, decimal, inteiro, moeda, pct } from "../../comum";
 import { CamposPeriodo, lerPeriodoVendas } from "../../periodo";
@@ -83,11 +84,11 @@ export default async function CestaPage({ searchParams }: PageProps<"/vendas/crm
   // sem período escolhido: todos os dias que já têm itens (o histórico vai crescendo)
   const periodo = lerPeriodoVendas(!s("ver") && opcoes.de && opcoes.ate ? { ...sp, ver: "dia", de: opcoes.de, ate: opcoes.ate } : sp, ontem);
   const { de, ate } = periodo;
-  const tipo: TipoAlvo = s("tipo") in TIPOS_ALVO ? (s("tipo") as TipoAlvo) : "nome";
+  const tipo: TipoAlvo = ehChaveDe(TIPOS_ALVO, s("tipo")) ? (s("tipo") as TipoAlvo) : "nome";
   const alvo = s("alvo").slice(0, 80);
   const por: PorCesta = s("por") === "categoria" ? "categoria" : "produto";
   const janela = JANELAS.includes(Number(s("janela")) as (typeof JANELAS)[number]) ? Number(s("janela")) : 60;
-  const ordem: Ordem = s("ordem") in ORDENS ? (s("ordem") as Ordem) : "ligacao";
+  const ordem: Ordem = ehChaveDe(ORDENS, s("ordem")) ? (s("ordem") as Ordem) : "ligacao";
   const filial = /^F\d{3}$/i.test(s("filial")) ? s("filial").toUpperCase() : "";
 
   const resultado = alvo ? await analisarCesta({ de, ate, tipo, alvo, filial: filial || null, por, janela }) : null;

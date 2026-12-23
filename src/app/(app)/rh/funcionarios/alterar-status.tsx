@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { STATUS_LABEL, type StatusFuncionario } from "@/lib/rh/rotulos";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import type { EstadoFormulario } from "./actions";
 
 type Props = {
@@ -29,7 +31,6 @@ type Props = {
 
 const br = (d: string) => d.split("-").reverse().join("/");
 const dias = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
-const hojeBrasil = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
 
 export function AlterarStatusFuncionario({ id, statusAtual, dataDesligamento, feriasAtual, action }: Props) {
   const [aberto, setAberto] = React.useState(false);
@@ -58,7 +59,7 @@ export function AlterarStatusFuncionario({ id, statusAtual, dataDesligamento, fe
               Afastamento, férias ou desligamento. O funcionário nunca é apagado: o histórico continua na unidade.
             </DialogDescription>
           </DialogHeader>
-          <form action={formAction} noValidate className="space-y-4">
+          <Formulario estado={estado} action={formAction} noValidate className="space-y-4">
             <input type="hidden" name="id" value={id} />
             <ErroFormulario mensagem={estado.erro} />
             <Campo id="status" label="Situação" obrigatorio erro={estado.erros?.status}>
@@ -122,7 +123,7 @@ export function AlterarStatusFuncionario({ id, statusAtual, dataDesligamento, fe
               <DialogClose render={<Button type="button" variant="outline" />}>Cancelar</DialogClose>
               <BotaoSalvar rotuloPendente="Salvando…">Confirmar</BotaoSalvar>
             </DialogFooter>
-          </form>
+          </Formulario>
         </DialogContent>
       </Dialog>
     </>

@@ -4,14 +4,19 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import type { ResultadoAcao } from "@/components/form/usar-acao";
+import { getSessao, SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
+import { avisosDoBoleto, chaveDoAviso, dadosDoAviso, type DecisoesDeAviso, TIPOS_AVISO, type TipoAviso, valorDoAviso } from "@/lib/conciliacao/anomalias";
+import { decisoesDeAviso } from "@/lib/conciliacao/historico";
 import { podeConciliar } from "@/lib/conciliacao/permissoes";
 import { ehStatusPendencia } from "@/lib/conciliacao/rotulos";
 import { executarConciliacao, guardarArquivo, type ResultadoUpload } from "@/lib/conciliacao/servico";
+import { dados, mensagemDoErro } from "@/lib/data/consulta";
 import { ehUuid } from "@/lib/data/filiais";
 import { papelDoPerfil } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
+import type { Linha } from "@/lib/tipos";
 
 export type EstadoUpload = { erro?: string; resultados?: ResultadoUpload[] };
 export type EstadoConciliar = { erro?: string };
@@ -173,6 +178,75 @@ export async function atribuirPendencias(fd: FormData) {
   }
   revalidar();
   redirect(`${voltar}${voltar.includes("?") ? "&" : "?"}ok=${linhas.length}`);
+}
+
+// ---------- avisos de banco, CNPJ e fornecedor novo ----------
+
+const FALTA_ATUALIZAR = "A liberação ainda não está disponível: falta aplicar uma atualização no banco de dados. Avise quem cuida do sistema.";
+const LIBERADO: Record<TipoAviso, string> = { banco: "Banco liberado para este fornecedor.", cnpj: "CNPJ liberado para este fornecedor.", fornecedor: "Fornecedor liberado." };
+
+/** Alguém conferiu com o fornecedor: o banco, o CNPJ ou o fornecedor do boleto passa a valer como conhecido. */
+export async function liberarAviso(fd: FormData): Promise<ResultadoAcao> {
+  const sessao = await sessaoPara("/conciliacao", ["admin", "financeiro"]);
+  if (!sessao) return { erro: SEM_PERMISSAO };
+  const conciliacao = texto(fd, "conciliacao");
+  const chave = texto(fd, "chave");
+  const tipo = TIPOS_AVISO.find((t) => t === texto(fd, "tipo"));
+  if (!conciliacao || !ehUuid(conciliacao) || !chave || !tipo) return { erro: "Não encontrei este aviso. Atualize a página e tente de novo." };
+  const supabase = await createClient();
+  let itens: Pick<Linha<"conc_itens">, "barra" | "cnpj" | "beneficiario" | "dados">[];
+  let decisoes: DecisoesDeAviso | null;
+  try {
+    [itens, decisoes] = await Promise.all([dados(supabase.from("conc_itens").select("barra, cnpj, beneficiario, dados").eq("conciliacao_id", conciliacao).eq("chave", chave).limit(10)), decisoesDeAviso(supabase)]);
+  } catch (e) {
+    console.error("[conciliacao] liberar aviso:", mensagemDoErro(e));
+    return { erro: "Não consegui ler este boleto agora. Tente de novo." };
+  }
+  if (!decisoes) return { erro: FALTA_ATUALIZAR };
+  // o que se libera sai do boleto gravado, e não do que veio da tela
+  const item = itens.find((i) => dadosDoAviso(i) && avisosDoBoleto((i.dados as { anomalias?: unknown } | null)?.anomalias, i, decisoes).some((a) => a.tipo === tipo));
+  const d = item && dadosDoAviso(item);
+  if (!d) return { erro: "Este boleto não tem mais esse aviso. Atualize a página." };
+  if (decisoes.liberados.has(chaveDoAviso(tipo, d))) return { ok: "Já estava liberado." };
+  const valor = valorDoAviso(tipo, d);
+  const observacao = texto(fd, "observacao")?.slice(0, 300) ?? null;
+  const { data: criado, error: eCriar } = await supabase
+    .from("conc_avisos_liberados")
+    .insert({ raiz: d.raiz, tipo, valor, chave, conciliacao_id: conciliacao, observacao, liberado_por: sessao.id })
+    .select("id")
+    .single();
+  if (eCriar?.code === "23505") return { ok: "Já estava liberado." };
+  if (eCriar) {
+    console.error("[conciliacao] liberar aviso:", eCriar.message);
+    return { erro: "Não foi possível liberar. Tente de novo." };
+  }
+  await registrarAuditoria(supabase, { userId: sessao.id, acao: "criar", entidade: "conc_avisos_liberados", registroId: criado.id, novo: { fornecedor: item.beneficiario, raiz: d.raiz, tipo, valor, boleto: chave, observacao } });
+  revalidatePath(`/conciliacao/${conciliacao}`);
+  revalidatePath(`/conciliacao/fornecedores/${d.raiz}`);
+  return { ok: LIBERADO[tipo] };
+}
+
+/** O aviso volta a valer na hora; o registro de quem liberou continua guardado. */
+export async function desfazerLiberacao(fd: FormData): Promise<ResultadoAcao> {
+  const sessao = await sessaoPara("/conciliacao", ["admin", "financeiro"]);
+  if (!sessao) return { erro: SEM_PERMISSAO };
+  const id = texto(fd, "id");
+  if (!id || !ehUuid(id)) return { erro: "Não encontrei esta liberação. Atualize a página e tente de novo." };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("conc_avisos_liberados")
+    .update({ desfeito_em: new Date().toISOString(), desfeito_por: sessao.id })
+    .eq("id", id)
+    .is("desfeito_em", null)
+    .select("raiz, tipo, valor");
+  if (error) {
+    console.error("[conciliacao] desfazer liberação:", error.message);
+    return { erro: "Não foi possível desfazer. Tente de novo." };
+  }
+  if (!data.length) return { erro: "Esta liberação já tinha sido desfeita. Atualize a página." };
+  await registrarAuditoria(supabase, { userId: sessao.id, acao: "inativar", entidade: "conc_avisos_liberados", registroId: id, anterior: data[0] });
+  revalidatePath("/conciliacao", "layout");
+  return { ok: "Desfeito. O aviso volta a valer para os boletos deste fornecedor." };
 }
 
 // ---------- de-para e aprendizado ----------

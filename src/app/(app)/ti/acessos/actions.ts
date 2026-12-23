@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
+import { abrirTicket } from "@/lib/chamados/abertura";
 import { createClient } from "@/lib/supabase/server";
 import { SISTEMAS_ACESSO, TIPOS_SOLICITACAO_ACESSO } from "@/lib/ti/rotulos";
 
@@ -25,11 +25,14 @@ const esquema = z.object({
   justificativa: z.string({ error: "Explique o motivo." }).trim().min(5, "Mínimo de 5 caracteres.").max(2000, "Máximo de 2000 caracteres."),
   branch_id: z.uuid({ error: "Unidade inválida." }).optional(),
   urgente: z.boolean(),
+  // código que a tela gerou para este formulário: reenviar não abre outro pedido
+  pedido: z.uuid().optional().catch(undefined),
 });
 
 /** Solicitação de acesso vira um chamado de TI (subcategoria "acesso") com descrição padronizada. */
 export async function solicitarAcesso(_prev: EstadoAcesso, fd: FormData): Promise<EstadoAcesso> {
-  const sessao = await getSessao();
+  const sessao = await sessaoPara("/ti/acessos");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const r = esquema.safeParse({
     tipo: texto(fd, "tipo"),
     sistema: texto(fd, "sistema"),
@@ -38,6 +41,7 @@ export async function solicitarAcesso(_prev: EstadoAcesso, fd: FormData): Promis
     justificativa: texto(fd, "justificativa"),
     branch_id: texto(fd, "branch_id"),
     urgente: fd.get("urgente") === "on",
+    pedido: texto(fd, "pedido"),
   });
   if (!r.success) {
     const { fieldErrors } = z.flattenError(r.error);
@@ -63,32 +67,16 @@ export async function solicitarAcesso(_prev: EstadoAcesso, fd: FormData): Promis
     .filter((l) => l !== null)
     .join("\n");
 
-  const supabase = await createClient();
-  const { data: criado, error } = await supabase
-    .from("tickets")
-    .insert({
-      titulo,
-      descricao,
-      categoria: "ti",
-      subcategoria: "acesso",
-      prioridade: d.urgente ? "alta" : "normal",
-      branch_id: d.branch_id ?? sessao.branchId ?? null,
-      solicitante: sessao.id,
-      status: "aberto",
-    })
-    .select("id, numero")
-    .single();
-  if (error) return { erro: `Não foi possível abrir a solicitação: ${error.message}` };
-
-  await supabase.from("ticket_history").insert({ ticket_id: criado.id, author_id: sessao.id, acao: "aberto", para: titulo });
-  await registrarAuditoria(supabase, {
-    userId: sessao.id,
-    acao: "criar",
-    entidade: "tickets",
-    registroId: criado.id,
-    novo: { numero: criado.numero, titulo, categoria: "ti", subcategoria: "acesso" },
+  const aberto = await abrirTicket(await createClient(), sessao, d.pedido, {
+    titulo,
+    descricao,
+    categoria: "ti",
+    subcategoria: "acesso",
+    prioridade: d.urgente ? "alta" : "normal",
+    branch_id: d.branch_id ?? sessao.branchId ?? null,
   });
+  if ("erro" in aberto) return aberto;
   revalidatePath("/chamados");
   revalidatePath("/ti");
-  redirect(`/chamados/${criado.id}?aberto=1`);
+  redirect(`/chamados/${aberto.id}?aberto=1`);
 }

@@ -144,10 +144,8 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
           <tbody>
             {comBalanco.map((l, i) => {
               const pesado = l.pagar > diaPesado;
-              const grupos = Object.entries(l.pagarCategorias)
-                .sort((a, b) => b[1] - a[1])
-                .map(([g, v]) => `${g}: R$ ${num(v)}`)
-                .join("\n");
+              const grupos = Object.entries(l.pagarCategorias).sort((a, b) => b[1] - a[1]);
+              const aPagar = l.pagar ? `(${num(l.pagar)})` : "—";
               return (
                 <tr key={l.data} className={`border-b last:border-0 ${i > 0 && l.semana === "Segunda" ? "border-t-2 border-t-neutral-300" : ""} ${l.especial ? "bg-rose-50/70 text-muted-foreground" : ""} ${l.hoje ? "outline-2 -outline-offset-2 outline-primary" : ""}`}>
                   <td className="whitespace-nowrap px-2 py-1">
@@ -155,8 +153,21 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
                     <span className={`ml-2 text-xs ${l.especial ? "font-semibold text-rose-700" : "text-muted-foreground"}`}>{l.especial ?? l.semana}</span>
                   </td>
                   <td className="px-1 py-0.5 text-right tabular-nums">{celula("receber", l, i)}</td>
-                  <td className={`px-2 py-1 text-right tabular-nums ${pesado ? "bg-red-600 font-semibold text-white" : "text-red-700"}`} title={grupos || undefined}>
-                    {l.pagar ? `(${num(l.pagar)})` : "—"}
+                  <td className={`px-2 py-1 text-right tabular-nums ${pesado ? "bg-red-600 font-semibold text-white" : "text-red-700"}`}>
+                    {grupos.length ? (
+                      <details>
+                        <summary className="cursor-pointer list-none underline decoration-dotted underline-offset-2 focus-visible:outline-current [&::-webkit-details-marker]:hidden">{aPagar}</summary>
+                        <ul className="mt-1 text-xs font-normal">
+                          {grupos.map(([g, v]) => (
+                            <li key={g}>
+                              {g}: R$ {num(v)}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : (
+                      aPagar
+                    )}
                   </td>
                   <td className={`px-2 py-1 text-right font-semibold tabular-nums ${l.balanco < 0 ? "text-red-700" : "text-foreground"}`}>{l.receber == null && !l.pagar ? "—" : moeda(l.balanco)}</td>
                   <td className="px-1 py-0.5 text-right tabular-nums">{celula("cartao", l, i)}</td>
@@ -172,7 +183,7 @@ export function TabelaDiaria({ linhas, empresa, podeEditar, tituloMes, diaPesado
           : empresa
             ? "Somente leitura."
             : "Vendo as duas empresas somadas. Para digitar, escolha VARELA ou NAZÁRIO."}{" "}
-        Passe o mouse no a pagar para ver as categorias do Omie que o formam. O a pagar de sábado, domingo e feriado já aparece no próximo dia útil. Vermelho forte = dia com a pagar acima de R$ {num(diaPesado)}.
+        Clique no a pagar para ver as categorias do Omie que o formam. O a pagar de sábado, domingo e feriado já aparece no próximo dia útil. Vermelho forte = dia com a pagar acima de R$ {num(diaPesado)}.
       </p>
     </div>
   );

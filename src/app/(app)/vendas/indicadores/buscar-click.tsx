@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { CloudDownload } from "lucide-react";
 import { AvisoAtencao, AvisoSucesso, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { buscarClickAgora, buscarProdutosClickAgora } from "./actions";
 
@@ -10,7 +11,7 @@ import { buscarClickAgora, buscarProdutosClickAgora } from "./actions";
 export function BuscarClick() {
   const [estado, enviar, pendente] = useActionState(buscarClickAgora, {});
   return (
-    <form action={enviar} className="space-y-3">
+    <Formulario estado={estado} aoSalvar="manter" action={enviar} className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm">
           <span className="font-medium">O que buscar</span>
@@ -31,7 +32,7 @@ export function BuscarClick() {
       {estado.avisos?.map((a, i) => (
         <AvisoAtencao key={i} mensagem={a} />
       ))}
-    </form>
+    </Formulario>
   );
 }
 
@@ -39,7 +40,7 @@ export function BuscarClick() {
 export function BuscarProdutosClick() {
   const [estado, enviar, pendente] = useActionState(buscarProdutosClickAgora, {});
   return (
-    <form action={enviar} className="space-y-3">
+    <Formulario estado={estado} aoSalvar="manter" action={enviar} className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm">
           <span className="font-medium">Lojas</span>
@@ -58,6 +59,6 @@ export function BuscarProdutosClick() {
       {estado.avisos?.map((a, i) => (
         <AvisoAtencao key={i} mensagem={a} />
       ))}
-    </form>
+    </Formulario>
   );
 }

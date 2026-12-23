@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
 import { type ArquivoContratacao, DOCUMENTOS_CONTRATACAO } from "@/lib/rh/contratacao";
@@ -76,13 +77,17 @@ export default async function ContratacoesPage() {
               </div>
 
               {l.status === "aberta" && !expirado && (
-                <div className="mt-3 flex flex-wrap gap-3">
+                <div className="mt-3 flex flex-wrap items-center gap-3">
                   <CopiarLink token={l.token} />
-                  <form action={cancelarContratacao.bind(null, l.id)}>
-                    <button type="submit" className="text-xs text-red-700 underline">
-                      Cancelar link
-                    </button>
-                  </form>
+                  <ConfirmarAcao
+                    titulo="Cancelar este link?"
+                    descricao="A pessoa não consegue mais enviar os dados por ele. Para receber de novo, será preciso criar outro link."
+                    rotuloBotao="Cancelar link"
+                    variant="destructive"
+                    tamanho="xs"
+                    action={cancelarContratacao}
+                    campos={{ id: l.id }}
+                  />
                 </div>
               )}
 

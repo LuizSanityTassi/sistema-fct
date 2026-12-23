@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio } from "@/components/layout/painel";
 import { exigirAcesso } from "@/lib/auth/session";
 import { opcoesChecklist } from "@/lib/data/coordenacao";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { ChecklistForm } from "./checklist-form";
 
 export const metadata = { title: "Novo checklist" };
@@ -10,7 +11,7 @@ export const metadata = { title: "Novo checklist" };
 export default async function NovoChecklistPage() {
   const sessao = await exigirAcesso("/coordenacao");
   const { lojas, gerentes } = await opcoesChecklist();
-  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const hoje = hojeBrasil();
 
   return (
     <>

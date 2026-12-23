@@ -4,19 +4,20 @@ import { notFound } from "next/navigation";
 import { LifeBuoy, Pencil, Printer } from "lucide-react";
 import { AvisoSucesso } from "@/components/form/campo";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
+import { Indisponivel } from "@/components/layout/indisponivel";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { exigirAcesso } from "@/lib/auth/session";
-import { listarEventosDoAtivo, obterAtivo } from "@/lib/data/ti";
+import { criarLeitor } from "@/lib/data/consulta";
+import { chamadosDoAtivo, listarEventosDoAtivo, obterAtivo } from "@/lib/data/ti";
 import { formatarData, formatarDataHora, formatarMoeda } from "@/lib/formatos";
-import { linkDoAtivo, origemDoSistema, svgQr } from "@/lib/ti/qr";
-import { TIPO_ATIVO_LABEL, TIPOS_ATIVO, TIPOS_EVENTO_ATIVO, type TipoEventoAtivo } from "@/lib/ti/rotulos";
+import { linkDoAtivo, svgQr } from "@/lib/ti/qr";
+import { garantiaDoAtivo, responsavelDoAtivo, TIPO_ATIVO_LABEL, TIPOS_ATIVO, TIPOS_EVENTO_ATIVO, type TipoEventoAtivo } from "@/lib/ti/rotulos";
+import { hojeBrasil } from "@/lib/validacao/datas";
+import { BadgeStatusChamado } from "../../../chamados/badges-chamado";
 import { alterarStatusAtivo, registrarEventoAtivo } from "../actions";
 import { BadgeAtivo } from "../badge-ativo";
 import { EventoForm } from "./evento-form";
-
-// hoje no horário de Brasília (UTC−3), em aaaa-mm-dd
-const hojeNoBrasil = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
 
 export async function generateMetadata({ params }: PageProps<"/ti/ativos/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -39,10 +40,11 @@ export default async function AtivoPage({ params, searchParams }: PageProps<"/ti
   if (!a) notFound();
   const podeEditar = sessao.papel === "admin" || sessao.papel === "ti";
   const tipo = TIPOS_ATIVO.find((t) => t.codigo === a.tipo);
-  const tituloChamado = encodeURIComponent(`${a.descricao}${a.patrimonio ? ` (patrimônio ${a.patrimonio})` : ""}: `);
-  const [eventos, qr] = await Promise.all([listarEventosDoAtivo(a.id), origemDoSistema().then((o) => svgQr(linkDoAtivo(o, a.id)))]);
-  const hoje = hojeNoBrasil();
-  const garantia = a.garantia_ate ? (a.garantia_ate < hoje ? `vencida em ${formatarData(a.garantia_ate)}` : `até ${formatarData(a.garantia_ate)}`) : null;
+  // o patrimônio vem primeiro e o modelo é cortado: o título tem 120 letras e ainda precisa caber o problema
+  const abrirChamado = new URLSearchParams({ equipamento: a.id, categoria: "ti", filial: a.branch_id, titulo: `${[a.patrimonio, a.descricao.slice(0, 50).trim()].filter(Boolean).join(" · ")}: ` });
+  const { ler } = criarLeitor("equipamento");
+  const [eventos, chamados, qr] = await Promise.all([listarEventosDoAtivo(a.id), ler("chamados", () => chamadosDoAtivo(a.id)), svgQr(linkDoAtivo(a.id))]);
+  const hoje = hojeBrasil();
 
   return (
     <>
@@ -53,7 +55,7 @@ export default async function AtivoPage({ params, searchParams }: PageProps<"/ti
         acoes={
           <>
             <BadgeAtivo status={a.status} />
-            <Button variant="outline" nativeButton={false} render={<Link href={`/chamados/novo?titulo=${tituloChamado}&categoria=ti&filial=${a.branch_id}`} />}>
+            <Button variant="outline" nativeButton={false} render={<Link href={`/chamados/novo?${abrirChamado}`} />}>
               <LifeBuoy data-icon="inline-start" />
               Abrir chamado
             </Button>
@@ -86,10 +88,10 @@ export default async function AtivoPage({ params, searchParams }: PageProps<"/ti
             <Dado rotulo="Patrimônio" valor={a.patrimonio} mono />
             <Dado rotulo="Número de série" valor={a.numero_serie} mono />
             <Dado rotulo="Unidade" valor={a.unidade ? `${a.unidade.codigo} — ${a.unidade.nome}` : null} />
-            <Dado rotulo="Responsável" valor={a.responsavel ? `${a.responsavel.nome}${a.responsavel.cargo ? ` · ${a.responsavel.cargo}` : ""}` : null} />
+            <Dado rotulo="Responsável" valor={responsavelDoAtivo(a)} />
             <Dado rotulo={tipo?.mensal ? "Valor mensal" : "Valor"} valor={a.valor !== null ? formatarMoeda(a.valor) : null} />
             <Dado rotulo="Aquisição" valor={a.data_aquisicao ? formatarData(a.data_aquisicao) : null} />
-            <Dado rotulo="Garantia" valor={garantia} />
+            <Dado rotulo="Garantia" valor={garantiaDoAtivo(a.garantia_ate, hoje)?.texto} />
             <Dado rotulo="Fornecedor" valor={a.fornecedor} />
             <Dado rotulo="Setor" valor={a.setor} />
             <Dado rotulo="Nome na rede" valor={a.hostname} mono />
@@ -173,11 +175,37 @@ export default async function AtivoPage({ params, searchParams }: PageProps<"/ti
         </div>
       </div>
 
+      {chamados !== undefined && (
+        <section aria-labelledby="t-chamados" className="mt-4 rounded-xl border bg-card p-5">
+          <h2 id="t-chamados" className="mb-1 text-sm font-semibold">
+            Chamados deste equipamento{chamados ? ` (${chamados.length})` : ""}
+          </h2>
+          <p className="mb-3 text-xs text-muted-foreground">Os que foram abertos com este equipamento escolhido. Ao resolver, o histórico abaixo ganha o registro.</p>
+          {!chamados ? (
+            <Indisponivel oque="os chamados deste equipamento" />
+          ) : chamados.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhum chamado para este equipamento.</p>
+          ) : (
+            <ul className="divide-y border-t">
+              {chamados.map((c) => (
+                <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-sm">
+                  <Link href={`/chamados/${c.id}`} className="min-w-0 flex-1 basis-52 truncate font-medium hover:underline">
+                    #{c.numero} {c.titulo}
+                  </Link>
+                  <span className="text-xs text-muted-foreground">aberto em {formatarDataHora(c.created_at)}</span>
+                  <BadgeStatusChamado status={c.status} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       <section aria-labelledby="t-historico" className="mt-4 rounded-xl border bg-card p-5">
         <h2 id="t-historico" className="mb-1 text-sm font-semibold">
           Histórico do equipamento
         </h2>
-        <p className="mb-3 text-xs text-muted-foreground">Cadastro, transferências, situação e responsável entram sozinhos; manutenção e troca de peça a TI registra aqui.</p>
+        <p className="mb-3 text-xs text-muted-foreground">Cadastro, transferências, situação, responsável e chamado resolvido entram sozinhos; manutenção e troca de peça a TI registra aqui.</p>
         {eventos.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nada registrado ainda.</p>
         ) : (

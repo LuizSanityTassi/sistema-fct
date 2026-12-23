@@ -3,14 +3,17 @@ import { Download, Search } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
 import { PageHeader } from "@/components/layout/page-header";
 import { Paginacao } from "@/components/layout/paginacao";
+import { Status } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
-import { lerFiltrosAso, listarAsos, resumoAso, TAMANHO_PAGINA } from "@/lib/data/documentos";
+import { carregarAso, lerFiltrosAso, TAMANHO_PAGINA } from "@/lib/data/aso";
 import { listarUnidadesParaSelecao } from "@/lib/data/funcionarios";
-import { formatarData } from "@/lib/formatos";
+import { formatarData, pluralizar } from "@/lib/formatos";
+import { linkAso, ORDEM_ASO, SITUACAO_ASO } from "@/lib/rh/aso";
 import { ASO_TIPO_LABEL } from "@/lib/rh/rotulos";
+import { TEXTO } from "@/lib/tons";
 import { BadgeAso } from "../funcionarios/[id]/documentos-aso";
 
 export const metadata = { title: "ASO" };
@@ -18,48 +21,40 @@ export const metadata = { title: "ASO" };
 export default async function AsoPage({ searchParams }: PageProps<"/rh/aso">) {
   const [, sp] = await Promise.all([exigirAcesso("/rh/aso"), searchParams]);
   const filtros = lerFiltrosAso(sp);
-  const [unidades, resumo, resultado] = await Promise.all([listarUnidadesParaSelecao(), resumoAso(), listarAsos(filtros)]);
-  const params = { q: filtros.q, filial: filtros.filial, tipo: filtros.tipo, situacao: filtros.situacao };
-  const temFiltro = Boolean(filtros.q || filtros.filial || filtros.tipo || filtros.situacao !== "todos");
-
-  const cartoes = [
-    { rotulo: "Vencidos", valor: resumo.vencidos, href: "/rh/aso?situacao=vencidos", classe: "text-red-700" },
-    { rotulo: "Vencem em 30 dias", valor: resumo.proximos, href: "/rh/aso?situacao=proximos", classe: "text-amber-700" },
-    { rotulo: "Válidos", valor: resumo.validos, href: "/rh/aso?situacao=validos", classe: "text-emerald-700" },
-    { rotulo: "Funcionários sem ASO", valor: resumo.semAso, href: null, classe: "" },
-  ];
+  const [unidades, { resumo, ...resultado }] = await Promise.all([listarUnidadesParaSelecao(), carregarAso(filtros)]);
+  const situacaoUrl = filtros.situacao === "todos" ? undefined : SITUACAO_ASO[filtros.situacao].filtro;
+  const params = { q: filtros.q, filial: filtros.filial, tipo: filtros.tipo, situacao: situacaoUrl };
+  const temFiltro = Boolean(filtros.q || filtros.filial || filtros.tipo || situacaoUrl);
 
   return (
     <>
       <PageHeader
         eyebrow="Pessoas"
         titulo="ASO"
-        descricao="Atestados de Saúde Ocupacional dos funcionários em atividade. O registro é feito na ficha de cada um."
+        descricao="Situação do Atestado de Saúde Ocupacional de cada funcionário em atividade. Vale o exame com a validade mais longa; o registro é feito na ficha de cada um."
       />
 
-      <section className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {cartoes.map((c) => (
-          <div key={c.rotulo} className="rounded-xl border bg-card p-4">
-            <p className="rotulo">{c.rotulo}</p>
-            <p className={`mt-1 numero ${c.classe}`}>
-              {c.href ? (
-                <Link href={c.href} className="hover:underline">
-                  {c.valor}
-                </Link>
-              ) : (
-                c.valor
-              )}
-            </p>
-          </div>
+      <ul className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        {ORDEM_ASO.map((s) => (
+          <li key={s}>
+            <Link
+              href={linkAso(s)}
+              aria-current={filtros.situacao === s ? "page" : undefined}
+              className={`cartao-interativo flex h-full flex-col rounded-xl border bg-card p-4 ${filtros.situacao === s ? "ring-2 ring-ring" : ""}`}
+            >
+              <span className="rotulo">{SITUACAO_ASO[s].rotulo}</span>
+              <span className={`mt-1 numero ${resumo[s] ? TEXTO[SITUACAO_ASO[s].tom] : "text-muted-foreground"}`}>{resumo[s].toLocaleString("pt-BR")}</span>
+            </Link>
+          </li>
         ))}
-      </section>
+      </ul>
 
-      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-[1fr_auto_auto_auto_auto_auto] sm:items-center">
+      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(12rem,1fr)_auto_auto_auto_auto_auto] xl:items-center">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input name="q" defaultValue={filtros.q ?? ""} placeholder="Nome do funcionário" className="pl-8" aria-label="Buscar por funcionário" />
         </div>
-        <SelectNativo name="filial" defaultValue={filtros.filial ?? ""} aria-label="Unidade" className="sm:w-52">
+        <SelectNativo name="filial" defaultValue={filtros.filial ?? ""} aria-label="Unidade" className="xl:w-48">
           <option value="">Todas as unidades</option>
           {unidades.map((u) => (
             <option key={u.id} value={u.id}>
@@ -67,7 +62,7 @@ export default async function AsoPage({ searchParams }: PageProps<"/rh/aso">) {
             </option>
           ))}
         </SelectNativo>
-        <SelectNativo name="tipo" defaultValue={filtros.tipo ?? ""} aria-label="Tipo" className="sm:w-44">
+        <SelectNativo name="tipo" defaultValue={filtros.tipo ?? ""} aria-label="Tipo de exame" className="xl:w-40">
           <option value="">Todos os tipos</option>
           {Object.entries(ASO_TIPO_LABEL).map(([valor, rotulo]) => (
             <option key={valor} value={valor}>
@@ -75,21 +70,21 @@ export default async function AsoPage({ searchParams }: PageProps<"/rh/aso">) {
             </option>
           ))}
         </SelectNativo>
-        <SelectNativo name="situacao" defaultValue={filtros.situacao} aria-label="Situação" className="sm:w-40">
-          <option value="todos">Todas as situações</option>
-          <option value="vencidos">Vencidos</option>
-          <option value="proximos">Vencem em 30 dias</option>
-          <option value="validos">Válidos</option>
+        <SelectNativo name="situacao" defaultValue={situacaoUrl ?? ""} aria-label="Situação" className="xl:w-48">
+          <option value="">Todas as situações</option>
+          {ORDEM_ASO.map((s) => (
+            <option key={s} value={SITUACAO_ASO[s].filtro}>
+              {SITUACAO_ASO[s].rotulo}
+            </option>
+          ))}
         </SelectNativo>
         <Button type="submit" variant="outline">
           Filtrar
         </Button>
-        {temFiltro ? (
+        {temFiltro && (
           <Button type="button" variant="ghost" nativeButton={false} render={<Link href="/rh/aso" />}>
             Limpar
           </Button>
-        ) : (
-          <span />
         )}
       </form>
 
@@ -99,46 +94,47 @@ export default async function AsoPage({ searchParams }: PageProps<"/rh/aso">) {
             <TableRow>
               <TableHead>Funcionário</TableHead>
               <TableHead className="hidden sm:table-cell">Unidade</TableHead>
-              <TableHead>Tipo</TableHead>
-              <TableHead className="hidden md:table-cell">Exame</TableHead>
-              <TableHead>Validade</TableHead>
+              <TableHead className="hidden md:table-cell">Tipo</TableHead>
+              <TableHead className="hidden lg:table-cell">Exame</TableHead>
+              <TableHead className="hidden sm:table-cell">Validade</TableHead>
               <TableHead>Situação</TableHead>
-              <TableHead className="w-20 text-right"></TableHead>
+              <TableHead className="w-24 text-right">
+                <span className="sr-only">Laudo</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {resultado.itens.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="vazio">
-                  Nenhum ASO encontrado.
+                  {temFiltro ? "Nenhum funcionário nesse filtro." : "Nenhum funcionário em atividade."}
                 </TableCell>
               </TableRow>
             ) : (
-              resultado.itens.map((a) => (
-                <TableRow key={a.id}>
+              resultado.itens.map(({ funcionario: f, exame, situacao, anteriores }) => (
+                <TableRow key={f.id}>
                   <TableCell>
-                    <Link href={`/rh/funcionarios/${a.employees.id}#aso`} className="font-medium hover:underline">
-                      {a.employees.nome}
+                    <Link href={`/rh/funcionarios/${f.id}?aba=documentos#aso`} className="font-medium hover:underline">
+                      {f.nome}
                     </Link>
+                    {anteriores > 0 && <p className="text-xs text-muted-foreground">{pluralizar(anteriores, "outro exame na ficha", "outros exames na ficha")}</p>}
                   </TableCell>
                   <TableCell className="hidden sm:table-cell">
-                    {a.employees.branches ? (
+                    {f.branches ? (
                       <>
-                        <span className="font-mono text-xs text-fct-tinta">{a.employees.branches.codigo}</span> {a.employees.branches.nome}
+                        <span className="font-mono text-xs text-fct-tinta">{f.branches.codigo}</span> {f.branches.nome}
                       </>
                     ) : (
                       "—"
                     )}
                   </TableCell>
-                  <TableCell>{ASO_TIPO_LABEL[a.tipo]}</TableCell>
-                  <TableCell className="hidden md:table-cell">{formatarData(a.data_realizacao)}</TableCell>
-                  <TableCell>{formatarData(a.data_validade)}</TableCell>
-                  <TableCell>
-                    <BadgeAso validade={a.data_validade} />
-                  </TableCell>
+                  <TableCell className="hidden md:table-cell">{exame ? ASO_TIPO_LABEL[exame.tipo] : "—"}</TableCell>
+                  <TableCell className="hidden lg:table-cell">{formatarData(exame?.data_realizacao)}</TableCell>
+                  <TableCell className="hidden sm:table-cell">{formatarData(exame?.data_validade)}</TableCell>
+                  <TableCell>{exame ? <BadgeAso validade={exame.data_validade} /> : <Status tom={SITUACAO_ASO[situacao].tom}>Sem ASO</Status>}</TableCell>
                   <TableCell className="text-right">
-                    {a.storage_path && (
-                      <a href={`/api/arquivos/aso/${a.id}`} className="inline-flex items-center gap-1 text-sm text-fct-tinta underline">
+                    {exame?.storage_path && (
+                      <a href={`/api/arquivos/aso/${exame.id}`} className="inline-flex items-center gap-1 text-sm text-fct-tinta underline">
                         <Download className="size-3.5" aria-hidden /> Laudo
                       </a>
                     )}

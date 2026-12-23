@@ -5,54 +5,37 @@ import type { Sessao } from "@/lib/auth/session";
 import { INICIO_OPERACAO, vencimentoMinimoPendencias } from "@/lib/operacao";
 import { PRIORIDADE_LABEL } from "@/lib/chamados/rotulos";
 import { PROBLEMA_LABEL, type Problema } from "@/lib/conciliacao/rotulos";
+import { dados, lerTudo } from "@/lib/data/consulta";
 import { podeAcessar } from "@/lib/nav";
 import { perguntaPorId, type Pergunta } from "@/lib/perguntas/catalogo";
 import type { Linha, Relatorio } from "@/lib/relatorios/csv";
+import { formatarData } from "@/lib/formatos";
+import { asoDoFuncionario, type ExameAso } from "@/lib/rh/aso";
 import { competenciaAtual, rotuloCompetencia, somarMeses } from "@/lib/rh/competencia";
 import { STATUS_LABEL } from "@/lib/rh/rotulos";
 import { createClient } from "@/lib/supabase/server";
 import { STATUS_ATIVO_LABEL, TIPO_ATIVO_LABEL } from "@/lib/ti/rotulos";
+import { diasEntre, ehMes, hojeBrasil, limitesDoMes, somarDias, ultimoDiaDoMes } from "@/lib/validacao/datas";
 
 type Cliente = Awaited<ReturnType<typeof createClient>>;
 export type FiltrosPergunta = { mes?: string; filial?: string };
 export type Resposta = { pergunta: Pergunta; relatorio: Relatorio; mes: string | null; nota?: string | null };
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const hojeBr = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
-const somarDias = (iso: string, dias: number) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + dias);
-  return d.toISOString().slice(0, 10);
-};
-const diasEntre = (de: string, ate: string) => Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / 86_400_000);
-const fimDoMes = (mes: string) => {
-  const [a, m] = mes.split("-").map(Number);
-  return `${mes}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, "0")}`;
-};
-const ehMes = (v: string | undefined): v is string => !!v && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
 const ehUuid = (v: string | undefined): v is string => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
-/** Todas as páginas de uma consulta (o PostgREST devolve até 1000 por vez). */
-async function todas<T>(consulta: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>, max = 30_000) {
-  const out: T[] = [];
-  for (let de = 0; de < max; de += 1000) {
-    const { data, error } = await consulta(de, de + 999);
-    if (error) throw new Error(error.message);
-    out.push(...(data ?? []));
-    if ((data ?? []).length < 1000) break;
-  }
-  return out;
-}
-
 async function unidades(supabase: Cliente) {
-  const { data } = await supabase.from("branches").select("id, codigo, nome");
-  const mapa = new Map((data ?? []).map((b) => [b.id, b]));
+  const mapa = new Map((await dados(supabase.from("branches").select("id, codigo, nome"))).map((b) => [b.id, b]));
   return (id: string | null | undefined) => (id ? mapa.get(id) : undefined);
 }
 
 function somarPor<T>(lista: T[], chave: (x: T) => string) {
   const m = new Map<string, T[]>();
-  for (const x of lista) m.set(chave(x), [...(m.get(chave(x)) ?? []), x]);
+  for (const x of lista) {
+    const grupo = m.get(chave(x));
+    if (grupo) grupo.push(x);
+    else m.set(chave(x), [x]);
+  }
   return m;
 }
 
@@ -66,8 +49,8 @@ const totalDe = (linhas: Linha[], colunas: string[], rotulo: string, chaveRotulo
 
 async function quebrasPorLoja(supabase: Cliente, mes: string): Promise<Relatorio> {
   const un = await unidades(supabase);
-  const linhas = await todas<{ branch_id: string; diferenca: number; valor_quebra: number }>((de, ate) =>
-    supabase.from("caixa_diferencas").select("branch_id, diferenca, valor_quebra").eq("classe", "quebra").gte("dia", INICIO_OPERACAO).gte("dia", `${mes}-01`).lte("dia", fimDoMes(mes)).range(de, ate),
+  const linhas = await lerTudo<{ branch_id: string; diferenca: number; valor_quebra: number }>((de, ate) =>
+    supabase.from("caixa_diferencas").select("branch_id, diferenca, valor_quebra").eq("classe", "quebra").gte("dia", INICIO_OPERACAO).gte("dia", `${mes}-01`).lte("dia", ultimoDiaDoMes(mes)).order("id").range(de, ate),
   );
   const out: Linha[] = [...somarPor(linhas, (l) => l.branch_id)].map(([id, ls]) => ({
     loja: un(id)?.codigo ?? "—",
@@ -96,9 +79,9 @@ async function quebrasPorLoja(supabase: Cliente, mes: string): Promise<Relatorio
 
 async function quebrasPorOperador(supabase: Cliente, mes: string, filial?: string): Promise<Relatorio> {
   const un = await unidades(supabase);
-  let q = supabase.from("caixa_diferencas").select("branch_id, cod_operador, nome_operador, diferenca, valor_quebra").eq("classe", "quebra").gte("dia", INICIO_OPERACAO).gte("dia", `${mes}-01`).lte("dia", fimDoMes(mes));
+  let q = supabase.from("caixa_diferencas").select("branch_id, cod_operador, nome_operador, diferenca, valor_quebra").eq("classe", "quebra").gte("dia", INICIO_OPERACAO).gte("dia", `${mes}-01`).lte("dia", ultimoDiaDoMes(mes)).order("id");
   if (filial) q = q.eq("branch_id", filial);
-  const linhas = await todas<{ branch_id: string; cod_operador: number | null; nome_operador: string | null; diferenca: number; valor_quebra: number }>((de, ate) => q.range(de, ate));
+  const linhas = await lerTudo<{ branch_id: string; cod_operador: number | null; nome_operador: string | null; diferenca: number; valor_quebra: number }>((de, ate) => q.range(de, ate));
   const out: Linha[] = [...somarPor(linhas, (l) => `${l.cod_operador ?? ""}|${l.nome_operador ?? "manual"}`)].map(([, ls]) => ({
     operador: ls[0].nome_operador ?? "Lançada à mão",
     codigo: ls[0].cod_operador,
@@ -127,10 +110,10 @@ async function quebrasPorOperador(supabase: Cliente, mes: string, filial?: strin
 
 async function quebrasSemJustificativa(supabase: Cliente, financeiro: boolean, filial?: string): Promise<Relatorio> {
   const un = await unidades(supabase);
-  const hoje = hojeBr();
-  let q = supabase.from("caixa_diferencas").select("id, branch_id, dia, numero_caixa, nome_operador, diferenca, valor_quebra").eq("classe", "quebra").eq("andamento", "pendente").gte("dia", INICIO_OPERACAO).order("dia");
+  const hoje = hojeBrasil();
+  let q = supabase.from("caixa_diferencas").select("id, branch_id, dia, numero_caixa, nome_operador, diferenca, valor_quebra").eq("classe", "quebra").eq("andamento", "pendente").gte("dia", INICIO_OPERACAO).order("dia").order("id");
   if (filial) q = q.eq("branch_id", filial);
-  const linhas = await todas<{ id: string; branch_id: string; dia: string; numero_caixa: number | null; nome_operador: string | null; diferenca: number; valor_quebra: number }>((de, ate) =>
+  const linhas = await lerTudo<{ id: string; branch_id: string; dia: string; numero_caixa: number | null; nome_operador: string | null; diferenca: number; valor_quebra: number }>((de, ate) =>
     q.range(de, ate),
   );
   const out: Linha[] = linhas.map((l) => ({
@@ -162,8 +145,8 @@ async function quebrasSemJustificativa(supabase: Cliente, financeiro: boolean, f
 // ---------- conciliação ----------
 
 async function pendenciasPorFornecedor(supabase: Cliente): Promise<Relatorio> {
-  const linhas = await todas<{ beneficiario: string | null; cnpj: string | null; valor: number; vencimento: string | null }>((de, ate) =>
-    supabase.from("conc_pendencias").select("beneficiario, cnpj, valor, vencimento").in("status", ["pendente", "em_analise"]).gte("vencimento", vencimentoMinimoPendencias()).range(de, ate),
+  const linhas = await lerTudo<{ beneficiario: string | null; cnpj: string | null; valor: number; vencimento: string | null }>((de, ate) =>
+    supabase.from("conc_pendencias").select("beneficiario, cnpj, valor, vencimento").in("status", ["pendente", "em_analise"]).gte("vencimento", vencimentoMinimoPendencias()).order("chave").range(de, ate),
   );
   const out: Linha[] = [...somarPor(linhas, (l) => (l.beneficiario ?? "—").trim().toUpperCase())].map(([nome, ls]) => {
     const vencs = ls
@@ -195,23 +178,24 @@ async function pendenciasPorFornecedor(supabase: Cliente): Promise<Relatorio> {
 }
 
 async function pendenciasVencendo(supabase: Cliente, filial?: string): Promise<Relatorio> {
-  const hoje = hojeBr();
+  const hoje = hojeBrasil();
   let q = supabase
     .from("conc_pendencias")
     .select("beneficiario, documento, filial, problema, valor, vencimento, status")
     .in("status", ["pendente", "em_analise"])
     .gte("vencimento", vencimentoMinimoPendencias())
     .lte("vencimento", somarDias(hoje, 7))
-    .order("vencimento");
+    .order("vencimento")
+    .order("chave");
   if (filial) q = q.eq("branch_id", filial);
-  const linhas = await todas<{ beneficiario: string | null; documento: string | null; filial: number | null; problema: string; valor: number; vencimento: string | null; status: string }>((de, ate) =>
+  const linhas = await lerTudo<{ beneficiario: string | null; documento: string | null; filial: number | null; problema: string; valor: number; vencimento: string | null; status: string }>((de, ate) =>
     q.range(de, ate),
   );
   const out: Linha[] = linhas.filter((l): l is typeof l & { vencimento: string } => !!l.vencimento).map((l) => {
     const d = diasEntre(hoje, l.vencimento);
     return {
       vencimento: l.vencimento,
-      situacao: d < 0 ? `vencida há ${-d} dia(s)` : d === 0 ? "vence hoje" : `vence em ${d} dia(s)`,
+      situacao: d === 0 ? "vence hoje" : `vence em ${d} dia(s)`,
       filial: l.filial != null ? `F${String(l.filial).padStart(3, "0")}` : "—",
       fornecedor: l.beneficiario ?? "—",
       documento: l.documento ?? "",
@@ -221,7 +205,7 @@ async function pendenciasVencendo(supabase: Cliente, filial?: string): Promise<R
     };
   });
   return {
-    titulo: "Pendências vencidas ou vencendo em 7 dias",
+    titulo: "Pendências que vencem em até 7 dias",
     colunas: [
       { chave: "vencimento", titulo: "Vencimento", tipo: "data" },
       { chave: "situacao", titulo: "Situação" },
@@ -237,13 +221,14 @@ async function pendenciasVencendo(supabase: Cliente, filial?: string): Promise<R
 }
 
 async function enviadoOmie(supabase: Cliente, mes: string): Promise<Relatorio> {
-  const linhas = await todas<{ empresa: string | null; via: string; valor: number | null }>((de, ate) =>
+  const linhas = await lerTudo<{ empresa: string | null; via: string; valor: number | null }>((de, ate) =>
     supabase
       .from("conc_enviados_omie")
       .select("empresa, via, valor")
       .is("desfeito_em", null)
-      .gte("enviado_em", `${mes}-01T00:00:00-03:00`)
-      .lte("enviado_em", `${fimDoMes(mes)}T23:59:59.999-03:00`)
+      .gte("enviado_em", limitesDoMes(mes).inicio)
+      .lt("enviado_em", limitesDoMes(mes).fim)
+      .order("chave")
       .range(de, ate),
   );
   const nomeEmpresa = (e: string | null) => (e === "nazario" ? "Nazário" : e === "varela" ? "Varela" : "Sem empresa");
@@ -272,14 +257,14 @@ async function enviadoOmie(supabase: Cliente, mes: string): Promise<Relatorio> {
 /** Mês pedido ou, sem pedido, o último com lançamentos. */
 async function mesFinanceiro(supabase: Cliente, pedido: string | undefined) {
   if (pedido) return pedido;
-  const { data } = await supabase.from("fin_resumo_mensal").select("competencia").order("competencia", { ascending: false }).limit(1).maybeSingle();
-  return data?.competencia?.trim() || competenciaAtual();
+  const ultimo = await dados(supabase.from("fin_resumo_mensal").select("competencia").order("competencia", { ascending: false }).limit(1).maybeSingle());
+  return ultimo?.competencia?.trim() || competenciaAtual();
 }
 
 async function resultadoPorLoja(supabase: Cliente, mes: string): Promise<Relatorio> {
   const un = await unidades(supabase);
-  const linhas = await todas<{ branch_id: string | null; tipo: "receber" | "pagar" | null; total: number | null }>((de, ate) =>
-    supabase.from("fin_resumo_mensal").select("branch_id, tipo, total").eq("competencia", mes).range(de, ate),
+  const linhas = await lerTudo<{ branch_id: string | null; tipo: "receber" | "pagar" | null; total: number | null }>((de, ate) =>
+    supabase.from("fin_resumo_mensal").select("branch_id, tipo, total").eq("competencia", mes).order("branch_id").order("tipo").range(de, ate),
   );
   const out: Linha[] = [...somarPor(linhas, (l) => l.branch_id ?? "")].map(([id, ls]) => {
     const rec = ls.filter((l) => l.tipo === "receber").reduce((s, l) => s + Number(l.total ?? 0), 0);
@@ -302,13 +287,13 @@ async function resultadoPorLoja(supabase: Cliente, mes: string): Promise<Relator
 }
 
 async function maioresDespesas(supabase: Cliente, mes: string, filial?: string): Promise<Relatorio> {
-  let q = supabase.from("fin_resumo_categoria").select("categoria_id, qtd, total").eq("competencia", mes).eq("tipo", "pagar");
+  let q = supabase.from("fin_resumo_categoria").select("categoria_id, qtd, total").eq("competencia", mes).eq("tipo", "pagar").order("branch_id").order("categoria_id");
   if (filial) q = q.eq("branch_id", filial);
-  const [linhas, { data: cats }] = await Promise.all([
-    todas<{ categoria_id: string | null; qtd: number | null; total: number | null }>((de, ate) => q.range(de, ate)),
-    supabase.from("fin_categorias").select("id, nome, grupo"),
+  const [linhas, cats] = await Promise.all([
+    lerTudo<{ categoria_id: string | null; qtd: number | null; total: number | null }>((de, ate) => q.range(de, ate)),
+    lerTudo<{ id: string; nome: string; grupo: string | null }>((de, ate) => supabase.from("fin_categorias").select("id, nome, grupo").order("id").range(de, ate)),
   ]);
-  const cat = new Map((cats ?? []).map((c) => [c.id, c]));
+  const cat = new Map(cats.map((c) => [c.id, c]));
   const total = linhas.reduce((s, l) => s + Number(l.total ?? 0), 0);
   const out: Linha[] = [...somarPor(linhas, (l) => l.categoria_id ?? "")]
     .map(([id, ls]) => {
@@ -341,8 +326,8 @@ async function maioresDespesas(supabase: Cliente, mes: string, filial?: string):
 
 async function funcionariosPorLoja(supabase: Cliente): Promise<Relatorio> {
   const un = await unidades(supabase);
-  const linhas = await todas<{ branch_id: string; status: "ativo" | "afastado" | "ferias" | "desligado" }>((de, ate) =>
-    supabase.from("employees").select("branch_id, status").neq("status", "desligado").range(de, ate),
+  const linhas = await lerTudo<{ branch_id: string; status: "ativo" | "afastado" | "ferias" | "desligado" }>((de, ate) =>
+    supabase.from("employees").select("branch_id, status").neq("status", "desligado").order("id").range(de, ate),
   );
   const out: Linha[] = [...somarPor(linhas, (l) => l.branch_id)].map(([id, ls]) => ({
     loja: un(id)?.codigo ?? "—",
@@ -372,16 +357,16 @@ async function funcionariosPorLoja(supabase: Cliente): Promise<Relatorio> {
 async function movimentacaoDoMes(supabase: Cliente, mes: string, filial?: string): Promise<Relatorio> {
   const un = await unidades(supabase);
   const ini = `${mes}-01`;
-  const fim = fimDoMes(mes);
+  const fim = ultimoDiaDoMes(mes);
   type Func = { id: string; nome: string; cargo: string | null; branch_id: string; data_admissao: string | null; data_desligamento: string | null };
   const base = () => {
-    let q = supabase.from("employees").select("id, nome, cargo, branch_id, data_admissao, data_desligamento");
+    let q = supabase.from("employees").select("id, nome, cargo, branch_id, data_admissao, data_desligamento").order("id");
     if (filial) q = q.eq("branch_id", filial);
     return q;
   };
   const [adm, desl] = await Promise.all([
-    todas<Func>((de, ate) => base().gte("data_admissao", ini).lte("data_admissao", fim).range(de, ate)),
-    todas<Func>((de, ate) => base().gte("data_desligamento", ini).lte("data_desligamento", fim).range(de, ate)),
+    lerTudo<Func>((de, ate) => base().gte("data_admissao", ini).lte("data_admissao", fim).range(de, ate)),
+    lerTudo<Func>((de, ate) => base().gte("data_desligamento", ini).lte("data_desligamento", fim).range(de, ate)),
   ]);
   const out: Linha[] = [
     ...adm.map((f) => ({ movimento: "Admissão", data: f.data_admissao, nome: f.nome, cargo: f.cargo ?? "", loja: un(f.branch_id)?.codigo ?? "—", _href: `/rh/funcionarios/${f.id}` })),
@@ -403,25 +388,27 @@ async function movimentacaoDoMes(supabase: Cliente, mes: string, filial?: string
 
 async function asoPendente(supabase: Cliente, filial?: string): Promise<Relatorio> {
   const un = await unidades(supabase);
-  const hoje = hojeBr();
-  let q = supabase.from("employees").select("id, nome, cargo, branch_id, status").neq("status", "desligado").order("nome");
+  const hoje = hojeBrasil();
+  let q = supabase.from("employees").select("id, nome, cargo, branch_id, status").neq("status", "desligado").order("nome").order("id");
   if (filial) q = q.eq("branch_id", filial);
   const [funcs, asos] = await Promise.all([
-    todas<{ id: string; nome: string; cargo: string | null; branch_id: string; status: "ativo" | "afastado" | "ferias" | "desligado" }>((de, ate) => q.range(de, ate)),
-    todas<{ employee_id: string; data_validade: string | null }>((de, ate) => supabase.from("employee_aso").select("employee_id, data_validade").eq("ativo", true).range(de, ate)),
+    lerTudo<{ id: string; nome: string; cargo: string | null; branch_id: string; status: "ativo" | "afastado" | "ferias" | "desligado" }>((de, ate) => q.range(de, ate)),
+    lerTudo<ExameAso & { employee_id: string }>((de, ate) => supabase.from("employee_aso").select("employee_id, data_realizacao, data_validade, created_at").eq("ativo", true).order("id").range(de, ate)),
   ]);
-  const validade = new Map<string, string>();
-  for (const a of asos) if (a.data_validade && (!validade.has(a.employee_id) || a.data_validade > validade.get(a.employee_id)!)) validade.set(a.employee_id, a.data_validade);
-  const out: Linha[] = funcs
-    .filter((f) => !validade.has(f.id) || validade.get(f.id)! < hoje)
-    .map((f) => ({
+  const exames = somarPor(asos, (a) => a.employee_id);
+  const out: Linha[] = funcs.flatMap((f) => {
+    const { codigo, exame } = asoDoFuncionario(exames.get(f.id) ?? [], hoje);
+    // exame sem validade entra: não dá para dizer que está em dia
+    if (codigo !== "vencido" && codigo !== "sem_aso" && codigo !== "sem_validade") return [];
+    return {
       nome: f.nome,
       cargo: f.cargo ?? "",
       loja: un(f.branch_id)?.codigo ?? "—",
       situacao: STATUS_LABEL[f.status],
-      aso: validade.has(f.id) ? `vencido em ${validade.get(f.id)!.split("-").reverse().join("/")}` : "sem ASO cadastrado",
+      aso: codigo === "vencido" ? `vencido em ${formatarData(exame!.data_validade)}` : codigo === "sem_aso" ? "sem ASO cadastrado" : "ASO sem validade informada",
       _href: `/rh/funcionarios/${f.id}?aba=documentos`,
-    }));
+    };
+  });
   return {
     titulo: "ASO vencido ou sem ASO",
     colunas: [
@@ -438,15 +425,16 @@ async function asoPendente(supabase: Cliente, filial?: string): Promise<Relatori
 
 async function horasExtrasPorLoja(supabase: Cliente, mes: string): Promise<Relatorio> {
   const un = await unidades(supabase);
-  const { data: evs } = await supabase.from("folha_eventos").select("id, chave").in("chave", ["he50", "he60", "he75", "he100"]);
-  const chaveDo = new Map((evs ?? []).map((e) => [e.id, e.chave]));
+  const evs = await dados(supabase.from("folha_eventos").select("id, chave").in("chave", ["he50", "he60", "he75", "he100"]));
+  const chaveDo = new Map(evs.map((e) => [e.id, e.chave]));
   const linhas = chaveDo.size
-    ? await todas<{ branch_id: string; evento_id: string; valor: number }>((de, ate) =>
+    ? await lerTudo<{ branch_id: string; evento_id: string; valor: number }>((de, ate) =>
         supabase
           .from("folha_lancamentos")
           .select("branch_id, evento_id, valor")
           .eq("competencia", `${mes}-01`)
           .in("evento_id", [...chaveDo.keys()])
+          .order("id")
           .range(de, ate),
       )
     : [];
@@ -477,12 +465,13 @@ async function horasExtrasPorLoja(supabase: Cliente, mes: string): Promise<Relat
 
 async function chamadosPorLoja(supabase: Cliente, mes: string): Promise<Relatorio> {
   const un = await unidades(supabase);
-  const linhas = await todas<{ branch_id: string | null; status: string; prioridade: keyof typeof PRIORIDADE_LABEL }>((de, ate) =>
+  const linhas = await lerTudo<{ branch_id: string | null; status: string; prioridade: keyof typeof PRIORIDADE_LABEL }>((de, ate) =>
     supabase
       .from("tickets")
       .select("branch_id, status, prioridade")
-      .gte("created_at", `${mes}-01T00:00:00-03:00`)
-      .lte("created_at", `${fimDoMes(mes)}T23:59:59.999-03:00`)
+      .gte("created_at", limitesDoMes(mes).inicio)
+      .lt("created_at", limitesDoMes(mes).fim)
+      .order("id")
       .range(de, ate),
   );
   const out: Linha[] = [...somarPor(linhas, (l) => l.branch_id ?? "")].map(([id, ls]) => ({
@@ -512,16 +501,17 @@ async function chamadosPorLoja(supabase: Cliente, mes: string): Promise<Relatori
 
 async function equipamentosAtencao(supabase: Cliente, filial?: string): Promise<Relatorio> {
   const un = await unidades(supabase);
-  const hoje = hojeBr();
+  const hoje = hojeBrasil();
   const limite = somarDias(hoje, 60);
   let q = supabase
     .from("it_assets")
     .select("id, tipo, descricao, patrimonio, status, garantia_ate, branch_id, setor")
     .eq("ativo", true)
     .or(`status.eq.manutencao,garantia_ate.lte.${limite}`)
-    .order("garantia_ate", { nullsFirst: false });
+    .order("garantia_ate", { nullsFirst: false })
+    .order("id");
   if (filial) q = q.eq("branch_id", filial);
-  const linhas = await todas<{
+  const linhas = await lerTudo<{
     id: string;
     tipo: string;
     descricao: string | null;

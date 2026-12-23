@@ -12,6 +12,7 @@ import { EMPRESAS_CAIXA } from "@/lib/financeiro/rotulos";
 import { formatarData, formatarMoeda } from "@/lib/formatos";
 import { competenciaAtual, rotuloCompetencia } from "@/lib/rh/competencia";
 import { saldosDaEmpresa } from "@/lib/fluxo-caixa/saldos";
+import { ehData, ehMes, hojeBrasil } from "@/lib/validacao/datas";
 import { CelulaEditavel } from "../caixa-contabil/celula-editavel";
 import { salvarFluxoDiario, salvarFluxoMensal } from "./actions";
 import { CampoTexto } from "./campo-texto";
@@ -39,10 +40,10 @@ const acertividade = (prov: number | null, real: number | null) => {
 export default async function CaixaPage({ searchParams }: PageProps<"/financeiro/caixa">) {
   const [sessao, sp] = await Promise.all([exigirAcesso("/financeiro/caixa"), searchParams]);
   const aba = sp.aba === "mensal" || sp.aba === "semanal" ? sp.aba : "diario";
-  const hoje = new Date().toISOString().slice(0, 10);
-  const data = typeof sp.data === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.data) ? sp.data : hoje;
+  const hoje = hojeBrasil();
+  const data = typeof sp.data === "string" && ehData(sp.data) ? sp.data : hoje;
   const competencias = await listarCompetenciasFinanceiro();
-  const mes = typeof sp.mes === "string" && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : (competencias[0] ?? competenciaAtual());
+  const mes = typeof sp.mes === "string" && ehMes(sp.mes) ? sp.mes : (competencias[0] ?? competenciaAtual());
   const podeEditar = podeFecharMes(sessao.papel);
   const opcoesMes = [...new Set([competenciaAtual(), ...competencias, mes])].sort().reverse();
 
@@ -136,11 +137,11 @@ async function DiarioView({ data, podeEditar }: { data: string; podeEditar: bool
               <tbody>
                 <tr className="border-b">
                   <td className="py-1.5 sobrescrito">A receber (dia)</td>
-                  <CelulaEditavel action={salvarFluxoDiario} campos={{ ...base, campo: "receber_override" }} valorAtual={g("receber_override")} exibicao={formatarMoeda(receber)} automatico={formatarMoeda(recebAuto)} ajustado={g("receber_override") != null} classe="text-base font-semibold text-emerald-700" podeEditar={podeEditar} />
+                  <CelulaEditavel rotulo={`A receber do dia, ${e.empresa}`} action={salvarFluxoDiario} campos={{ ...base, campo: "receber_override" }} valorAtual={g("receber_override")} exibicao={formatarMoeda(receber)} automatico={formatarMoeda(recebAuto)} ajustado={g("receber_override") != null} classe="text-base font-semibold text-emerald-700" podeEditar={podeEditar} />
                 </tr>
                 <tr className="border-b">
                   <td className="py-1.5 sobrescrito">A pagar (dia)</td>
-                  <CelulaEditavel action={salvarFluxoDiario} campos={{ ...base, campo: "pagar_override" }} valorAtual={g("pagar_override")} exibicao={formatarMoeda(pagar)} automatico={formatarMoeda(e.pagoAuto)} ajustado={g("pagar_override") != null} classe="text-base font-semibold text-red-700" podeEditar={podeEditar} />
+                  <CelulaEditavel rotulo={`A pagar do dia, ${e.empresa}`} action={salvarFluxoDiario} campos={{ ...base, campo: "pagar_override" }} valorAtual={g("pagar_override")} exibicao={formatarMoeda(pagar)} automatico={formatarMoeda(e.pagoAuto)} ajustado={g("pagar_override") != null} classe="text-base font-semibold text-red-700" podeEditar={podeEditar} />
                 </tr>
                 <tr className="border-b">
                   <td className="py-1.5 sobrescrito">Balanço</td>
@@ -157,7 +158,7 @@ async function DiarioView({ data, podeEditar }: { data: string; podeEditar: bool
                 </tr>
                 <tr>
                   <td className="py-1">Valor conferido (contado)</td>
-                  <CelulaEditavel action={salvarFluxoDiario} campos={{ ...base, campo: "conf_valor" }} valorAtual={conf} exibicao={conf == null ? "—" : formatarMoeda(conf)} podeEditar={podeEditar} />
+                  <CelulaEditavel rotulo={`Valor conferido, ${e.empresa}`} action={salvarFluxoDiario} campos={{ ...base, campo: "conf_valor" }} valorAtual={conf} exibicao={conf == null ? "—" : formatarMoeda(conf)} podeEditar={podeEditar} />
                 </tr>
                 <tr className="border-b">
                   <td className="py-1 font-semibold">Diferença</td>
@@ -165,7 +166,7 @@ async function DiarioView({ data, podeEditar }: { data: string; podeEditar: bool
                 </tr>
                 <tr>
                   <td colSpan={2} className="py-1">
-                    <CampoTexto action={salvarFluxoDiario} campos={{ ...base, campo: "conf_motivo", tipo: "texto" }} valorAtual={e.textos.conf_motivo ?? ""} placeholder="Motivo da diferença (opcional)" podeEditar={podeEditar} />
+                    <CampoTexto action={salvarFluxoDiario} campos={{ ...base, campo: "conf_motivo", tipo: "texto" }} valorAtual={e.textos.conf_motivo ?? ""} rotulo={`Motivo da diferença, ${e.empresa}`} placeholder="Motivo da diferença (opcional)" podeEditar={podeEditar} />
                   </td>
                 </tr>
                 <tr>
@@ -176,7 +177,7 @@ async function DiarioView({ data, podeEditar }: { data: string; podeEditar: bool
                 {RECEBER.map(([c, r]) => (
                   <tr key={c}>
                     <td className="py-1">{r}</td>
-                    <CelulaEditavel action={salvarFluxoDiario} campos={{ ...base, campo: c }} valorAtual={g(c)} exibicao={g(c) == null ? "—" : formatarMoeda(g(c)!)} podeEditar={podeEditar} />
+                    <CelulaEditavel rotulo={`${r}, ${e.empresa}`} action={salvarFluxoDiario} campos={{ ...base, campo: c }} valorAtual={g(c)} exibicao={g(c) == null ? "—" : formatarMoeda(g(c)!)} podeEditar={podeEditar} />
                   </tr>
                 ))}
                 <tr className="border-b font-semibold">
@@ -191,7 +192,7 @@ async function DiarioView({ data, podeEditar }: { data: string; podeEditar: bool
                 {contas.map(([c, r]) => (
                   <tr key={c}>
                     <td className="py-1">{r}</td>
-                    <CelulaEditavel action={salvarFluxoDiario} campos={{ ...base, campo: c }} valorAtual={g(c)} exibicao={g(c) == null ? "—" : formatarMoeda(g(c)!)} podeEditar={podeEditar} />
+                    <CelulaEditavel rotulo={`${r}, ${e.empresa}`} action={salvarFluxoDiario} campos={{ ...base, campo: c }} valorAtual={g(c)} exibicao={g(c) == null ? "—" : formatarMoeda(g(c)!)} podeEditar={podeEditar} />
                   </tr>
                 ))}
                 <tr className="font-semibold">
@@ -228,8 +229,8 @@ async function MensalView({ mes, podeEditar }: { mes: string; podeEditar: boolea
         const linha = (nome: string, provisao: number | null, real: number | null, auto: number | null, negrito = false) => (
           <tr key={nome} className={negrito ? "font-semibold" : ""}>
             <td className="px-2 py-1">{nome}</td>
-            <CelulaEditavel action={salvarFluxoMensal} campos={{ ...base, linha: nome, campo: "provisao" }} valorAtual={provisao} exibicao={provisao == null ? "—" : formatarMoeda(provisao)} podeEditar={podeEditar} />
-            <CelulaEditavel action={salvarFluxoMensal} campos={{ ...base, linha: nome, campo: "realizado" }} valorAtual={inp(nome).realizado} exibicao={real == null ? "—" : formatarMoeda(real)} automatico={auto == null ? undefined : formatarMoeda(auto)} ajustado={inp(nome).realizado != null} classe={auto != null && inp(nome).realizado == null ? "text-muted-foreground" : ""} podeEditar={podeEditar} />
+            <CelulaEditavel rotulo={`${nome}, provisão, ${e.empresa}`} action={salvarFluxoMensal} campos={{ ...base, linha: nome, campo: "provisao" }} valorAtual={provisao} exibicao={provisao == null ? "—" : formatarMoeda(provisao)} podeEditar={podeEditar} />
+            <CelulaEditavel rotulo={`${nome}, realizado, ${e.empresa}`} action={salvarFluxoMensal} campos={{ ...base, linha: nome, campo: "realizado" }} valorAtual={inp(nome).realizado} exibicao={real == null ? "—" : formatarMoeda(real)} automatico={auto == null ? undefined : formatarMoeda(auto)} ajustado={inp(nome).realizado != null} classe={auto != null && inp(nome).realizado == null ? "text-muted-foreground" : ""} podeEditar={podeEditar} />
             <td className="px-2 py-1 text-right">{acertividade(provisao, real)}</td>
           </tr>
         );

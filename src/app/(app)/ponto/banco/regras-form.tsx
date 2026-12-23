@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Input } from "@/components/ui/input";
 import { ACORDO_LABEL, PRAZO_MAXIMO, type RegrasBanco } from "@/lib/ponto/banco-regras";
 import { duracao } from "@/lib/ponto/calculo";
@@ -15,7 +16,7 @@ export function RegrasBancoForm({ action, regras }: Props) {
   const [tipo, setTipo] = useState<"individual" | "coletivo">(regras.tipoAcordo);
   const erro = (c: string) => estado.erros?.[c];
   return (
-    <form action={formAction} noValidate className="space-y-3 border-t px-5 py-4">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-3 border-t px-5 py-4">
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={estado.ok} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -45,7 +46,7 @@ export function RegrasBancoForm({ action, regras }: Props) {
         </Campo>
       </div>
       <BotaoSalvar>Salvar regras</BotaoSalvar>
-    </form>
+    </Formulario>
   );
 }
 
@@ -53,7 +54,7 @@ export function AcordoBancoForm({ action, hoje, atual }: { action: (prev: Estado
   const [estado, formAction] = useActionState(action, {});
   const erro = (c: string) => estado.erros?.[c];
   return (
-    <form action={formAction} noValidate className="space-y-3">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-3">
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={estado.ok} />
       <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
@@ -71,6 +72,6 @@ export function AcordoBancoForm({ action, hoje, atual }: { action: (prev: Estado
         </Campo>
       </div>
       <BotaoSalvar>{atual ? "Corrigir acordo" : "Registrar acordo assinado"}</BotaoSalvar>
-    </form>
+    </Formulario>
   );
 }

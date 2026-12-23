@@ -4,11 +4,13 @@ import * as React from "react";
 import { useActionState } from "react";
 import { CheckCircle2, Loader2, Plus, Trash2 } from "lucide-react";
 import { Campo, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatarTaxa, taxaDivergencia } from "@/lib/auditoria/checklist";
 import { formatarMoeda } from "@/lib/formatos";
+import { lerNumero } from "@/lib/validacao/numeros";
 import { adicionarItemPrecificacao, buscarPreco, excluirItemPrecificacao, finalizarPrecificacao, type EstadoAud } from "../../actions";
 
 type Item = { id: string; codigo: string; produto: string; valor_sistema: number; valor_etiqueta: number; diferenca: number };
@@ -17,13 +19,6 @@ type Props = { id: string; filial: string; itens: Item[] };
 const AREA =
   "w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40";
 
-/** "8,99" → 8.99 (aceita também 8.99). */
-function valor(t: string): number | null {
-  const s = t.trim().replace(/[R$\s]/g, "");
-  if (!s) return null;
-  const n = Number(/,\d{0,2}$/.test(s) ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, ""));
-  return Number.isFinite(n) ? n : null;
-}
 const moeda2 = (n: number) => n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Tela da auditoria aberta: dados da auditoria, lançar os produtos com diferença e finalizar. */
@@ -66,8 +61,8 @@ export function ProdutosPrecificacao({ id, filial, itens }: Props) {
   const ultimoBuscado = React.useRef("");
   const codigoRef = React.useRef<HTMLInputElement>(null);
 
-  const vs = valor(sistema);
-  const ve = valor(etiqueta);
+  const vs = lerNumero(sistema);
+  const ve = lerNumero(etiqueta);
   const diferenca = vs !== null && ve !== null ? Math.round((ve - vs) * 100) / 100 : null;
 
   const buscar = async () => {
@@ -160,7 +155,7 @@ export function ProdutosPrecificacao({ id, filial, itens }: Props) {
         </div>
       </section>
 
-      <form action={adicionar} className="rounded-xl border bg-card p-5" noValidate>
+      <Formulario estado={estado} action={adicionar} className="rounded-xl border bg-card p-5" noValidate>
         <h2 className="mb-3 text-sm font-semibold">Produtos auditados</h2>
         <ErroFormulario mensagem={estado.erro} />
         {estado.ok && !estado.erro && (
@@ -237,7 +232,7 @@ export function ProdutosPrecificacao({ id, filial, itens }: Props) {
             {adicionando ? "Adicionando…" : "Adicionar"}
           </Button>
         </div>
-      </form>
+      </Formulario>
 
       <section className="rounded-xl border bg-card">
         <header className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3">
@@ -282,7 +277,7 @@ export function ProdutosPrecificacao({ id, filial, itens }: Props) {
         )}
       </section>
 
-      <form action={finalizar} className="flex flex-wrap items-center gap-3">
+      <Formulario estado={fim} action={finalizar} className="flex flex-wrap items-center gap-3">
         <input type="hidden" name="qtd_verificada" value={qtd} />
         <input type="hidden" name="observacao" value={observacao} />
         <Button type="submit" disabled={finalizando}>
@@ -294,7 +289,7 @@ export function ProdutosPrecificacao({ id, filial, itens }: Props) {
             {fim.erro}
           </span>
         )}
-      </form>
+      </Formulario>
     </div>
   );
 }

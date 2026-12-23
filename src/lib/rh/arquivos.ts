@@ -1,4 +1,9 @@
 // Regras de upload de arquivos de RH (bucket privado "documentos").
+import type { RegraArquivo } from "@/lib/arquivos/regras";
+
+/** Planilha que a contabilidade devolve, uma por CNPJ. */
+export const PLANILHA_DA_CONTABILIDADE: RegraArquivo = { extensoes: [".xls", ".xlsx"], maximo: 2 * 1024 * 1024 };
+
 export const BUCKET_DOCUMENTOS = "documentos";
 export const TAMANHO_MAXIMO = 20 * 1024 * 1024; // 20 MB (igual ao limite do bucket)
 export const TIPOS_ACEITOS = ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const;

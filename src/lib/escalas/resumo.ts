@@ -14,6 +14,7 @@ import {
   type Faixa,
   type Funcao,
   type PeriodoEscala,
+  type Turno,
   inicioFolha,
   naEscala,
   ordenarDatas,
@@ -158,6 +159,11 @@ export function lacunas(e: Pick<Escala, "cobertura">, funcao: Funcao, minimo: nu
 
 export const horasEquipe = (e: Pick<Escala, "equipe">) => e.equipe.reduce((s, p) => s + p.totalHoras, 0);
 export const excedenteEquipe = (e: Pick<Escala, "equipe">) => e.equipe.reduce((s, p) => s + p.excedente, 0);
+
+/** "08:00 às 17:00, almoço 12:00 às 13:00", "08:00 às 14:00, sem almoço" ou "folga". */
+export const turnoPorExtenso = (t: Turno) => (t.status === "trabalho" ? `${t.inicio} às ${t.fim}, ${t.intervaloInicio ? `almoço ${t.intervaloInicio} às ${t.intervaloFim}` : "sem almoço"}` : t.status);
+/** Os dias de uma pessoa, para a auditoria: { "05/11": "08:00 às 17:00, almoço 12:00 às 13:00", "06/11": "folga" }. */
+export const diasPorExtenso = (periodo: PeriodoEscala, turnos: Turno[]): Record<string, string> => Object.fromEntries(turnos.map((t) => [rotuloData(periodo, t.data), turnoPorExtenso(t)]));
 
 /** Texto curto da célula do calendário: hora de entrada, F (folga), — (fechado), A (afastado), I (inativo). */
 export function celula(status: string, inicio?: string) {

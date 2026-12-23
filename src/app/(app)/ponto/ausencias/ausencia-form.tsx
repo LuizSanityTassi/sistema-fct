@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Input } from "@/components/ui/input";
 import { AUSENCIA_LABEL } from "@/lib/ponto/calculo";
 import type { EstadoPonto } from "@/lib/ponto/form";
@@ -17,7 +18,7 @@ export function AusenciaForm({ action, funcionarios, hoje }: Props) {
   const [estado, formAction] = useActionState(action, {});
   const erro = (c: string) => estado.erros?.[c];
   return (
-    <form action={formAction} noValidate className="space-y-3 border-t p-5">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-3 border-t p-5">
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={estado.ok} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(14rem,1.5fr)_1fr_10rem_10rem]">
@@ -54,6 +55,6 @@ export function AusenciaForm({ action, funcionarios, hoje }: Props) {
       </div>
       <BotaoSalvar>Lançar ausência</BotaoSalvar>
       <p className="text-xs text-muted-foreground">Folga compensatória tira as horas do dia do banco de horas; as demais apenas não contam como falta.</p>
-    </form>
+    </Formulario>
   );
 }

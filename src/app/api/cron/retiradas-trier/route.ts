@@ -1,11 +1,13 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { after, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { coletarMovimentosCaixa } from "@/lib/caixa/movimentos";
 import { amostraMovimentosCaixaTrier, type VariacaoMovimentos } from "@/lib/conciliacao/trier-robo";
-import { credenciaisTrierServico } from "@/lib/integracoes/segredos";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { credenciaisTrierServico, motivoSemTrier } from "@/lib/integracoes/segredos";
+import { formatarData, pluralizar } from "@/lib/formatos";
+import { comRegistro } from "@/lib/robos/execucao";
+import { entrarRobo } from "@/lib/seguranca/cron";
 import type { Json } from "@/lib/supabase/types";
+import { ehData } from "@/lib/validacao/datas";
 
 // Retiradas de caixa reais do Trier ("Movimentos Caixa Balcão", Rel_0047), filial por filial, dia de abertura por dia.
 // Chamam: a Vercel (vercel.json, CRON_SECRET) e o banco (pg_net, mesmo token das vendas de hoje). Sem parâmetros: os
@@ -14,27 +16,24 @@ import type { Json } from "@/lib/supabase/types";
 // Responde na hora e trabalha depois (after), para o pg_net não ficar esperando.
 export const maxDuration = 300;
 const semCache = { "Cache-Control": "no-store" };
-const igual = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function GET(req: Request) {
-  const admin = createAdminClient();
-  if (!admin) return NextResponse.json({ erro: "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor." }, { status: 503, headers: semCache });
-  const token = /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1] ?? "";
-  const { data: cfg } = await admin.from("sistema_config").select("valor").eq("chave", "vendas_hoje_token").maybeSingle();
-  const hash = (cfg?.valor as { hash?: string } | null)?.hash;
-  const segredo = process.env.CRON_SECRET;
-  const confere = token.length >= 32 && ((!!hash && igual(createHash("sha256").update(token).digest("hex"), hash)) || (!!segredo && igual(token, segredo)));
-  if (!confere) return NextResponse.json({ erro: "Não autorizado." }, { status: 401, headers: semCache });
+  const { admin, recusa } = await entrarRobo(req, { peloBanco: true });
+  if (recusa) return recusa;
 
   const cred = await credenciaisTrierServico(admin);
-  if (!cred.usuario || !cred.senha) return NextResponse.json({ pulado: "O robô do Trier não tem usuário e senha." }, { headers: semCache });
+  if (cred.erro || !cred.usuario || !cred.senha) {
+    const motivo = motivoSemTrier(cred);
+    if (cred.erro) console.error("[cron retiradas-trier]", cred.erro);
+    await comRegistro(admin, "retiradas-trier", async () => ({ situacao: cred.erro ? ("erro" as const) : ("pulada" as const), resumo: motivo }));
+    return cred.erro ? NextResponse.json({ erro: motivo }, { status: 503, headers: semCache }) : NextResponse.json({ pulado: motivo }, { headers: semCache });
+  }
 
   const u = new URL(req.url);
   if (u.searchParams.get("amostra") === "1") {
     const dia = u.searchParams.get("dia") ?? "";
     const filial = Number(u.searchParams.get("filial") ?? "");
-    if (!DATA.test(dia) || !Number.isInteger(filial) || filial <= 0) return NextResponse.json({ erro: "Use ?amostra=1&dia=aaaa-mm-dd&filial=N." }, { status: 400, headers: semCache });
+    if (!ehData(dia) || !Number.isInteger(filial) || filial <= 0) return NextResponse.json({ erro: "Use ?amostra=1&dia=aaaa-mm-dd&filial=N." }, { status: 400, headers: semCache });
     // variações em JSON (?v=[{"rotulo":"…","ajustes":{…},"antes":"…"}]), para testar a tela sem publicar de novo
     let variacoes: VariacaoMovimentos[] = [];
     try {
@@ -74,15 +73,20 @@ export async function GET(req: Request) {
 
   const de = u.searchParams.get("de") ?? undefined;
   const ate = u.searchParams.get("ate") ?? undefined;
-  if ((de && !DATA.test(de)) || (ate && !DATA.test(ate))) return NextResponse.json({ erro: "Datas em aaaa-mm-dd." }, { status: 400, headers: semCache });
+  if ((de && !ehData(de)) || (ate && !ehData(ate))) return NextResponse.json({ erro: "Datas em aaaa-mm-dd." }, { status: 400, headers: semCache });
   const refazer = u.searchParams.get("refazer") === "1";
-  after(async () => {
-    try {
+  after(() =>
+    comRegistro(admin, "retiradas-trier", async () => {
       const r = await coletarMovimentosCaixa(admin, cred, { de, ate, refazer, prazoMs: 270_000 });
-      console.log("[cron retiradas-trier]", JSON.stringify(r));
-    } catch (e) {
-      console.error("[cron retiradas-trier]", e instanceof Error ? e.message : String(e));
-    }
-  });
+      const periodo = `${formatarData(r.de)} a ${formatarData(r.ate)}`;
+      const faltaram = r.pedidos - r.gravados;
+      if (!r.pedidos) return { situacao: "pulada" as const, resumo: `${periodo}: os dias já estavam guardados.`, detalhes: r };
+      return {
+        situacao: !faltaram ? ("ok" as const) : r.gravados ? ("parcial" as const) : ("erro" as const),
+        resumo: `${periodo}: ${r.gravados} de ${pluralizar(r.pedidos, "dia de loja buscado", "dias de loja buscados")}, com ${pluralizar(r.movimentos, "movimento", "movimentos")} de caixa.${faltaram ? ` Faltaram ${faltaram}.` : ""}`,
+        detalhes: { ...r, erros: r.erros.slice(0, 6) },
+      };
+    }).catch(() => {}), // o erro já ficou registrado
+  );
   return NextResponse.json({ ok: true, de: de ?? null, ate: ate ?? null }, { headers: semCache });
 }

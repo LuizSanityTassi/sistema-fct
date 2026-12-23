@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { SelectNativo } from "@/components/form/campo";
+import { BarraFiltros } from "@/components/form/filtros";
+import { AvisoFalhas } from "@/components/layout/aviso";
 import { PageHeader } from "@/components/layout/page-header";
 import { Paginacao } from "@/components/layout/paginacao";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
@@ -15,6 +16,7 @@ import {
   listarAutoresAuditoria,
   TAMANHO_PAGINA,
 } from "@/lib/data/auditoria";
+import { criarLeitor } from "@/lib/data/consulta";
 import { formatarDataHora } from "@/lib/formatos";
 import { ehPapel, PAPEL_LABEL } from "@/lib/roles";
 import type { Json } from "@/lib/supabase/types";
@@ -54,11 +56,20 @@ function Mudancas({ anterior, novo, nomes }: { anterior: Json | null; novo: Json
   );
 }
 
+/** Quem fez. O usuário excluído aparece pelo nome guardado na hora; o que é de antes disso ficou sem nome. */
+function autorDe(r: Awaited<ReturnType<typeof listarAuditoria>>["itens"][number]) {
+  if (r.usuario) return r.usuario.nome;
+  if (r.autor_nome) return `${r.autor_nome} (excluído)`;
+  return r.origem === "banco" ? "Servidor do portal" : "—";
+}
+
 export default async function AuditoriaPage({ searchParams }: PageProps<"/configuracoes/auditoria">) {
   const [, sp] = await Promise.all([exigirAcesso("/configuracoes/auditoria"), searchParams]);
   const filtros = lerFiltrosAuditoria(sp);
-  const [resultado, autores] = await Promise.all([listarAuditoria(filtros), listarAutoresAuditoria()]);
-  const params = { usuario: filtros.usuario, entidade: filtros.entidade, acao: filtros.acao, de: filtros.de, ate: filtros.ate, registro: filtros.registro };
+  const { falhas, ler } = criarLeitor("auditoria");
+  const [resultado, lidos] = await Promise.all([listarAuditoria(filtros), ler("a lista de usuários do filtro", listarAutoresAuditoria)]);
+  const autores = lidos ?? [];
+  const params = { usuario: filtros.usuario, entidade: filtros.entidade, acao: filtros.acao, de: filtros.de, ate: filtros.ate, registro: filtros.registro, origem: filtros.origem };
   const temFiltro = Object.values(params).some(Boolean);
   const nomes = new Map(autores.map((a) => [a.id, a.nome]));
 
@@ -70,17 +81,18 @@ export default async function AuditoriaPage({ searchParams }: PageProps<"/config
         descricao="Quem alterou o quê e quando, com o valor anterior e o novo. Somente leitura."
       />
 
-      {/* key: ao limpar, os campos são refeitos com o que está no endereço (senão as caixas ficavam com o filtro antigo) */}
-      <form key={JSON.stringify(params)} method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 lg:grid-cols-[auto_auto_auto_auto_auto_auto_auto] lg:items-center">
-        <SelectNativo name="usuario" defaultValue={filtros.usuario ?? ""} aria-label="Usuário" className="lg:w-44">
+      <AvisoFalhas falhas={falhas} className="mb-4" />
+      <BarraFiltros limpar={temFiltro && "/configuracoes/auditoria"} className={resultado.completa ? "mb-2" : undefined}>
+        <SelectNativo name="usuario" defaultValue={filtros.usuario ?? ""} aria-label="Usuário" className="sm:w-44">
           <option value="">Todos os usuários</option>
           {autores.map((a) => (
             <option key={a.id} value={a.id}>
               {a.nome}
+              {a.excluido && " (excluído)"}
             </option>
           ))}
         </SelectNativo>
-        <SelectNativo name="entidade" defaultValue={filtros.entidade ?? ""} aria-label="Entidade" className="lg:w-40">
+        <SelectNativo name="entidade" defaultValue={filtros.entidade ?? ""} aria-label="Entidade" className="sm:w-40">
           <option value="">Todas as entidades</option>
           {Object.entries(ENTIDADES_AUDITADAS).map(([valor, rotulo]) => (
             <option key={valor} value={valor}>
@@ -88,7 +100,7 @@ export default async function AuditoriaPage({ searchParams }: PageProps<"/config
             </option>
           ))}
         </SelectNativo>
-        <SelectNativo name="acao" defaultValue={filtros.acao ?? ""} aria-label="Ação" className="lg:w-36">
+        <SelectNativo name="acao" defaultValue={filtros.acao ?? ""} aria-label="Ação" className="sm:w-36">
           <option value="">Todas as ações</option>
           {Object.entries(ACOES_AUDITADAS).map(([valor, rotulo]) => (
             <option key={valor} value={valor}>
@@ -96,20 +108,21 @@ export default async function AuditoriaPage({ searchParams }: PageProps<"/config
             </option>
           ))}
         </SelectNativo>
-        <Input name="de" type="date" defaultValue={filtros.de ?? ""} aria-label="De" className="lg:w-40" />
-        <Input name="ate" type="date" defaultValue={filtros.ate ?? ""} aria-label="Até" className="lg:w-40" />
-        <Button type="submit" variant="outline">
-          Filtrar
-        </Button>
-        {temFiltro ? (
-          <Button type="button" variant="ghost" nativeButton={false} render={<Link href="/configuracoes/auditoria" />}>
-            Limpar
-          </Button>
-        ) : (
-          <span />
+        <Input name="de" type="date" defaultValue={filtros.de ?? ""} aria-label="De" className="sm:w-40" />
+        <Input name="ate" type="date" defaultValue={filtros.ate ?? ""} aria-label="Até" className="sm:w-40" />
+        {resultado.completa && (
+          <SelectNativo name="origem" defaultValue={filtros.origem ?? ""} aria-label="Origem do registro" className="sm:w-52">
+            <option value="">Registro das telas</option>
+            <option value="banco">Registro automático do banco</option>
+          </SelectNativo>
         )}
         {filtros.registro && <input type="hidden" name="registro" value={filtros.registro} />}
-      </form>
+      </BarraFiltros>
+      {resultado.completa && (
+        <p className="mb-4 text-sm text-muted-foreground">
+          O registro automático do banco guarda toda mudança em usuários, acessos, salários e folha, mesmo a que não passou pelas telas.
+        </p>
+      )}
 
       <div className="rounded-xl border bg-card">
         <Table>
@@ -134,14 +147,14 @@ export default async function AuditoriaPage({ searchParams }: PageProps<"/config
               resultado.itens.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell className="text-muted-foreground">{formatarDataHora(r.created_at)}</TableCell>
-                  <TableCell className="font-medium">{r.usuario?.nome ?? "—"}</TableCell>
+                  <TableCell className="font-medium">{autorDe(r)}</TableCell>
                   <TableCell>
                     <Badge variant="secondary">{ACOES_AUDITADAS[r.acao] ?? r.acao}</Badge>
                   </TableCell>
                   <TableCell className="hidden sm:table-cell">{ENTIDADES_AUDITADAS[r.entidade] ?? r.entidade}</TableCell>
                   <TableCell className="hidden md:table-cell">
                     {r.registro_id ? (
-                      <Link href={`/configuracoes/auditoria?registro=${r.registro_id}`} className="font-mono text-xs text-fct-tinta hover:underline" title="Ver histórico deste registro">
+                      <Link href={`/configuracoes/auditoria?registro=${r.registro_id}${filtros.origem ? `&origem=${filtros.origem}` : ""}`} className="font-mono text-xs text-fct-tinta hover:underline" title="Ver histórico deste registro">
                         {r.registro_id.slice(0, 8)}…
                       </Link>
                     ) : (

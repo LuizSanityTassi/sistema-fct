@@ -5,13 +5,14 @@
 // Conferido em 24/11/2026: 5.842 vendas, por loja quase igual aos atendimentos do Trier (o CSV exportado tinha 5.591).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { filialDoBunker, type LinhaCrm } from "@/lib/crm/bunker-csv";
+import { lerTudo, mensagemDoErro } from "@/lib/data/consulta";
 import type { Database, Json } from "@/lib/supabase/types";
+import { ehData } from "@/lib/validacao/datas";
 
 type Cliente = SupabaseClient<Database>;
 
 const URL_API = "https://soap.bunker.mk/api/ConsultaVendasLote.php";
 const POR_PAGINA = 100; // o máximo que a API aceita
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 
 type Numero = number | string | null | undefined;
 type ItemApi = {
@@ -134,15 +135,37 @@ const num = (v: unknown) => {
 };
 const cent = (n: number) => Math.round(n * 100) / 100;
 
-async function pagina(chave: string, dia: string, n: number, tentativas = 3): Promise<RespostaApi> {
+const inteiro = (n: number) => n.toLocaleString("pt-BR");
+const esperar = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+/**
+ * Quanto tempo a leitura pode levar quando a função do servidor tem 300 s: sobra para gravar o dia e a cesta. Passou disso, a busca
+ * para e diz; antes, a função era cortada no meio e ninguém ficava sabendo.
+ */
+export const PRAZO_BUSCA_MS = 255_000;
+const LIMITE_CONSULTA_MS = 30_000;
+
+/** O prazo acabou antes de o dia chegar inteiro. */
+class SemTempo extends Error {}
+
+const motivoDaFalha = (e: unknown) => {
+  if (e instanceof Error && e.name === "TimeoutError") return `o Bunker demorou mais de ${LIMITE_CONSULTA_MS / 1000} segundos para responder`;
+  if (e instanceof TypeError) return "não consegui falar com o Bunker"; // falha de rede no fetch
+  return mensagemDoErro(e);
+};
+
+/** Uma página de vendas. `prazo`: instante (ms) em que a leitura do dia tem de parar. */
+async function pagina(chave: string, dia: string, n: number, { tentativas = 3, prazo = Infinity } = {}): Promise<RespostaApi> {
   let ultimoErro: unknown;
   for (let t = 0; t < tentativas; t++) {
+    const resta = prazo - Date.now();
+    if (resta <= 0) throw new SemTempo();
     try {
       const r = await fetch(URL_API, {
         method: "POST",
         headers: { authorizationCode: chave, "Content-Type": "application/json; charset=utf-8" },
         body: JSON.stringify({ dataHoraInicial: `${dia} 00:00:00`, dataHoraFinal: `${dia} 23:59:59`, cupom: "", codCliente: "", cpf: "", vendasFid: "", quantidadeLista: String(POR_PAGINA), proximaPagina: String(n) }),
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(Math.min(LIMITE_CONSULTA_MS, resta)),
         cache: "no-store",
       });
       const j = (await r.json().catch(() => null)) as RespostaApi | null;
@@ -153,15 +176,16 @@ async function pagina(chave: string, dia: string, n: number, tentativas = 3): Pr
     } catch (e) {
       ultimoErro = e;
       if ((e as { definitivo?: boolean }).definitivo) break;
-      await new Promise((ok) => setTimeout(ok, 1500 * (t + 1)));
+      if (t + 1 < tentativas) await esperar(Math.max(0, Math.min(1500 * (t + 1), prazo - Date.now())));
     }
   }
-  throw ultimoErro instanceof Error ? ultimoErro : new Error(String(ultimoErro));
+  if (Date.now() >= prazo) throw new SemTempo();
+  throw new Error(motivoDaFalha(ultimoErro), { cause: ultimoErro });
 }
 
 /** Teste da chave: quantas vendas o Bunker tem no dia (uma consulta só). */
 export async function testarBunker(chave: string, dia: string) {
-  const j = await pagina(chave, dia, 1, 1);
+  const j = await pagina(chave, dia, 1, { tentativas: 1 });
   return { total: Number(j.quantidaregistrototal ?? j.Vendas?.length ?? 0) };
 }
 
@@ -169,20 +193,22 @@ export type VendedorBunker = { codigo: string; nome: string };
 
 /**
  * As vendas do dia somadas por loja × vendedor (no formato das linhas do CRM). Com `cesta`, devolve também cada venda
- * com os itens (crm_cesta_gravar) e os produtos que apareceram.
+ * com os itens (crm_cesta_gravar) e os produtos que apareceram. Se vier menos do que a API anunciou, passa pelo dia mais uma vez
+ * e soma só o que faltava; quem chama compara `lidas` com `total`.
  */
-export async function crmDoDiaPelaApi(chave: string, dia: string, vendedores: Map<number, VendedorBunker>, cesta = false) {
-  if (!DATA.test(dia)) throw new Error("Dia inválido.");
+export async function crmDoDiaPelaApi(chave: string, dia: string, vendedores: Map<number, VendedorBunker>, { cesta = false, prazo = Infinity } = {}) {
+  if (!ehData(dia)) throw new Error("Dia inválido.");
   const porChave = new Map<string, LinhaCrm>();
   const vendasCesta: VendaCesta[] = [];
   const produtos = new Map<number, ProdutoCesta>();
   const vistas = new Set<number>();
   let total = 0;
   let paginas = 0;
-  for (let n = 1; n <= 2000; n++) {
-    const j = await pagina(chave, dia, n);
-    paginas = n;
-    total = Number(j.quantidaregistrototal ?? 0);
+  /** Uma página; devolve se ainda há outra. */
+  const ler = async (n: number) => {
+    const j = await pagina(chave, dia, n, { prazo });
+    paginas++;
+    total = Math.max(total, num(j.quantidaregistrototal));
     const vendas = j.Vendas ?? [];
     for (const v of vendas) {
       if (vistas.has(v.COD_VENDA)) continue; // a mesma venda em duas páginas não conta duas vezes
@@ -227,8 +253,25 @@ export async function crmDoDiaPelaApi(chave: string, dia: string, vendedores: Ma
       l.valor_credito_gerado += num(v.VAL_CREDITO);
       if (cesta) vendasCesta.push(vendaCesta(v, l.filial_codigo, produtos));
     }
-    if (j.paginacao !== "TRUE" || vendas.length < POR_PAGINA) break;
+    // página que veio curta no meio do dia não é a última: a API ainda anuncia mais vendas
+    return j.paginacao === "TRUE" && vendas.length > 0 && (vendas.length >= POR_PAGINA || vistas.size < total);
+  };
+  const passar = async () => {
+    for (let n = 1; n <= 2000 && (await ler(n)); n++);
+  };
+  try {
+    await passar();
+  } catch (e) {
+    if (e instanceof SemTempo) throw new Error(vistas.size ? `não deu tempo de ler o dia inteiro: vieram ${inteiro(vistas.size)} de ${inteiro(total)} vendas até o limite, e o dia não foi gravado` : "não deu tempo de buscar este dia");
+    throw e;
   }
+  if (vistas.size < total)
+    try {
+      await passar();
+    } catch (e) {
+      // o que veio na primeira passada continua valendo (marcado como incompleto por quem grava)
+      console.error(`[crm bunker] ${dia}: segunda passada:`, e instanceof SemTempo ? "acabou o tempo" : mensagemDoErro(e));
+    }
   const linhas = [...porChave.values()].map((l) => ({ ...l, valor_vendas: cent(l.valor_vendas), valor_fidelizado: cent(l.valor_fidelizado), valor_resgate: cent(l.valor_resgate), valor_credito_gerado: cent(l.valor_credito_gerado) }));
   return { linhas, total, lidas: vistas.size, paginas, vendasCesta, produtos };
 }
@@ -236,48 +279,78 @@ export async function crmDoDiaPelaApi(chave: string, dia: string, vendedores: Ma
 /** Vendas por chamada de crm_cesta_gravar (cada lote ≈ 1 MB). */
 const LOTE_CESTA = 1000;
 
+/** Como ficou a cesta do dia. "gravando" só sobra na importação se a função caiu no meio. */
+type Cesta = { situacao: "gravando" | "completa" | "incompleta" | "desligada"; esperadas: number; gravadas: number; itens: number };
+
 /**
- * Grava a cesta do dia (vendas + itens) em lotes; o primeiro lote apaga o dia antes. Erro aqui não desfaz o resumo do
- * CRM, que já foi gravado: volta como aviso, e a próxima busca do dia refaz tudo.
+ * Grava a cesta do dia (vendas + itens) em lotes; o primeiro lote apaga o dia antes. Repetir um lote não duplica nada, então erro
+ * passageiro ganha mais uma tentativa. Erro que não passa não desfaz o resumo do CRM, que já foi gravado: a cesta volta
+ * "incompleta" e a próxima busca do dia refaz tudo.
  */
-async function gravarCesta(cliente: Cliente, dia: string, vendas: VendaCesta[], produtos: Map<number, ProdutoCesta>) {
-  let gravadas = 0;
-  let itens = 0;
+async function gravarCesta(cliente: Cliente, dia: string, vendas: VendaCesta[], produtos: Map<number, ProdutoCesta>): Promise<Cesta> {
+  const cesta: Cesta = { situacao: "completa", esperadas: vendas.length, gravadas: 0, itens: 0 };
   for (let i = 0; i < vendas.length; i += LOTE_CESTA) {
     const lote = vendas.slice(i, i + LOTE_CESTA);
     const codigos = new Set(lote.flatMap((v) => v.itens.map((it) => it.cod_produto)));
     const prods = [...codigos].map((c) => produtos.get(c)).filter((p): p is ProdutoCesta => !!p);
-    const { data, error } = await cliente.rpc("crm_cesta_gravar", { p_dia: dia, p_inicio: i === 0, p_vendas: lote as unknown as Json, p_produtos: prods as unknown as Json });
-    if (error) throw new Error(`cesta não gravada (${error.message})`);
+    const gravar = () => cliente.rpc("crm_cesta_gravar", { p_dia: dia, p_inicio: i === 0, p_vendas: lote as unknown as Json, p_produtos: prods as unknown as Json });
+    let { data, error } = await gravar();
+    if (error) {
+      await esperar(1000);
+      ({ data, error } = await gravar());
+    }
+    if (error) {
+      console.error(`[crm bunker] ${dia}: cesta parou na venda ${i + 1}:`, mensagemDoErro(error));
+      return { ...cesta, situacao: "incompleta" };
+    }
     const r = data as { gravado?: boolean; vendas?: number; itens?: number } | null;
-    if (!r?.gravado) return null; // desligada no meio do caminho
-    gravadas += r.vendas ?? 0;
-    itens += r.itens ?? 0;
+    if (!r?.gravado) return { ...cesta, situacao: "desligada" }; // desligada no meio do caminho
+    cesta.gravadas += r.vendas ?? 0;
+    cesta.itens += r.itens ?? 0;
   }
-  return { vendas: gravadas, itens };
+  return cesta;
+}
+
+/** Completa o registro da importação com o que só se sabe depois dela. Devolve se conseguiu. */
+async function completarImportacao(cliente: Cliente, id: string, novo: Record<string, Json>) {
+  const { data, error } = await cliente.from("crm_importacoes").select("resumo").eq("id", id).single();
+  const erro = error ?? (await cliente.from("crm_importacoes").update({ resumo: { ...(data.resumo as Record<string, Json>), ...novo } }).eq("id", id)).error;
+  if (erro) console.error("[crm bunker] não consegui completar o registro da importação:", mensagemDoErro(erro));
+  return !erro;
+}
+
+/** Vendas do CRM já gravadas no dia. */
+async function vendasGravadas(cliente: Cliente, dia: string) {
+  const linhas = await lerTudo((de, ate) => cliente.from("crm_fidelizacao_dia").select("qtd_vendas").eq("data", dia).order("cod_univend").order("vendedor_bunker").range(de, ate));
+  return linhas.reduce((s, l) => s + Number(l.qtd_vendas), 0);
 }
 
 /** Faixa aceita do Bunker × atendimentos do Trier no dia (fora disso, algo está errado e o dia não é gravado). */
 const FAIXA_TRIER = { min: 0.7, max: 1.25 };
 
-export type ResultadoDiaBunker = { dia: string; ok: boolean; mensagem: string; vendas?: number; fidelizadas?: number };
+/** `ok`: o dia foi gravado. `incompleto`: foi, mas faltou venda ou parte da cesta, e vale buscar de novo. */
+export type ResultadoDiaBunker = { dia: string; ok: boolean; incompleto?: boolean; mensagem: string; vendas?: number; fidelizadas?: number };
 
 /**
  * Busca um dia na API e grava (substitui o dia inteiro, como o envio do CSV). `cliente` = o login de quem pediu
- * (admin/financeiro) ou o robô (service_role). Confere com os atendimentos do Trier antes de gravar.
+ * (admin/financeiro) ou o robô (service_role). Confere com os atendimentos do Trier antes de gravar. `prazo`: instante (ms) em que
+ * a leitura tem de parar (ver PRAZO_BUSCA_MS).
+ * O dia que veio com menos vendas do que a API anunciou só é gravado se já não houver mais do que isso, e fica marcado
+ * ("incompleto" no resumo da importação, com o motivo).
  */
-export async function importarDiaBunker(cliente: Cliente, chave: string, dia: string, quem: string): Promise<ResultadoDiaBunker> {
+export async function importarDiaBunker(cliente: Cliente, chave: string, dia: string, quem: string, prazo?: number): Promise<ResultadoDiaBunker> {
   const br = dia.split("-").reverse().join("/");
   const { data: vend, error: eVend } = await cliente.rpc("crm_vendedores_bunker");
   if (eVend) return { dia, ok: false, mensagem: `${br}: não consegui ler os vendedores (${eVend.message}).` };
   const vendedores = new Map<number, VendedorBunker>((vend ?? []).map((v) => [v.vendedor_bunker, { codigo: v.vendedor_codigo ?? "", nome: v.vendedor_nome ?? "" }]));
 
   // cesta (itens + cliente embaralhado): só quando ligada em sistema_config 'crm_cesta' (depois do ok da LGPD)
-  const { data: cestaLigada } = await cliente.rpc("crm_cesta_ligada");
+  const { data: cestaLigada, error: eCesta } = await cliente.rpc("crm_cesta_ligada");
+  if (eCesta) return { dia, ok: false, mensagem: `${br}: não consegui conferir se a cesta está ligada (${eCesta.message}).` };
 
   let r;
   try {
-    r = await crmDoDiaPelaApi(chave, dia, vendedores, cestaLigada === true);
+    r = await crmDoDiaPelaApi(chave, dia, vendedores, { cesta: cestaLigada === true, prazo });
   } catch (e) {
     return { dia, ok: false, mensagem: `${br}: ${e instanceof Error ? e.message : String(e)}.` };
   }
@@ -285,7 +358,8 @@ export async function importarDiaBunker(cliente: Cliente, chave: string, dia: st
   const vendas = r.linhas.reduce((s, l) => s + l.qtd_vendas, 0);
   const fidelizadas = r.linhas.reduce((s, l) => s + l.qtd_fidelizadas, 0);
   const avisos: string[] = [];
-  if (r.lidas < r.total) avisos.push(`a API disse ${r.total} vendas e vieram ${r.lidas}`);
+  const faltou = r.lidas < r.total ? `o Bunker anunciou ${inteiro(r.total)} vendas e entregou ${inteiro(r.lidas)}, mesmo pedindo de novo` : null;
+  if (faltou) avisos.push(`INCOMPLETO: ${faltou}`);
   const semVendedor = r.linhas.filter((l) => !l.vendedor_codigo).length;
   if (semVendedor) avisos.push(`${semVendedor} vendedor(es) novo(s) sem código do Trier ainda`);
 
@@ -295,25 +369,48 @@ export async function importarDiaBunker(cliente: Cliente, chave: string, dia: st
   if (atend) {
     const x = vendas / atend;
     if (x < FAIXA_TRIER.min || x > FAIXA_TRIER.max)
-      return { dia, ok: false, mensagem: `${br}: o Bunker tem ${vendas.toLocaleString("pt-BR")} vendas e o Trier ${atend.toLocaleString("pt-BR")} atendimentos; diferença grande demais, o dia não foi gravado.` };
+      return { dia, ok: false, mensagem: `${br}: o Bunker tem ${inteiro(vendas)} vendas e o Trier ${inteiro(atend)} atendimentos; diferença grande demais, o dia não foi gravado${faltou ? ` (${faltou})` : ""}.` };
   } else avisos.push("o Trier ainda não tem as vendas desse dia no portal (não deu para conferir)");
 
-  const { error } = await cliente.rpc("crm_importar", {
+  if (faltou)
+    try {
+      const antes = await vendasGravadas(cliente, dia);
+      if (antes >= vendas) return { dia, ok: false, mensagem: `${br}: ${faltou}. O dia já estava gravado com ${inteiro(antes)} vendas e ficou como estava.` };
+    } catch (e) {
+      return { dia, ok: false, mensagem: `${br}: ${faltou}, e não consegui ver o que já estava gravado (${mensagemDoErro(e)}).` };
+    }
+
+  const comCesta = r.vendasCesta.length > 0;
+  const { data: importacao, error } = await cliente.rpc("crm_importar", {
     p_arquivo: `API do Bunker (${br})`,
     p_dias: [dia],
     p_linhas: r.linhas as unknown as Json,
     p_nome: quem,
-    p_resumo: { origem: "api", conferencia: { [dia]: { bunker: vendas, trier: atend } }, paginas: r.paginas, avisos } as unknown as Json,
+    p_resumo: {
+      origem: "api",
+      conferencia: { [dia]: { bunker: vendas, trier: atend } },
+      paginas: r.paginas,
+      anunciadas: r.total,
+      lidas: r.lidas,
+      avisos,
+      // a cesta vem depois: até ela terminar, a importação fica marcada (se a função cair no meio, a marca é o que sobra)
+      incompleto: !!faltou || comCesta,
+      motivo: faltou ?? (comCesta ? "a cesta do dia não terminou de gravar" : null),
+      ...(comCesta && { cesta: { situacao: "gravando", esperadas: r.vendasCesta.length, gravadas: 0, itens: 0 } satisfies Cesta }),
+    },
   });
   if (error) return { dia, ok: false, mensagem: `${br}: não consegui gravar (${error.message}).` };
-  if (r.vendasCesta.length) {
-    try {
-      const c = await gravarCesta(cliente, dia, r.vendasCesta, r.produtos);
-      if (c) avisos.push(`cesta: ${c.vendas.toLocaleString("pt-BR")} vendas e ${c.itens.toLocaleString("pt-BR")} itens`);
-    } catch (e) {
-      avisos.push(e instanceof Error ? e.message : String(e));
+  let motivo = faltou;
+  if (comCesta) {
+    const c = await gravarCesta(cliente, dia, r.vendasCesta, r.produtos);
+    if (c.situacao === "completa") avisos.push(`cesta: ${inteiro(c.gravadas)} vendas e ${inteiro(c.itens)} itens`);
+    if (c.situacao === "incompleta") {
+      const falta = `a cesta do dia ficou incompleta: ${inteiro(c.gravadas)} de ${inteiro(c.esperadas)} vendas`;
+      motivo = [faltou, falta].filter(Boolean).join("; ");
+      avisos.push(`INCOMPLETO: ${falta}`);
     }
+    if (!(await completarImportacao(cliente, importacao, { cesta: c, avisos, incompleto: !!motivo, motivo }))) avisos.push("não consegui anotar o resultado da cesta na importação");
   }
   const indice = vendas ? ((fidelizadas / vendas) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 }) : "0";
-  return { dia, ok: true, vendas, fidelizadas, mensagem: `${br}: ${vendas.toLocaleString("pt-BR")} vendas, ${fidelizadas.toLocaleString("pt-BR")} fidelizadas (${indice}%)${avisos.length ? ` — ${avisos.join("; ")}` : ""}.` };
+  return { dia, ok: true, incompleto: !!motivo, vendas, fidelizadas, mensagem: `${br}: ${inteiro(vendas)} vendas, ${inteiro(fidelizadas)} fidelizadas (${indice}%)${avisos.length ? ` — ${avisos.join("; ")}` : ""}.` };
 }

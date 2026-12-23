@@ -4,8 +4,10 @@ import * as React from "react";
 import { useActionState } from "react";
 import { CheckCircle2, CircleAlert, FileSpreadsheet, TriangleAlert } from "lucide-react";
 import { Campo, ErroFormulario } from "@/components/form/campo";
+import { CampoArquivo } from "@/components/form/campo-arquivo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MAX_PLANILHAS_OMIE, PLANILHA_OMIE } from "@/lib/financeiro/arquivos";
 import type { EstadoImportacao } from "./actions";
 
 type Props = {
@@ -30,13 +32,22 @@ export function ImportarForm({ action, anoPadrao, hoje, mesPadrao, voltar }: Pro
   const aoEnviar = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
+    if (fd.get("etapa") === "analisar") setMudou(false);
     React.startTransition(() => enviar(fd));
   };
   const [qtd, setQtd] = React.useState(0);
+  // arquivo, mês, ano ou data trocados depois da prévia: importar gravaria outra coisa, não a que está na tela
+  const [mudou, setMudou] = React.useState(false);
   const a = estado.analise;
 
   return (
-    <form onSubmit={aoEnviar} className="space-y-4">
+    <form
+      onSubmit={aoEnviar}
+      onChange={(e) => {
+        if (e.target.name !== "incluir_duplicados") setMudou(true);
+      }}
+      className="space-y-4"
+    >
       <section className="rounded-xl border bg-card p-5">
         <h2 className="mb-1 text-sm font-semibold">Arquivos do Omie</h2>
         <p className="mb-4 text-xs text-muted-foreground">
@@ -52,15 +63,16 @@ export function ImportarForm({ action, anoPadrao, hoje, mesPadrao, voltar }: Pro
               <Input id="mes" name="mes" type="month" required defaultValue={mesPadrao} className="w-44" />
             </Campo>
           )}
-          <Campo id="arquivos" label="Arquivos (.xlsx)" obrigatorio>
-            <input
+          <Campo id="arquivos" label="Arquivos (.xlsx)" obrigatorio dica={`Até ${MAX_PLANILHAS_OMIE} por vez`}>
+            <CampoArquivo
               id="arquivos"
               name="arquivos"
-              type="file"
+              regra={PLANILHA_OMIE}
               multiple
-              accept=".xlsx,.xls"
-              onChange={(e) => setQtd(e.target.files?.length ?? 0)}
-              className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-sm file:text-primary-foreground hover:file:bg-primary/90"
+              aoMudar={(arquivos) => {
+                setQtd(arquivos.length);
+                setMudou(true);
+              }}
             />
           </Campo>
           <Campo id="ano" label="Ano (coluna MÊS)" dica="Quando o arquivo só traz o mês">
@@ -163,14 +175,16 @@ export function ImportarForm({ action, anoPadrao, hoje, mesPadrao, voltar }: Pro
             {a.total > 150 && <p className="border-t px-3 py-2 text-xs text-muted-foreground">Mostrando as primeiras 150 de {a.total} linhas.</p>}
           </div>
           <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
-            <Button type="submit" name="etapa" value="importar" disabled={pendente || qtd === 0 || a.novos === 0}>
+            <Button type="submit" name="etapa" value="importar" disabled={pendente || mudou || qtd === 0 || a.novos === 0}>
               {pendente ? "Importando…" : `Importar ${a.novos} novos`}
             </Button>
             <label className="flex items-center gap-2 text-xs">
               <input type="checkbox" name="incluir_duplicados" className="size-4 accent-fct-tinta" />
               importar também os duplicados ({a.dupArquivo + a.dupBanco})
             </label>
-            <span className="text-xs text-muted-foreground">Os arquivos são lidos de novo ao importar; não mude a seleção.</span>
+            <span role="status" className={mudou ? "text-xs text-amber-800 dark:text-amber-300" : "text-xs text-muted-foreground"}>
+              {mudou ? "Os arquivos ou as datas mudaram: analise de novo antes de importar." : "Os arquivos são lidos de novo ao importar."}
+            </span>
           </div>
         </>
       )}

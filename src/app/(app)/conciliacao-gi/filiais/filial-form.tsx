@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EstadoFilialGi } from "./actions";
@@ -16,7 +17,7 @@ export function FilialGiForm({ action, valores = {} }: { action: (prev: EstadoFi
   const erro = (c: string) => estado.erros?.[c];
   const edicao = valores.codigo !== undefined;
   return (
-    <form action={formAction} noValidate className="space-y-4">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-4">
       {edicao && <input type="hidden" name="codigo_original" value={valores.codigo} />}
       <ErroFormulario mensagem={estado.erro} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[8rem_1fr_13rem_1fr]">
@@ -45,6 +46,6 @@ export function FilialGiForm({ action, valores = {} }: { action: (prev: EstadoFi
           </Button>
         )}
       </div>
-    </form>
+    </Formulario>
   );
 }

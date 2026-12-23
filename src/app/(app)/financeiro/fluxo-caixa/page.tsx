@@ -2,16 +2,18 @@ import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
 import { fluxoDiario } from "@/lib/data/caixa";
-import { acessoFluxo, ajustesMensais, categoriasDespesaOmie, empresasComPagarImportado, feriadosDoPeriodo, fluxoDoPeriodo, notasFluxo, realizadoPorCategoria, regrasFluxo, ROTA_FLUXO, type DiaFluxo } from "@/lib/data/fluxo-caixa";
+import { acessoFluxo, ajustesMensais, categoriasDespesaOmie, empresasComPagarImportado, falhasLeituraOmie, feriadosDoPeriodo, fluxoDoPeriodo, notasFluxo, realizadoPorCategoria, regrasFluxo, ROTA_FLUXO, type DiaFluxo } from "@/lib/data/fluxo-caixa";
 import { classificador, corBloco, FORA, LUGARES, NAO_CLASSIFICADA, ROTULO_BLOCO, rotuloLugar } from "@/lib/fluxo-caixa/classes";
 import { EMPRESAS_FLUXO, ehEmpresaFluxo, type EmpresaFluxo } from "@/lib/fluxo-caixa/omie-pivot";
 import { podeFecharMes } from "@/lib/financeiro/permissoes";
 import { ddmm, ddmmaaaa, diasEntre, fimDeSemana, mesesDoAno, nomeDiaSemana, nomeMes, semanasDoMes, somaDias, ultimoDia } from "@/lib/fluxo-caixa/periodos";
 import { Anotacoes } from "./anotacoes";
+import { AvisoOmie } from "./aviso-omie";
 import { CartaoDia } from "./cartao-dia";
 import { GradePrevisoes, type DiaPrevisao } from "./grade-previsoes";
 import { ANO_INICIO_MEDIA, autoDoAno, efetivoDoAno, montarMensal, type SerieLinha } from "@/lib/fluxo-caixa/mensal";
 import { limitePesado, motivoAutomatico } from "@/lib/fluxo-caixa/motivos";
+import { ehData, ehMes, hojeBrasil } from "@/lib/validacao/datas";
 import { TabelaCategorias, type LinhaCategoria } from "./tabela-categorias";
 import { TabelaMensal } from "./tabela-mensal";
 import { TabelaDiaria, type LinhaDia } from "./tabela-diaria";
@@ -59,11 +61,11 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
   // o mensal mostra sempre as duas empresas e o grupo inteiro (como a planilha do contador)
   const empresa: EmpresaFluxo | null = visao === "mensal" || pedida === "TODAS" ? null : ehEmpresaFluxo(pedida) ? pedida : "VARELA";
   const empresas = empresa ? [empresa] : EMPRESAS_FLUXO;
-  const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const hoje = hojeBrasil();
   // diário: o dia escolhido (foto do dia + os 7 dias seguintes)
-  const dia = /^\d{4}-\d{2}-\d{2}$/.test(s("dia")) ? s("dia") : hoje;
+  const dia = ehData(s("dia")) ? s("dia") : hoje;
   // semanal: o mês inteiro, dia a dia (como a planilha)
-  const mes = /^\d{4}-\d{2}$/.test(s("mes")) ? s("mes") : hoje.slice(0, 7);
+  const mes = ehMes(s("mes")) ? s("mes") : hoje.slice(0, 7);
   const ano = /^\d{4}$/.test(s("ano")) ? s("ano") : mes.slice(0, 4);
 
   // semanas de segunda a domingo que tocam o mês (o resumo semanal mostra a semana inteira)
@@ -72,13 +74,14 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
   const [de, ate] = visao === "diario" ? [dia, dia] : visao === "mensal" ? [`${ano}-01-01`, `${ano}-12-31`] : [`${mes}-01`, ultimoDia(mes)];
   // o semanal carrega também as pontas das semanas que passam do mês
   const [deCarga, ateCarga] = visao === "semanal" ? [semanas[0].de, semanas[semanas.length - 1].ate] : [de, ate];
-  const [fluxo, feriados, acesso, notas, regras, categoriasOmie] = await Promise.all([
+  const [fluxo, feriados, acesso, notas, regras, categoriasOmie, falhasOmie] = await Promise.all([
     fluxoDoPeriodo(empresas, deCarga, ateCarga),
     feriadosDoPeriodo(deCarga, ateCarga),
     acessoFluxo(sessao.id, sessao.papel),
     notasFluxo(empresas),
     regrasFluxo(),
     categoriasDespesaOmie(),
+    falhasLeituraOmie(),
   ]);
   // mensal: por empresa, o a pagar do Omie do ano, o pago de verdade (lançamentos já importados no sistema) e o que foi digitado
   const [fluxoAno, realizadoAno, ajustes] =
@@ -208,6 +211,7 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
           )
         }
       />
+      <AvisoOmie falhas={falhasOmie} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {VISOES.map((v) => (

@@ -5,6 +5,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { Scale } from "lucide-react";
 import { Campo, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EstadoConciliar } from "../actions";
@@ -86,7 +87,7 @@ export function NovaConciliacaoForm({ action, dda, trier, faixas }: Props) {
   const [max, setMax] = React.useState(String(faixas[0]?.max ?? 999));
 
   return (
-    <form action={formAction} className="space-y-4">
+    <Formulario estado={estado} action={formAction} className="space-y-4">
       <ErroFormulario mensagem={estado.erro} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Lista nome="dda" itens={dda} selecionados={selDda} aoMudar={setSelDda} titulo="Arquivos do banco (DDA)" dica="Vários .RET e planilhas podem entrar juntos; o último estado de cada boleto é o que vale." />
@@ -133,6 +134,6 @@ export function NovaConciliacaoForm({ action, dda, trier, faixas }: Props) {
           Cancelar
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }

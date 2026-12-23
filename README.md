@@ -62,11 +62,15 @@ npm run build                # type-check completo
 Variáveis de ambiente:
 - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` — públicas (frontend).
 - `SUPABASE_SERVICE_ROLE_KEY` — **só no servidor** (Vercel → Environment Variables / `.env.local`),
-  usada apenas para convidar usuários por e-mail. Nunca no código, nunca no Git.
+  usada para criar e excluir contas, pelos robôs e pelo agente dos .RET. Nunca no código, nunca no Git.
 
 Configuração no painel do Supabase: Authentication → URL Configuration com Site URL
 `https://portal.farmaciafct.com.br` e Redirect URLs `https://portal.farmaciafct.com.br/**`,
 `https://sistema-fct.vercel.app/**`, `http://localhost:3000/**` (necessário para convite e "esqueci minha senha").
+Em Authentication → Sign In / Providers, **Allow new users to sign up fica desligado**: conta nova só nasce pelo convite
+do portal, que usa a chave de serviço e não depende dessa opção. Por garantia, o perfil de toda conta nova nasce
+desativado (migração 0370) e só o convite, a tela do relógio de ponto ou um administrador ativam. Se aparecer em Usuários
+uma conta sem acesso ativo que ninguém convidou, exclua; se for alguém da empresa, exclua e convide de novo.
 Os links dos e-mails usam o endereço por onde a pessoa acessou (cabeçalho `x-forwarded-host`).
 
 ## Estrutura
@@ -152,8 +156,8 @@ funções `integracao_salvar_segredo` / `integracao_ler_segredos` / `integracao_
 definer: admin grava; admin e financeiro leem; a tela recebe só "configurado" e o final da chave). "Salvar e testar" já
 faz o login no Trier ou busca os cadastros na Omie. Variáveis `TRIER_*` / `OMIE_*` continuam valendo como alternativa
 (`src/lib/integracoes/segredos.ts` resolve: tela primeiro, ambiente depois). A única exceção é a
-`SUPABASE_SERVICE_ROLE_KEY` (Vercel), usada pelo agente dos .RET e pelo convite formal por e-mail — sem ela o convite
-cai no modo "conta + e-mail de confirmação" (signUp com a chave pública) e o agente fica desligado.
+`SUPABASE_SERVICE_ROLE_KEY` (Vercel), usada pelo agente dos .RET, pelos robôs e para criar contas — sem ela o portal não
+convida ninguém e o agente fica desligado.
 
 ## Financeiro (módulo Financeiro)
 

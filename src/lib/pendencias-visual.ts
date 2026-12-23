@@ -1,6 +1,6 @@
 // Cores e nomes da gravidade (linguagem visual do sistema): vermelho crítico, laranja pendência, amarelo atenção,
 // azul informação. As classes vêm dos tons centrais (src/lib/tons.ts).
-import type { Pendencia, Severidade } from "@/lib/data/pendencias";
+import type { Pendencia, Severidade } from "@/lib/pendencias/central";
 import { TOM, type Tom } from "@/lib/tons";
 
 /** Disparado por uma tela que acabou de gerar um aviso: o sino busca de novo na hora. */

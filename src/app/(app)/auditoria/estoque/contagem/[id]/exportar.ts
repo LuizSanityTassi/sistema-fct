@@ -1,10 +1,11 @@
 // Excel da auditoria de estoque (no navegador): resumo, divergências, não contados, não cadastrados, recontagem,
 // todos e o histórico, cada um numa aba.
 import { acaoDe, dataHora, duracao, linhasResultado, ROTULO_ACAO, ROTULO_SITUACAO, resumo, textoHistorico, type Base, type Contagem, type FiltroResultado } from "@/lib/estoque/motor";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import type { Meta } from "./loja";
 
 export function nomeArquivo(meta: Meta) {
-  return ("auditoria-estoque-" + meta.filial + "-" + meta.codigo + "-" + new Date().toISOString().slice(0, 10)).replace(/[^\w-]+/g, "_");
+  return ("auditoria-estoque-" + meta.filial + "-" + meta.codigo + "-" + hojeBrasil()).replace(/[^\w-]+/g, "_");
 }
 
 export async function exportarExcel(meta: Meta, base: Base, S: Contagem, veEstoque: boolean) {

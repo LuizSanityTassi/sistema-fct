@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { rodarRoboDiario } from "@/lib/caixa/robo-diario";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { entrarRobo } from "@/lib/seguranca/cron";
 
 // Robô diário dos caixas (vercel.json → crons, 4 rodadas de madrugada, antes do aviso de quebras das 7h30): busca
 // no Trier os caixas de ontem e anteontem e os dias que ficaram faltando. Só a Vercel chama: ela manda
@@ -9,12 +9,8 @@ export const maxDuration = 300;
 const semCache = { "Cache-Control": "no-store" };
 
 export async function GET(req: Request) {
-  const segredo = process.env.CRON_SECRET;
-  if (!segredo) return NextResponse.json({ erro: "CRON_SECRET não configurado no servidor." }, { status: 503, headers: semCache });
-  if (req.headers.get("authorization") !== `Bearer ${segredo}`) return NextResponse.json({ erro: "Não autorizado." }, { status: 401, headers: semCache });
-
-  const admin = createAdminClient();
-  if (!admin) return NextResponse.json({ erro: "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor." }, { status: 503, headers: semCache });
+  const { admin, recusa } = await entrarRobo(req);
+  if (recusa) return recusa;
 
   try {
     const r = await rodarRoboDiario(admin, 255_000);

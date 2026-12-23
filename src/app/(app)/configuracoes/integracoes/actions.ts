@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { FORA_DA_AUDITORIA, registrarAuditoria } from "@/lib/auditoria";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { ehEmpresaOmie, EMPRESAS_OMIE, OmieErro } from "@/lib/conciliacao/omie-api";
 import { atualizarCadastrosOmie } from "@/lib/conciliacao/omie-envio";
 import { diagnosticarTrier, diagnosticarVendasTrier, testarLoginTrier } from "@/lib/conciliacao/trier-robo";
@@ -10,10 +10,11 @@ import { SMTP_PADRAO, testarSmtp } from "@/lib/email";
 import { testarBunker } from "@/lib/crm/bunker-api";
 import { testarClick } from "@/lib/click/api";
 import { acharEndereco } from "@/lib/micromarketing/google";
-import { chaveBunker, chaveGoogleMapsServico, chavesOmieDe, credenciaisClick, credenciaisTrier, lerSegredos, salvarSegredo, SEGREDOS } from "@/lib/integracoes/segredos";
+import { chaveBunker, chaveGoogleMapsServico, chavesOmieDe, credenciaisClick, credenciaisTrier, lerSegredos, motivoSemTrier, salvarSegredo, SEGREDOS } from "@/lib/integracoes/segredos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
+import { diasAtras, ehData } from "@/lib/validacao/datas";
 
 export type EstadoIntegracao = { erro?: string; ok?: string };
 
@@ -28,15 +29,13 @@ const revalidar = () => {
   revalidatePath("/conciliacao/omie");
 };
 
-async function exigirAdmin() {
-  const sessao = await getSessao();
-  return sessao.papel === "admin" ? sessao : null;
-}
+/** Só administrador, e com o módulo Administração liberado para ele. */
+const exigirAdmin = () => sessaoPara("/configuracoes/integracoes", ["admin"]);
 
 /** Trier: endereço, usuário e senha do robô. Campo em branco mantém o que já está salvo; "limpar" apaga os três. */
 export async function salvarTrier(_prev: EstadoIntegracao, fd: FormData): Promise<EstadoIntegracao> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só o administrador altera integrações." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const supabase = await createClient();
   const url = texto(fd, "url");
   const usuario = texto(fd, "usuario");
@@ -58,12 +57,14 @@ export async function salvarTrier(_prev: EstadoIntegracao, fd: FormData): Promis
     return { erro: `Não consegui gravar: ${mensagem(e)}` };
   }
   // auditoria registra só O QUE mudou, nunca os valores
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { trier: limpar ? "limpou" : { url: !!url, usuario: !!usuario, senha: !!senha } } });
+  const registrou = await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { trier: limpar ? "limpou" : { url: !!url, usuario: !!usuario, senha: !!senha } } });
   revalidar();
+  if (!registrou) return { erro: FORA_DA_AUDITORIA };
   if (limpar) return { ok: "Credenciais do Trier apagadas." };
   if (!testar) return { ok: "Credenciais do Trier salvas." };
   try {
     const cred = await credenciaisTrier(supabase);
+    if (cred.erro) return { erro: `Salvo, mas não consegui testar. ${motivoSemTrier(cred)}` };
     if (!cred.usuario || !cred.senha) return { erro: "Salvo, mas ainda falta usuário ou senha para testar." };
     await testarLoginTrier(cred);
     return { ok: "Salvo e testado: o robô entrou no Trier com esse usuário e senha." };
@@ -75,7 +76,7 @@ export async function salvarTrier(_prev: EstadoIntegracao, fd: FormData): Promis
 /** Omie: app_key e app_secret de uma empresa. "Salvar e testar" já busca os cadastros (conta, categoria, departamentos). */
 export async function salvarOmie(_prev: EstadoIntegracao, fd: FormData): Promise<EstadoIntegracao> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só o administrador altera integrações." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const empresa = texto(fd, "empresa");
   if (!ehEmpresaOmie(empresa)) return { erro: "Empresa inválida." };
   const supabase = await createClient();
@@ -96,8 +97,9 @@ export async function salvarOmie(_prev: EstadoIntegracao, fd: FormData): Promise
   } catch (e) {
     return { erro: `Não consegui gravar: ${mensagem(e)}` };
   }
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { omie: empresa, acao: limpar ? "limpou" : { app_key: !!appKey, app_secret: !!appSecret } } });
+  const registrou = await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { omie: empresa, acao: limpar ? "limpou" : { app_key: !!appKey, app_secret: !!appSecret } } });
   revalidar();
+  if (!registrou) return { erro: FORA_DA_AUDITORIA };
   if (limpar) return { ok: `Chaves da Omie ${EMPRESAS_OMIE[empresa]} apagadas.` };
   if (!testar) return { ok: `Chaves da Omie ${EMPRESAS_OMIE[empresa]} salvas.` };
   try {
@@ -107,14 +109,14 @@ export async function salvarOmie(_prev: EstadoIntegracao, fd: FormData): Promise
     const avisos = [cache.conta ? null : "conta corrente padrão não achada", cache.categoria ? null : "categoria padrão não achada", cache.departamentosFaltando.length ? `${cache.departamentosFaltando.length} departamento(s) não achado(s)` : null].filter(Boolean);
     return { ok: `Salvo e testado: a Omie ${EMPRESAS_OMIE[empresa]} respondeu (${cache.todos.length} departamentos, ${cache.opcoesConta.length} contas correntes).${avisos.length ? ` Atenção: ${avisos.join("; ")} — ajuste em Conciliação → Omie.` : ""}` };
   } catch (e) {
-    return { erro: `Salvo, mas a Omie recusou: ${mensagem(e)}` };
+    return { erro: `Salvo, mas o teste não passou: ${mensagem(e)}` };
   }
 }
 
 /** E-mail de envio dos avisos (SMTP). Campo em branco mantém o que já está salvo; "Salvar e testar" confere a senha sem mandar nada. */
 export async function salvarSmtp(_prev: EstadoIntegracao, fd: FormData): Promise<EstadoIntegracao> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só o administrador altera integrações." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const supabase = await createClient();
   const host = texto(fd, "host");
   const porta = texto(fd, "porta");
@@ -137,9 +139,10 @@ export async function salvarSmtp(_prev: EstadoIntegracao, fd: FormData): Promise
   } catch (e) {
     return { erro: `Não consegui gravar: ${mensagem(e)}` };
   }
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { smtp: limpar ? "limpou" : { host: !!host, porta: !!porta, usuario: !!usuario, senha: !!senha } } });
+  const registrou = await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { smtp: limpar ? "limpou" : { host: !!host, porta: !!porta, usuario: !!usuario, senha: !!senha } } });
   revalidatePath("/configuracoes/integracoes");
   revalidatePath("/financeiro/diferenca-caixa/avisos");
+  if (!registrou) return { erro: FORA_DA_AUDITORIA };
   if (limpar) return { ok: "Configuração do e-mail apagada." };
   if (!testar) return { ok: "E-mail de envio salvo." };
   try {
@@ -163,14 +166,14 @@ export type EstadoDiagnostico = { erro?: string; ok?: string; relatorios?: Relat
  */
 export async function diagnosticarRelatoriosTrier(_prev: EstadoDiagnostico, fd: FormData): Promise<EstadoDiagnostico> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só o administrador roda o diagnóstico." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const iso = texto(fd, "dia");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return { erro: "Escolha o dia." };
+  if (!ehData(iso)) return { erro: "Escolha o dia." };
   const dia = iso.split("-").reverse().join("/");
   const filial = texto(fd, "filial").replace(/\D/g, "").replace(/^0+(?=\d)/, "");
   const supabase = await createClient();
   const cred = await credenciaisTrier(supabase);
-  if (!cred.usuario || !cred.senha) return { erro: "Cadastre antes o usuário e a senha do robô do Trier." };
+  if (!cred.usuario || !cred.senha) return { erro: motivoSemTrier(cred) };
   let diag;
   try {
     diag = await diagnosticarTrier(cred, dia, filial);
@@ -198,14 +201,14 @@ export async function diagnosticarRelatoriosTrier(_prev: EstadoDiagnostico, fd: 
  */
 export async function diagnosticarRelatoriosVendasTrier(_prev: EstadoDiagnostico, fd: FormData): Promise<EstadoDiagnostico> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só o administrador roda o diagnóstico." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const iso = texto(fd, "dia");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return { erro: "Escolha o dia." };
+  if (!ehData(iso)) return { erro: "Escolha o dia." };
   const dia = iso.split("-").reverse().join("/");
   const filial = texto(fd, "filial").replace(/\D/g, "").replace(/^0+(?=\d)/, "");
   const supabase = await createClient();
   const cred = await credenciaisTrier(supabase);
-  if (!cred.usuario || !cred.senha) return { erro: "Cadastre antes o usuário e a senha do robô do Trier." };
+  if (!cred.usuario || !cred.senha) return { erro: motivoSemTrier(cred) };
   let diag;
   try {
     diag = await diagnosticarVendasTrier(cred, dia, filial);
@@ -231,7 +234,7 @@ export async function diagnosticarRelatoriosVendasTrier(_prev: EstadoDiagnostico
 /** Bunker (CRM): o authorizationCode da API ConsultaVendasLote. "Salvar e testar" consulta as vendas de ontem. */
 export async function salvarBunker(_prev: EstadoIntegracao, fd: FormData): Promise<EstadoIntegracao> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só o administrador altera integrações." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const supabase = await createClient();
   const chave = texto(fd, "chave");
   const limpar = fd.get("limpar") === "1";
@@ -242,26 +245,26 @@ export async function salvarBunker(_prev: EstadoIntegracao, fd: FormData): Promi
   } catch (e) {
     return { erro: `Não consegui gravar: ${mensagem(e)}` };
   }
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { bunker: limpar ? "limpou" : { chave: !!chave } } });
+  const registrou = await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { bunker: limpar ? "limpou" : { chave: !!chave } } });
   revalidar();
   revalidatePath("/vendas/crm");
+  if (!registrou) return { erro: FORA_DA_AUDITORIA };
   if (limpar) return { ok: "Chave do Bunker apagada: o CRM volta a ser só pelo arquivo." };
   if (!testar) return { ok: "Chave do Bunker salva." };
-  const ch = await chaveBunker(supabase);
-  if (!ch) return { erro: "Ainda não há chave para testar." };
-  const ontem = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(Date.now() - 86_400_000));
   try {
-    const r = await testarBunker(ch, ontem);
+    const ch = await chaveBunker(supabase);
+    if (!ch) return { erro: "Ainda não há chave para testar." };
+    const r = await testarBunker(ch, diasAtras(1));
     return { ok: `Salvo e testado: o Bunker respondeu (${r.total.toLocaleString("pt-BR")} vendas ontem).` };
   } catch (e) {
-    return { erro: `Salvo, mas o Bunker recusou: ${mensagem(e)}` };
+    return { erro: `Salvo, mas o teste não passou: ${mensagem(e)}` };
   }
 }
 
 /** Click (Click Solutions BI): e-mail e senha do usuário do robô dos Indicadores. "Salvar e testar" entra no Click. */
 export async function salvarClick(_prev: EstadoIntegracao, fd: FormData): Promise<EstadoIntegracao> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só o administrador altera integrações." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const supabase = await createClient();
   const email = texto(fd, "email");
   const senha = typeof fd.get("senha") === "string" ? String(fd.get("senha")) : "";
@@ -279,19 +282,20 @@ export async function salvarClick(_prev: EstadoIntegracao, fd: FormData): Promis
   } catch (e) {
     return { erro: `Não consegui gravar: ${mensagem(e)}` };
   }
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { click: limpar ? "limpou" : { email: !!email, senha: !!senha } } });
+  const registrou = await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { click: limpar ? "limpou" : { email: !!email, senha: !!senha } } });
   revalidar();
   revalidatePath("/vendas/indicadores");
+  if (!registrou) return { erro: FORA_DA_AUDITORIA };
   if (limpar) return { ok: "Usuário do Click apagado: o robô dos Indicadores para." };
   if (!testar) return { ok: "Usuário do Click salvo." };
-  const cred = await credenciaisClick(supabase);
-  if (!cred) return { erro: "Falta o e-mail ou a senha do Click." };
   try {
+    const cred = await credenciaisClick(supabase);
+    if (!cred) return { erro: "Falta o e-mail ou a senha do Click." };
     const r = await testarClick(cred);
     const carga = r.ultimaCarga ? new Date(r.ultimaCarga).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "sem data";
     return { ok: `Salvo e testado: entrei no Click (última carga ${carga}; venda do mês até agora R$ ${r.vendaMes.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, ${r.clientesMes.toLocaleString("pt-BR")} clientes).` };
   } catch (e) {
-    return { erro: `Salvo, mas o Click recusou: ${mensagem(e)}` };
+    return { erro: `Salvo, mas o teste não passou: ${mensagem(e)}` };
   }
 }
 
@@ -299,7 +303,7 @@ export async function salvarClick(_prev: EstadoIntegracao, fd: FormData): Promis
  *  "Salvar e testar" procura um endereço conhecido. */
 export async function salvarGoogleMaps(_prev: EstadoIntegracao, fd: FormData): Promise<EstadoIntegracao> {
   const sessao = await exigirAdmin();
-  if (!sessao) return { erro: "Só o administrador altera integrações." };
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const supabase = await createClient();
   const chave = texto(fd, "chave");
   const limpar = fd.get("limpar") === "1";
@@ -310,18 +314,19 @@ export async function salvarGoogleMaps(_prev: EstadoIntegracao, fd: FormData): P
   } catch (e) {
     return { erro: `Não consegui gravar: ${mensagem(e)}` };
   }
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { google_maps: limpar ? "limpou" : { chave: !!chave } } });
+  const registrou = await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "integracoes", novo: { google_maps: limpar ? "limpou" : { chave: !!chave } } });
   revalidar();
   revalidatePath("/micromarketing");
+  if (!registrou) return { erro: FORA_DA_AUDITORIA };
   if (limpar) return { ok: "Chave do Google apagada: o Micromarketing volta a ser só à mão." };
   if (!testar) return { ok: "Chave do Google salva." };
-  const admin = createAdminClient();
-  const ch = admin ? await chaveGoogleMapsServico(admin) : null;
-  if (!ch) return { erro: "Falta a chave do Google." };
   try {
+    const admin = createAdminClient();
+    const ch = admin ? await chaveGoogleMapsServico(admin) : null;
+    if (!ch) return { erro: "Falta a chave do Google." };
     const r = await acharEndereco(ch, "Praça XV de Novembro, Florianópolis, SC");
     return r ? { ok: `Salvo e testado: o Google achou "${r.endereco}".` } : { erro: "Salvo, mas o Google não achou o endereço de teste." };
   } catch (e) {
-    return { erro: `Salvo, mas o Google recusou: ${mensagem(e)}` };
+    return { erro: `Salvo, mas o teste não passou: ${mensagem(e)}` };
   }
 }

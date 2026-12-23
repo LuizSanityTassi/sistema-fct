@@ -6,12 +6,13 @@ import { getSessao } from "@/lib/auth/session";
 import { coletarDiferencas, filiaisDoTrier } from "@/lib/caixa/coleta";
 import type { PedidoCaixaTrier } from "@/lib/conciliacao/trier-robo";
 import { empresaDasFiliais } from "@/lib/data/filiais";
-import { credenciaisTrier } from "@/lib/integracoes/segredos";
+import { credenciaisTrier, motivoSemTrier } from "@/lib/integracoes/segredos";
 import { semQuebraDeCaixa } from "@/lib/rh/lancamentos";
 import { createClient } from "@/lib/supabase/server";
+import { ehData } from "@/lib/validacao/datas";
+import { lerNumero } from "@/lib/validacao/numeros";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DIA = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_DIAS = 7;
 
 const texto = (fd: FormData, nome: string) => {
@@ -63,7 +64,7 @@ export async function buscarDoTrier(_prev: EstadoBusca, fd: FormData): Promise<E
   if (!sessao) return { erro: "Só o financeiro e o administrador buscam os caixas no Trier." };
   const de = texto(fd, "de");
   const ate = texto(fd, "ate");
-  if (!DIA.test(de) || !DIA.test(ate) || de > ate) return { erro: "Confira as datas." };
+  if (!ehData(de) || !ehData(ate) || de > ate) return { erro: "Confira as datas." };
   const dias = diasEntre(de, ate);
   if (dias.length > MAX_DIAS) return { erro: `Busque no máximo ${MAX_DIAS} dias de cada vez.` };
   const filialEscolhida = texto(fd, "filial");
@@ -75,14 +76,15 @@ export async function buscarDoTrier(_prev: EstadoBusca, fd: FormData): Promise<E
 
   const supabase = await createClient();
   const cred = await credenciaisTrier(supabase);
-  if (!cred.usuario || !cred.senha) return { erro: "O robô do Trier ainda não tem usuário e senha (Administração → Integrações)." };
+  if (!cred.usuario || !cred.senha) return { erro: motivoSemTrier(cred) };
   const todas = await filiaisDoTrier(supabase);
   const filiais = UUID.test(filialEscolhida) ? todas.filter((f) => f.id === filialEscolhida) : todas;
   if (!filiais.length) return { erro: "Nenhuma loja do Trier no cadastro de filiais (códigos F001, F002…)." };
 
   // o que já foi lido: nesta busca (qualquer resultado) ou antes (com sucesso, se não for para buscar de novo)
-  const { data: lidas } = await supabase.from("caixa_coletas").select("dia, branch_id, status, coletado_em").gte("dia", de).lte("dia", ate);
-  const pular = new Set((lidas ?? []).filter((c) => Date.parse(c.coletado_em) >= inicioMs || (!forcar && c.status === "ok")).map((c) => `${c.dia}|${c.branch_id}`));
+  const { data: lidas, error: erroLidas } = await supabase.from("caixa_coletas").select("dia, branch_id, status, coletado_em").gte("dia", de).lte("dia", ate);
+  if (erroLidas) return { erro: `Não consegui conferir o que já foi lido: ${erroLidas.message}` };
+  const pular = new Set(lidas.filter((c) => Date.parse(c.coletado_em) >= inicioMs || (!forcar && c.status === "ok")).map((c) => `${c.dia}|${c.branch_id}`));
   const todosPedidos: PedidoCaixaTrier[] = dias.flatMap((dia) => filiais.map((f) => ({ dia, filial: f.filial })));
   const idDaFilial = new Map(filiais.map((f) => [f.filial, f.id]));
   const pedidos = todosPedidos.filter((p) => !pular.has(`${p.dia}|${idDaFilial.get(p.filial)}`));
@@ -171,16 +173,14 @@ export async function lancarQuebraManual(_prev: EstadoManual, fd: FormData): Pro
   const dia = texto(fd, "dia");
   const tipo = texto(fd, "tipo");
   const descricao = texto(fd, "descricao").slice(0, 2000);
-  const valorTexto = texto(fd, "valor").replace(/\s/g, "").replace(/^R\$/i, "");
-  const normal = valorTexto.includes(",") ? valorTexto.replace(/\./g, "").replace(",", ".") : valorTexto;
-  const valor = /^\d+(\.\d{1,2})?$/.test(normal) ? Number(normal) : Number.NaN;
+  const valor = lerNumero(texto(fd, "valor"));
   const erros: Record<string, string> = {};
   if (!UUID.test(employeeId)) erros.employee_id = "Escolha o colaborador.";
-  if (!DIA.test(dia)) erros.dia = "Informe a data.";
+  if (!ehData(dia)) erros.dia = "Informe a data.";
   if (tipo !== "falta" && tipo !== "sobra") erros.tipo = "Falta ou sobra?";
-  if (!Number.isFinite(valor) || valor <= 0 || valor > 100_000) erros.valor = "Valor inválido (ex.: 15,40).";
+  if (valor === null || valor <= 0 || valor > 100_000) erros.valor = "Valor inválido (ex.: 15,40).";
   if (descricao.length < 5) erros.descricao = "Conte o motivo da quebra.";
-  if (Object.keys(erros).length) return { erro: "Confira os campos destacados.", erros };
+  if (valor === null || Object.keys(erros).length) return { erro: "Confira os campos destacados.", erros };
 
   const supabase = await createClient();
   const { data: funcionarios, error: e0 } = await supabase.rpc("caixa_funcionarios");

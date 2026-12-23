@@ -6,8 +6,7 @@ import { gerePonto, lerUuid } from "@/lib/data/ponto";
 import { TIPOS_AUSENCIA, type TipoAusencia } from "@/lib/ponto/calculo";
 import { mensagemBanco, texto, type EstadoPonto } from "@/lib/ponto/form";
 import { createClient } from "@/lib/supabase/server";
-
-const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
+import { ehData } from "@/lib/validacao/datas";
 
 /** Férias, atestado, afastamento, licença, abono ou folga compensatória: o dia não vira falta. */
 export async function lancarAusencia(_prev: EstadoPonto, fd: FormData): Promise<EstadoPonto> {
@@ -21,8 +20,8 @@ export async function lancarAusencia(_prev: EstadoPonto, fd: FormData): Promise<
   const erros: Record<string, string> = {};
   if (!employeeId) erros.employee_id = "Escolha o funcionário.";
   if (!tipo || !TIPOS_AUSENCIA.includes(tipo)) erros.tipo = "Escolha o tipo.";
-  if (!inicio || !DATA_RE.test(inicio)) erros.inicio = "Informe o primeiro dia.";
-  if (!fim || !DATA_RE.test(fim) || (inicio && fim < inicio)) erros.fim = "O último dia não pode ser antes do primeiro.";
+  if (!inicio || !ehData(inicio)) erros.inicio = "Informe o primeiro dia.";
+  if (!fim || !ehData(fim) || (inicio && fim < inicio)) erros.fim = "O último dia não pode ser antes do primeiro.";
   if (observacao && observacao.length > 300) erros.observacao = "Máximo de 300 caracteres.";
   if (Object.keys(erros).length) return { erro: "Confira os campos destacados.", erros };
   const supabase = await createClient();

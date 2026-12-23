@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { CheckCircle2, MailCheck, Power, Send } from "lucide-react";
 import { ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import type { EstadoAvisos } from "./actions";
 
@@ -33,19 +34,19 @@ export function EnvioAvisos({ teste, todos, destinatarios, podeEnviar }: { teste
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <form action={acaoTeste}>
+        <Formulario estado={estTeste} action={acaoTeste}>
           <Button type="submit" variant="outline" size="sm" disabled={!podeEnviar || ocupado}>
             <MailCheck data-icon="inline-start" />
             {enviandoTeste ? "Enviando teste…" : "Enviar um teste para mim"}
           </Button>
-        </form>
+        </Formulario>
         {!confirmar ? (
           <Button type="button" size="sm" disabled={!podeEnviar || ocupado || destinatarios === 0} onClick={() => setConfirmar(true)}>
             <Send data-icon="inline-start" />
             Enviar agora para todos
           </Button>
         ) : (
-          <form action={acaoTodos} className="flex flex-wrap items-center gap-2 rounded-lg border bg-superficie px-3 py-1.5 text-sm">
+          <Formulario estado={estTodos} action={acaoTodos} className="flex flex-wrap items-center gap-2 rounded-lg border bg-superficie px-3 py-1.5 text-sm">
             <span>
               Mandar o aviso agora para {destinatarios} {destinatarios === 1 ? "pessoa" : "pessoas"}?
             </span>
@@ -55,7 +56,7 @@ export function EnvioAvisos({ teste, todos, destinatarios, podeEnviar }: { teste
             <Button type="button" variant="ghost" size="sm" disabled={enviandoTodos} onClick={() => setConfirmar(false)}>
               Cancelar
             </Button>
-          </form>
+          </Formulario>
         )}
       </div>
       <ErroFormulario mensagem={estTeste.erro ?? estTodos.erro} />
@@ -68,13 +69,13 @@ export function EnvioAvisos({ teste, todos, destinatarios, podeEnviar }: { teste
 export function AlternarAvisos({ action, ligado }: { action: Acao; ligado: boolean }) {
   const [estado, formAction, pendente] = useActionState(action, {});
   return (
-    <form action={formAction} className="space-y-2">
+    <Formulario estado={estado} action={formAction} className="space-y-2">
       <input type="hidden" name="ligar" value={ligado ? "0" : "1"} />
       <Button type="submit" variant={ligado ? "outline" : "default"} size="sm" disabled={pendente}>
         <Power data-icon="inline-start" />
         {pendente ? "Gravando…" : ligado ? "Desligar envio automático" : "Ligar envio automático"}
       </Button>
       <ErroFormulario mensagem={estado.erro} />
-    </form>
+    </Formulario>
   );
 }

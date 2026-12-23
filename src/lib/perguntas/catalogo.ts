@@ -1,6 +1,7 @@
 // Perguntas prontas: as consultas que o dia a dia mais pede, respondidas na hora com os dados do sistema (sem IA).
 // Módulo puro (tela, Ctrl+K e servidor). Cada pergunta vale para quem abre a tela da área dela (`rota`); o que cada
 // um enxerga nos dados continua sendo o RLS.
+import type { Sessao } from "@/lib/auth/session";
 import { podeAcessar } from "@/lib/nav";
 import type { AppRole } from "@/lib/roles";
 
@@ -17,6 +18,8 @@ export type Pergunta = {
   /** Só estes papéis (além da regra da tela). */
   papeis?: AppRole[];
   parametros: ParametroPergunta[];
+  /** A resposta traz nome de gente: pelo assistente, fica registrada na auditoria. */
+  pessoas?: true;
 };
 
 export const AREAS_PERGUNTA: AreaPergunta[] = ["Caixa", "DDA x Trier", "Financeiro", "Pessoas", "Chamados", "Tecnologia"];
@@ -39,6 +42,7 @@ export const PERGUNTAS: Pergunta[] = [
     rota: "/caixa",
     papeis: ["admin", "financeiro", "coordenador"],
     parametros: ["mes", "filial"],
+    pessoas: true,
   },
   {
     id: "quebras-sem-justificativa",
@@ -47,6 +51,7 @@ export const PERGUNTAS: Pergunta[] = [
     descricao: "Quebras pendentes de qualquer mês, das mais antigas para as mais novas, com quantos dias estão em aberto.",
     rota: "/caixa",
     parametros: ["filial"],
+    pessoas: true,
   },
   {
     id: "pendencias-por-fornecedor",
@@ -59,8 +64,8 @@ export const PERGUNTAS: Pergunta[] = [
   {
     id: "pendencias-vencendo",
     area: "DDA x Trier",
-    pergunta: "Quais pendências estão vencidas ou vencem nos próximos 7 dias?",
-    descricao: "Boletos e títulos em aberto por data de vencimento, para tratar antes de virar juros.",
+    pergunta: "Quais pendências vencem nos próximos 7 dias?",
+    descricao: "Boletos e títulos em aberto que vencem de hoje em diante, por data, para tratar antes de virar juros.",
     rota: "/conciliacao/pendencias",
     parametros: ["filial"],
   },
@@ -103,14 +108,16 @@ export const PERGUNTAS: Pergunta[] = [
     descricao: "Admissões e desligamentos do mês, com cargo e unidade.",
     rota: "/rh/funcionarios",
     parametros: ["mes", "filial"],
+    pessoas: true,
   },
   {
     id: "aso-pendente",
     area: "Pessoas",
     pergunta: "Quem está com ASO vencido ou sem ASO?",
-    descricao: "Funcionários ativos sem ASO cadastrado ou com o último ASO vencido.",
+    descricao: "Quem não foi desligado (inclusive afastados e em férias) e está sem ASO cadastrado, com o exame vencido ou com exame sem a data de validade.",
     rota: "/rh/aso",
     parametros: ["filial"],
+    pessoas: true,
   },
   {
     id: "horas-extras-por-loja",
@@ -140,6 +147,9 @@ export const PERGUNTAS: Pergunta[] = [
 
 export const perguntaPorId = (id: string) => PERGUNTAS.find((p) => p.id === id) ?? null;
 
-/** Perguntas que o papel pode fazer (tem acesso à tela da área). */
-export const podeFazerPergunta = (papel: AppRole, p: Pergunta, bloqueios: readonly string[] = []) => podeAcessar(papel, p.rota, [], bloqueios) && (!p.papeis || p.papeis.includes(papel));
-export const perguntasDoPapel = (papel: AppRole, bloqueios: readonly string[] = []) => PERGUNTAS.filter((p) => podeFazerPergunta(papel, p, bloqueios));
+/** Quem pergunta, com o que decide o acesso às telas: papel, telas liberadas para a pessoa e módulos bloqueados. */
+export type QuemPergunta = Pick<Sessao, "papel" | "telasExtras" | "bloqueios">;
+
+/** A pessoa pode fazer a pergunta? Vale para quem abre a tela da área, pelo papel ou por tela liberada. */
+export const podeFazerPergunta = (quem: QuemPergunta, p: Pergunta) => podeAcessar(quem.papel, p.rota, quem.telasExtras, quem.bloqueios) && (!p.papeis || p.papeis.includes(quem.papel));
+export const perguntasDaPessoa = (quem: QuemPergunta) => PERGUNTAS.filter((p) => podeFazerPergunta(quem, p));

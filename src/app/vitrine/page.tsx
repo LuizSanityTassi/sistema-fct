@@ -8,7 +8,7 @@ import { TabelaFiliais } from "@/app/(app)/dashboard/desempenho-filiais";
 import { ListaPrioridades, NiveisPrioridade, resumirNiveis } from "@/app/(app)/dashboard/prioridades";
 import { ResumoExecutivo } from "@/app/(app)/dashboard/resumo-executivo";
 import type { LinhaFilialOperacao } from "@/lib/data/dashboard-filiais";
-import type { Pendencia } from "@/lib/data/pendencias";
+import type { Pendencia } from "@/lib/pendencias/central";
 import { BadgeAtivo, BadgeStatusFuncionario } from "@/components/layout/badge-status";
 import { BarrasDuplas, ColunasResultado } from "@/components/graficos";
 import { PageHeader } from "@/components/layout/page-header";
@@ -60,7 +60,7 @@ const PENDENCIAS_VITRINE: Pendencia[] = [
   { id: "c", severidade: "alto", area: "DDA x Trier", quantidade: 18, prazo: "vencendo", href: "#t-botoes", titulo: "18 pendências vencem em até 3 dias" },
   { id: "d", severidade: "atencao", area: "Caixa", quantidade: 4, minha: true, href: "#t-botoes", titulo: "4 sangrias a conferir com o extrato" },
 ];
-const filialVitrine = (codigo: string, nome: string, regional: string, status: LinhaFilialOperacao["status"], quebrasValor: number, quebrasAbertas: number, concVencidas: number, concPct: number | null, pendencias: string[]): LinhaFilialOperacao => ({
+const filialVitrine = (codigo: string, nome: string, regional: string, status: LinhaFilialOperacao["status"], quebrasValor: number, quebrasAbertas: number, concAbertas: number, concPct: number | null, pendencias: string[]): LinhaFilialOperacao => ({
   id: codigo,
   codigo,
   nome,
@@ -71,16 +71,15 @@ const filialVitrine = (codigo: string, nome: string, regional: string, status: L
   quebrasAbertas,
   quebrasParadas: quebrasAbertas,
   quebrasValor,
-  concAbertas: concVencidas,
-  concVencidas,
+  concAbertas,
   concPct,
   chamados: 0,
   asoVencidos: 0,
   pctRitmo: null,
 });
 const FILIAIS_VITRINE = [
-  filialVitrine("F001", "LOJA MATRIZ", "Sul", "critica", 1340, 18, 96, 2.1, ["96 conciliações vencidas", "12 quebras paradas há +5 dias"]),
-  filialVitrine("F301", "LOJA OESTE", "Oeste", "critica", 528, 10, 80, 90.3, ["80 conciliações vencidas", "7 quebras paradas há +5 dias"]),
+  filialVitrine("F001", "LOJA MATRIZ", "Sul", "critica", 1340, 18, 96, 2.1, ["12 quebras paradas há +5 dias", "96 pendências de conciliação"]),
+  filialVitrine("F301", "LOJA OESTE", "Oeste", "critica", 528, 10, 80, 90.3, ["7 quebras paradas há +5 dias", "80 pendências de conciliação"]),
   filialVitrine("F106", "LOJA SERRA", "Serra", "atencao", 415, 12, 0, null, ["8 quebras paradas há +5 dias"]),
   filialVitrine("F204", "LOJA EM DIA", "Sul", "em_dia", 0, 0, 0, null, []),
 ];
@@ -174,11 +173,11 @@ export default function VitrinePage() {
       />
       <div className="mb-8 grid gap-4 lg:grid-cols-3">
         <Painel id="v-prioridades" titulo={<span className="text-base">Central de prioridades</span>} descricao="O que precisa da sua atenção. Clique em um nível para abrir a lista filtrada." acao={<LinkPainel href="#t-botoes">Ver todas (4)</LinkPainel>} className="lg:col-span-2">
-          <NiveisPrioridade resumo={resumirNiveis(PENDENCIAS_VITRINE, [{ area: "Caixa" }, { area: "DDA x Trier" }, { area: "Folha" }, { area: "Chamados" }, { area: "Ponto" }])} className="px-5 pb-4" />
+          <NiveisPrioridade resumo={resumirNiveis(PENDENCIAS_VITRINE, [{ area: "Caixa", estado: "com_pendencias" }, { area: "DDA x Trier", estado: "com_pendencias" }, { area: "Folha", estado: "em_dia" }, { area: "Chamados", estado: "em_dia" }, { area: "Ponto", estado: "nao_verificado" }])} className="px-5 pb-4" />
           <ListaPrioridades pendencias={PENDENCIAS_VITRINE} />
         </Painel>
         <Painel id="v-sem-prioridades" titulo={<span className="text-base">Sem nada pendente</span>} descricao="Os níveis apagados, sem cor">
-          <NiveisPrioridade resumo={resumirNiveis([], [{ area: "Caixa" }, { area: "Folha" }])} className="px-5 pb-4 lg:grid-cols-2!" />
+          <NiveisPrioridade resumo={resumirNiveis([], [{ area: "Caixa", estado: "em_dia" }, { area: "Folha", estado: "em_dia" }])} className="px-5 pb-4 lg:grid-cols-2!" />
         </Painel>
       </div>
       <div className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

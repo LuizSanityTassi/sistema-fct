@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { Send } from "lucide-react";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { EstadoConvites } from "./actions";
@@ -46,7 +47,7 @@ export function EnviarConvitesForm({ action, total, opcoes }: { action: Acao; to
   };
 
   return (
-    <form ref={form} action={formAction} className="space-y-3">
+    <Formulario estado={estado} ref={form} action={formAction} className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
         <Campo id="convite-filial" label="Quem recebe">
           <SelectNativo id="convite-filial" name="filial" defaultValue="todos" className="w-72">
@@ -96,7 +97,7 @@ export function EnviarConvitesForm({ action, total, opcoes }: { action: Acao; to
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </form>
+    </Formulario>
   );
 }
 
@@ -105,7 +106,7 @@ export function EnviarConviteLinha({ action, id, email }: { action: Acao; id: st
   const [estado, formAction, pendente] = useActionState(action, {});
   if (estado.ok) return <span className="text-xs text-emerald-700">Convite enviado</span>;
   return (
-    <form
+    <Formulario estado={estado}
       action={formAction}
       onSubmit={(e) => {
         if (!window.confirm(`Enviar o convite para ${email}?`)) e.preventDefault();
@@ -117,6 +118,6 @@ export function EnviarConviteLinha({ action, id, email }: { action: Acao; id: st
       <Button type="submit" variant="outline" size="sm" disabled={pendente}>
         {pendente ? "Enviando…" : "Enviar convite"}
       </Button>
-    </form>
+    </Formulario>
   );
 }

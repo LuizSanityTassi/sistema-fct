@@ -5,16 +5,17 @@
 import * as XLSX from "xlsx";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
+import { lerTudo } from "@/lib/data/consulta";
 import { empresaDasFiliais } from "@/lib/data/filiais";
 import { competenciaDaQuebra, competenciaQuebraAtual } from "@/lib/rh/competencia";
 import { semQuebraDeCaixa } from "@/lib/rh/lancamentos";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { chaveDaVenda, lerPlanilhaPos, type LinhaPrevia, type PreviaPos, type SituacaoPos } from "./planilha-pos";
 
 export { ROTULO_SITUACAO_POS, type LinhaPrevia, type PreviaPos, type SituacaoPos } from "./planilha-pos";
 import { sugerirFuncionario } from "./vinculo";
 
 type Cliente = SupabaseClient<Database>;
-
 
 /** Competência sugerida: a do corte da planilha, no ciclo 21 a 20 (21/08 a 20/09 → setembro). */
 export const competenciaDoCorte = (corte: string | null) => (corte ? competenciaDaQuebra(corte) : competenciaQuebraAtual());
@@ -26,7 +27,7 @@ function lerArquivo(buf: Buffer, ano: number) {
 }
 
 export async function previaPos(supabase: Cliente, buf: Buffer, competenciaPedida?: string): Promise<PreviaPos> {
-  const planilha = lerArquivo(buf, competenciaPedida ? Number(competenciaPedida.slice(0, 4)) : new Date().getFullYear());
+  const planilha = lerArquivo(buf, competenciaPedida ? Number(competenciaPedida.slice(0, 4)) : Number(hojeBrasil().slice(0, 4)));
   const competencia = competenciaPedida ?? competenciaDoCorte(planilha.corte);
   const codigos = [...new Set(planilha.linhas.map((l) => l.vendedor).filter((v): v is number => v !== null))];
   const chaves = planilha.linhas.map(chaveDaVenda);
@@ -120,13 +121,15 @@ export async function importarPos(supabase: Cliente, sessao: { id: string; nome:
 
 /** Lotes já importados (para conferir e desfazer). */
 export async function lotesPos(supabase: Cliente) {
-  const { data, error } = await supabase
-    .from("caixa_diferencas")
-    .select("lote_importacao, valor_quebra, andamento, competencia, coletado_em, lancada_por_nome")
-    .not("lote_importacao", "is", null)
-    .order("coletado_em", { ascending: false })
-    .limit(2000);
-  if (error) throw new Error(error.message);
+  const data = await lerTudo((de, ate) =>
+    supabase
+      .from("caixa_diferencas")
+      .select("lote_importacao, valor_quebra, andamento, competencia, coletado_em, lancada_por_nome")
+      .not("lote_importacao", "is", null)
+      .order("coletado_em", { ascending: false })
+      .order("id")
+      .range(de, ate),
+  );
   const lotes = new Map<string, { lote: string; quando: string; por: string | null; competencia: string; qtd: number; valor: number; decididas: number }>();
   for (const r of data) {
     const g = lotes.get(r.lote_importacao!) ?? { lote: r.lote_importacao!, quando: r.coletado_em, por: r.lancada_por_nome, competencia: r.competencia, qtd: 0, valor: 0, decididas: 0 };

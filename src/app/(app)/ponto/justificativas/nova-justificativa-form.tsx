@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Input } from "@/components/ui/input";
 import type { EstadoPonto } from "@/lib/ponto/form";
 import { MOTIVO_JUSTIFICATIVA_LABEL, MOTIVOS_COM_COMPROVANTE, MOTIVOS_JUSTIFICATIVA, type MotivoJustificativa } from "@/lib/ponto/justificativas";
@@ -32,7 +33,7 @@ export function NovaJustificativaForm({ action, employeeId, data, max }: Props) 
   const pedeComprovante = motivoTipo !== "" && MOTIVOS_COM_COMPROVANTE.includes(motivoTipo);
 
   return (
-    <form action={formAction} noValidate className="space-y-4 border-t p-5">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-4 border-t p-5">
       <input type="hidden" name="employee_id" value={employeeId} />
       <ErroFormulario mensagem={estado.erro} />
 
@@ -95,6 +96,6 @@ export function NovaJustificativaForm({ action, employeeId, data, max }: Props) 
       </Campo>
 
       <BotaoSalvar rotuloPendente="Enviando…">Enviar justificativa</BotaoSalvar>
-    </form>
+    </Formulario>
   );
 }

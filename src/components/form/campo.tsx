@@ -60,10 +60,15 @@ export function Campo({ id, label, erro, dica, obrigatorio, className, children 
   );
 }
 
-/** <select> nativo com o mesmo visual do Input (funciona sem JavaScript, inclusive em formulários GET). */
+/**
+ * <select> nativo com o mesmo visual do Input (funciona sem JavaScript, inclusive em formulários GET).
+ * A chave acompanha o valor inicial: o React não muda a opção de um <select> já desenhado quando só o `defaultValue` muda. Sem
+ * ela, "Limpar" os filtros trocava a lista mas o campo seguia no filtro velho, e uma configuração salva voltava a mostrar o antigo.
+ */
 export function SelectNativo({ className, children, ...props }: ComponentProps<"select">) {
   return (
     <select
+      key={props.value === undefined ? String(props.defaultValue ?? "") : undefined}
       className={cn(
         "select-nativo h-9 w-full min-w-0 appearance-none rounded-lg border border-input bg-transparent py-1 pr-8 pl-2.5 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive",
         className,

@@ -14,6 +14,7 @@ import { COR_SITUACAO, metaQueVale, metasIndicadoresDoMes, situacaoMeta, type In
 import { chaveMetaVendedor, diasSemVendas, ehTele, faixasDeDias, metasDoMes, ultimoDiaVendas, vendasPorFilial } from "@/lib/data/vendas";
 import { vendedoresDaFilial, type VendedorDaFilial } from "@/lib/data/vendas-vendedores";
 import { formatarData } from "@/lib/formatos";
+import { ehChaveDe } from "@/lib/validacao/parametros";
 import { AtualizaSozinho } from "../../atualiza-sozinho";
 import { AbasVendas, AvisoDiasFaltando, decimal, inteiro, moeda, pct } from "../../comum";
 import { formatarIndicador } from "../../metas-indicadores-cartoes";
@@ -47,7 +48,7 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
   const { de, ate } = periodo;
   const doMes = periodo.ver === "mes";
   const id = UUID.test(s("filial")) ? s("filial") : "";
-  const ordem: Ordem = s("ordem") in ORDENS ? (s("ordem") as Ordem) : "venda";
+  const ordem: Ordem = ehChaveDe(ORDENS, s("ordem")) ? (s("ordem") as Ordem) : "venda";
   const qsPeriodo = `ver=${periodo.ver}&mes=${periodo.mes}&de=${de}&ate=${ate}`;
 
   const vazio = () => Promise.resolve(new Map<string, number>());

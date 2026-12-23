@@ -9,12 +9,12 @@ import { semQuebraDeCaixa } from "@/lib/rh/lancamentos";
 import { createClient } from "@/lib/supabase/server";
 import { lancarQuebraManual } from "../actions";
 import { quebraNaFolha } from "@/lib/data/diferenca-caixa";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { QuebraManualForm, type GrupoColaboradores } from "./quebra-manual-form";
 
 export const metadata = { title: "Lançar quebra de caixa" };
 
 // hoje no horário de Brasília (UTC−3), em aaaa-mm-dd
-const hojeNoBrasil = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
 
 export default async function NovaQuebraPage() {
   await exigirAcesso("/financeiro/diferenca-caixa");
@@ -43,7 +43,7 @@ export default async function NovaQuebraPage() {
         }
       />
       <section className="max-w-3xl rounded-xl border bg-card p-5">
-        <QuebraManualForm action={lancarQuebraManual} grupos={grupos} lojas={lojas ?? []} hoje={hojeNoBrasil()} naFolha={naFolha} />
+        <QuebraManualForm action={lancarQuebraManual} grupos={grupos} lojas={lojas ?? []} hoje={hojeBrasil()} naFolha={naFolha} />
       </section>
     </>
   );

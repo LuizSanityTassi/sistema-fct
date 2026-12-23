@@ -39,6 +39,7 @@ export async function carregarIndicadoresChamados(dias: number) {
       .select("id, numero, titulo, categoria, subcategoria, prioridade, status, created_at, resolved_at, primeira_resposta_em, prazo_desde, unidade:branches(id, codigo, nome)")
       .gte("created_at", desde)
       .order("created_at")
+      .order("id")
       .range(de, de + 999);
     if (error) throw error;
     linhas.push(...((data ?? []) as Linha[]));

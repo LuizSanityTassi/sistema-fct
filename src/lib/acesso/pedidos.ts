@@ -39,7 +39,7 @@ type Acesso = Pick<Sessao, "papel" | "telasExtras" | "bloqueios">;
  * Olhar só a lista de papéis não basta: com o módulo bloqueado, a pessoa ficava em círculo entre a tela e o aviso.
  */
 export function jaAbreTela(quem: Acesso, info: InfoTela): boolean {
-  // fora do menu, podeAcessar libera tudo: vale a lista de papéis da própria tela
+  // fora do menu vale a lista de papéis da própria tela
   if (!itemDaRota(info.rota)) return !!info.papeis?.includes(quem.papel);
   return podeAcessar(quem.papel, info.rota, quem.telasExtras, quem.bloqueios);
 }

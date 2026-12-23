@@ -5,6 +5,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { FileSpreadsheet, FileText, Undo2 } from "lucide-react";
 import { AvisoSucesso, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { caminhoEspelho, TAMANHO_MAXIMO_ESPELHO } from "@/lib/compras/rotulos";
@@ -15,7 +16,7 @@ import { buscarEspelhoNoTrier, desfazerImportacao, importarPrePedidos, processar
 export function BuscarNoTrier({ ontem, hoje }: { ontem: string; hoje: string }) {
   const [estado, enviar, pendente] = useActionState(buscarEspelhoNoTrier, {});
   return (
-    <form action={enviar} className="space-y-3 border-t px-5 py-4">
+    <Formulario estado={estado} action={enviar} className="space-y-3 border-t px-5 py-4">
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm">
           <span className="font-medium">Entradas de</span>
@@ -38,7 +39,7 @@ export function BuscarNoTrier({ ontem, hoje }: { ontem: string; hoje: string }) 
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={estado.ok} />
       <Avisos avisos={estado.avisos} />
-    </form>
+    </Formulario>
   );
 }
 
@@ -61,12 +62,8 @@ function Avisos({ avisos }: { avisos?: string[] }) {
 /** Pré-pedidos do Trier (Excel Con_0018), um ou vários arquivos, com a data do pedido. */
 export function ImportarPrePedidos({ hoje }: { hoje: string }) {
   const [estado, enviar, pendente] = useActionState(importarPrePedidos, {});
-  const form = React.useRef<HTMLFormElement>(null);
-  React.useEffect(() => {
-    if (estado.ok) form.current?.reset();
-  }, [estado]);
   return (
-    <form ref={form} action={enviar} className="space-y-3 border-t px-5 py-4">
+    <Formulario estado={estado} action={enviar} className="space-y-3 border-t px-5 py-4">
       <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
         <label className="grid gap-1 text-sm">
           <span className="font-medium">Arquivos do pré-pedido (Excel do Trier)</span>
@@ -90,7 +87,7 @@ export function ImportarPrePedidos({ hoje }: { hoje: string }) {
         <FileSpreadsheet data-icon="inline-start" />
         {pendente ? "Importando…" : "Importar pré-pedidos"}
       </Button>
-    </form>
+    </Formulario>
   );
 }
 

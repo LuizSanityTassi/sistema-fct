@@ -2,7 +2,9 @@
 // parte de cada vendedor do televendas sem o e-commerce (que a tela tira da loja e põe na central do tele, ver tele.ts);
 // depois a foto do estoque. Grava pelas funções click_gravar_* (service_role) e anota a rodada em click_coletas.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { contar, dados, lerTudo, mensagemDoErro } from "@/lib/data/consulta";
 import type { Database, Json } from "@/lib/supabase/types";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { consultarClick, dataDoClick, entrarClick, mesDoClick, numClick, tokenDoPainel, type CredenciaisClick, type TokenPainel } from "./api";
 import { CENTRAIS_TELE_CLICK, chaveNomeClick, INICIO_TELE_CLICK } from "./tele";
 
@@ -11,7 +13,6 @@ type Cliente = SupabaseClient<Database>;
 /** Quantos meses a tela mostra (24 + o atual): o robô completa o que faltar desse período. */
 export const MESES_CLICK = 25;
 
-const hojeBrasil = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const inicioDoMes = (iso: string) => `${iso.slice(0, 7)}-01`;
 const mesesAntes = (mesIso: string, k: number) => {
   const t = Number(mesIso.slice(0, 4)) * 12 + Number(mesIso.slice(5, 7)) - 1 - k;
@@ -57,15 +58,28 @@ async function fatoresSemEcom(admin: Cliente, mes: string, codigos: number[]) {
   const doMes = new Map<string, FatorTele>();
   if (!codigos.length) return { dia, doMes };
   const fim = mesesAntes(mes, -1);
-  const [{ data: vendas, error }, { data: filiais }] = await Promise.all([
-    admin.from("vendas_vendedor_dia").select("data, branch_id, vendedor_codigo, venda, ecom_venda, atendimentos, ecom_atendimentos").in("vendedor_codigo", codigos).gte("data", mes).lt("data", fim).range(0, 9999),
-    admin.from("branches").select("id, codigo"),
-  ]);
-  if (error) throw new Error(`venda do tele no Trier: ${error.message}`);
-  const numero = new Map((filiais ?? []).map((b) => [b.id, /^F(\d{3})$/i.exec(b.codigo ?? "")?.[1]]));
+  // linha que faltasse entraria com o e-commerce na central: ou vêm todas, ou o mês não é gravado
+  const [vendas, filiais] = await Promise.all([
+    lerTudo((de, ate) =>
+      admin
+        .from("vendas_vendedor_dia")
+        .select("data, branch_id, vendedor_codigo, venda, ecom_venda, atendimentos, ecom_atendimentos")
+        .in("vendedor_codigo", codigos)
+        .gte("data", mes)
+        .lt("data", fim)
+        .order("data")
+        .order("branch_id")
+        .order("vendedor_codigo")
+        .range(de, ate),
+    ),
+    dados(admin.from("branches").select("id, codigo")),
+  ]).catch((e: unknown) => {
+    throw new Error(`venda do tele no Trier: ${mensagemDoErro(e)}`, { cause: e });
+  });
+  const numero = new Map(filiais.map((b) => [b.id, /^F(\d{3})$/i.exec(b.codigo ?? "")?.[1]]));
   const somaMes = new Map<string, { v: number; e: number; a: number; ea: number }>();
   const fator = (total: number, ecom: number) => (total > 0 ? Math.min(1, Math.max(0, (total - ecom) / total)) : 1);
-  for (const r of vendas ?? []) {
+  for (const r of vendas) {
     const f = numero.get(r.branch_id);
     if (!f) continue;
     const filial = Number(f);
@@ -204,7 +218,23 @@ async function coletarEstoque(excesso: TokenPainel) {
   return { dataFoto, foto };
 }
 
-export type ResultadoColetaClick = { ok: boolean; mensagem: string; meses: string[]; dias: number; linhas: number; estoque: number; dataFoto: string | null; erros: string[]; ms: number };
+export type ResultadoColetaClick = {
+  /** O mês atual foi gravado: é o que o "Atualizado em" da tela promete. */
+  ok: boolean;
+  mensagem: string;
+  meses: string[];
+  /** Meses que ficaram para a próxima rodada porque o tempo acabou. */
+  faltam: number;
+  dias: number;
+  linhas: number;
+  estoque: number;
+  dataFoto: string | null;
+  /** O que era para vir e não veio. */
+  erros: string[];
+  /** Cadastro para acertar; não impede a busca. */
+  avisos: string[];
+  ms: number;
+};
 
 /**
  * Busca no Click e grava. Sem `refazerMeses`: o mês atual, o anterior e os meses (dos últimos 25) que ainda não têm
@@ -213,8 +243,12 @@ export type ResultadoColetaClick = { ok: boolean; mensagem: string; meses: strin
 export async function coletarClick(admin: Cliente, cred: CredenciaisClick, o: { refazerMeses?: number; estoque?: boolean; prazoMs?: number } = {}): Promise<ResultadoColetaClick> {
   const t0 = Date.now();
   const prazo = t0 + (o.prazoMs ?? 250_000);
-  const { data: coleta } = await admin.from("click_coletas").insert({ resumo: { pedido: { refazerMeses: o.refazerMeses ?? null } } as unknown as Json }).select("id").single();
+  const { data: coleta, error: semRegistro } = await admin.from("click_coletas").insert({ resumo: { pedido: { refazerMeses: o.refazerMeses ?? null } } }).select("id").single();
+  if (semRegistro) console.error("[click] não consegui registrar o começo da busca:", mensagemDoErro(semRegistro));
   const erros: string[] = [];
+  const avisos: string[] = [];
+  const atual = inicioDoMes(hojeBrasil());
+  let faltam = 0;
   const meses: string[] = [];
   let dias = 0;
   let linhas = 0;
@@ -227,32 +261,34 @@ export async function coletarClick(admin: Cliente, cred: CredenciaisClick, o: { 
     const [cmv, bordo, excesso] = await Promise.all([tokenDoPainel(sessao, "cmv"), tokenDoPainel(sessao, "bordo"), tokenDoPainel(sessao, "excesso")]);
     carga = cmv.ultimaCarga;
 
-    const atual = inicioDoMes(hojeBrasil());
     const todos = Array.from({ length: MESES_CLICK }, (_, k) => mesesAntes(atual, k));
     let fila: string[];
     if (o.refazerMeses && o.refazerMeses > 0) fila = todos.slice(0, Math.min(o.refazerMeses, MESES_CLICK));
     else {
       // os meses que já têm dados (um dia basta): pergunta mês a mês, é barato e não esbarra no limite de 1000 linhas
-      const comDados = new Set<string>();
-      await Promise.all(
-        todos.map(async (m) => {
-          const fim = mesesAntes(m, -1);
-          const { count } = await admin.from("click_vendas_dia").select("data", { count: "exact", head: true }).gte("data", m).lt("data", fim);
-          if (count) comDados.add(m);
-        }),
-      );
-      // e os meses (desde o início da separação do tele) em que o tele ainda não foi lido
-      const { data: teleLidos } = await admin.from("click_tele_meses").select("mes");
-      const comTele = new Set((teleLidos ?? []).map((t) => String(t.mes).slice(0, 10)));
-      fila = todos.filter((m, i) => i < 2 || !comDados.has(m) || (m >= INICIO_TELE_CLICK && !comTele.has(m)));
+      try {
+        const comDados = new Set<string>();
+        await Promise.all(
+          todos.map(async (m) => {
+            if (await contar(admin.from("click_vendas_dia").select("data", { count: "exact", head: true }).gte("data", m).lt("data", mesesAntes(m, -1)))) comDados.add(m);
+          }),
+        );
+        // e os meses (desde o início da separação do tele) em que o tele ainda não foi lido
+        const comTele = new Set((await dados(admin.from("click_tele_meses").select("mes"))).map((t) => String(t.mes).slice(0, 10)));
+        fila = todos.filter((m, i) => i < 2 || !comDados.has(m) || (m >= INICIO_TELE_CLICK && !comTele.has(m)));
+      } catch (e) {
+        // sem saber o que já tem, buscar tudo de novo ocuparia o Click à toa: ficam os dois meses de todo dia
+        fila = todos.slice(0, 2);
+        erros.push(`meses antigos: não consegui ver quais já foram lidos (${mensagemDoErro(e)})`);
+      }
     }
     // sem a equipe (erro de leitura), o tele não é regravado e a loja fica como estava
     let equipe: Awaited<ReturnType<typeof equipeTeleClick>> | null = null;
     try {
       equipe = await equipeTeleClick(admin);
-      for (const e of equipe.erros) erros.push(`tele: ${e}`);
+      for (const e of equipe.erros) avisos.push(`tele: ${e}`);
     } catch (e) {
-      erros.push(`tele: ${e instanceof Error ? e.message : String(e)}`);
+      erros.push(`tele: ${mensagemDoErro(e)}`);
     }
 
     // a foto do estoque primeiro (é o que muda todo dia e é uma consulta só)
@@ -264,12 +300,15 @@ export async function coletarClick(admin: Cliente, cred: CredenciaisClick, o: { 
         estoque = Number(n ?? 0);
         dataFoto = e.dataFoto;
       } catch (e) {
-        erros.push(`estoque: ${e instanceof Error ? e.message : String(e)}`);
+        erros.push(`estoque: ${mensagemDoErro(e)}`);
       }
     }
 
-    for (const mes of fila) {
-      if (Date.now() > prazo) break;
+    for (const [i, mes] of fila.entries()) {
+      if (Date.now() > prazo) {
+        faltam = fila.length - i;
+        break;
+      }
       try {
         const [r, tele] = await Promise.all([coletarMes(cmv, bordo, mes), equipe && mes >= INICIO_TELE_CLICK ? coletarTeleMes(admin, cmv, mes, equipe.porNome) : Promise.resolve(null)]);
         const { error } = await admin.rpc("click_gravar_mes", { p_mes: mes, p_dias: r.porDia as unknown as Json, p_linhas: r.porLinha as unknown as Json });
@@ -282,21 +321,22 @@ export async function coletarClick(admin: Cliente, cred: CredenciaisClick, o: { 
         dias += r.porDia.length;
         linhas += r.porLinha.length;
       } catch (e) {
-        erros.push(`${mesDoClick(mes)}: ${e instanceof Error ? e.message : String(e)}`);
+        erros.push(`${mesDoClick(mes)}: ${mensagemDoErro(e)}`);
       }
     }
-    const faltaram = fila.length - meses.length - erros.filter((x) => !x.startsWith("estoque") && !x.startsWith("tele:")).length;
-    mensagem = `${meses.length} mês(es) do Click gravado(s)${estoque ? `, estoque de ${dataFoto?.split("-").reverse().join("/")}` : ""}${faltaram > 0 ? `; faltaram ${faltaram} (o tempo acabou, a próxima rodada continua)` : ""}${erros.length ? `; ${erros.length} erro(s)` : ""}.`;
+    mensagem = `${meses.length} mês(es) do Click gravado(s)${estoque ? `, estoque de ${dataFoto?.split("-").reverse().join("/")}` : ""}${faltam ? `; faltaram ${faltam} (o tempo acabou, a próxima rodada continua)` : ""}${erros.length ? `. Não veio: ${erros.slice(0, 3).join("; ")}${erros.length > 3 ? ` e mais ${erros.length - 3}` : ""}` : ""}.`;
   } catch (e) {
-    erros.push(e instanceof Error ? e.message : String(e));
+    erros.push(mensagemDoErro(e));
     mensagem = `Não consegui buscar no Click: ${erros.at(-1)}`;
   }
-  const ok = meses.length > 0 || estoque > 0;
+  const ok = meses.includes(atual);
   const ms = Date.now() - t0;
-  if (coleta?.id)
-    await admin
+  if (coleta) {
+    const { error } = await admin
       .from("click_coletas")
-      .update({ terminado_em: new Date().toISOString(), ok, mensagem, carga_click: carga, resumo: { meses, dias, linhas, estoque, dataFoto, erros: erros.slice(0, 20), ms } as unknown as Json })
+      .update({ terminado_em: new Date().toISOString(), ok, mensagem, carga_click: carga, resumo: { meses, faltam, dias, linhas, estoque, dataFoto, erros: erros.slice(0, 20), avisos: avisos.slice(0, 20), ms } })
       .eq("id", coleta.id);
-  return { ok, mensagem, meses, dias, linhas, estoque, dataFoto, erros, ms };
+    if (error) console.error("[click] não consegui registrar o fim da busca:", mensagemDoErro(error));
+  }
+  return { ok, mensagem, meses, faltam, dias, linhas, estoque, dataFoto, erros, avisos, ms };
 }

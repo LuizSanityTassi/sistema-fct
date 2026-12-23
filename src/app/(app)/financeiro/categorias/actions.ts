@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
-import { podeEditarCategorias } from "@/lib/financeiro/permissoes";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
+import { recadoDe } from "@/lib/financeiro/erros";
+import { PAPEIS_LANCAR } from "@/lib/financeiro/permissoes";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
 
@@ -44,8 +45,8 @@ const esquema = z.object({
 const CAMPOS = ["tipo", "grupo", "nome", "dre_familia", "dre_grupo", "dre_sinal", "fin_familia", "fin_grupo"] as const;
 
 export async function salvarCategoria(id: string | null, _prev: EstadoCategoria, fd: FormData): Promise<EstadoCategoria> {
-  const sessao = await getSessao();
-  if (!podeEditarCategorias(sessao.papel)) return { erro: "Só Administrador, Financeiro e Contador alteram categorias." };
+  const sessao = await sessaoPara("/financeiro/categorias", PAPEIS_LANCAR);
+  if (!sessao) return { erro: SEM_PERMISSAO };
 
   const r = esquema.safeParse(Object.fromEntries(CAMPOS.map((c) => [c, texto(fd, c)])));
   if (!r.success) return { erro: "Confira os campos destacados.", erros: errosDoZod(r.error) };
@@ -63,17 +64,20 @@ export async function salvarCategoria(id: string | null, _prev: EstadoCategoria,
   };
 
   const supabase = await createClient();
-  const duplicada = (codigo?: string) => codigo === "23505";
+  const naoSalvou = (error: { message: string; code?: string }) => ({
+    erro: error.code === "23505" ? "Já existe uma categoria com esse nome nesse grupo." : recadoDe(error, "salvar categoria", "Não foi possível salvar a categoria. Tente de novo."),
+  });
   if (id) {
-    const { data: atual } = await supabase.from("fin_categorias").select("*").eq("id", id).maybeSingle();
+    const { data: atual, error: erroAoLer } = await supabase.from("fin_categorias").select("*").eq("id", id).maybeSingle();
+    if (erroAoLer) return naoSalvou(erroAoLer);
     if (!atual) return { erro: "Categoria não encontrada." };
     const { error } = await supabase.from("fin_categorias").update(registro).eq("id", id);
-    if (error) return { erro: duplicada(error.code) ? "Já existe uma categoria com esse nome nesse grupo." : `Não foi possível salvar: ${error.message}` };
+    if (error) return naoSalvou(error);
     const dif = diferencas(atual, registro);
     await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "fin_categorias", registroId: id, anterior: dif.anterior, novo: dif.novo });
   } else {
     const { data: criada, error } = await supabase.from("fin_categorias").insert(registro).select("id").single();
-    if (error) return { erro: duplicada(error.code) ? "Já existe uma categoria com esse nome nesse grupo." : `Não foi possível salvar: ${error.message}` };
+    if (error) return naoSalvou(error);
     await registrarAuditoria(supabase, { userId: sessao.id, acao: "criar", entidade: "fin_categorias", registroId: criada.id, novo: registro });
   }
 

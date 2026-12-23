@@ -91,9 +91,9 @@ export async function buscarCadastrosOmie(fd: FormData) {
   const empresa = texto(fd, "empresa");
   if (!ehEmpresaOmie(empresa)) return;
   const supabase = await createClient();
-  const ch = await chavesOmie(supabase, empresa);
-  if (!ch) redirect(`/conciliacao/omie?erro=${encodeURIComponent(`As chaves da Omie da ${EMPRESAS_OMIE[empresa]} não estão configuradas (Administração → Integrações).`)}`);
   try {
+    const ch = await chavesOmie(supabase, empresa);
+    if (!ch) throw new OmieErro("as chaves não estão configuradas (Administração → Integrações).");
     await atualizarCadastrosOmie(supabase, ch, empresa, sessao);
   } catch (e) {
     redirect(`/conciliacao/omie?erro=${encodeURIComponent(`${EMPRESAS_OMIE[empresa]}: ${e instanceof OmieErro || e instanceof Error ? e.message : "falha"}`)}`);

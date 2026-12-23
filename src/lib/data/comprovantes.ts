@@ -1,10 +1,12 @@
 // Consultas dos comprovantes de venda (servidor). O RLS decide o que cada um vê: a loja vê os dela; financeiro,
 // contador e administrador veem todos; o coordenador, os da regional.
-import { ehConferencia, ehSituacaoComprovante, ehTipoVenda, limparBusca, type Conferencia, type SituacaoComprovante, type TipoVenda } from "@/lib/comprovantes/rotulos";
+import { ehConferencia, ehSituacaoComprovante, ehTipoVenda, type Conferencia, type SituacaoComprovante, type TipoVenda } from "@/lib/comprovantes/rotulos";
+import { dados, lerLista, lerTudo } from "@/lib/data/consulta";
 import { createClient } from "@/lib/supabase/server";
+import { hojeBrasil, lerPeriodo } from "@/lib/validacao/datas";
+import { lerPagina, termoDeBusca, textoDe, type Parametros } from "@/lib/validacao/parametros";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 export const TAMANHO_PAGINA_COMPROVANTES = 50;
 /** Limite da planilha (o período longo demais vira aviso na tela). */
 export const MAX_LINHAS_PLANILHA = 20000;
@@ -14,38 +16,37 @@ export type FiltrosComprovantes = {
   filial?: string;
   de: string;
   ate: string;
+  /** O que da URL não valeu no período (data que não existe, início depois do fim). */
+  aviso: string | null;
   tipo?: TipoVenda;
   /** ausente = todos (ativos e cancelados) */
   situacao?: SituacaoComprovante;
+  /** como a pessoa escreveu; o filtro sai de `padraoDaBusca` */
   busca?: string;
   /** ausente = todas */
   conferencia?: Conferencia;
   pagina: number;
 };
 
-const hojeBrasil = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+/** Texto da busca do jeito que o banco procura: a pontuação não conta e entre as palavras cabe qualquer coisa. */
+const padraoDaBusca = (busca: string | undefined) => termoDeBusca(busca).replace(/ /g, "%");
 
-export function lerFiltrosComprovantes(sp: Record<string, string | string[] | undefined>, padrao: { de?: string; conferencia?: Conferencia } = {}): FiltrosComprovantes {
-  const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
+export function lerFiltrosComprovantes(sp: Parametros, padrao: { de?: string; conferencia?: Conferencia } = {}): FiltrosComprovantes {
   const hoje = hojeBrasil();
-  const pagina = Number.parseInt(s("pagina"), 10);
-  const de = DATA.test(s("de")) ? s("de") : (padrao.de ?? `${hoje.slice(0, 8)}01`);
-  const conferencia = s("conferencia") || padrao.conferencia || "";
-  const ate = DATA.test(s("ate")) ? s("ate") : hoje;
-  const situacao = s("situacao");
-  const busca = limparBusca(s("busca"));
+  const [rede, filial, tipo, situacao] = ["rede", "filial", "tipo", "situacao"].map((k) => textoDe(sp, k));
+  const conferencia = textoDe(sp, "conferencia") || padrao.conferencia;
+  const busca = textoDe(sp, "busca").slice(0, 60);
   return {
-    rede: UUID.test(s("rede")) ? s("rede") : undefined,
-    filial: UUID.test(s("filial")) ? s("filial") : undefined,
-    // padrão: do dia 1 do mês até hoje, pela data da compra (de > até vira o mesmo dia)
-    de: de > ate ? ate : de,
-    ate,
-    tipo: ehTipoVenda(s("tipo")) ? (s("tipo") as TipoVenda) : undefined,
+    rede: UUID.test(rede) ? rede : undefined,
+    filial: UUID.test(filial) ? filial : undefined,
+    // padrão: do dia 1 do mês até hoje, pela data da compra
+    ...lerPeriodo(textoDe(sp, "de"), textoDe(sp, "ate"), { de: padrao.de ?? `${hoje.slice(0, 8)}01`, ate: hoje }),
+    tipo: ehTipoVenda(tipo) ? tipo : undefined,
     // padrão: só os ativos; "todos" mostra os cancelados junto
     situacao: situacao === "todos" ? undefined : ehSituacaoComprovante(situacao) ? situacao : "ativo",
-    busca: busca.length >= 2 ? busca : undefined,
+    busca: padraoDaBusca(busca).length >= 2 ? busca : undefined,
     conferencia: ehConferencia(conferencia) ? conferencia : undefined,
-    pagina: Number.isFinite(pagina) && pagina > 0 ? pagina : 1,
+    pagina: lerPagina(sp.pagina),
   };
 }
 
@@ -53,6 +54,10 @@ export function lerFiltrosComprovantes(sp: Record<string, string | string[] | un
 export function paramsDosFiltros(f: FiltrosComprovantes): Record<string, string | undefined> {
   return { rede: f.rede, filial: f.filial, de: f.de, ate: f.ate, tipo: f.tipo, situacao: f.situacao ?? "todos", busca: f.busca, conferencia: f.conferencia ?? "todas" };
 }
+
+/** Os mesmos parâmetros já escritos para a URL. `extra` troca ou tira algum. */
+export const urlDosFiltros = (f: FiltrosComprovantes, extra: Record<string, string | undefined> = {}) =>
+  new URLSearchParams(Object.entries({ ...paramsDosFiltros(f), ...extra }).filter((e): e is [string, string] => !!e[1])).toString();
 
 const COLUNAS =
   "id, branch_id, tipo, empresa, cliente, valor, parcelas, data_compra, numero_venda, observacao, situacao, criada_por, criada_por_nome, criada_em, cancelada_por_nome, cancelada_em, motivo_cancelamento, conferencia, conferido_por_nome, conferido_em, conferencia_obs, filial:branches!inner(codigo, nome, cnpj, organization_id, rede:organizations(nome_fantasia))";
@@ -71,8 +76,8 @@ function filtrar<Q extends Filtravel<Q>>(q: Q, f: FiltrosComprovantes): Q {
   if (f.tipo) c = c.eq("tipo", f.tipo);
   if (f.situacao) c = c.eq("situacao", f.situacao);
   if (f.conferencia) c = c.eq("conferencia", f.conferencia);
-  // entre aspas: ponto e dois-pontos no texto não quebram o filtro
-  if (f.busca) c = c.or(`cliente.ilike."%${f.busca}%",empresa.ilike."%${f.busca}%",numero_venda.ilike."%${f.busca}%"`);
+  const busca = padraoDaBusca(f.busca);
+  if (busca) c = c.or(`cliente.ilike.%${busca}%,empresa.ilike.%${busca}%,numero_venda.ilike.%${busca}%`);
   return c;
 }
 
@@ -92,7 +97,7 @@ export async function totaisComprovantes(f: FiltrosComprovantes): Promise<Totais
     p_filial: f.filial,
     p_tipo: f.tipo,
     p_situacao: f.situacao,
-    p_busca: f.busca,
+    p_busca: padraoDaBusca(f.busca) || undefined,
     p_conferencia: f.conferencia,
   });
   if (error) throw new Error(error.message);
@@ -112,19 +117,18 @@ export type AnexoResumo = { id: string; nome: string; mime: string | null };
 
 export async function listarComprovantes(f: FiltrosComprovantes, opcoes: { antigosPrimeiro?: boolean } = {}) {
   const supabase = await createClient();
-  const de = (f.pagina - 1) * TAMANHO_PAGINA_COMPROVANTES;
-  const [lista, somas] = await Promise.all([
-    filtrar(supabase.from("venda_comprovantes").select(COLUNAS, { count: "exact" }), f)
-      // a fila da conferência vai da compra mais antiga para a mais nova
-      .order("data_compra", { ascending: !!opcoes.antigosPrimeiro })
-      .order("criada_em", { ascending: !!opcoes.antigosPrimeiro })
-      .range(de, de + TAMANHO_PAGINA_COMPROVANTES - 1),
-    totaisComprovantes(f),
-  ]);
-  if (lista.error) throw new Error(lista.error.message);
-  const itens = lista.data ?? [];
-  const anexos = await anexosDe(itens.map((c) => c.id));
-  return { itens, total: lista.count ?? 0, somas, anexos };
+  const { linhas: itens, ...lista } = await lerLista(
+    (de, ate) =>
+      filtrar(supabase.from("venda_comprovantes").select(COLUNAS, { count: "exact" }), f)
+        // a fila da conferência vai da compra mais antiga para a mais nova (a mesma ordem de proximoAConferir)
+        .order("data_compra", { ascending: !!opcoes.antigosPrimeiro })
+        .order("criada_em", { ascending: !!opcoes.antigosPrimeiro })
+        .order("id")
+        .range(de, ate),
+    f.pagina,
+    TAMANHO_PAGINA_COMPROVANTES,
+  );
+  return { ...lista, itens, anexos: await anexosDe(itens.map((c) => c.id)) };
 }
 
 /** Anexos de cada comprovante (para os ícones de baixar da lista). */
@@ -132,8 +136,8 @@ async function anexosDe(ids: string[]) {
   const porComprovante = new Map<string, AnexoResumo[]>();
   if (!ids.length) return porComprovante;
   const supabase = await createClient();
-  const { data } = await supabase.from("venda_comprovante_anexos").select("id, comprovante_id, nome, mime").in("comprovante_id", ids).order("criado_em");
-  for (const a of data ?? []) {
+  const anexos = await lerTudo((de, ate) => supabase.from("venda_comprovante_anexos").select("id, comprovante_id, nome, mime").in("comprovante_id", ids).order("criado_em").order("id").range(de, ate));
+  for (const a of anexos) {
     const l = porComprovante.get(a.comprovante_id) ?? [];
     l.push({ id: a.id, nome: a.nome, mime: a.mime });
     porComprovante.set(a.comprovante_id, l);
@@ -149,6 +153,7 @@ export async function linhasDaPlanilha(f: FiltrosComprovantes) {
     const { data, error } = await filtrar(supabase.from("venda_comprovantes").select(COLUNAS), f)
       .order("data_compra")
       .order("criada_em")
+      .order("id")
       .range(de, de + 999);
     if (error) throw new Error(error.message);
     linhas.push(...(data ?? []));
@@ -164,57 +169,60 @@ export async function linhasDaPlanilha(f: FiltrosComprovantes) {
 export async function obterComprovante(id: string) {
   if (!UUID.test(id)) return null;
   const supabase = await createClient();
-  const [{ data }, { data: anexos }] = await Promise.all([
-    supabase.from("venda_comprovantes").select(COLUNAS).eq("id", id).maybeSingle(),
-    supabase.from("venda_comprovante_anexos").select("id, nome, mime, tamanho, enviado_por_nome, criado_em, storage_path").eq("comprovante_id", id).order("criado_em"),
+  const [comprovante, anexos] = await Promise.all([
+    dados(supabase.from("venda_comprovantes").select(COLUNAS).eq("id", id).maybeSingle()),
+    dados(supabase.from("venda_comprovante_anexos").select("id, nome, mime, tamanho, enviado_por_nome, criado_em, storage_path").eq("comprovante_id", id).order("criado_em")),
   ]);
-  return data ? { ...data, anexos: anexos ?? [] } : null;
+  return comprovante && { ...comprovante, anexos };
 }
 
 /** Redes (empresas do grupo) e filiais para os filtros; a loja escolhe só as dela. */
 export async function opcoesDeFiltro(verTodas: boolean) {
   const supabase = await createClient();
-  const [{ data: redes }, filiais, { data: lojas }] = await Promise.all([
-    supabase.from("organizations").select("id, nome_fantasia").order("nome_fantasia"),
-    verTodas ? supabase.from("branches").select("id, codigo, nome, organization_id").eq("ativo", true).order("codigo") : Promise.resolve({ data: null }),
-    supabase.rpc("lojas_para_comprovante"),
+  const [redes, filiais, lojas] = await Promise.all([
+    dados(supabase.from("organizations").select("id, nome_fantasia").order("nome_fantasia")),
+    verTodas ? dados(supabase.from("branches").select("id, codigo, nome, organization_id").eq("ativo", true).order("codigo")) : null,
+    dados(supabase.rpc("lojas_para_comprovante")),
   ]);
-  const listaFiliais = verTodas
-    ? (filiais.data ?? []).map((b) => ({ id: b.id, codigo: b.codigo, nome: b.nome, rede: b.organization_id }))
-    : (lojas ?? []).map((l) => ({ id: l.id, codigo: l.codigo, nome: l.nome, rede: redes?.find((r) => r.nome_fantasia === l.rede)?.id ?? null }));
   return {
-    redes: (redes ?? []).map((r) => ({ id: r.id, nome: r.nome_fantasia ?? "" })),
-    filiais: listaFiliais,
-    lojasDeCadastro: lojas ?? [],
+    redes: redes.map((r) => ({ id: r.id, nome: r.nome_fantasia ?? "" })),
+    filiais: filiais
+      ? filiais.map((b) => ({ id: b.id, codigo: b.codigo, nome: b.nome, rede: b.organization_id }))
+      : lojas.map((l) => ({ id: l.id, codigo: l.codigo, nome: l.nome, rede: redes.find((r) => r.nome_fantasia === l.rede)?.id ?? null })),
+    lojasDeCadastro: lojas,
   };
 }
 
 /** Já existe um comprovante ativo igual (mesma loja, data, cliente e valor)? Devolve o id para a pessoa conferir. */
 export async function comprovanteParecido(c: { branch_id: string; data_compra: string; cliente: string; valor: number }) {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("venda_comprovantes")
-    .select("id")
-    .eq("branch_id", c.branch_id)
-    .eq("data_compra", c.data_compra)
-    .eq("valor", c.valor)
-    .eq("situacao", "ativo")
-    .ilike("cliente", limparBusca(c.cliente).replace(/ /g, "%") || "-")
-    .limit(1);
-  return data?.[0]?.id ?? null;
+  const [igual] = await dados(
+    supabase
+      .from("venda_comprovantes")
+      .select("id")
+      .eq("branch_id", c.branch_id)
+      .eq("data_compra", c.data_compra)
+      .eq("valor", c.valor)
+      .eq("situacao", "ativo")
+      // no lugar da pontuação e dos espaços cabe qualquer coisa: "Maria (filha) Jr." e "maria filha jr." são o mesmo cliente
+      .ilike("cliente", c.cliente.replace(/[^\p{L}\p{N}]+/gu, "%"))
+      .limit(1),
+  );
+  return igual?.id ?? null;
 }
 
-/** Próximo comprovante a conferir depois deste (mesma ordem da fila: compra mais antiga primeiro), para seguir sem voltar à lista. */
-export async function proximoAConferir(atual: string) {
+/**
+ * Próximo a conferir depois deste, na ordem da lista (compra mais antiga primeiro), para seguir sem voltar a ela. No fim da fila, volta
+ * ao começo. `filtros`: os da lista de onde a pessoa veio; null = a fila inteira.
+ */
+export async function proximoAConferir(atual: { id: string; data_compra: string; criada_em: string }, filtros: FiltrosComprovantes | null) {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("venda_comprovantes")
-    .select("id")
-    .eq("situacao", "ativo")
-    .eq("conferencia", "pendente")
-    .neq("id", atual)
-    .order("data_compra")
-    .order("criada_em")
-    .limit(1);
-  return data?.[0]?.id ?? null;
+  const { id, data_compra: dia, criada_em: hora } = atual;
+  const primeiro = async (depoisDe?: string) => {
+    const pendentes = supabase.from("venda_comprovantes").select("id, filial:branches!inner(organization_id)").eq("situacao", "ativo").eq("conferencia", "pendente").neq("id", id);
+    const fila = filtros ? filtrar(pendentes, { ...filtros, situacao: undefined, conferencia: undefined }) : pendentes;
+    const [achado] = await dados((depoisDe ? fila.or(depoisDe) : fila).order("data_compra").order("criada_em").order("id").limit(1));
+    return achado?.id ?? null;
+  };
+  return (await primeiro(`data_compra.gt.${dia},and(data_compra.eq.${dia},criada_em.gt.${hora}),and(data_compra.eq.${dia},criada_em.eq.${hora},id.gt.${id})`)) ?? (await primeiro());
 }

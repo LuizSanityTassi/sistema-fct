@@ -1,6 +1,7 @@
 // Metas dos indicadores comerciais (CRM, unidades por sacola, ticket médio e alta rentabilidade), para a rede e por
 // filial, mês a mês. A meta da rede vale para a filial que não tem meta própria. Regra da tabela: admin, financeiro e
 // coordenador veem tudo; gerente a rede e as lojas dele; só admin e financeiro gravam.
+import { lerTudo } from "@/lib/data/consulta";
 import { crmPorLoja, crmPorVendedor, indiceCrm, somarCrm } from "@/lib/data/crm";
 import { ehTele, somar, vendasPorFilial } from "@/lib/data/vendas";
 import { createClient } from "@/lib/supabase/server";
@@ -20,9 +21,8 @@ export const chaveMetaInd = (escopo: string, indicador: IndicadorMeta) => `${esc
 /** Metas do mês: "escopo|indicador" → valor. */
 export async function metasIndicadoresDoMes(mes: string): Promise<Map<string, number>> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("vendas_metas_indicadores").select("escopo, indicador, valor").eq("mes", mes).range(0, 4999);
-  if (error) throw new Error(`Não consegui ler as metas dos indicadores: ${error.message}`);
-  return new Map((data ?? []).map((m) => [`${m.escopo}|${m.indicador}`, Number(m.valor)]));
+  const metas = await lerTudo((de, ate) => supabase.from("vendas_metas_indicadores").select("escopo, indicador, valor").eq("mes", mes).order("escopo").order("indicador").range(de, ate));
+  return new Map(metas.map((m) => [`${m.escopo}|${m.indicador}`, Number(m.valor)]));
 }
 
 /** Meta que vale para a filial: a dela ou, sem meta própria, a da rede. */

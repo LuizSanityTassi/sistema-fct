@@ -283,26 +283,40 @@ export function previstoDoDia(ctx: ContextoFuncionario, data: string): Previsto 
 }
 
 // ------------------------------------------------------------------------------------------------ marcações → dias
+const TURNO_MAX_MIN = 16 * 60;
+type Turno = { data: string; inicio: number; marcacoes: Marcacao[] };
+const continua = (turno: Turno, agora: number) => {
+  const ultimo = turno.marcacoes[turno.marcacoes.length - 1].tipo;
+  return ultimo !== "saida" && ultimo !== "saida_extra" && agora - turno.inicio <= TURNO_MAX_MIN;
+};
+
 /**
- * Data de trabalho de cada marcação. Uma marcação que não é entrada continua no turno aberto (até 16h depois da
+ * Separa as marcações válidas por turno. Uma marcação que não é entrada continua no turno aberto (até 16h depois da
  * entrada), mesmo passando da meia-noite: entrada 22h + saída 6h = o dia da entrada.
+ * O relógio e o fechamento seguem a mesma regra no banco (private.ponto_turnos): mude as duas juntas.
  */
-export function agruparPorDia(marcacoes: Marcacao[]): Map<string, Marcacao[]> {
-  const validas = marcacoes.filter((m) => !m.anulada).sort((a, b) => a.momento.localeCompare(b.momento));
-  const dias = new Map<string, Marcacao[]>();
-  let turno: { data: string; inicio: number; ultimo: TipoMarcacao } | null = null;
-  for (const m of validas) {
+function separarTurnos(marcacoes: Marcacao[]): Turno[] {
+  const turnos: Turno[] = [];
+  for (const m of marcacoes.filter((x) => !x.anulada).sort((a, b) => a.momento.localeCompare(b.momento))) {
     const t = minutosAbs(m.momento);
-    let data: string;
-    if (turno && m.tipo !== "entrada" && turno.ultimo !== "saida" && turno.ultimo !== "saida_extra" && t - turno.inicio <= 16 * 60) data = turno.data;
-    else {
-      data = local(m.momento).data;
-      turno = { data, inicio: t, ultimo: m.tipo };
-    }
-    turno.ultimo = m.tipo;
-    dias.set(data, [...(dias.get(data) ?? []), m]);
+    const turno = turnos.at(-1);
+    if (turno && m.tipo !== "entrada" && continua(turno, t)) turno.marcacoes.push(m);
+    else turnos.push({ data: local(m.momento).data, inicio: t, marcacoes: [m] });
   }
+  return turnos;
+}
+
+/** Marcações de cada dia de trabalho (o dia em que o turno começou). */
+export function agruparPorDia(marcacoes: Marcacao[]): Map<string, Marcacao[]> {
+  const dias = new Map<string, Marcacao[]>();
+  for (const t of separarTurnos(marcacoes)) dias.set(t.data, [...(dias.get(t.data) ?? []), ...t.marcacoes]);
   return dias;
+}
+
+/** O turno em que a pessoa está agora: o último, se ainda não tem saída e começou há no máximo 16 horas. */
+function turnoAberto(marcacoes: Marcacao[], agora: Date): Turno | null {
+  const ultimo = separarTurnos(marcacoes.filter((m) => Date.parse(m.momento) <= agora.getTime())).at(-1);
+  return ultimo && continua(ultimo, Math.floor(agora.getTime() / 60_000)) ? ultimo : null;
 }
 
 // ------------------------------------------------------------------------------------------------ apuração
@@ -357,6 +371,8 @@ export type ApuracaoDia = {
   falta: boolean;
   situacao: SituacaoDia;
   ocorrencias: Ocorrencia[];
+  /** No dia de hoje: as marcações do turno que começou ontem e ainda não terminou (elas contam no dia de ontem). */
+  turnoDeOntem?: Marcacao[];
 };
 
 /** Minutos de [a, b) (minutos absolutos UTC) que caem entre 22h e 5h de Brasília. */
@@ -548,9 +564,14 @@ export function apurarPeriodo(ctx: ContextoFuncionario, marcacoes: Marcacao[], d
   let ultimaAnterior: string | null = null;
   const anterior = porDia.get(somarDias(de, -1));
   if (anterior?.length) ultimaAnterior = anterior[anterior.length - 1].momento;
+  // quem entrou ontem e ainda não saiu está no meio do turno. Só vale para o período que chega até hoje: no fechamento de um mês que
+  // já acabou, marcação que falta continua sendo marcação que falta
+  const aberto = opcoes.agora && ate >= opcoes.hoje ? turnoAberto(marcacoes, opcoes.agora) : null;
+  const deOntem = aberto && aberto.data < opcoes.hoje ? aberto : null;
   for (const data of intervaloDias(de, ate)) {
     const ms = porDia.get(data) ?? [];
-    const dia = apurarDia(previstoDoDia(ctx, data), ms, { ...opcoes, ultimaDoDiaAnterior: ultimaAnterior });
+    const dia = apurarDia(previstoDoDia(ctx, data), ms, { ...opcoes, hoje: data === deOntem?.data ? data : opcoes.hoje, ultimaDoDiaAnterior: ultimaAnterior });
+    if (deOntem && data === opcoes.hoje) dia.turnoDeOntem = deOntem.marcacoes;
     dias.push(dia);
     ultimaAnterior = ms.length ? ms[ms.length - 1].momento : null;
   }

@@ -3,10 +3,11 @@ import { KeyRound, Laptop, Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { exigirAcesso } from "@/lib/auth/session";
+import { linkChamados } from "@/lib/chamados/situacoes";
 import { tempoDesde } from "@/lib/chamados/sla";
 import { filaTi, resumoAtivos, resumoFilaTi } from "@/lib/data/ti";
 import { formatarMoeda, pluralizar } from "@/lib/formatos";
-import { STATUS_ATIVO_LABEL, TIPO_ATIVO_LABEL } from "@/lib/ti/rotulos";
+import { DIAS_GARANTIA_VENCENDO, STATUS_ATIVO_LABEL, TIPO_ATIVO_LABEL } from "@/lib/ti/rotulos";
 import { BadgePrioridade, BadgeStatusChamado } from "../chamados/badges-chamado";
 
 export const metadata = { title: "TI" };
@@ -47,20 +48,20 @@ export default async function TiPage() {
 
       <section className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Kpi rotulo="Chamados de TI em aberto" valor={fila.abertos} nota={`${fila.semResponsavel} sem responsável`} href="/chamados?categoria=ti" />
-        <Kpi rotulo="Urgentes" valor={fila.urgentes} href="/chamados?categoria=ti&prioridade=urgente" tom={fila.urgentes > 0 ? "text-red-700" : undefined} />
-        <Kpi rotulo="Acessos pendentes" valor={fila.acessosPendentes} nota="solicitações de acesso" href="/chamados?categoria=ti&q=Acesso" />
+        <Kpi rotulo="Urgentes" valor={fila.urgentes} href={linkChamados({ categoria: "ti", prioridade: "urgente" })} nota="prioridade alta ou crítica" tom={fila.urgentes > 0 ? "text-red-700" : undefined} />
+        <Kpi rotulo="Acessos pendentes" valor={fila.acessosPendentes} nota="solicitações de acesso" href={linkChamados({ categoria: "ti", tipo: "acesso" })} />
         <Kpi
           rotulo="Resolvidos (30 dias)"
           valor={fila.resolvidos30}
           nota={fila.horasMedias !== null ? `tempo médio ${fila.horasMedias < 48 ? `${fila.horasMedias} h` : `${Math.round(fila.horasMedias / 24)} dias`}` : null}
-          href="/chamados?categoria=ti&status=resolvido&dias=30"
+          href={linkChamados({ categoria: "ti", situacao: "resolvidos_30" })}
           tom="text-emerald-700"
         />
         <Kpi
           rotulo="Ativos em uso"
           valor={ativos.porStatus.em_uso}
           nota={`${ativos.porStatus.manutencao} em manutenção · ${ativos.porStatus.estoque} em estoque`}
-          href="/ti/ativos"
+          href="/ti/ativos?status=em_uso"
         />
       </section>
 
@@ -128,6 +129,11 @@ export default async function TiPage() {
                   </li>
                 ))}
               </ul>
+              {ativos.garantiaVencendo > 0 && (
+                <Link href="/ti/ativos?garantia=vencendo" className="mt-3 block font-medium text-amber-800 hover:underline">
+                  {pluralizar(ativos.garantiaVencendo, "equipamento", "equipamentos")} com a garantia acabando nos próximos {DIAS_GARANTIA_VENCENDO} dias
+                </Link>
+              )}
               <p className="mt-3 text-xs text-muted-foreground">
                 {Object.entries(ativos.porStatus)
                   .filter(([, n]) => n > 0)

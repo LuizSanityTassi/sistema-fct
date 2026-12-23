@@ -1,6 +1,7 @@
 // Folha para assinatura: quem entra na folha (filial, colaborador, período) e os dados de cada uma. Só leitura;
 // o RLS (ponto_equipe, employees, branches) decide o que cada papel enxerga.
 import type { Sessao } from "@/lib/auth/session";
+import { dados, FUNCAO_NAO_EXISTE } from "@/lib/data/consulta";
 import { listarUnidadesParaSelecao } from "@/lib/data/funcionarios";
 import { diasEntre, hojeLocal, somarDias, type TotaisPeriodo } from "@/lib/ponto/calculo";
 import { montarFolha, type FolhaMontada } from "@/lib/ponto/folha";
@@ -53,13 +54,20 @@ async function empresaDaFilial(filial: string): Promise<EmpresaFolha | null> {
   return { filialCodigo: data.codigo, filialNome: data.nome, razaoSocial: data.razao_social ?? org?.razao_social ?? "", cnpj: cnpj ? formatarCnpj(cnpj) : "" };
 }
 
-/** CPF e PIS vêm direto de employees (RLS: admin, RH e gerente da filial; o coordenador vê a folha sem eles). */
-async function documentos(ids: string[]) {
+/** CPF e PIS só vêm para administrador, RH e o gerente da equipe (ponto_folha_documentos); o coordenador vê a folha sem eles. */
+export async function documentosDaFolha(ids: string[]) {
   const mapa = new Map<string, { cpf: string; pis: string; filialFolha: string }>();
   if (!ids.length) return mapa;
   const supabase = await createClient();
-  const { data } = await supabase.from("employees").select("id, cpf, pis, branch_id").in("id", ids);
-  for (const e of data ?? []) mapa.set(e.id, { cpf: e.cpf ? formatarCpf(e.cpf) : "", pis: e.pis ?? "", filialFolha: e.branch_id });
+  const [pessoas, docs] = await Promise.all([dados(supabase.from("employees").select("id, branch_id").in("id", ids)), supabase.rpc("ponto_folha_documentos", { p_employees: ids })]);
+  if (docs.error && docs.error.code !== FUNCAO_NAO_EXISTE) throw docs.error;
+  // enquanto a migração 0250 não é aplicada, CPF e PIS ainda abrem direto na tabela
+  const lidos = docs.data?.map((d) => ({ ...d, id: d.employee_id })) ?? (await dados(supabase.from("employees").select("id, cpf, pis").in("id", ids)));
+  const porId = new Map(lidos.map((d) => [d.id, d]));
+  for (const p of pessoas) {
+    const d = porId.get(p.id);
+    mapa.set(p.id, { cpf: d?.cpf ? formatarCpf(d.cpf) : "", pis: d?.pis ?? "", filialFolha: p.branch_id });
+  }
   return mapa;
 }
 
@@ -72,7 +80,7 @@ export async function montarFolhasAssinatura(p: ParamsFolha): Promise<{ empresa:
   const [empresa, lista] = await Promise.all([empresaDaFilial(p.filial), colaboradoresDaFolha(p.filial, p.de)]);
   const funcs = p.funcionario ? lista.filter((f) => f.id === p.funcionario) : lista;
   if (!funcs.length) return { empresa, folhas: [] };
-  const [aps, docs] = await Promise.all([apurar(funcs, p.de, p.ate), documentos(funcs.map((f) => f.id))]);
+  const [aps, docs] = await Promise.all([apurar(funcs, p.de, p.ate, { comoFechado: true }), documentosDaFolha(funcs.map((f) => f.id))]);
   // quem bate o ponto aqui mas é registrado em outra filial: o cabeçalho leva a empresa/CNPJ da filial da folha
   const outras = [...new Set([...docs.values()].map((d) => d.filialFolha).filter((b) => b !== p.filial))];
   const empresas = new Map(await Promise.all(outras.map(async (b) => [b, await empresaDaFilial(b)] as const)));

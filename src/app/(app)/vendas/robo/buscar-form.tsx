@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { BookOpenCheck, RefreshCw } from "lucide-react";
 import { AvisoAtencao, AvisoSucesso, Campo, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EstadoBuscaVendas, EstadoReler } from "./actions";
@@ -27,7 +28,7 @@ export function BuscarVendasForm({ action, ontem, inicioHistorico, relatorios, c
   }, [estado, pendente, parar]);
   const continuando = (estado.restantes ?? 0) > 0 && !parar;
   return (
-    <form ref={form} action={formAction} onSubmit={() => setParar(false)} className="space-y-3">
+    <Formulario estado={estado} aoSalvar="manter" ref={form} action={formAction} onSubmit={() => setParar(false)} className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
         <Campo id="vendas-de" label="De">
           <Input ref={deRef} id="vendas-de" name="de" type="date" defaultValue={ontem} min={inicioHistorico} max={ontem} className="w-44" />
@@ -67,14 +68,14 @@ export function BuscarVendasForm({ action, ontem, inicioHistorico, relatorios, c
       {estado.avisos?.map((a) => (
         <AvisoAtencao key={a} mensagem={a} />
       ))}
-    </form>
+    </Formulario>
   );
 }
 
 export function RelerVendasForm({ action }: { action: (prev: EstadoReler, fd: FormData) => Promise<EstadoReler> }) {
   const [estado, formAction, pendente] = useActionState(action, {});
   return (
-    <form action={formAction} className="space-y-2">
+    <Formulario estado={estado} action={formAction} className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant="outline" disabled={pendente}>
           <BookOpenCheck data-icon="inline-start" />
@@ -89,6 +90,6 @@ export function RelerVendasForm({ action }: { action: (prev: EstadoReler, fd: Fo
       {estado.avisos?.map((a) => (
         <AvisoAtencao key={a} mensagem={a} />
       ))}
-    </form>
+    </Formulario>
   );
 }

@@ -4,13 +4,14 @@ import { useActionState } from "react";
 import { Lock } from "lucide-react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { travarMesContabil, type EstadoTrava } from "./trava-contabil-actions";
 
 /** Escolhe o mês (padrão: o que passou) e trava. */
 export function TravarMesForm({ meses, padrao }: { meses: { valor: string; rotulo: string }[]; padrao: string }) {
   const [estado, acao] = useActionState<EstadoTrava, FormData>(travarMesContabil, {});
   return (
-    <form action={acao} className="flex flex-wrap items-center gap-2">
+    <Formulario estado={estado} action={acao} className="flex flex-wrap items-center gap-2">
       <label htmlFor="trava-mes" className="text-sm">
         Travar
       </label>
@@ -27,6 +28,6 @@ export function TravarMesForm({ meses, padrao }: { meses: { valor: string; rotul
       </BotaoSalvar>
       {estado.erro && <p role="alert" className="w-full text-xs text-red-700">{estado.erro}</p>}
       {estado.ok && <p role="status" className="w-full text-xs text-emerald-700">{estado.ok}</p>}
-    </form>
+    </Formulario>
   );
 }

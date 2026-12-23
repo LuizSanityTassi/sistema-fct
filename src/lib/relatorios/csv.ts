@@ -13,16 +13,21 @@ export type Relatorio = {
   totais?: Linha;
 };
 
+/**
+ * O Excel lê como fórmula o texto que começa com =, +, - ou @, venha de quem vier: um apóstrofo na frente mantém como texto. O saldo
+ * de horas do ponto ("+1:05") não é fórmula e fica como está.
+ */
+function texto(t: string): string {
+  const seguro = /^[=+\-@\t\r\n]/.test(t) && !/^[+-]\d+:\d{2}$/.test(t) ? `'${t}` : t;
+  return /[";\n\r]/.test(seguro) ? `"${seguro.replace(/"/g, '""')}"` : seguro;
+}
+
 function celula(valor: Valor, tipo: TipoColuna = "texto"): string {
   if (valor === null || valor === undefined || valor === "") return "";
   if (tipo === "data") return formatarData(String(valor));
-  if (tipo === "moeda" || tipo === "numero") {
-    const n = typeof valor === "number" ? valor : Number(valor);
-    return Number.isFinite(n) ? n.toFixed(2).replace(".", ",") : String(valor);
-  }
-  if (tipo === "inteiro") return String(valor);
-  const t = String(valor);
-  return /[";\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  const n = typeof valor === "number" || tipo === "texto" ? valor : Number(valor);
+  if (typeof n !== "number" || !Number.isFinite(n)) return texto(String(valor));
+  return tipo === "moeda" || tipo === "numero" ? n.toFixed(2).replace(".", ",") : String(valor);
 }
 
 export function gerarCsv(relatorios: Relatorio[]): string {

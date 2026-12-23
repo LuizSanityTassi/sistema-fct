@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EstadoFormulario } from "../actions";
@@ -18,7 +19,7 @@ export function OrganizacaoForm({ action, valores }: Props) {
   const erro = (campo: string) => estado.erros?.[campo];
 
   return (
-    <form action={formAction} noValidate className="space-y-6">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-6">
       <ErroFormulario mensagem={estado.erro} />
       <section className="rounded-xl border bg-card p-5">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -39,6 +40,6 @@ export function OrganizacaoForm({ action, valores }: Props) {
           Cancelar
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }

@@ -1,11 +1,12 @@
 import { cache } from "react";
-import { getSessao, type Sessao } from "@/lib/auth/session";
+import { getSessao, podeAbrir, type Sessao } from "@/lib/auth/session";
 import {
   apurarPeriodo,
   hojeLocal,
   limitesMes,
   momentoDe,
   somarDias,
+  somarTotais,
   type ApuracaoDia,
   type Ausencia,
   type ContextoFuncionario,
@@ -16,7 +17,9 @@ import {
   type TipoMarcacao,
   type TotaisPeriodo,
 } from "@/lib/ponto/calculo";
+import { espelhosDoFechamento } from "@/lib/data/ponto-fechados";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, ehMes } from "@/lib/validacao/datas";
 
 // Leitura do ponto. O que cada um enxerga é decidido pelo RLS (funcionário: o próprio; gerente: a filial;
 // coordenador: a regional; RH e admin: tudo). As contas ficam em lib/ponto/calculo.ts.
@@ -29,7 +32,7 @@ async function todas<T>(consulta: (de: number, ate: number) => PromiseLike<{ dat
   const out: T[] = [];
   for (let de = 0; ; de += LOTE) {
     const { data, error } = await consulta(de, de + LOTE - 1);
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(error.message, { cause: error });
     out.push(...(data ?? []));
     if ((data ?? []).length < LOTE) break;
   }
@@ -138,6 +141,10 @@ export async function extrasLiberadas(employeeIds: string[]) {
 
 export function gerePonto(s: Pick<Sessao, "papel">) {
   return ["admin", "rh", "gerente", "coordenador"].includes(s.papel);
+}
+/** Opera o relógio da filial: o login do relógio ou quem abre a tela do relógio. O banco confere o mesmo (private.ponto_abre_relogio). */
+export function operaRelogio(s: Pick<Sessao, "papel" | "telasExtras" | "bloqueios">) {
+  return s.papel === "relogio" || podeAbrir(s, "/ponto/relogio");
 }
 /** Configura jornadas, feriados, fecha o mês: admin e RH. */
 export function administraPonto(s: Pick<Sessao, "papel">) {
@@ -265,10 +272,13 @@ export type MarcacaoLinha = Marcacao & {
   ajuste_id: string | null;
   anulada_em: string | null;
   created_at: string;
+  /** Só com `comoFoiRegistrada` (colunas da migração 0260). */
+  sessao_relogio?: string | null;
+  pelo_portal?: boolean | null;
 };
 
 /** Marcações (com as anuladas) entre as datas locais `de` e `ate`, com folga de um dia para os turnos da noite. */
-export async function listarMarcacoes(ids: string[], de: string, ate: string): Promise<MarcacaoLinha[]> {
+export async function listarMarcacoes(ids: string[], de: string, ate: string, { comoFoiRegistrada = false } = {}): Promise<MarcacaoLinha[]> {
   if (!ids.length) return [];
   const supabase = await createClient();
   const ini = momentoDe(somarDias(de, -1), "00:00");
@@ -278,7 +288,7 @@ export async function listarMarcacoes(ids: string[], de: string, ate: string): P
     const r = await todas<MarcacaoLinha>((a, b) =>
       supabase
         .from("ponto_marcacoes")
-        .select("id, nsr, employee_id, branch_id, momento, tipo, metodo, origem, dispositivo, ip, latitude, longitude, precisao_m, registrado_por, ajuste_id, anulada, anulada_motivo, anulada_em, created_at")
+        .select(`id, nsr, employee_id, branch_id, momento, tipo, metodo, origem, dispositivo, ip, latitude, longitude, precisao_m, registrado_por, ajuste_id, anulada, anulada_motivo, anulada_em, created_at${comoFoiRegistrada ? ", sessao_relogio, pelo_portal" : ""}`)
         .in("employee_id", l)
         .gte("momento", ini)
         .lt("momento", fim)
@@ -291,13 +301,30 @@ export async function listarMarcacoes(ids: string[], de: string, ate: string): P
 }
 
 // ------------------------------------------------------------------------------------------------ apuração
-export type ApuracaoFunc = { func: FuncPonto; dias: ApuracaoDia[]; totais: TotaisPeriodo; jornadaAtual: string | null; inicioControle: string | null };
+export type ApuracaoFunc = {
+  func: FuncPonto;
+  dias: ApuracaoDia[];
+  totais: TotaisPeriodo;
+  jornadaAtual: string | null;
+  inicioControle: string | null;
+  /** Algum dia do período é a cópia guardada no fechamento, e não o cálculo da hora. */
+  doFechamento: boolean;
+};
+
+type OpcoesApuracao = {
+  agora?: Date;
+  /**
+   * Para ver e imprimir: com o recurso ponto_espelho_congelado ligado, o mês fechado sai como estava no fechamento. Corrigir e fechar
+   * usam sempre o cálculo da hora.
+   */
+  comoFechado?: boolean;
+};
 
 /** Monta o contexto (jornada, escala, feriados, ausências) e apura `de`…`ate` de cada funcionário. */
-export async function apurar(funcs: FuncPonto[], de: string, ate: string, opcoes: { agora?: Date } = {}): Promise<ApuracaoFunc[]> {
+export async function apurar(funcs: FuncPonto[], de: string, ate: string, opcoes: OpcoesApuracao = {}): Promise<ApuracaoFunc[]> {
   if (!funcs.length) return [];
   const ids = funcs.map((f) => f.id);
-  const [jornadas, configs, vinculos, feriados, ausencias, programacao, marcacoes] = await Promise.all([
+  const [jornadas, configs, vinculos, feriados, ausencias, programacao, marcacoes, guardados] = await Promise.all([
     listarJornadas(),
     configFiliais(),
     listarVinculos(ids),
@@ -305,6 +332,7 @@ export async function apurar(funcs: FuncPonto[], de: string, ate: string, opcoes
     listarAusencias(ids, de, ate),
     listarProgramacao(ids, de, ate),
     listarMarcacoes(ids, de, ate),
+    opcoes.comoFechado ? espelhosDoFechamento(ids, de, ate) : null,
   ]);
   const mapaJ = new Map(jornadas.map((j) => [j.id, j as JornadaModelo]));
   const agora = opcoes.agora ?? new Date();
@@ -326,9 +354,18 @@ export async function apurar(funcs: FuncPonto[], de: string, ate: string, opcoes
       admissao: inicioControle ? admissao : f.data_admissao,
       desligamento: f.data_desligamento,
     };
-    const { dias, totais } = apurarPeriodo(ctx, marcacoes.filter((m) => m.employee_id === f.id), de, ate, { hoje, agora });
+    const apurado = apurarPeriodo(ctx, marcacoes.filter((m) => m.employee_id === f.id), de, ate, { hoje, agora });
+    const guardado = guardados?.get(f.id);
+    const dias = guardado ? apurado.dias.map((d) => guardado.get(d.data) ?? d) : apurado.dias;
     const jAtual = vs.find((v) => v.inicio <= hoje && (!v.fim || v.fim >= hoje))?.jornada_id ?? cfg?.jornada_padrao_id ?? null;
-    return { func: f, dias, totais, jornadaAtual: jAtual ? (mapaJ.get(jAtual)?.nome ?? null) : null, inicioControle };
+    return {
+      func: f,
+      dias,
+      totais: guardado ? somarTotais(dias) : apurado.totais,
+      jornadaAtual: jAtual ? (mapaJ.get(jAtual)?.nome ?? null) : null,
+      inicioControle,
+      doFechamento: dias.some((d) => guardado?.has(d.data)),
+    };
   });
 }
 
@@ -587,19 +624,17 @@ export async function contarJustificativasPendentes(sessao: Sessao) {
 }
 
 // ------------------------------------------------------------------------------------------------ filtros comuns
-const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
-const MES_RE = /^\d{4}-\d{2}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function lerUuid(v: unknown) {
   return typeof v === "string" && UUID_RE.test(v) ? v : undefined;
 }
 export function lerData(v: unknown) {
-  return typeof v === "string" && DATA_RE.test(v) ? v : undefined;
+  return typeof v === "string" && ehData(v) ? v : undefined;
 }
 /** "2026-10" (padrão: mês atual). */
 export function lerMes(v: unknown, agora = new Date()) {
-  return typeof v === "string" && MES_RE.test(v) ? v : hojeLocal(agora).slice(0, 7);
+  return typeof v === "string" && ehMes(v) ? v : hojeLocal(agora).slice(0, 7);
 }
 
 /** Período do mês, cortado em hoje quando é o mês corrente (dias futuros não entram). */

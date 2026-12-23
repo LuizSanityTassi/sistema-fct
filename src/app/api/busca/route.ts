@@ -9,8 +9,8 @@ export async function GET(req: Request) {
   const q = (new URL(req.url).searchParams.get("q") ?? "").slice(0, 80);
   if (!buscaValida(q)) return NextResponse.json({ grupos: [] }, { headers: { "Cache-Control": "no-store" } });
   try {
-    const grupos = await buscarTudo(sessao, q);
-    return NextResponse.json({ grupos }, { headers: { "Cache-Control": "no-store" } });
+    const { grupos, aviso } = await buscarTudo(sessao, q);
+    return NextResponse.json({ grupos, erro: aviso }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     console.error("[busca]", e instanceof Error ? e.message : e);
     return NextResponse.json({ grupos: [], erro: "Não consegui buscar agora. Tente de novo." }, { status: 500, headers: { "Cache-Control": "no-store" } });

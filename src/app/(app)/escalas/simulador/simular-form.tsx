@@ -5,10 +5,12 @@ import { useActionState } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { DIAS, MIN_DIAS_PERIODO, ROTULO_DIA, competenciaDoFim, fimMaximo, limiteSemanal } from "@/lib/escalas/motor";
 import { Input } from "@/components/ui/input";
 import { DIAS_SEMANA_ORDEM } from "@/lib/escalas/resumo";
+import { ehData } from "@/lib/validacao/datas";
 import { gerarSimulacao } from "../actions";
 
 type FilialOpcao = {
@@ -34,7 +36,7 @@ export function SimularForm({ filiais, filialInicial, deInicial, ateInicial }: {
   const [ate, setAte] = React.useState(ateInicial);
   // sem folgas: o 5x2 sai com horário em todos os dias abertos e a loja marca as folgas no calendário
   const [semFolgas, setSemFolgas] = React.useState(false);
-  const dataOk = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const dataOk = (v: string) => ehData(v);
   const maxAte = dataOk(de) ? fimMaximo(de) : undefined;
   const { ano, mes } = competenciaDoFim(dataOk(ate) ? ate : ateInicial);
   const limite = limiteSemanal(ano, mes);
@@ -54,7 +56,7 @@ export function SimularForm({ filiais, filialInicial, deInicial, ateInicial }: {
   const alternarDoze = (id: string) => setDoze((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
   const todas = filial === "todas";
   return (
-    <form action={enviar} className="space-y-4 px-5 pb-5">
+    <Formulario estado={estado} aoSalvar="manter" action={enviar} className="space-y-4 px-5 pb-5">
       <ErroFormulario mensagem={estado.erro} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <label className="grid gap-1 text-sm">
@@ -177,6 +179,6 @@ export function SimularForm({ filiais, filialInicial, deInicial, ateInicial }: {
           {pendente ? "Gerando…" : "Gerar opções"}
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }

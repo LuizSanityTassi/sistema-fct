@@ -9,6 +9,7 @@ import { exigirAcesso } from "@/lib/auth/session";
 import { rankingLojas } from "@/lib/data/coordenacao";
 import { REGIONAIS_PADRAO } from "@/lib/data/filiais";
 import { formatarData } from "@/lib/formatos";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { AbasCoordenacao } from "../abas";
 import { MostrarEstrelas } from "../estrelas";
 
@@ -44,7 +45,7 @@ export default async function RankingPage({ searchParams }: PageProps<"/coordena
   const [sessao, sp] = await Promise.all([exigirAcesso("/coordenacao/ranking"), searchParams]);
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k] : "");
   const periodo: Periodo = PERIODOS.some((p) => p.chave === s("periodo")) ? (s("periodo") as Periodo) : "3m";
-  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const hoje = hojeBrasil();
   const [de, ate] = periodoDe(periodo, hoje);
   const linhas = await rankingLojas(de, ate);
 

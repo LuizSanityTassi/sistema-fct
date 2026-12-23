@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { CheckCircle2, Copy, Search, Send, ShieldCheck } from "lucide-react";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatarData } from "@/lib/formatos";
@@ -146,7 +147,7 @@ export function AcompanharForm({ action }: { action: Acao<EstadoAcompanhar> }) {
 
   return (
     <div className="space-y-4">
-      <form action={formAction} className="space-y-3">
+      <Formulario estado={estado} action={formAction} className="space-y-3">
         <ErroFormulario mensagem={!d ? estado.erro : undefined} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Campo id="ac-protocolo" label="Protocolo">
@@ -160,7 +161,7 @@ export function AcompanharForm({ action }: { action: Acao<EstadoAcompanhar> }) {
           <Search data-icon="inline-start" />
           {pendente ? "Consultando…" : "Consultar"}
         </Button>
-      </form>
+      </Formulario>
 
       {d && (
         <section aria-label={`Denúncia ${d.protocolo}`} className="space-y-3 rounded-xl border bg-card p-4">
@@ -183,7 +184,7 @@ export function AcompanharForm({ action }: { action: Acao<EstadoAcompanhar> }) {
               </li>
             ))}
           </ol>
-          <form action={formAction} className="space-y-2 border-t pt-3">
+          <Formulario estado={estado} action={formAction} className="space-y-2 border-t pt-3">
             <input type="hidden" name="protocolo" value={d.protocolo} />
             <input type="hidden" name="chave" value={estado.chave ?? ""} />
             <AvisoSucesso mensagem={estado.ok} />
@@ -195,7 +196,7 @@ export function AcompanharForm({ action }: { action: Acao<EstadoAcompanhar> }) {
               <ShieldCheck data-icon="inline-start" />
               {pendente ? "Enviando…" : "Enviar mensagem anônima"}
             </Button>
-          </form>
+          </Formulario>
         </section>
       )}
     </div>

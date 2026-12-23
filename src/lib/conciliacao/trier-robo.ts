@@ -5,6 +5,7 @@
 import http from "node:http";
 import https from "node:https";
 import type { CredenciaisTrier } from "@/lib/integracoes/segredos";
+import { hojeBrasil, somarDias } from "@/lib/validacao/datas";
 
 export type ConfigTrier = { diasAntes: number; diasDepois: number };
 export const CONFIG_TRIER_PADRAO: ConfigTrier = { diasAntes: 5, diasDepois: 60 };
@@ -143,7 +144,7 @@ async function trierSair(base: string, ck: Cookies) {
   }
 }
 
-const dataBr = (d: Date) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+const dataBr = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 /** Só testa usuário e senha (entra e sai). */
 export async function testarLoginTrier(cred: CredenciaisTrier) {
@@ -162,9 +163,9 @@ export async function buscarRelatorioTrier(cred: CredenciaisTrier, cfg: ConfigTr
   const resta = () => prazoMs - (Date.now() - comeco);
   const rastro: PassoTrier0010[] = [];
   const anota = (etapa: string, info?: string) => rastro.push({ etapa, ms: Date.now() - comeco, ...(info ? { info: corta(info, 3000) } : {}) });
-  const hoje = new Date();
-  const ini = dataBr(new Date(hoje.getTime() - cfg.diasAntes * 86_400_000));
-  const fim = dataBr(new Date(hoje.getTime() + cfg.diasDepois * 86_400_000));
+  const hoje = hojeBrasil();
+  const ini = dataBr(somarDias(hoje, -cfg.diasAntes));
+  const fim = dataBr(somarDias(hoje, cfg.diasDepois));
   const ck: Cookies = {};
   let base = "";
   try {

@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { Lock, LockOpen } from "lucide-react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -30,7 +31,7 @@ export function FecharMes({ action, branchId, mes, rotulo, inconsistencias, bloq
           {estado.ok ? (
             <AvisoSucesso mensagem={estado.ok} />
           ) : (
-            <form action={formAction} className="space-y-3">
+            <Formulario estado={estado} action={formAction} className="space-y-3">
               <input type="hidden" name="branch_id" value={branchId} />
               <input type="hidden" name="mes" value={mes} />
               <ErroFormulario mensagem={estado.erro} />
@@ -39,7 +40,7 @@ export function FecharMes({ action, branchId, mes, rotulo, inconsistencias, bloq
                 {inconsistencias ? `Conferi os ${inconsistencias} dia(s) com inconsistência e quero fechar assim mesmo.` : "Conferi o espelho da equipe e quero fechar."}
               </label>
               <BotaoSalvar rotuloPendente="Fechando…">Fechar e lançar no banco</BotaoSalvar>
-            </form>
+            </Formulario>
           )}
         </DialogContent>
       </Dialog>
@@ -64,7 +65,7 @@ export function ReabrirMes({ action, id, rotulo }: { action: Acao; id: string; r
           {estado.ok ? (
             <AvisoSucesso mensagem={estado.ok} />
           ) : (
-            <form action={formAction} className="space-y-3">
+            <Formulario estado={estado} action={formAction} className="space-y-3">
               <input type="hidden" name="id" value={id} />
               <ErroFormulario mensagem={estado.erro} />
               <Campo id={`reab-${id}`} label="Motivo da reabertura" obrigatorio>
@@ -73,7 +74,7 @@ export function ReabrirMes({ action, id, rotulo }: { action: Acao; id: string; r
               <BotaoSalvar variant="destructive" rotuloPendente="Reabrindo…">
                 Reabrir o mês
               </BotaoSalvar>
-            </form>
+            </Formulario>
           )}
         </DialogContent>
       </Dialog>

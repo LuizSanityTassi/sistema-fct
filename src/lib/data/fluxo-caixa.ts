@@ -1,9 +1,11 @@
+import { mensagemDoErro } from "@/lib/data/consulta";
 import { rpcPaginado } from "@/lib/data/dre";
 import { listarCategorias, listarUnidadesFinanceiro } from "@/lib/data/financeiro";
 import { EMPRESAS_CAIXA } from "@/lib/financeiro/rotulos";
 import type { Regra } from "@/lib/fluxo-caixa/classes";
 import type { EmpresaFluxo } from "@/lib/fluxo-caixa/omie-pivot";
 import { fimDeSemana, somaDias } from "@/lib/fluxo-caixa/periodos";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export const ROTA_FLUXO = "/financeiro/fluxo-caixa";
@@ -143,6 +145,35 @@ export async function ultimasImportacoesPagar() {
     .order("criado_em", { ascending: false })
     .limit(6);
   return (data ?? []).map((i) => ({ ...i, total: Number(i.total), quem: i.quem?.nome ?? "—" }));
+}
+
+export type FalhaOmie = { id: string; quando: string; texto: string };
+
+/**
+ * A última leitura do a pagar no Omie de cada tipo (próximos 45 dias e meses seguintes), se terminou com problema: os números da tela
+ * podem estar velhos. O registro dos robôs é só de administrador e TI; daqui sai só a frase, para quem já abriu a tela do fluxo.
+ */
+export async function falhasLeituraOmie(): Promise<FalhaOmie[]> {
+  const admin = createAdminClient();
+  if (!admin) return [];
+  const { data, error } = await admin.from("robo_execucoes").select("id, iniciada_em, situacao, resumo, detalhes").eq("rotina", "pagar-omie").order("iniciada_em", { ascending: false }).limit(20);
+  if (error) {
+    console.error("[fluxo de caixa] últimas leituras do Omie:", mensagemDoErro(error)); // antes da migração 0238 não há registro
+    return [];
+  }
+  const rodadas = data.map((r) => ({ ...r, ...(r.detalhes as { modo?: string; erros?: string[] } | null) }));
+  // aberta há mais de 10 minutos morreu no meio; menos que isso ainda está lendo
+  const morreu = (r: (typeof rodadas)[number]) => r.situacao === "rodando" && Date.parse(r.iniciada_em) < Date.now() - 10 * 60_000;
+  const falhas = new Map<string, FalhaOmie>();
+  for (const modo of ["proximos", "completo"]) {
+    // a que morreu no meio não diz o tipo: vale para os dois
+    const ultima = rodadas.find((r) => (r.situacao !== "rodando" || morreu(r)) && (r.modo ?? modo) === modo);
+    if (!ultima || ultima.situacao === "ok") continue;
+    // nos meses seguintes, acabar o tempo é o normal: a rodada seguinte continua de onde parou
+    if (modo === "completo" && ultima.situacao === "parcial" && !ultima.erros?.length) continue;
+    falhas.set(ultima.id, { id: ultima.id, quando: ultima.iniciada_em, texto: (ultima.modo && ultima.resumo) || "a leitura parou no meio." });
+  }
+  return [...falhas.values()];
 }
 
 /** Quem recebeu a tela compartilhada + pessoas ativas que ainda não veem (para o administrador/financeiro escolher). */

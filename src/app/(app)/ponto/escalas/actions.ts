@@ -6,8 +6,7 @@ import { gerePonto, lerUuid } from "@/lib/data/ponto";
 import { diaSemana, intervaloDias, minutosPrevistos } from "@/lib/ponto/calculo";
 import { lerHorario, mensagemBanco, texto, type EstadoPonto } from "@/lib/ponto/form";
 import { createClient } from "@/lib/supabase/server";
-
-const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
+import { ehData } from "@/lib/validacao/datas";
 
 function lerDia(fd: FormData) {
   const folga = texto(fd, "folga") === "sim";
@@ -48,7 +47,7 @@ export async function programarPeriodo(_prev: EstadoPonto, fd: FormData): Promis
   const dias = new Set(fd.getAll("dias").map(Number));
   const limpar = texto(fd, "modo") === "limpar";
   if (!ids.length) return { erro: "Marque pelo menos um funcionário na grade." };
-  if (!de || !ate || !DATA_RE.test(de) || !DATA_RE.test(ate) || ate < de) return { erro: "Informe o período (de / até)." };
+  if (!de || !ate || !ehData(de) || !ehData(ate) || ate < de) return { erro: "Informe o período (de / até)." };
   const datas = intervaloDias(de, ate).filter((d) => dias.has(diaSemana(d)));
   if (!datas.length) return { erro: "Nenhum dia do período cai nos dias da semana marcados." };
   if (datas.length > 62) return { erro: "Período grande demais (máximo de 62 dias por vez)." };

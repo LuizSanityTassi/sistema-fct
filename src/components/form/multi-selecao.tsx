@@ -23,8 +23,13 @@ type Props = {
  * Lista de seleção múltipla para filtros em formulário GET.
  * Funciona sem JavaScript (os checkboxes seguem no formulário mesmo fechados);
  * o JS só atualiza o texto do botão e fecha ao clicar fora.
+ * Quando o filtro muda por outro caminho ("Limpar", um cartão), a lista recomeça com as marcas novas.
  */
-export function MultiSelecao({ name, vazio, plural, opcoes, defaultValue = [], className, "aria-label": ariaLabel }: Props) {
+export function MultiSelecao(props: Props) {
+  return <Lista key={JSON.stringify(props.defaultValue ?? [])} {...props} />;
+}
+
+function Lista({ name, vazio, plural, opcoes, defaultValue = [], className, "aria-label": ariaLabel }: Props) {
   const [marcados, setMarcados] = useState<string[]>(defaultValue);
   const ref = useRef<HTMLDetailsElement>(null);
 

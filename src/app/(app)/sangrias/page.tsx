@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { HandCoins, Paperclip, Plus } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
+import { Aviso, AvisoFalhas } from "@/components/layout/aviso";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio } from "@/components/layout/painel";
 import { Paginacao } from "@/components/layout/paginacao";
@@ -9,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
-import { lerFiltrosSangrias, listarSangrias, opcoesDeCadastro, TAMANHO_PAGINA_SANGRIAS } from "@/lib/data/sangrias";
+import { criarLeitor, dados } from "@/lib/data/consulta";
+import { lerFiltrosSangrias, listarSangrias, opcoesDeCadastro, TAMANHO_PAGINA_SANGRIAS, totaisSangrias } from "@/lib/data/sangrias";
 import { formatarData, formatarMoeda } from "@/lib/formatos";
 import { SITUACOES_SANGRIA, TOM_SANGRIA, type SituacaoSangria } from "@/lib/sangrias/rotulos";
 import { createClient } from "@/lib/supabase/server";
@@ -20,15 +22,17 @@ export default async function SangriasPage({ searchParams }: PageProps<"/sangria
   const [sessao, sp] = await Promise.all([exigirAcesso("/sangrias"), searchParams]);
   const filtros = lerFiltrosSangrias(sp);
   const supabase = await createClient();
-  const [{ itens, total, somas, qtdAnexos }, { lojas, contas }, { data: todasLojas }] = await Promise.all([
+  // filtro de filial: financeiro/contador escolhem qualquer loja; a loja só as dela
+  const veTodas = sessao.papel === "admin" || sessao.papel === "financeiro" || sessao.papel === "contador";
+  const { falhas, ler } = criarLeitor("sangrias");
+  const [{ itens, total, pagina, paginas, qtdAnexos }, somas, opcoes, lojasDaRede] = await Promise.all([
     listarSangrias(filtros),
-    opcoesDeCadastro(),
-    // filtro de filial: financeiro/contador escolhem qualquer loja; a loja só as dela
-    supabase.from("branches").select("id, codigo, nome").eq("ativo", true).order("codigo"),
+    ler("os totais do período", () => totaisSangrias(filtros)),
+    ler("as filiais e os bancos para cadastrar", opcoesDeCadastro),
+    veTodas ? ler("as filiais do filtro", () => dados(supabase.from("branches").select("id, codigo, nome").eq("ativo", true).order("codigo"))) : null,
   ]);
-  const podeCadastrar = lojas.length > 0;
-  const lojasFiltro = sessao.papel === "admin" || sessao.papel === "financeiro" || sessao.papel === "contador" ? (todasLojas ?? []) : lojas;
-  const paginas = Math.max(1, Math.ceil(total / TAMANHO_PAGINA_SANGRIAS));
+  const podeCadastrar = !!opcoes?.lojas.length;
+  const lojasFiltro = (veTodas ? lojasDaRede : opcoes?.lojas) ?? [];
   const params = { filial: filtros.filial, conta: filtros.conta, de: filtros.de, ate: filtros.ate, situacao: filtros.situacao };
 
   return (
@@ -63,7 +67,7 @@ export default async function SangriasPage({ searchParams }: PageProps<"/sangria
           <span className="font-medium">Banco</span>
           <SelectNativo name="conta" defaultValue={filtros.conta ?? ""}>
             <option value="">Todos</option>
-            {contas.map((c) => (
+            {opcoes?.contas.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.apelido}
               </option>
@@ -96,6 +100,13 @@ export default async function SangriasPage({ searchParams }: PageProps<"/sangria
         </div>
       </form>
 
+      {filtros.aviso && (
+        <Aviso tom="atencao" className="mb-4">
+          {filtros.aviso}
+        </Aviso>
+      )}
+      <AvisoFalhas falhas={falhas} className="mb-4" />
+
       <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-3">
         {(["pendente", "conferida", "cancelada"] as SituacaoSangria[]).map((s) => (
           <Link
@@ -105,9 +116,9 @@ export default async function SangriasPage({ searchParams }: PageProps<"/sangria
           >
             <div className="flex items-center justify-between gap-2">
               <p className="rotulo">{SITUACOES_SANGRIA[s]}</p>
-              <Status tom={TOM_SANGRIA[s]}>{somas[s].qtd}</Status>
+              <Status tom={TOM_SANGRIA[s]}>{somas ? somas[s].qtd : "—"}</Status>
             </div>
-            <p className="mt-1.5 numero-sm">{formatarMoeda(somas[s].valor)}</p>
+            <p className="mt-1.5 numero-sm">{somas ? formatarMoeda(somas[s].valor) : "—"}</p>
             <p className="text-xs text-muted-foreground">
               no período, por data do depósito
             </p>
@@ -174,7 +185,7 @@ export default async function SangriasPage({ searchParams }: PageProps<"/sangria
             </Table>
             {paginas > 1 && (
               <div className="border-t px-5 py-3">
-                <Paginacao pagina={filtros.pagina} paginas={paginas} total={total} tamanho={TAMANHO_PAGINA_SANGRIAS} params={params} />
+                <Paginacao pagina={pagina} paginas={paginas} total={total} tamanho={TAMANHO_PAGINA_SANGRIAS} params={params} />
               </div>
             )}
           </>

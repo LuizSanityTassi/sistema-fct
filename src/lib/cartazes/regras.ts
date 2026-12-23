@@ -10,6 +10,13 @@
 // - arts. 23 e 24: sem receita, a advertência "(NOME) É UM MEDICAMENTO. SEU USO PODE TRAZER RISCOS…" (ou a do anexo
 //   III para a substância) com no mínimo 35% do tamanho da maior letra da peça;
 // - art. 11, §4º: preço promocional junto com o preço integral; arts. 5º, 8º, 9º, 10 e 26: expressões proibidas.
+import { PLANILHA_OU_TEXTO, type RegraArquivo } from "@/lib/arquivos/regras";
+import { hojeBrasil } from "@/lib/validacao/datas";
+import { lerNumero } from "@/lib/validacao/numeros";
+import { ehChaveDe } from "@/lib/validacao/parametros";
+
+/** Planilha com os produtos do cartaz: a tela e o servidor conferem a mesma regra. */
+export const PLANILHA_CARTAZES = { ...PLANILHA_OU_TEXTO, maximo: 10 * 1024 * 1024 } as const satisfies RegraArquivo;
 
 export const FORMATOS = {
   a4: { rotulo: "Cartaz A4", dica: "1 por folha A4", porFolha: 1 },
@@ -18,7 +25,7 @@ export const FORMATOS = {
   etiqueta: { rotulo: "Etiqueta de gôndola", dica: "24 por folha A4 (7 × 3,7 cm)", porFolha: 24 },
 } as const;
 export type Formato = keyof typeof FORMATOS;
-export const ehFormato = (v: string): v is Formato => v in FORMATOS;
+export const ehFormato = (v: string): v is Formato => ehChaveDe(FORMATOS, v);
 
 /** Chamadas das campanhas da FCT (o texto da faixa do cartaz); "" = sem chamada. */
 export const CHAMADAS = ["OFERTA", "PREÇO BAIXO", "OUTLET FCT", "FECHA MÊS FCT", "OFERTA RELÂMPAGO", "LEVE MAIS PAGUE MENOS", "CAIXOTE DOURADO", "LANÇAMENTO", ""] as const;
@@ -43,7 +50,7 @@ export const MODELOS = {
   parcelado: { rotulo: "Parcelado sem juros", dica: "Preço à vista e em N vezes sem juros." },
 } as const;
 export type Modelo = keyof typeof MODELOS;
-export const ehModelo = (v: string): v is Modelo => v in MODELOS;
+export const ehModelo = (v: string): v is Modelo => ehChaveDe(MODELOS, v);
 
 /** Cores do cartaz (sempre a paleta dos encartes da FCT). */
 export const TEMAS = {
@@ -52,9 +59,9 @@ export const TEMAS = {
   preto: { rotulo: "Preto", dica: "Fundo preto com preço amarelo (outlet, black)." },
 } as const;
 export type Tema = keyof typeof TEMAS;
-export const ehTema = (v: string): v is Tema => v in TEMAS;
+export const ehTema = (v: string): v is Tema => ehChaveDe(TEMAS, v);
 export const ROTULO_CLIENTE = "CLIENTE CADASTRADO";
-export const ehTipo = (v: string): v is TipoProduto => v in TIPOS;
+export const ehTipo = (v: string): v is TipoProduto => ehChaveDe(TIPOS, v);
 
 export type ItemCartaz = {
   id: string;
@@ -132,10 +139,8 @@ export const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency
 
 /** "12,90", "R$ 12.90", "1.234,5" → número (null se não é preço). */
 export function lerPreco(v: string): number | null {
-  const t = v.replace(/[R$\s]/g, "");
-  if (!t) return null;
-  const n = Number(/,\d{1,2}$/.test(t) ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, ""));
-  return Number.isFinite(n) && n >= 0 && n < 1_000_000 ? Math.round(n * 100) / 100 : null;
+  const n = lerNumero(v);
+  return n !== null && n >= 0 && n < 1_000_000 ? n : null;
 }
 
 // o que a propaganda de medicamento não pode dizer (bloqueia a impressão)
@@ -298,11 +303,10 @@ export function tamanhos(item: ItemCartaz, chamada: string, comAdvertencia: bool
   };
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
 export function dataBr(iso: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
   const [y, m, d] = iso.split("-");
   return `${d}/${m}/${y}`;
 }
 export const textoValidade = (validade: string) => (dataBr(validade) ? `Oferta válida até ${dataBr(validade)} ou enquanto durarem os estoques.` : "");
-export const hojeIsoLocal = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const hojeIsoLocal = (d = new Date()) => hojeBrasil(d);

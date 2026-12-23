@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EstadoFormulario } from "./actions";
@@ -58,7 +59,7 @@ export function FilialForm({ action, organizacoes, regionais, funcionarios, valo
   const unidades = [...grupos.keys()].sort();
 
   return (
-    <form action={formAction} noValidate className="space-y-6">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-6">
       <ErroFormulario mensagem={estado.erro} />
 
       <section className="rounded-xl border bg-card p-5">
@@ -194,6 +195,6 @@ export function FilialForm({ action, organizacoes, regionais, funcionarios, valo
           Cancelar
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }

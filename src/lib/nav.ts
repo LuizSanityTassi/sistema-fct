@@ -46,6 +46,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   LockOpen,
+  ToggleRight,
   MapPinned,
   Megaphone,
   MonitorCog,
@@ -878,6 +879,13 @@ export const NAV: NavGrupo[] = [
         papeis: ["admin"],
         descricao: "Chaves do Trier e da Omie, agente do Itaú, convite por e-mail e o que mais precisa ser configurado.",
       },
+      {
+        label: "Recursos",
+        href: "/configuracoes/recursos",
+        icon: ToggleRight,
+        papeis: ["admin"],
+        descricao: "Liga e desliga o que já está pronto e espera uma decisão da empresa.",
+      },
     ],
   },
 ];
@@ -974,13 +982,16 @@ export function inicioDoGrupo(titulo: string | undefined, papel: AppRole, extras
   return navParaPapel(papel, extras, bloqueios).find((g) => g.titulo === titulo)?.itens[0]?.href;
 }
 
-/** Autorização de rota derivada do menu. Rotas fora do menu são liberadas (ex.: /dashboard/...). */
+/** Telas sem item no menu que abrem para qualquer pessoa logada. Tela nova precisa de um item no NAV (pode ser oculto): sem ele, ninguém abre. */
+export const TELAS_LIVRES = ["/portal", "/sem-acesso"];
+
+/** Autorização de rota derivada do menu. */
 /** `extras` = telas liberadas para a pessoa além do papel (acesso_telas, ex.: Fluxo de caixa compartilhado). */
 /** `bloqueios` = grupos do menu tirados da pessoa (profiles.modulos_bloqueados): valem mesmo para administrador. */
 export function podeAcessar(papel: AppRole, pathname: string, extras: readonly string[] = [], bloqueios: readonly string[] = []): boolean {
   if (papel === "relogio") return pathname === "/relogio";
   const item = itemDaRota(pathname);
-  if (!item) return true;
+  if (!item) return TELAS_LIVRES.includes(pathname);
   // o grupo do item mais específico (/vendas/robo é Automações, não Comercial)
   if (bloqueios.length && bloqueios.includes(NAV.find((g) => g.itens.includes(item))?.titulo ?? "")) return false;
   // aba de outra tela: quem teve a tela de fora liberada abre as abas dela também

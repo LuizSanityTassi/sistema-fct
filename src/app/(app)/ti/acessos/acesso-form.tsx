@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SISTEMAS_ACESSO, TIPOS_SOLICITACAO_ACESSO } from "@/lib/ti/rotulos";
@@ -16,16 +17,19 @@ type Props = {
   unidades: OpcaoUnidade[];
   unidadePadrao: string | null;
   nomePadrao: string;
+  /** Código deste formulário: enviar de novo não abre outro pedido. */
+  pedido: string;
 };
 
-export function AcessoForm({ action, unidades, unidadePadrao, nomePadrao }: Props) {
+export function AcessoForm({ action, unidades, unidadePadrao, nomePadrao, pedido }: Props) {
   const [estado, formAction] = useActionState(action, {});
   const erro = (c: string) => estado.erros?.[c];
   const grupos = new Map<string, OpcaoUnidade[]>();
   for (const u of unidades) grupos.set(u.grupo, [...(grupos.get(u.grupo) ?? []), u]);
 
   return (
-    <form action={formAction} noValidate className="space-y-6">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-6">
+      <input type="hidden" name="pedido" value={pedido} />
       <ErroFormulario mensagem={estado.erro} />
       <section className="rounded-xl border bg-card p-5">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -89,6 +93,6 @@ export function AcessoForm({ action, unidades, unidadePadrao, nomePadrao }: Prop
           Cancelar
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }

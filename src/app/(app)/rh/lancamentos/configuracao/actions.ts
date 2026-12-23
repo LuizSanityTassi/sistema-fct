@@ -2,9 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import * as XLSX from "xlsx";
+import { receberArquivos } from "@/lib/arquivos/receber";
+import { erroDoArquivo } from "@/lib/arquivos/regras";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO } from "@/lib/auth/session";
 import { carregarEventos } from "@/lib/data/lancamentos-folha";
+import { sessaoDoRh } from "@/lib/rh/acesso";
+import { PLANILHA_DA_CONTABILIDADE } from "@/lib/rh/arquivos";
 import { normalizarNome } from "@/lib/rh/lancamentos";
 import { lerPlanilhaContabilidade } from "@/lib/rh/planilha-contabilidade";
 import { createClient } from "@/lib/supabase/server";
@@ -21,15 +25,10 @@ function inteiro(v: string, max: number): number | null | "invalido" {
   return n > 0 && n <= max ? n : "invalido";
 }
 
-async function exigirRh() {
-  const sessao = await getSessao();
-  return sessao.papel === "admin" || sessao.papel === "rh" ? sessao : null;
-}
-
 /** Códigos, nomes, ordem e uso na planilha dos eventos; também cria um evento novo. */
 export async function salvarEventos(_prev: EstadoConfig, fd: FormData): Promise<EstadoConfig> {
-  const sessao = await exigirRh();
-  if (!sessao) return { erro: "Sem permissão." };
+  const sessao = await sessaoDoRh("/rh/lancamentos");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const supabase = await createClient();
   const atuais = await carregarEventos(supabase);
 
@@ -103,8 +102,8 @@ export async function salvarEventos(_prev: EstadoConfig, fd: FormData): Promise<
 
 /** Código da empresa na Domínio e razão social da planilha, por CNPJ. */
 export async function salvarEmpresasDominio(_prev: EstadoConfig, fd: FormData): Promise<EstadoConfig> {
-  const sessao = await exigirRh();
-  if (!sessao) return { erro: "Sem permissão." };
+  const sessao = await sessaoDoRh("/rh/lancamentos");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const ids = fd.getAll("branch").map(String);
   if (ids.length > 500) return { erro: "Dados inválidos." };
   const supabase = await createClient();
@@ -152,7 +151,6 @@ export type ResultadoPlanilhaCodigos = {
 export type EstadoCodigos = { erro?: string; resultados?: ResultadoPlanilhaCodigos[] };
 
 const MAX_PLANILHAS = 80;
-const MAX_TAMANHO = 2 * 1024 * 1024;
 
 /**
  * Lê as planilhas "RELAÇÃO DE VALORES PARA FOLHA DE PAGAMENTO" da contabilidade (uma por CNPJ) e deixa os CÓDIGOS do
@@ -161,9 +159,10 @@ const MAX_TAMANHO = 2 * 1024 * 1024;
  * está (movimentação já feita) e quem não está no cadastro só é listado.
  */
 export async function atualizarCodigosDaContabilidade(_prev: EstadoCodigos, fd: FormData): Promise<EstadoCodigos> {
-  const sessao = await exigirRh();
-  if (!sessao) return { erro: "Sem permissão." };
-  const arquivos = fd.getAll("planilhas").filter((f): f is File => f instanceof File && f.size > 0);
+  const sessao = await sessaoDoRh("/rh/lancamentos");
+  if (!sessao) return { erro: SEM_PERMISSAO };
+  const { arquivos, erro: naoChegou, descartar } = await receberArquivos(fd, "planilhas");
+  if (naoChegou) return { erro: naoChegou };
   if (!arquivos.length) return { erro: "Escolha as planilhas da contabilidade (.xls ou .xlsx)." };
   if (arquivos.length > MAX_PLANILHAS) return { erro: `Envie até ${MAX_PLANILHAS} planilhas por vez.` };
 
@@ -192,8 +191,9 @@ export async function atualizarCodigosDaContabilidade(_prev: EstadoCodigos, fd: 
   for (const f of arquivos) {
     const r: ResultadoPlanilhaCodigos = { arquivo: f.name, filial: null };
     resultados.push(r);
-    if (!/\.xlsx?$/i.test(f.name) || f.size > MAX_TAMANHO) {
-      r.erro = "envie a planilha do Excel (.xls ou .xlsx) de até 2 MB";
+    const problema = erroDoArquivo(f, PLANILHA_DA_CONTABILIDADE);
+    if (problema) {
+      r.erro = problema;
       continue;
     }
     let p: ReturnType<typeof lerPlanilhaContabilidade>;
@@ -284,6 +284,7 @@ export async function atualizarCodigosDaContabilidade(_prev: EstadoCodigos, fd: 
     entidade: "folha_eventos_filial",
     novo: { planilhas: filiais.map((f) => ({ filial: porId.get(f.branch_id)?.codigo, arquivo: f.arquivo, codigo_dominio: f.codigo_dominio, colunas: f.colunas.length })), matriculas: matriculas.length },
   });
+  await descartar();
   revalidatePath("/rh/lancamentos", "layout");
   return { resultados };
 }

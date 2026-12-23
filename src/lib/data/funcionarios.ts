@@ -1,7 +1,11 @@
 import { cache } from "react";
+import { getSessao } from "@/lib/auth/session";
+import { dados, FUNCAO_NAO_EXISTE } from "@/lib/data/consulta";
 import { ehUuid } from "@/lib/data/filiais";
+import { COLUNAS_ABERTAS, SEM_DADOS_PESSOAIS, type DadosPessoais } from "@/lib/rh/dados-pessoais";
 import type { StatusFuncionario } from "@/lib/rh/rotulos";
 import { createClient } from "@/lib/supabase/server";
+import { mascararCpf } from "@/lib/validacao/cpf";
 
 export const TAMANHO_PAGINA = 25;
 
@@ -141,18 +145,33 @@ export async function pontoEGerente(f: { ponto_branch_id: string | null; ponto_f
   };
 }
 
+/** Quem recebe o quê é decidido no banco (rh_dados_pessoais); o que a pessoa logada não pode ler vem nulo. */
+async function lerDadosPessoais(id: string): Promise<DadosPessoais> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("rh_dados_pessoais", { p_employee: id });
+  if (!error) return { ...SEM_DADOS_PESSOAIS, ...(data as Partial<DadosPessoais> | null) };
+  if (error.code !== FUNCAO_NAO_EXISTE) throw error;
+  // enquanto a migração 0250 não é aplicada, as colunas ainda abrem direto na tabela e o corte por papel é feito aqui
+  const [linha, { papel }] = await Promise.all([dados(supabase.from("employees").select("*").eq("id", id).maybeSingle()), getSessao()]);
+  const visiveis = papel === "admin" || papel === "rh" ? linha : { observacoes: linha?.observacoes ?? null };
+  return { ...SEM_DADOS_PESSOAIS, ...visiveis, cpf_mascarado: linha?.cpf ? mascararCpf(linha.cpf) : null };
+}
+
+/** A ficha. Os dados pessoais vêm inteiros só para administrador e RH; os outros papéis recebem `cpf_mascarado` e as observações. */
 export const obterFuncionario = cache(async (id: string) => {
   if (!ehUuid(id)) return null;
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("employees")
-    .select(
-      "*, unidade:branches!employees_branch_id_fkey(id, codigo, nome, regional, organizations(nome_fantasia)), departamento:departments(id, nome)",
-    )
-    .eq("id", id)
-    .maybeSingle();
-  if (error) throw error;
-  return data;
+  const [pessoa, pessoais] = await Promise.all([
+    dados(
+      supabase
+        .from("employees")
+        .select(`${COLUNAS_ABERTAS}, unidade:branches!employees_branch_id_fkey(id, codigo, nome, regional, organizations(nome_fantasia)), departamento:departments(id, nome)`)
+        .eq("id", id)
+        .maybeSingle(),
+    ),
+    lerDadosPessoais(id),
+  ]);
+  return pessoa && { ...pessoa, ...pessoais };
 });
 
 export type FuncionarioDetalhe = NonNullable<Awaited<ReturnType<typeof obterFuncionario>>>;
@@ -164,7 +183,8 @@ export async function listarSalarios(employeeId: string) {
     .from("employee_salaries")
     .select("id, salario, vigencia_inicio, vigencia_fim, origem, created_at")
     .eq("employee_id", employeeId)
-    .order("vigencia_inicio", { ascending: false });
+    .order("vigencia_inicio", { ascending: false })
+    .order("created_at", { ascending: false });
   if (error) throw error;
   return data;
 }

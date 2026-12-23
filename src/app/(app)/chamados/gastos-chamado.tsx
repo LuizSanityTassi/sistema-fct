@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
 import { enviarSemLimpar } from "@/components/form/enviar-sem-limpar";
+import type { AcaoDeBotao } from "@/components/form/usar-acao";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { Input } from "@/components/ui/input";
 import { DATA_MINIMA_GASTO, SECAO_GASTO_LABEL, SECOES_GASTO, type SecaoGasto } from "@/lib/chamados/gastos";
@@ -44,7 +45,7 @@ export function GastosChamado({
   cancelado: boolean;
   adicionar: Acao;
   editar: (gastoId: string, prev: EstadoChamado, fd: FormData) => Promise<EstadoChamado>;
-  remover: (fd: FormData) => Promise<void>;
+  remover: AcaoDeBotao;
   /** coordenador de vendas só lança gasto: o botão de editar fica para manutenção, admin e Equipe de manutenção */
   podeEditar: boolean;
   /** só o subcargo Equipe de manutenção vê os botões de aprovar e de excluir */

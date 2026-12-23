@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Save, Wand2 } from "lucide-react";
 import { AvisoSucesso, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EstadoMetas } from "./actions";
@@ -13,7 +14,7 @@ type Acao = (prev: EstadoMetas, fd: FormData) => Promise<EstadoMetas>;
 export function FormMetas({ action, mes, podeEditar, dica = "Campo vazio apaga a meta. Pode digitar 150.000 ou 150000,00.", children }: { action: Acao; mes: string; podeEditar: boolean; dica?: string; children: React.ReactNode }) {
   const [estado, formAction, pendente] = useActionState(action, {});
   return (
-    <form action={formAction}>
+    <Formulario estado={estado} action={formAction}>
       <input type="hidden" name="mes" value={mes} />
       <fieldset disabled={!podeEditar || pendente} className="min-w-0">
         {children}
@@ -31,7 +32,7 @@ export function FormMetas({ action, mes, podeEditar, dica = "Campo vazio apaga a
         <ErroFormulario mensagem={estado.erro} />
         <AvisoSucesso mensagem={estado.ok} />
       </div>
-    </form>
+    </Formulario>
   );
 }
 
@@ -39,7 +40,7 @@ export function FormMetas({ action, mes, podeEditar, dica = "Campo vazio apaga a
 export function FormPreencher({ action, mes, secao, filial, mesAnterior }: { action: Acao; mes: string; secao: string; filial?: string; mesAnterior: string }) {
   const [estado, formAction, pendente] = useActionState(action, {});
   return (
-    <form action={formAction} className="flex flex-wrap items-end gap-2 text-sm">
+    <Formulario estado={estado} action={formAction} className="flex flex-wrap items-end gap-2 text-sm">
       <input type="hidden" name="mes" value={mes} />
       <input type="hidden" name="secao" value={secao} />
       {filial && <input type="hidden" name="filial" value={filial} />}
@@ -54,7 +55,7 @@ export function FormPreencher({ action, mes, secao, filial, mesAnterior }: { act
         <ErroFormulario mensagem={estado.erro} />
         <AvisoSucesso mensagem={estado.ok} />
       </div>
-    </form>
+    </Formulario>
   );
 }
 
@@ -62,7 +63,7 @@ export function FormPreencher({ action, mes, secao, filial, mesAnterior }: { act
 export function FormPreencherIndicadores({ action, mes, mesAnterior }: { action: Acao; mes: string; mesAnterior: string }) {
   const [estado, formAction, pendente] = useActionState(action, {});
   return (
-    <form action={formAction} className="flex flex-wrap items-end gap-2 text-sm">
+    <Formulario estado={estado} action={formAction} className="flex flex-wrap items-end gap-2 text-sm">
       <input type="hidden" name="mes" value={mes} />
       <span className="self-center text-muted-foreground">Preencher as vazias com o realizado de {mesAnterior}</span>
       <Button type="submit" variant="outline" size="sm" disabled={pendente}>
@@ -73,6 +74,6 @@ export function FormPreencherIndicadores({ action, mes, mesAnterior }: { action:
         <ErroFormulario mensagem={estado.erro} />
         <AvisoSucesso mensagem={estado.ok} />
       </div>
-    </form>
+    </Formulario>
   );
 }

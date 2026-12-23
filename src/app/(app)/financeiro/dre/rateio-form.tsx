@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Input } from "@/components/ui/input";
 import { LINHAS_RATEIO, ROTULO_LINHA, SUGESTOES_RATEIO, type LinhaRateio } from "@/lib/financeiro/dre-contabil";
 import type { EstadoRateio } from "./actions";
@@ -13,7 +14,7 @@ export function RateioForm({ action, empresa, mes }: { action: (prev: EstadoRate
   const [estado, enviar] = useActionState(action, {});
   const [linha, setLinha] = React.useState<LinhaRateio>("despesas_financeiras");
   return (
-    <form action={enviar} className="space-y-3">
+    <Formulario estado={estado} action={enviar} className="space-y-3">
       <input type="hidden" name="empresa" value={empresa} />
       <input type="hidden" name="mes" value={mes} />
       <ErroFormulario mensagem={estado.erro} />
@@ -59,6 +60,6 @@ export function RateioForm({ action, empresa, mes }: { action: (prev: EstadoRate
         <BotaoSalvar rotuloPendente="Rateando…">Ratear</BotaoSalvar>
       </div>
       <p className="text-xs text-muted-foreground">Digite o valor sem sinal: despesa e imposto entram negativos na DRE; receita financeira e outras receitas, positivas. Mesmo item no mesmo mês troca o valor.</p>
-    </form>
+    </Formulario>
   );
 }

@@ -2,6 +2,7 @@
 import { ehUuid } from "@/lib/data/filiais";
 import { ehSecaoGasto, limitesDoMes, mesAtual, SECAO_GASTO_LABEL, situacaoGasto, type SecaoGasto, type SituacaoGasto } from "@/lib/chamados/gastos";
 import { createClient } from "@/lib/supabase/server";
+import { ehMes } from "@/lib/validacao/datas";
 
 export type FiltrosGastos = { mes: string; regional?: string; filial?: string };
 
@@ -11,7 +12,7 @@ function lerMesRegionalFilial(sp: Record<string, string | string[] | undefined>)
   return {
     s,
     base: {
-      mes: /^\d{4}-(0[1-9]|1[0-2])$/.test(mes) ? mes : mesAtual(),
+      mes: ehMes(mes) ? mes : mesAtual(),
       regional: s("regional") || undefined,
       filial: ehUuid(s("filial")) ? s("filial") : undefined,
     } satisfies FiltrosGastos,

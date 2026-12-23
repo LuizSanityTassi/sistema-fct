@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { CheckCircle2, Send } from "lucide-react";
 import { Campo, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import type { EstadoPedido } from "./actions";
 
@@ -16,7 +17,7 @@ export function PedirAcessoForm({ action, rota, tela }: { action: (prev: EstadoP
     );
   }
   return (
-    <form action={enviar} className="space-y-3 text-left">
+    <Formulario estado={estado} action={enviar} className="space-y-3 text-left">
       <input type="hidden" name="rota" value={rota} />
       <Campo id="motivo-acesso" label={`Para que você precisa de ${tela === "esta tela" ? "acesso" : tela}?`} dica="Opcional, mas ajuda o administrador a decidir mais rápido.">
         <textarea
@@ -33,6 +34,6 @@ export function PedirAcessoForm({ action, rota, tela }: { action: (prev: EstadoP
         <Send data-icon="inline-start" />
         {pendente ? "Enviando…" : "Solicitar acesso"}
       </Button>
-    </form>
+    </Formulario>
   );
 }

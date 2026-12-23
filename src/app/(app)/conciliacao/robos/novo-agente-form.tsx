@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { Copy, KeyRound } from "lucide-react";
 import { Campo, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EstadoAgente } from "./actions";
@@ -26,7 +27,7 @@ export function NovoAgenteForm({ action }: Props) {
   };
   return (
     <div className="space-y-3">
-      <form action={formAction} className="flex flex-wrap items-end gap-3">
+      <Formulario estado={estado} action={formAction} className="flex flex-wrap items-end gap-3">
         <Campo id="nome" label="Nome do agente" obrigatorio dica="ex.: PC do Luiz – Itaú Mailbox">
           <Input id="nome" name="nome" required minLength={2} maxLength={60} className="w-72" />
         </Campo>
@@ -34,7 +35,7 @@ export function NovoAgenteForm({ action }: Props) {
           <KeyRound data-icon="inline-start" />
           {pendente ? "Gerando…" : "Gerar chave do agente"}
         </Button>
-      </form>
+      </Formulario>
       <ErroFormulario mensagem={estado.erro} />
       {estado.token && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">

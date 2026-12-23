@@ -6,12 +6,14 @@ export type Agora = "trabalhando" | "intervalo" | "saiu" | "ausente" | "nao_marc
 /** Situação do funcionário AGORA, a partir da apuração de hoje. */
 export function situacaoAgora(dia: ApuracaoDia, agora = new Date()): { codigo: Agora; texto: string; tom: Tom } {
   const p = dia.previsto;
-  const ms = dia.marcacoes;
+  // depois da meia-noite, quem entrou ontem e não saiu continua no trabalho, mesmo com folga ou ausência marcada para hoje
+  const noite = dia.turnoDeOntem ?? [];
+  const ms = noite.length ? noite : dia.marcacoes;
   const h = (iso: string) => {
     const l = local(iso);
-    return `${String(Math.floor(l.min / 60)).padStart(2, "0")}:${String(l.min % 60).padStart(2, "0")}`;
+    return `${String(Math.floor(l.min / 60)).padStart(2, "0")}:${String(l.min % 60).padStart(2, "0")}${l.data < dia.data ? " de ontem" : ""}`;
   };
-  if (p.origem === "ausencia" && p.ausencia) return { codigo: "ausente", texto: AUSENCIA_LABEL[p.ausencia.tipo], tom: "destaque" };
+  if (!noite.length && p.origem === "ausencia" && p.ausencia) return { codigo: "ausente", texto: AUSENCIA_LABEL[p.ausencia.tipo], tom: "destaque" };
   if (ms.length) {
     const ultima = ms[ms.length - 1];
     if (ultima.tipo === "intervalo_inicio") return { codigo: "intervalo", texto: `Em intervalo desde ${h(ultima.momento)}`, tom: "info" };

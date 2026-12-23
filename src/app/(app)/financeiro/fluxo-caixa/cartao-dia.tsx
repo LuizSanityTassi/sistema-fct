@@ -78,7 +78,7 @@ export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa, 
           <table>
             <tbody>
               <tr>
-                <CelulaEditavel action={salvarPrevisaoCelula} campos={{ ...prev, campo: "receber" }} valorAtual={fluxo.receber} exibicao={formatarMoeda(receber)} classe="whitespace-nowrap text-sm font-bold text-emerald-700 xl:text-base" podeEditar={podeEditar} />
+                <CelulaEditavel rotulo={`Previsão a receber do dia, ${empresa}`} action={salvarPrevisaoCelula} campos={{ ...prev, campo: "receber" }} valorAtual={fluxo.receber} exibicao={formatarMoeda(receber)} classe="whitespace-nowrap text-sm font-bold text-emerald-700 xl:text-base" podeEditar={podeEditar} />
               </tr>
             </tbody>
           </table>
@@ -96,7 +96,7 @@ export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa, 
         {RECEBIDO.map(([c, r]) => (
           <tr key={c} className="border-b">
             <td className="px-3 py-1">{r}</td>
-            <CelulaEditavel action={salvarFluxoDiario} campos={{ ...cx, campo: c }} valorAtual={g(c)} exibicao={moedaCel(g(c))} podeEditar={podeCaixa} />
+            <CelulaEditavel rotulo={`${r}, ${empresa}`} action={salvarFluxoDiario} campos={{ ...cx, campo: c }} valorAtual={g(c)} exibicao={moedaCel(g(c))} podeEditar={podeCaixa} />
           </tr>
         ))}
         <tr className={`font-semibold ${f.total}`}>
@@ -110,7 +110,7 @@ export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa, 
         {contas.map(([c, r]) => (
           <tr key={c} className="border-b">
             <td className="px-3 py-1">{r}</td>
-            <CelulaEditavel action={salvarFluxoDiario} campos={{ ...cx, campo: c }} valorAtual={g(c)} exibicao={moedaCel(g(c))} classe={(g(c) ?? 0) < 0 ? "text-red-700" : ""} podeEditar={podeCaixa} />
+            <CelulaEditavel rotulo={`${r}, ${empresa}`} action={salvarFluxoDiario} campos={{ ...cx, campo: c }} valorAtual={g(c)} exibicao={moedaCel(g(c))} classe={(g(c) ?? 0) < 0 ? "text-red-700" : ""} podeEditar={podeCaixa} />
           </tr>
         ))}
         <tr className={`font-semibold ${f.total}`}>
@@ -127,7 +127,7 @@ export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa, 
       <Bloco titulo="Agenda financeira — cartões" faixa="bg-amber-500">
         <tr>
           <td className="px-3 py-1.5">Previsão de cartão (dia)</td>
-          <CelulaEditavel action={salvarPrevisaoCelula} campos={{ ...prev, campo: "cartao" }} valorAtual={fluxo.cartao} exibicao={moedaCel(fluxo.cartao)} classe="font-semibold text-amber-700" podeEditar={podeEditar} />
+          <CelulaEditavel rotulo={`Previsão de cartão do dia, ${empresa}`} action={salvarPrevisaoCelula} campos={{ ...prev, campo: "cartao" }} valorAtual={fluxo.cartao} exibicao={moedaCel(fluxo.cartao)} classe="font-semibold text-amber-700" podeEditar={podeEditar} />
         </tr>
       </Bloco>
 

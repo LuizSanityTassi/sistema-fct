@@ -3,7 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Coins, FileText, Laptop, Pencil, ReceiptText, Stethoscope, UserRound } from "lucide-react";
 import { AvisoSucesso } from "@/components/form/campo";
+import { AvisoFalhas } from "@/components/layout/aviso";
 import { BadgeStatusFuncionario } from "@/components/layout/badge-status";
+import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
+import { Indisponivel } from "@/components/layout/indisponivel";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -11,18 +14,21 @@ import { exigirAcesso } from "@/lib/auth/session";
 import { COR_SITUACAO, ROTULO_CURTO, situacaoDoCaixa, textoDiferenca } from "@/lib/caixa/rotulos";
 import { ACOES_AUDITADAS, ENTIDADES_AUDITADAS } from "@/lib/data/auditoria";
 import { carregarFicha360, ITENS_DESLIGAMENTO } from "@/lib/data/ficha-funcionario";
+import { dados } from "@/lib/data/consulta";
 import { listarFolhaDoFuncionario } from "@/lib/data/folha";
 import { listarSalarios, obterFuncionario, pontoEGerente } from "@/lib/data/funcionarios";
 import { podeAcessar } from "@/lib/nav";
+import { SITUACAO_ASO } from "@/lib/rh/aso";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { ASO_TIPO_LABEL, CONTRATO_LABEL, FOLHA_STATUS_LABEL } from "@/lib/rh/rotulos";
 import { PAPEL_LABEL, ehPapel } from "@/lib/roles";
 import { STATUS_ATIVO_LABEL, TIPO_ATIVO_LABEL } from "@/lib/ti/rotulos";
 import { anosDesde, descreverPeriodo, formatarData, formatarDataHora, formatarMoeda } from "@/lib/formatos";
-import { mascararCpf } from "@/lib/validacao/cpf";
+import { TEXTO } from "@/lib/tons";
 import { diasEntre, hojeLocal, somarDias } from "@/lib/ponto/calculo";
 import { createClient } from "@/lib/supabase/server";
 import { cancelarExtra, liberarExtraDias } from "@/app/(app)/ponto/equipe/actions";
+import { mesBrasil } from "@/lib/validacao/datas";
 import { alterarStatusFuncionario, cancelarFeriasAgendadas, marcarItemDesligamento } from "../actions";
 import { AlterarStatusFuncionario } from "../alterar-status";
 import { ChecklistDesligamento, type ItemAutomatico, type ItemManual } from "./checklist-desligamento";
@@ -58,8 +64,7 @@ const ABAS = [
 type Aba = (typeof ABAS)[number]["chave"];
 
 const fmtValor = (v: number, unidade: string) => (unidade === "horas" ? `${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} h` : formatarMoeda(v));
-// mês atual no horário de Brasília (UTC−3), em aaaa-mm
-const mesNoBrasil = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 7);
+const NAO_DEU = "Não deu para verificar agora; atualize a página";
 
 export default async function FuncionarioPage({ params, searchParams }: PageProps<"/rh/funcionarios/[id]">) {
   const [sessao, { id }, sp] = await Promise.all([exigirAcesso("/rh/funcionarios"), params, searchParams]);
@@ -76,65 +81,70 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
   const vigente = salarios.find((s) => !s.vigencia_fim) ?? salarios[0];
   // férias em andamento e agendadas (ficam nas ausências do ponto; a situação muda sozinha nas datas)
   const hoje = hojeLocal();
-  const { data: ferias } = await (await createClient()).from("ponto_ausencias").select("id, inicio, fim").eq("employee_id", id).eq("tipo", "ferias").gte("fim", hoje).order("inicio");
-  const feriasAtual = (ferias ?? []).find((x) => x.inicio <= hoje) ?? null;
-  const liberacoesExtra = aba === "extra" ? ((await (await createClient()).rpc("ponto_extras_da_pessoa", { p_employee: id })).data ?? []) : [];
+  const supabase = await createClient();
+  const [ferias, liberacoesExtra] = await Promise.all([
+    dados(supabase.from("ponto_ausencias").select("id, inicio, fim").eq("employee_id", id).eq("tipo", "ferias").gte("fim", hoje).order("inicio")),
+    aba === "extra" ? dados(supabase.rpc("ponto_extras_da_pessoa", { p_employee: id })) : [],
+  ]);
+  const feriasAtual = ferias.find((x) => x.inicio <= hoje) ?? null;
 
   const unidade = f.unidade;
   const grupo = unidade?.organizations?.nome_fantasia ?? "";
   const idade = anosDesde(f.data_nascimento);
   const tempoCasa = f.status === "desligado" ? null : descreverPeriodo(f.data_admissao);
   const linkAba = (a: Aba, ancora = "") => `/rh/funcionarios/${f.id}?aba=${a}${ancora}`;
-  const compAtual = mesNoBrasil();
-  const mesAtual = ficha.folhaPorMes.find((m) => m.competencia.slice(0, 7) === compAtual);
-  const quebrasNoMes = ficha.quebras.filter((q) => q.competencia.slice(0, 7) === compAtual && q.andamento !== "abonada").reduce((s, q) => s + Number(q.valor_quebra), 0);
+  const compAtual = mesBrasil();
+  const { quebras, quebrasAbertas, ativos, aso } = ficha;
+  const usuario = ficha.usuario?.perfil ?? null;
+  const mesAtual = ficha.folhaPorMes?.find((m) => m.competencia.slice(0, 7) === compAtual);
+  const quebrasNoMes = (quebras ?? []).filter((q) => q.competencia.slice(0, 7) === compAtual && q.andamento !== "abonada").reduce((s, q) => s + Number(q.valor_quebra), 0);
 
-  const asoTexto =
-    ficha.situacaoAso === "sem"
-      ? "Sem ASO"
-      : ficha.situacaoAso === "vencido"
-        ? `Vencido em ${formatarData(ficha.asoAtual?.data_validade)}`
-        : ficha.situacaoAso === "vencendo"
-          ? `Vence em ${formatarData(ficha.asoAtual?.data_validade)}`
-          : `Válido até ${formatarData(ficha.asoAtual?.data_validade)}`;
+  const asoTexto = !aso
+    ? "—"
+    : aso.codigo === "sem_aso" || aso.codigo === "sem_validade"
+      ? SITUACAO_ASO[aso.codigo].rotulo
+      : `${{ vencido: "Vencido em", vencendo: "Vence em", valido: "Válido até" }[aso.codigo]} ${formatarData(aso.exame?.data_validade)}`;
+  // o que não deu para consultar aparece como "—" (o aviso no topo diz o que foi), nunca como "nenhum"
   const resumo: { rotulo: string; valor: string; nota?: string; href: string; icone: typeof Coins; tom: string }[] = [
-    { rotulo: "ASO", valor: asoTexto, href: linkAba("documentos", "#aso"), icone: Stethoscope, tom: ficha.situacaoAso === "vencido" ? "text-red-700" : ficha.situacaoAso === "vencendo" ? "text-amber-700" : ficha.situacaoAso === "sem" ? "text-muted-foreground" : "text-emerald-700" },
-    { rotulo: "Documentos", valor: ficha.documentos.length ? `${ficha.documentos.length} arquivo(s)` : "Nenhum", href: linkAba("documentos", "#documentos"), icone: FileText, tom: ficha.documentos.length ? "" : "text-muted-foreground" },
+    { rotulo: "ASO", valor: asoTexto, href: linkAba("documentos", "#aso"), icone: Stethoscope, tom: aso ? TEXTO[SITUACAO_ASO[aso.codigo].tom] : "text-muted-foreground" },
+    { rotulo: "Documentos", valor: !ficha.documentos ? "—" : ficha.documentos.length ? `${ficha.documentos.length} arquivo(s)` : "Nenhum", href: linkAba("documentos", "#documentos"), icone: FileText, tom: ficha.documentos?.length ? "" : "text-muted-foreground" },
     {
       rotulo: "Quebras de caixa",
-      valor: ficha.quebrasAbertas ? `${ficha.quebrasAbertas} em aberto` : ficha.quebras.length ? "Nenhuma em aberto" : "Nenhuma",
+      valor: !quebras ? "—" : quebrasAbertas ? `${quebrasAbertas} em aberto` : quebras.length ? "Nenhuma em aberto" : "Nenhuma",
       nota: quebrasNoMes ? `${formatarMoeda(quebrasNoMes)} neste mês` : undefined,
       href: linkAba("caixa"),
       icone: Coins,
-      tom: ficha.quebrasAbertas ? "text-orange-700" : "text-muted-foreground",
+      tom: quebrasAbertas ? "text-orange-700" : "text-muted-foreground",
     },
     ...(podeEditar
-      ? [{ rotulo: "Folha do mês", valor: mesAtual?.eventos.length ? `${mesAtual.eventos.length} lançamento(s)` : "Sem lançamento", nota: mesAtual?.observacao?.pendente ? "observação pendente" : undefined, href: linkAba("folha"), icone: ReceiptText, tom: mesAtual?.observacao?.pendente ? "text-amber-700" : "" }]
+      ? [{ rotulo: "Folha do mês", valor: !ficha.folhaPorMes ? "—" : mesAtual?.eventos.length ? `${mesAtual.eventos.length} lançamento(s)` : "Sem lançamento", nota: mesAtual?.observacao?.pendente ? "observação pendente" : undefined, href: linkAba("folha"), icone: ReceiptText, tom: mesAtual?.observacao?.pendente ? "text-amber-700" : "" }]
       : []),
-    { rotulo: "Equipamentos", valor: ficha.ativos.length ? `${ficha.ativos.length} no nome dele(a)` : "Nenhum", href: linkAba("ti"), icone: Laptop, tom: ficha.ativos.length ? "" : "text-muted-foreground" },
+    { rotulo: "Equipamentos", valor: !ativos ? "—" : ativos.length ? `${ativos.length} no nome dele(a)` : "Nenhum", href: linkAba("ti"), icone: Laptop, tom: ativos?.length ? "" : "text-muted-foreground" },
     {
       rotulo: "Usuário do sistema",
-      valor: ficha.usuario ? (ficha.usuario.ativo ? "Tem login" : "Login desativado") : "Sem login",
-      nota: ficha.usuario && ehPapel(ficha.usuario.papel) ? PAPEL_LABEL[ficha.usuario.papel] : undefined,
+      valor: !ficha.usuario ? "—" : usuario ? (usuario.ativo ? "Tem login" : "Login desativado") : "Sem login",
+      nota: usuario && ehPapel(usuario.papel) ? PAPEL_LABEL[usuario.papel] : undefined,
       href: linkAba("ti"),
       icone: UserRound,
-      tom: ficha.usuario?.ativo ? "" : "text-muted-foreground",
+      tom: usuario?.ativo ? "" : "text-muted-foreground",
     },
   ];
 
   // checklist do desligamento: o que o sistema confere sozinho + o que o RH marca
   const automaticos: ItemAutomatico[] = [
     { id: "registro", rotulo: "Registrar o desligamento", feito: !!f.data_desligamento, detalhe: f.data_desligamento ? `Desligado em ${formatarData(f.data_desligamento)}` : "Falta a data do desligamento" },
-    ficha.usuario?.ativo
-      ? { id: "usuario", rotulo: "Bloquear o usuário do sistema", feito: false, detalhe: `Login de ${ficha.usuario.email ?? ficha.usuario.nome} ainda ativo`, href: sessao.papel === "admin" ? `/configuracoes/usuarios/${ficha.usuario.id}/editar` : undefined, acao: "Desativar usuário" }
-      : { id: "usuario", rotulo: "Bloquear o usuário do sistema", feito: true, detalhe: ficha.usuario ? "Login desativado" : "Não tem usuário no sistema" },
-    { id: "quebras", rotulo: "Resolver as quebras de caixa em aberto", feito: ficha.quebrasAbertas === 0, detalhe: ficha.quebrasAbertas ? `${ficha.quebrasAbertas} em aberto` : "Nenhuma em aberto", href: linkAba("caixa"), acao: "Ver quebras" },
+    !ficha.usuario
+      ? { id: "usuario", rotulo: "Bloquear o usuário do sistema", feito: false, detalhe: NAO_DEU }
+      : usuario?.ativo
+        ? { id: "usuario", rotulo: "Bloquear o usuário do sistema", feito: false, detalhe: `Login de ${usuario.email ?? usuario.nome} ainda ativo`, href: sessao.papel === "admin" ? `/configuracoes/usuarios/${usuario.id}/editar` : undefined, acao: "Desativar usuário" }
+        : { id: "usuario", rotulo: "Bloquear o usuário do sistema", feito: true, detalhe: usuario ? "Login desativado" : "Não tem usuário no sistema" },
+    { id: "quebras", rotulo: "Resolver as quebras de caixa em aberto", feito: quebrasAbertas === 0, detalhe: quebrasAbertas === null ? NAO_DEU : quebrasAbertas ? `${quebrasAbertas} em aberto` : "Nenhuma em aberto", href: linkAba("caixa"), acao: "Ver quebras" },
   ];
   const compSaida = (f.data_desligamento ?? "").slice(0, 7) || compAtual;
   const manuais: ItemManual[] = ITENS_DESLIGAMENTO.map(({ item, rotulo }) => {
-    const c = ficha.checklist.get(item);
-    const base = { item, rotulo, feito: !!c, quem: c?.feito_por_nome ?? null, quando: c ? formatarDataHora(c.feito_em) : null };
-    if (item === "equipamentos") return { ...base, detalhe: ficha.ativos.length ? `${ficha.ativos.length} equipamento(s) no nome dele(a) no inventário` : "Nenhum equipamento no inventário (confira mesmo assim)", href: linkAba("ti"), acao: "Ver equipamentos" };
+    const c = ficha.checklist?.get(item);
+    const base = { item, rotulo, feito: !!c, quem: c?.feito_por_nome ?? null, quando: c ? formatarDataHora(c.feito_em) : null, ...(ficha.checklist ? {} : { detalhe: NAO_DEU }) };
+    if (item === "equipamentos") return { ...base, detalhe: !ativos ? NAO_DEU : ativos.length ? `${ativos.length} equipamento(s) no nome dele(a) no inventário` : "Nenhum equipamento no inventário (confira mesmo assim)", href: linkAba("ti"), acao: "Ver equipamentos" };
     if (item === "acessos") return { ...base, href: `/chamados/novo?${new URLSearchParams({ categoria: "ti", titulo: `Revogar acessos de ${f.nome}`.slice(0, 120), ...(unidade ? { filial: unidade.id } : {}) })}`, acao: "Abrir chamado na TI" };
     if (item === "folha") return { ...base, href: `/rh/lancamentos?competencia=${compSaida}`, acao: "Abrir lançamentos" };
     return base;
@@ -144,10 +154,10 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
     ...(f.data_admissao ? [{ quando: f.data_admissao, titulo: "Admissão", detalhe: f.cargo ?? "" }] : []),
     ...(f.data_desligamento ? [{ quando: f.data_desligamento, titulo: "Desligamento", detalhe: "" }] : []),
     ...salarios.map((s) => ({ quando: s.vigencia_inicio, titulo: `Salário ${formatarMoeda(s.salario)}`, detalhe: s.origem ?? "" })),
-    ...ficha.asos.map((a) => ({ quando: a.data_realizacao ?? a.created_at.slice(0, 10), titulo: `ASO ${ASO_TIPO_LABEL[a.tipo] ?? a.tipo}`, detalhe: a.data_validade ? `válido até ${formatarData(a.data_validade)}` : "" })),
-    ...ficha.documentos.map((d) => ({ quando: d.created_at, titulo: `Documento: ${d.nome}`, detalhe: "" })),
-    ...ficha.quebras.map((q) => ({ quando: q.dia, titulo: `Quebra de caixa: ${textoDiferenca(Number(q.diferenca)).toLowerCase()}`, detalhe: `${q.filial?.codigo ?? ""} · ${ROTULO_CURTO[situacaoDoCaixa("quebra", q.andamento)]}` })),
-    ...ficha.historico.map((h) => ({
+    ...(ficha.asos ?? []).map((a) => ({ quando: a.data_realizacao ?? a.created_at.slice(0, 10), titulo: `ASO ${ASO_TIPO_LABEL[a.tipo] ?? a.tipo}`, detalhe: a.data_validade ? `válido até ${formatarData(a.data_validade)}` : "" })),
+    ...(ficha.documentos ?? []).map((d) => ({ quando: d.created_at, titulo: `Documento: ${d.nome}`, detalhe: "" })),
+    ...(quebras ?? []).map((q) => ({ quando: q.dia, titulo: `Quebra de caixa: ${textoDiferenca(Number(q.diferenca)).toLowerCase()}`, detalhe: `${q.filial?.codigo ?? ""} · ${ROTULO_CURTO[situacaoDoCaixa("quebra", q.andamento)]}` })),
+    ...(ficha.historico ?? []).map((h) => ({
       quando: h.criado_em,
       titulo: `${ACOES_AUDITADAS[h.acao] ?? h.acao} ${(ENTIDADES_AUDITADAS[h.entidade] ?? h.entidade).toLowerCase()}`,
       detalhe: `por ${h.autor}${h.valor_novo && typeof h.valor_novo === "object" && !Array.isArray(h.valor_novo) ? ` · ${Object.keys(h.valor_novo).slice(0, 6).join(", ")}` : ""}`,
@@ -189,9 +199,9 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
         </div>
       )}
 
-      {(ferias ?? []).length > 0 && (
+      {ferias.length > 0 && (
         <ul className="mb-4 space-y-2" aria-label="Férias">
-          {(ferias ?? []).map((x) => {
+          {ferias.map((x) => {
             const retorno = somarDias(x.fim, 1);
             const emAndamento = x.inicio <= hoje;
             return (
@@ -208,19 +218,25 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
                   )}
                 </span>
                 {!emAndamento && podeEditar && (
-                  <form action={cancelarFeriasAgendadas} className="ml-auto">
-                    <input type="hidden" name="ausencia_id" value={x.id} />
-                    <input type="hidden" name="employee_id" value={f.id} />
-                    <Button type="submit" size="sm" variant="ghost">
-                      Cancelar
-                    </Button>
-                  </form>
+                  <span className="ml-auto">
+                    <ConfirmarAcao
+                      titulo="Cancelar as férias agendadas?"
+                      descricao={`De ${formatarData(x.inicio)} a ${formatarData(x.fim)}. O período também sai das ausências do ponto.`}
+                      rotuloBotao="Cancelar férias"
+                      variant="ghost"
+                      tamanho="sm"
+                      action={cancelarFeriasAgendadas}
+                      campos={{ ausencia_id: x.id, employee_id: f.id }}
+                    />
+                  </span>
                 )}
               </li>
             );
           })}
         </ul>
       )}
+
+      <AvisoFalhas falhas={ficha.falhas} className="mb-4" />
 
       <nav aria-label="Seções da ficha" className="mb-4 flex gap-1 overflow-x-auto border-b">
         {abas.map((a) => (
@@ -231,7 +247,7 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
             className={`-mb-px border-b-2 px-3 py-2 text-sm whitespace-nowrap ${aba === a.chave ? "border-primary font-semibold text-fct-tinta" : "border-transparent text-muted-foreground hover:text-foreground"}`}
           >
             {a.rotulo}
-            {a.chave === "caixa" && ficha.quebrasAbertas > 0 && <span className="ml-1.5 rounded-full bg-orange-100 px-1.5 text-[11px] font-semibold text-orange-800">{ficha.quebrasAbertas}</span>}
+            {a.chave === "caixa" && !!quebrasAbertas && <span className="ml-1.5 rounded-full bg-orange-100 px-1.5 text-[11px] font-semibold text-orange-800">{quebrasAbertas}</span>}
           </Link>
         ))}
       </nav>
@@ -296,7 +312,7 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
             <section className="rounded-xl border bg-card p-5">
               <h2 className="mb-4 text-sm font-semibold">Dados pessoais</h2>
               <dl className="grid gap-4">
-                <Dado rotulo="CPF" valor={podeEditar ? (f.cpf ?? null) : mascararCpf(f.cpf)} mono />
+                <Dado rotulo="CPF" valor={podeEditar ? f.cpf : f.cpf_mascarado} mono />
                 <Dado rotulo="Nascimento" valor={f.data_nascimento ? `${formatarData(f.data_nascimento)}${idade !== null ? ` · ${idade} anos` : ""}` : null} />
                 <Dado rotulo="E-mail" valor={f.email} />
                 <Dado rotulo="Telefone" valor={f.telefone} />
@@ -379,7 +395,9 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
           <section className="rounded-xl border bg-card p-5 lg:col-span-2">
             <h2 className="mb-1 text-sm font-semibold">Lançamentos da folha (para a contabilidade)</h2>
             <p className="mb-3 text-xs text-muted-foreground">Horas extras, adicional noturno, quebra de caixa e os demais eventos de cada mês.</p>
-            {ficha.folhaPorMes.length === 0 ? (
+            {!ficha.folhaPorMes ? (
+              <Indisponivel oque="os lançamentos da folha" />
+            ) : ficha.folhaPorMes.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nenhum lançamento ainda.</p>
             ) : (
               <ul className="divide-y">
@@ -412,7 +430,9 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
 
       {aba === "caixa" && (
         <section className="rounded-xl border bg-card">
-          {ficha.quebras.length === 0 ? (
+          {!quebras ? (
+            <Indisponivel oque="as quebras de caixa" className="border-t-0" />
+          ) : quebras.length === 0 ? (
             <p className="vazio">Nenhuma quebra de caixa ligada a este funcionário.</p>
           ) : (
             <Table>
@@ -427,7 +447,7 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {ficha.quebras.map((q) => {
+                {quebras.map((q) => {
                   const st = situacaoDoCaixa("quebra", q.andamento);
                   const dif = Number(q.diferenca);
                   const rotuloCaixa = q.origem === "manual" ? "manual" : q.numero_caixa;
@@ -462,7 +482,9 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
         <div className="grid gap-4 lg:grid-cols-3">
           <section className="rounded-xl border bg-card lg:col-span-2">
             <h2 className="px-5 pt-4 text-sm font-semibold">Equipamentos no nome dele(a)</h2>
-            {ficha.ativos.length === 0 ? (
+            {!ativos ? (
+              <Indisponivel oque="os equipamentos" />
+            ) : ativos.length === 0 ? (
               <p className="px-5 py-8 text-sm text-muted-foreground">Nenhum equipamento no inventário de TI com este funcionário como responsável.</p>
             ) : (
               <Table>
@@ -475,7 +497,7 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {ficha.ativos.map((a) => (
+                  {ativos.map((a) => (
                     <TableRow key={a.id}>
                       <TableCell>
                         {podeAcessar(sessao.papel, "/ti/ativos", sessao.telasExtras, sessao.bloqueios) ? (
@@ -498,18 +520,20 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
           </section>
           <section className="rounded-xl border bg-card p-5">
             <h2 className="mb-3 text-sm font-semibold">Usuário do sistema</h2>
-            {ficha.usuario ? (
+            {!ficha.usuario ? (
+              <p className="text-sm text-amber-800">Não deu para consultar o login agora.</p>
+            ) : usuario ? (
               <dl className="grid gap-3">
-                <Dado rotulo="Login" valor={ficha.usuario.email} />
-                <Dado rotulo="Papel" valor={ehPapel(ficha.usuario.papel) ? PAPEL_LABEL[ficha.usuario.papel] : ficha.usuario.papel} />
-                <Dado rotulo="Situação" valor={ficha.usuario.ativo ? "Ativo" : "Desativado"} />
-                <Dado rotulo="Último acesso" valor={ficha.usuario.ultimo_acesso ? formatarDataHora(ficha.usuario.ultimo_acesso) : "nunca"} />
+                <Dado rotulo="Login" valor={usuario.email} />
+                <Dado rotulo="Papel" valor={ehPapel(usuario.papel) ? PAPEL_LABEL[usuario.papel] : usuario.papel} />
+                <Dado rotulo="Situação" valor={usuario.ativo ? "Ativo" : "Desativado"} />
+                <Dado rotulo="Último acesso" valor={usuario.ultimo_acesso ? formatarDataHora(usuario.ultimo_acesso) : "nunca"} />
               </dl>
             ) : (
               <p className="text-sm text-muted-foreground">Sem usuário ligado a este cadastro. Para ligar: Administração → Usuários → editar → “Cadastro de funcionário”.</p>
             )}
-            {ficha.usuario && sessao.papel === "admin" && (
-              <Link href={`/configuracoes/usuarios/${ficha.usuario.id}/editar`} className="mt-3 inline-block text-sm text-fct-tinta underline">
+            {usuario && sessao.papel === "admin" && (
+              <Link href={`/configuracoes/usuarios/${usuario.id}/editar`} className="mt-3 inline-block text-sm text-fct-tinta underline">
                 Editar usuário
               </Link>
             )}

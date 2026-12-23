@@ -56,18 +56,3 @@ export const FOLHA_STATUS_LABEL: Record<StatusFolha, string> = {
   fechada: "Fechada",
   paga: "Paga",
 };
-
-export type SituacaoAso = "valido" | "vencendo" | "vencido" | "sem_validade";
-
-/** Situação de um ASO pela data de validade (aviso a partir de 30 dias antes). */
-export function situacaoAso(validade: string | null | undefined, hoje = new Date()) {
-  if (!validade) return { codigo: "sem_validade" as SituacaoAso, rotulo: "Sem validade", dias: null };
-  const alvo = Date.parse(`${validade.slice(0, 10)}T00:00:00Z`);
-  const base = Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth(), hoje.getUTCDate());
-  const dias = Math.round((alvo - base) / 86_400_000);
-  const d = (n: number) => `${n} ${n === 1 ? "dia" : "dias"}`;
-  if (dias < 0) return { codigo: "vencido" as SituacaoAso, rotulo: `Vencido há ${d(-dias)}`, dias };
-  if (dias === 0) return { codigo: "vencendo" as SituacaoAso, rotulo: "Vence hoje", dias };
-  if (dias <= 30) return { codigo: "vencendo" as SituacaoAso, rotulo: `Vence em ${d(dias)}`, dias };
-  return { codigo: "valido" as SituacaoAso, rotulo: "Válido", dias };
-}

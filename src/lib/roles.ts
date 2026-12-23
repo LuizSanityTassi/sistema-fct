@@ -55,6 +55,11 @@ export function papelDoPerfil(perfil: { papel: AppRole; admin_sistema: boolean }
   return perfil.admin_sistema ? "admin" : papelEfetivo(perfil.papel);
 }
 
+/** Pode tudo no portal: cargo Administrador, um dos cargos de CARGOS_ADMIN ou a marcação "Administrador do sistema". */
+export function temPoderesDeAdmin(papel: AppRole, adminSistema: boolean) {
+  return papelDoPerfil({ papel, admin_sistema: adminSistema }) === "admin";
+}
+
 /** Gerente ou líder de loja (quem cuida da loja no dia a dia). */
 export function cuidaDaLoja(papel: string | null | undefined) {
   return papel === "gerente" || papel === "lider_loja";

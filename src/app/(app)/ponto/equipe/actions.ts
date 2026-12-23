@@ -6,8 +6,7 @@ import { gerePonto, lerUuid, listarFechamentos } from "@/lib/data/ponto";
 import { somarDias } from "@/lib/ponto/calculo";
 import { mensagemBanco, texto, type EstadoPonto } from "@/lib/ponto/form";
 import { createClient } from "@/lib/supabase/server";
-
-const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
+import { ehData } from "@/lib/validacao/datas";
 
 /**
  * Troca a jornada de um ou mais funcionários a partir de uma data: o vínculo vigente termina na véspera (nada é
@@ -21,7 +20,7 @@ export async function aplicarJornada(_prev: EstadoPonto, fd: FormData): Promise<
   const inicio = texto(fd, "inicio");
   if (!ids.length) return { erro: "Marque pelo menos um funcionário na lista." };
   if (!jornada) return { erro: "Escolha a jornada." };
-  if (!inicio || !DATA_RE.test(inicio)) return { erro: "Informe a partir de quando vale." };
+  if (!inicio || !ehData(inicio)) return { erro: "Informe a partir de quando vale." };
 
   const supabase = await createClient();
   // fechamento é da filial do PONTO (pode ser diferente da filial da folha)
@@ -52,7 +51,7 @@ export async function aplicarJornada(_prev: EstadoPonto, fd: FormData): Promise<
 export async function liberarExtra(employeeId: string, _prev: EstadoPonto, fd: FormData): Promise<EstadoPonto> {
   const dia = texto(fd, "dia") ?? "";
   const chamado = lerUuid(texto(fd, "chamado"));
-  if (!DATA_RE.test(dia)) return { erro: "Escolha o dia." };
+  if (!ehData(dia)) return { erro: "Escolha o dia." };
   if (!chamado) return { erro: "Escolha o chamado." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("ponto_extra_liberar", { p_employee: employeeId, p_dia: dia, p_ticket: chamado });
@@ -70,8 +69,8 @@ export async function liberarExtra(employeeId: string, _prev: EstadoPonto, fd: F
 export async function liberarExtraDias(employeeId: string, _prev: EstadoPonto, fd: FormData): Promise<EstadoPonto> {
   const de = texto(fd, "de") ?? "";
   const ate = texto(fd, "ate") ?? "";
-  if (!DATA_RE.test(de)) return { erros: { de: "Escolha o dia." } };
-  if (ate && !DATA_RE.test(ate)) return { erros: { ate: "Data inválida." } };
+  if (!ehData(de)) return { erros: { de: "Escolha o dia." } };
+  if (ate && !ehData(ate)) return { erros: { ate: "Data inválida." } };
   if (ate && ate < de) return { erros: { ate: "O fim não pode ser antes do início." } };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("ponto_extra_liberar_dias", { p_employee: employeeId, p_de: de, p_ate: ate || null, p_observacao: texto(fd, "observacao") ?? null });

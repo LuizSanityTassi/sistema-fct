@@ -1,5 +1,6 @@
 // Auditoria de lojas: perguntas do "CHECKLIST — Verificação do cumprimento das normas das farmácias" (o papel do
 // auditor) e utilidades puras (sem acesso ao banco: pode ser usado em componente client).
+import { diasAtras } from "@/lib/validacao/datas";
 
 export const RESPOSTAS = ["sim", "nao", "regular", "nao_utilizar"] as const;
 export type Resposta = (typeof RESPOSTAS)[number];
@@ -105,6 +106,5 @@ export const formatarTaxa = (t: number | null) => (t === null ? "—" : `${t.toL
 
 /** "AAAA-MM-DD" de hoje (Brasília) e de N dias atrás. */
 export function diaBrasil(deslocamentoDias = 0) {
-  const d = new Date(Date.now() + deslocamentoDias * 86_400_000);
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
+  return diasAtras(-deslocamentoDias);
 }

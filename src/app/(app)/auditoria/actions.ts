@@ -7,8 +7,8 @@ import { campoComentario, campoItem, ehResposta, PERGUNTAS_CHECKLIST, type Respo
 import { lerPlanilhaPrecos } from "@/lib/auditoria/precos-planilha";
 import { getSessao } from "@/lib/auth/session";
 import { buscarProdutoTrier } from "@/lib/conciliacao/trier-robo";
-import { lerDecimal } from "@/lib/formatos";
-import { credenciaisTrierServico } from "@/lib/integracoes/segredos";
+import { lerNumero } from "@/lib/validacao/numeros";
+import { credenciaisTrierServico, motivoSemTrier } from "@/lib/integracoes/segredos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
@@ -128,7 +128,7 @@ export async function buscarPreco(codigo: string): Promise<ResultadoPreco> {
         dados: r.diag as unknown as Json,
       });
       if (r.produto) return { produto: { codigo: c, descricao: r.produto.descricao, preco: r.produto.preco, precoLiquido: r.produto.precoLiquido, origem: "trier" } };
-    } else motivoTrier = "login do Trier não configurado em Integrações";
+    } else motivoTrier = motivoSemTrier(cred);
   }
   const supabase = await createClient();
   const { data } = await supabase.from("aud_precos").select("codigo, descricao, preco").eq("codigo", c).maybeSingle();
@@ -148,8 +148,8 @@ export async function adicionarItemPrecificacao(id: string, _prev: EstadoAud, fd
   const erros: Record<string, string> = {};
   const codigo = normalizarCodigo(texto(fd, "codigo"));
   const produto = texto(fd, "produto").replace(/\s+/g, " ").slice(0, 200);
-  const sistema = lerDecimal(texto(fd, "valor_sistema"));
-  const etiqueta = lerDecimal(texto(fd, "valor_etiqueta"));
+  const sistema = lerNumero(texto(fd, "valor_sistema"));
+  const etiqueta = lerNumero(texto(fd, "valor_etiqueta"));
   if (!codigo) erros.codigo = "Informe o código reduzido.";
   if (!produto) erros.produto = "Informe o produto.";
   if (sistema === null || sistema < 0) erros.valor_sistema = "Informe o valor no sistema.";

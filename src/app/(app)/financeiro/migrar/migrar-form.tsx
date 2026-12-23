@@ -4,7 +4,9 @@ import * as React from "react";
 import { useActionState } from "react";
 import { DatabaseZap, TriangleAlert } from "lucide-react";
 import { Campo, ErroFormulario } from "@/components/form/campo";
+import { CampoArquivo } from "@/components/form/campo-arquivo";
 import { Button } from "@/components/ui/button";
+import { BANCO_ANTERIOR } from "@/lib/financeiro/arquivos";
 import type { EstadoMigracao } from "./actions";
 
 type Props = { action: (prev: EstadoMigracao, fd: FormData) => Promise<EstadoMigracao> };
@@ -27,20 +29,12 @@ export function MigrarForm({ action }: Props) {
       <section className="rounded-xl border bg-card p-5">
         <h2 className="mb-1 text-sm font-semibold">Arquivos do sistema anterior</h2>
         <p className="mb-4 text-xs text-muted-foreground">
-          Envie o <strong>fluxo-caixa.db</strong> (pasta <code>backend/data</code> do fluxo de caixa) e, junto, os arquivos <strong>seed-dre.json</strong> e <strong>seed-financeiro.json</strong> (pasta <code>backend</code>) para classificar as categorias no caixa contábil e na visão financeira. Nada sai do servidor: o banco é lido e descartado.
+          Envie o <strong>fluxo-caixa.db</strong> (pasta <code>backend/data</code> do fluxo de caixa) e, junto, os arquivos <strong>seed-dre.json</strong> e <strong>seed-financeiro.json</strong> (pasta <code>backend</code>) para classificar as categorias no caixa contábil e na visão financeira. Os arquivos ficam guardados no servidor só até a migração terminar; se ela não terminar, são apagados depois de um dia.
         </p>
         <ErroFormulario mensagem={estado.erro} />
         <div className="mt-3 grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
           <Campo id="arquivos" label="fluxo-caixa.db + seeds (.json)" obrigatorio>
-            <input
-              id="arquivos"
-              name="arquivos"
-              type="file"
-              multiple
-              accept=".db,.sqlite,.sqlite3,.json"
-              onChange={(e) => setQtd(e.target.files?.length ?? 0)}
-              className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-sm file:text-primary-foreground hover:file:bg-primary/90"
-            />
+            <CampoArquivo id="arquivos" name="arquivos" regra={BANCO_ANTERIOR} multiple aoMudar={(arquivos) => setQtd(arquivos.length)} />
           </Campo>
           <Button type="submit" name="etapa" value="analisar" variant="outline" disabled={pendente || qtd === 0}>
             <DatabaseZap data-icon="inline-start" />

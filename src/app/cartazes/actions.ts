@@ -1,10 +1,12 @@
 "use server";
 
+import { receberArquivo } from "@/lib/arquivos/receber";
+import { erroDoArquivo } from "@/lib/arquivos/regras";
 import { lerPlanilhaPrecos } from "@/lib/auditoria/precos-planilha";
-import { getSessao } from "@/lib/auth/session";
+import { sessaoPara } from "@/lib/auth/session";
+import { PLANILHA_CARTAZES } from "@/lib/cartazes/regras";
 import { buscarProdutoTrier } from "@/lib/conciliacao/trier-robo";
-import { credenciaisTrierServico } from "@/lib/integracoes/segredos";
-import { podeAcessar } from "@/lib/nav";
+import { credenciaisTrierServico, motivoSemTrier } from "@/lib/integracoes/segredos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
@@ -24,10 +26,7 @@ export type ResultadoBusca = { itens: ProdutoAchado[]; erro?: string; aviso?: st
 // o Trier ao vivo é consultado com o login do robô (Integrações): os mesmos papéis da auditoria de precificação
 const PAPEIS_TRIER = new Set(["admin", "financeiro", "coordenador"]);
 
-async function sessaoComAcesso() {
-  const sessao = await getSessao();
-  return podeAcessar(sessao.papel, "/cartazes", sessao.telasExtras, sessao.bloqueios) ? sessao : null;
-}
+const sessaoComAcesso = () => sessaoPara("/cartazes");
 
 /** Código: o preço vem do Trier (o atual). Sem Trier ou sem o código lá, cai na base de preços. Nome ou EAN: base de preços. */
 export async function buscarProdutoCartaz(termo: string): Promise<ResultadoBusca> {
@@ -57,7 +56,7 @@ export async function buscarProdutoCartaz(termo: string): Promise<ResultadoBusca
       }
       avisoTrier = `Não achei o código ${codigo} no Trier${r.motivo ? ` (${r.motivo})` : ""}.`;
     } else {
-      avisoTrier = "O login do Trier não está em Integrações: o preço veio da base de preços.";
+      avisoTrier = `${motivoSemTrier(cred ?? {})} O preço veio da base de preços.`;
     }
   }
 
@@ -98,10 +97,11 @@ export async function produtosDoLaboratorioCartaz(laboratorio: string): Promise<
 export async function lerPlanilhaCartazes(fd: FormData): Promise<ResultadoBusca> {
   const sessao = await sessaoComAcesso();
   if (!sessao) return { itens: [], erro: "Sem acesso ao criador de cartazes." };
-  const arq = fd.get("planilha");
-  if (!(arq instanceof File) || arq.size === 0) return { itens: [], erro: "Escolha a planilha." };
-  if (arq.size > 10 * 1024 * 1024) return { itens: [], erro: "Planilha muito grande (máximo 10 MB)." };
+  const { arquivo: arq, erro, descartar } = await receberArquivo(fd, "planilha");
+  if (!arq) return { itens: [], erro: erro ?? "Escolha a planilha." };
   try {
+    const motivo = erroDoArquivo(arq, PLANILHA_CARTAZES);
+    if (motivo) return { itens: [], erro: motivo };
     const leitura = lerPlanilhaPrecos(Buffer.from(await arq.arrayBuffer()));
     const MAX = 300;
     return {
@@ -110,5 +110,7 @@ export async function lerPlanilhaCartazes(fd: FormData): Promise<ResultadoBusca>
     };
   } catch (e) {
     return { itens: [], erro: e instanceof Error ? e.message : "Não consegui ler a planilha." };
+  } finally {
+    await descartar(); // a tela não guarda a escolha: lida ou não, a planilha não serve mais
   }
 }

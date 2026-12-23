@@ -8,6 +8,7 @@ import { inadimplencia } from "@/lib/data/analise";
 import { lerEscopo } from "@/lib/data/dre";
 import { podeFecharMes } from "@/lib/financeiro/permissoes";
 import { formatarMoeda } from "@/lib/formatos";
+import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { salvarInadimplencia } from "../caixa/actions";
 import { CelulaEditavel } from "../caixa-contabil/celula-editavel";
 
@@ -120,10 +121,11 @@ async function InadimplenciaView({ podeEditar, anoBase }: { podeEditar: boolean;
                   <td className="px-2 py-1">{MES[mes]}</td>
                   {anos.map((a) => {
                     const r = g(tipo, a, mes);
+                    const quando = rotuloCompetencia(`${a}-${String(mes).padStart(2, "0")}`);
                     return (
                       <React.Fragment key={a}>
-                        <CelulaEditavel action={salvarInadimplencia} campos={{ tipo, ano: String(a), mes: String(mes), campo: "atrasado" }} valorAtual={r?.atrasado ?? null} exibicao={r?.atrasado == null ? "—" : formatarMoeda(r.atrasado)} classe="border-l" podeEditar={podeEditar} />
-                        <CelulaEditavel action={salvarInadimplencia} campos={{ tipo, ano: String(a), mes: String(mes), campo: "recebido" }} valorAtual={r?.recebido ?? null} exibicao={r?.recebido == null ? "—" : formatarMoeda(r.recebido)} podeEditar={podeEditar} />
+                        <CelulaEditavel rotulo={`${rotulo}, atrasado, ${quando}`} action={salvarInadimplencia} campos={{ tipo, ano: String(a), mes: String(mes), campo: "atrasado" }} valorAtual={r?.atrasado ?? null} exibicao={r?.atrasado == null ? "—" : formatarMoeda(r.atrasado)} classe="border-l" podeEditar={podeEditar} />
+                        <CelulaEditavel rotulo={`${rotulo}, recebido, ${quando}`} action={salvarInadimplencia} campos={{ tipo, ano: String(a), mes: String(mes), campo: "recebido" }} valorAtual={r?.recebido ?? null} exibicao={r?.recebido == null ? "—" : formatarMoeda(r.recebido)} podeEditar={podeEditar} />
                         <td className="px-2 py-1 text-right">{taxa(r?.atrasado, r?.recebido)}</td>
                       </React.Fragment>
                     );

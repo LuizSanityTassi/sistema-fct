@@ -1,32 +1,35 @@
-import { NextResponse } from "next/server";
-import { importarDiaBunker } from "@/lib/crm/bunker-api";
+import { importarDiaBunker, PRAZO_BUSCA_MS, type ResultadoDiaBunker } from "@/lib/crm/bunker-api";
+import { mensagemDoErro } from "@/lib/data/consulta";
 import { chaveBunkerServico } from "@/lib/integracoes/segredos";
-import { cronAutorizado } from "@/lib/seguranca/cron";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { comRegistro, type ResultadoRodada } from "@/lib/robos/execucao";
+import { entrarRobo, responder } from "@/lib/seguranca/cron";
+import { diasAtras } from "@/lib/validacao/datas";
 
 // Rotina da manhã (vercel.json → crons, todo dia ~7h de Brasília): busca na API do Bunker o CRM de ontem e de anteontem
-// (o de anteontem de novo porque venda lançada tarde no Bunker entra no dia certo) e grava como o envio do CSV.
+// (o de anteontem de novo porque venda lançada tarde no Bunker entra no dia certo) e grava como o envio do CSV. Ontem vai
+// primeiro: é o que ainda não está no portal, e o tempo da função pode não dar para os dois.
 // Só a Vercel chama: ela manda "Authorization: Bearer <CRON_SECRET>".
 export const maxDuration = 300;
-const semCache = { "Cache-Control": "no-store" };
-const diaBrasil = (deslocamento: number) => {
-  const d = new Date(Date.now() + deslocamento * 86_400_000);
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
-};
+
+type Rodada = ResultadoRodada & { dias: ResultadoDiaBunker[] };
 
 export async function GET(req: Request) {
-  if (!process.env.CRON_SECRET) return NextResponse.json({ erro: "CRON_SECRET não configurado no servidor." }, { status: 503, headers: semCache });
-  if (!cronAutorizado(req)) return NextResponse.json({ erro: "Não autorizado." }, { status: 401, headers: semCache });
-  const admin = createAdminClient();
-  if (!admin) return NextResponse.json({ erro: "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor." }, { status: 503, headers: semCache });
-  const chave = await chaveBunkerServico(admin);
-  if (!chave) return NextResponse.json({ pulado: "Chave do Bunker não cadastrada em Configurações → Integrações." }, { headers: semCache });
+  const { admin, recusa } = await entrarRobo(req);
+  if (recusa) return recusa;
 
-  const resultados = [];
-  for (const dia of [diaBrasil(-2), diaBrasil(-1)]) {
-    const r = await importarDiaBunker(admin, chave, dia, "Robô do Bunker");
-    if (!r.ok) console.error("[cron crm-bunker]", r.mensagem);
-    resultados.push(r);
+  const prazo = Date.now() + PRAZO_BUSCA_MS;
+  try {
+    const r = await comRegistro(admin, "crm-bunker", async (): Promise<Rodada> => {
+      const chave = await chaveBunkerServico(admin);
+      if (!chave) return { situacao: "pulada", resumo: "Chave do Bunker não cadastrada em Configurações → Integrações.", dias: [] };
+      const dias = [];
+      for (const dia of [diasAtras(1), diasAtras(2)]) dias.push(await importarDiaBunker(admin, chave, dia, "Robô do Bunker", prazo));
+      const certo = dias.every((d) => d.ok && !d.incompleto);
+      return { situacao: certo ? "ok" : dias.some((d) => d.ok) ? "parcial" : "erro", resumo: dias.map((d) => d.mensagem).join(" "), dias };
+    });
+    if (r.situacao === "pulada") return responder({ pulado: r.resumo });
+    return responder({ resultados: r.dias }, r.situacao === "erro" ? 500 : 200);
+  } catch (e) {
+    return responder({ erro: mensagemDoErro(e) }, 500);
   }
-  return NextResponse.json({ resultados }, { status: resultados.some((r) => r.ok) ? 200 : 500, headers: semCache });
 }

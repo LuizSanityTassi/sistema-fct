@@ -2,24 +2,22 @@
 
 import { revalidatePath } from "next/cache";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { chaveMetaFilial, chaveMetaVendedor, ehTele, metasDoMes, mesmoDia, ultimoDia, vendasPorFilial, vendedoresNoPeriodo } from "@/lib/data/vendas";
 import { ehUuid } from "@/lib/data/filiais";
 import { chaveMetaInd, ehIndicadorMeta, INDICADORES_META, metasIndicadoresDoMes, realizadoIndicadores, type IndicadorMeta } from "@/lib/data/metas-indicadores";
 import { createClient } from "@/lib/supabase/server";
+import { ehPrimeiroDiaDoMes } from "@/lib/validacao/datas";
+import { lerCelula } from "@/lib/validacao/numeros";
 
 export type EstadoMetas = { erro?: string; ok?: string };
 
-const MES = /^\d{4}-\d{2}-01$/;
-const podeEditar = (papel: string) => papel === "admin" || papel === "financeiro";
+const quemEdita = () => sessaoPara("/vendas/metas", ["admin", "financeiro"]);
 
-/** "12.345,67", "12345,67", "12345.67", "150.000" ou "R$ 1.000" → número; vazio → null; inválido → NaN. */
+/** Vazio → null (apaga a meta); inválido ou negativo → NaN. */
 function lerValor(bruto: string): number | null {
-  const s = bruto.replace(/R\$|\s/g, "");
-  if (!s) return null;
-  const norm = s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, "") : s;
-  const v = Number(norm);
-  return Number.isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : Number.NaN;
+  const v = lerCelula(bruto);
+  return v !== null && v < 0 ? Number.NaN : v;
 }
 
 /** De onde sai cada chave (filial, televendas, vendedor). */
@@ -53,10 +51,10 @@ async function gravar(mes: string, valores: Map<string, number | null>, quem: st
 
 /** Salva as metas digitadas na tela (campos "m|<chave>"); campo vazio apaga a meta. */
 export async function salvarMetas(_prev: EstadoMetas, fd: FormData): Promise<EstadoMetas> {
-  const sessao = await getSessao();
-  if (!podeEditar(sessao.papel)) return { erro: "Só o administrador e o financeiro cadastram metas." };
+  const sessao = await quemEdita();
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const mes = String(fd.get("mes") ?? "");
-  if (!MES.test(mes)) return { erro: "Mês inválido." };
+  if (!ehPrimeiroDiaDoMes(mes)) return { erro: "Mês inválido." };
   const atuais = await metasDoMes(mes);
   const valores = new Map<string, number | null>();
   for (const [campo, bruto] of fd.entries()) {
@@ -78,10 +76,10 @@ export async function salvarMetas(_prev: EstadoMetas, fd: FormData): Promise<Est
  * arredondada para centenas. Não mexe no que já tem meta.
  */
 export async function preencherMetas(_prev: EstadoMetas, fd: FormData): Promise<EstadoMetas> {
-  const sessao = await getSessao();
-  if (!podeEditar(sessao.papel)) return { erro: "Só o administrador e o financeiro cadastram metas." };
+  const sessao = await quemEdita();
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const mes = String(fd.get("mes") ?? "");
-  if (!MES.test(mes)) return { erro: "Mês inválido." };
+  if (!ehPrimeiroDiaDoMes(mes)) return { erro: "Mês inválido." };
   const secao = String(fd.get("secao") ?? "");
   const filial = String(fd.get("filial") ?? "");
   const pctTxt = String(fd.get("percentual") ?? "").replace(",", ".").trim();
@@ -120,10 +118,10 @@ const ehEscopo = (e: string) => e === "rede" || ehUuid(e);
 
 /** Salva as metas dos indicadores (campos "i|<escopo>|<indicador>"); campo vazio apaga a meta. */
 export async function salvarMetasIndicadores(_prev: EstadoMetas, fd: FormData): Promise<EstadoMetas> {
-  const sessao = await getSessao();
-  if (!podeEditar(sessao.papel)) return { erro: "Só o administrador e o financeiro cadastram metas." };
+  const sessao = await quemEdita();
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const mes = String(fd.get("mes") ?? "");
-  if (!MES.test(mes)) return { erro: "Mês inválido." };
+  if (!ehPrimeiroDiaDoMes(mes)) return { erro: "Mês inválido." };
   const atuais = await metasIndicadoresDoMes(mes);
   const salvar: { mes: string; escopo: string; branch_id: string | null; indicador: IndicadorMeta; valor: number; atualizado_em: string; atualizado_por: string }[] = [];
   const apagar: { escopo: string; indicador: IndicadorMeta }[] = [];
@@ -158,10 +156,10 @@ export async function salvarMetasIndicadores(_prev: EstadoMetas, fd: FormData): 
 
 /** Preenche as metas em branco dos indicadores (rede e filiais) com o realizado do mês anterior. Não mexe no que já tem meta. */
 export async function preencherMetasIndicadores(_prev: EstadoMetas, fd: FormData): Promise<EstadoMetas> {
-  const sessao = await getSessao();
-  if (!podeEditar(sessao.papel)) return { erro: "Só o administrador e o financeiro cadastram metas." };
+  const sessao = await quemEdita();
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const mes = String(fd.get("mes") ?? "");
-  if (!MES.test(mes)) return { erro: "Mês inválido." };
+  if (!ehPrimeiroDiaDoMes(mes)) return { erro: "Mês inválido." };
   const ini = mesmoDia(mes, 1);
   const [a, m] = ini.split("-").map(Number);
   const fim = `${ini.slice(0, 7)}-${String(ultimoDia(a, m)).padStart(2, "0")}`;

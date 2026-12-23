@@ -1,3 +1,4 @@
+import { mensagemDoErro } from "@/lib/data/consulta";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { enviarContratacao } from "./actions";
 import { FormularioContratacao } from "./formulario-contratacao";
@@ -18,12 +19,16 @@ export default async function ContratarPage({ params }: { params: Promise<{ toke
   const admin = createAdminClient();
   if (!admin) return <Aviso titulo="Link indisponível" texto="O sistema não está configurado para receber o formulário. Avise o RH." />;
 
-  const { data: linha } = await admin
+  const { data: linha, error } = await admin
     .from("rh_contratacoes")
     .select("id, status, expira_em, nome_previsto")
     .eq("token", token)
     .maybeSingle();
 
+  if (error) {
+    console.error("[contratar] abrir o link:", mensagemDoErro(error));
+    return <Aviso titulo="Não foi possível abrir agora" texto="O sistema não respondeu. Espere um pouco e abra o link de novo." />;
+  }
   if (!linha) return <Aviso titulo="Link inválido" texto="Não encontramos este link. Peça um novo ao RH." />;
   if (linha.status === "enviada") return <Aviso titulo="Formulário já enviado" texto="Recebemos seus dados. Se precisar corrigir algo, fale com o RH." />;
   if (linha.status !== "aberta" || new Date(linha.expira_em) < new Date()) {
@@ -33,7 +38,7 @@ export default async function ContratarPage({ params }: { params: Promise<{ toke
   const enviar = enviarContratacao.bind(null, token);
   return (
     <main className="mx-auto max-w-xl p-4">
-      <FormularioContratacao action={enviar} nomePrevisto={linha.nome_previsto} />
+      <FormularioContratacao action={enviar} token={token} nomePrevisto={linha.nome_previsto} />
     </main>
   );
 }

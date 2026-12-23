@@ -5,7 +5,9 @@
 import initSqlJs from "sql.js/dist/sql-asm.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { registrarAuditoria } from "@/lib/auditoria";
+import { contar } from "@/lib/data/consulta";
 import type { Database, Json } from "@/lib/supabase/types";
+import { Recado } from "./erros";
 import type { FinTipo } from "./rotulos";
 
 type Cliente = SupabaseClient<Database>;
@@ -59,7 +61,7 @@ export async function lerLegado(buf: Buffer): Promise<Legado> {
   const db = new SQL.Database(new Uint8Array(buf));
   try {
     const tabelas = new Set(consultar(db, "select name from sqlite_master where type='table'").map((r) => String(r.name)));
-    if (!tabelas.has("lancamentos") || !tabelas.has("categorias")) throw new Error("Este arquivo não parece ser o banco do fluxo de caixa (faltam as tabelas lancamentos/categorias).");
+    if (!tabelas.has("lancamentos") || !tabelas.has("categorias")) throw new Recado("Este arquivo não parece ser o banco do fluxo de caixa (faltam as tabelas lancamentos/categorias).");
     const opc = <T,>(tabela: string, sql: string): T[] => (tabelas.has(tabela) ? (consultar(db, sql) as T[]) : []);
     return {
       categorias: consultar(db, "select tipo, grupo, categoria from categorias") as Legado["categorias"],
@@ -210,7 +212,7 @@ export async function planejarMigracao(supabase: Cliente, legado: Legado, seeds:
   const { orgPorNome, branches } = await carregarBase(supabase);
   const { existentes, novas, semMapa } = mapearUnidades(legado, branches, orgPorNome);
   const { categorias, combosNovos } = montarCategorias(legado, seeds);
-  const { count } = await supabase.from("fin_lancamentos").select("id", { count: "exact", head: true }).not("legado_id", "is", null);
+  const jaExistem = await contar(supabase.from("fin_lancamentos").select("id", { count: "exact", head: true }).not("legado_id", "is", null));
   const receber = legado.lancamentos.filter((l) => TIPO[chaveNome(l.tipo)] === "receber");
   const pagar = legado.lancamentos.filter((l) => TIPO[chaveNome(l.tipo)] === "pagar");
   const datas = legado.lancamentos.map((l) => l.data).sort();
@@ -223,7 +225,7 @@ export async function planejarMigracao(supabase: Cliente, legado: Legado, seeds:
       pagar: pagar.length,
       totalReceber: r2(receber.reduce((s, l) => s + Number(l.valor), 0)),
       totalPagar: r2(pagar.reduce((s, l) => s + Number(l.valor), 0)),
-      jaExistem: count ?? 0,
+      jaExistem,
       de: datas[0] ?? null,
       ate: datas[datas.length - 1] ?? null,
     },
@@ -247,7 +249,7 @@ export async function executarMigracao(supabase: Cliente, userId: string, legado
   const avisos: string[] = [];
   const { orgPorNome, branches } = await carregarBase(supabase);
   const { mapa, novas, semMapa } = mapearUnidades(legado, branches, orgPorNome);
-  if (semMapa.length) throw new Error(`Filiais do legado sem correspondência e sem regra de criação: ${semMapa.join(", ")}`);
+  if (semMapa.length) throw new Recado(`Filiais do legado sem correspondência e sem regra de criação: ${semMapa.join(", ")}`);
 
   // 1) unidades novas
   const unidadesCriadas: string[] = [];
@@ -291,7 +293,7 @@ export async function executarMigracao(supabase: Cliente, userId: string, legado
   const linhas = legado.lancamentos.map((l) => {
     const k = registrar(l.tipo, l.grupo, l.categoria);
     const categoria_id = k ? idCategoria.get(k) : undefined;
-    if (!categoria_id) throw new Error(`Categoria sem id: ${l.tipo} / ${l.grupo} / ${l.categoria}`);
+    if (!categoria_id) throw new Recado(`Não consegui ligar a categoria: ${l.tipo} / ${l.grupo} / ${l.categoria}`);
     const obs = limpar(l.obs);
     return {
       branch_id: mapa.get(l.filial)!,

@@ -1,37 +1,37 @@
-import { createHash, timingSafeEqual } from "node:crypto";
-import { after, NextResponse } from "next/server";
+import { after } from "next/server";
 import { coletarClick } from "@/lib/click/coleta";
+import { mensagemDoErro } from "@/lib/data/consulta";
 import { credenciaisClickServico } from "@/lib/integracoes/segredos";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { comRegistro } from "@/lib/robos/execucao";
+import { entrarRobo, responder } from "@/lib/seguranca/cron";
 
 // Indicadores do Click (tela Comercial → Indicadores): todo dia de manhã, depois da carga da madrugada do Click, busca o
 // mês atual, o anterior, o que faltar dos últimos 25 meses e a foto do estoque. Chamam: a Vercel (vercel.json,
 // CRON_SECRET) e o banco (pg_net, mesmo token das vendas de hoje). ?refazer=N busca de novo os N últimos meses.
 // Responde na hora e trabalha depois (after).
 export const maxDuration = 300;
-const semCache = { "Cache-Control": "no-store" };
-const igual = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const ROTINA = "click-indicadores";
 
 export async function GET(req: Request) {
-  const admin = createAdminClient();
-  if (!admin) return NextResponse.json({ erro: "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor." }, { status: 503, headers: semCache });
-  const token = /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1] ?? "";
-  const { data: cfg } = await admin.from("sistema_config").select("valor").eq("chave", "vendas_hoje_token").maybeSingle();
-  const hash = (cfg?.valor as { hash?: string } | null)?.hash;
-  const segredo = process.env.CRON_SECRET;
-  const confere = token.length >= 32 && ((!!hash && igual(createHash("sha256").update(token).digest("hex"), hash)) || (!!segredo && igual(token, segredo)));
-  if (!confere) return NextResponse.json({ erro: "Não autorizado." }, { status: 401, headers: semCache });
+  const { admin, recusa } = await entrarRobo(req, { peloBanco: true });
+  if (recusa) return recusa;
 
-  const cred = await credenciaisClickServico(admin);
-  if (!cred) return NextResponse.json({ pulado: "Usuário do Click não cadastrado em Configurações → Integrações." }, { headers: semCache });
+  const cred = await credenciaisClickServico(admin).catch((e: unknown) => ({ falha: mensagemDoErro(e) }));
+  if (!cred || "falha" in cred) {
+    const r = await comRegistro(admin, ROTINA, async () => (cred ? { situacao: "erro" as const, resumo: cred.falha } : { situacao: "pulada" as const, resumo: "Usuário do Click não cadastrado em Configurações → Integrações." }));
+    return cred ? responder({ erro: r.resumo }, 503) : responder({ pulado: r.resumo });
+  }
   const refazer = Number(new URL(req.url).searchParams.get("refazer") ?? "");
-  after(async () => {
-    try {
+  after(() =>
+    comRegistro(admin, ROTINA, async () => {
       const r = await coletarClick(admin, cred, { refazerMeses: Number.isInteger(refazer) && refazer > 0 ? refazer : undefined, prazoMs: 270_000 });
-      console.log("[cron click-indicadores]", r.mensagem, r.erros.slice(0, 5).join(" | "));
-    } catch (e) {
-      console.error("[cron click-indicadores]", e instanceof Error ? e.message : String(e));
-    }
-  });
-  return NextResponse.json({ ok: true, refazer: refazer || null }, { headers: semCache });
+      const tudo = r.ok && !r.erros.length && !r.faltam;
+      return {
+        situacao: tudo ? ("ok" as const) : r.meses.length || r.estoque ? ("parcial" as const) : ("erro" as const),
+        resumo: r.mensagem,
+        detalhes: { meses: r.meses, faltam: r.faltam, estoque: r.estoque, erros: r.erros.slice(0, 20), avisos: r.avisos.slice(0, 20), ms: r.ms },
+      };
+    }).catch(() => {}), // o erro já ficou registrado
+  );
+  return responder({ ok: true, refazer: refazer || null });
 }

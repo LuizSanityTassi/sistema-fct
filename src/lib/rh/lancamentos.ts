@@ -1,4 +1,5 @@
 // Lançamentos da folha para a contabilidade (planilha da Domínio). Módulo puro: usado no servidor e na tela.
+import { lerCelula } from "@/lib/validacao/numeros";
 
 export type UnidadeEvento = "horas" | "valor";
 
@@ -86,12 +87,8 @@ export const eventoNaoSeAplica = (chaveEvento: string, cargo: string | null | un
  * Vazio → null (apaga o lançamento). Texto que não é número → NaN.
  */
 export function lerValorDigitado(texto: string): number | null {
-  let s = texto.trim().replace(/\s/g, "").replace(/^R\$/i, "");
-  if (!s) return null;
-  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
-  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
-  if (!/^\d+(\.\d+)?$/.test(s)) return Number.NaN;
-  return Math.round(Number(s) * 100) / 100;
+  const v = lerCelula(texto);
+  return v !== null && v < 0 ? Number.NaN : v;
 }
 
 export const formatarValorGrade = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

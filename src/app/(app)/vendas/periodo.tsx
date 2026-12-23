@@ -3,6 +3,7 @@ import { SelectNativo } from "@/components/form/campo";
 import { Input } from "@/components/ui/input";
 import { hojeNoBrasil, MESES, somarDias, ultimoDia } from "@/lib/data/vendas";
 import { formatarData } from "@/lib/formatos";
+import { ehData } from "@/lib/validacao/datas";
 import { INICIO_HISTORICO } from "@/lib/vendas/coleta";
 
 /** Meses do histórico (mais recente primeiro) para o seletor. */
@@ -30,7 +31,6 @@ export function lerPeriodoVendas(sp: Record<string, string | string[] | undefine
   const ver = s("ver") === "dia" ? "dia" : "mes";
   const meses = mesesDisponiveis(ultimo.slice(0, 7));
   const mes = meses.includes(s("mes")) ? s("mes") : meses[0];
-  const iso = /^\d{4}-\d{2}-\d{2}$/;
   let de: string;
   let ate: string;
   if (ver === "mes") {
@@ -39,8 +39,8 @@ export function lerPeriodoVendas(sp: Record<string, string | string[] | undefine
     ate = `${mes}-${String(ultimoDia(a, m)).padStart(2, "0")}`;
     if (ate > ultimo) ate = ultimo;
   } else {
-    ate = iso.test(s("ate")) && s("ate") <= ultimo ? s("ate") : ultimo;
-    de = iso.test(s("de")) && s("de") <= ate ? s("de") : ate;
+    ate = ehData(s("ate")) && s("ate") <= ultimo ? s("ate") : ultimo;
+    de = ehData(s("de")) && s("de") <= ate ? s("de") : ate;
   }
   const [am, mm] = mes.split("-").map(Number);
   const texto = ver === "mes" ? `${MESES[mm - 1]} de ${am}${ate.slice(0, 7) === ultimo.slice(0, 7) ? ` (até ${formatarData(ate)})` : ""}` : de === ate ? formatarData(de) : `${formatarData(de)} a ${formatarData(ate)}`;

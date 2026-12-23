@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, Search, TriangleAlert } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { AvisoSucesso, SelectNativo } from "@/components/form/campo";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { PageHeader } from "@/components/layout/page-header";
@@ -59,7 +59,6 @@ export default async function LancamentosPage({ searchParams }: PageProps<"/fina
     gruposCategoria.set(chave, [...(gruposCategoria.get(chave) ?? []), c]);
   }
 
-  const erro = typeof sp.erro === "string" ? sp.erro : null;
   const aviso =
     sp.salvo === "1"
       ? "Lançamento salvo."
@@ -90,12 +89,6 @@ export default async function LancamentosPage({ searchParams }: PageProps<"/fina
       {aviso && (
         <div className="mb-4">
           <AvisoSucesso mensagem={aviso} />
-        </div>
-      )}
-      {erro && (
-        <div role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <p>{erro}</p>
         </div>
       )}
 

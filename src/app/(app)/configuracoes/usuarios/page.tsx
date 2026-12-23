@@ -1,13 +1,14 @@
 import Link from "next/link";
-import { MailWarning, Plus, Search, TriangleAlert } from "lucide-react";
-import { AvisoSucesso, SelectNativo } from "@/components/form/campo";
+import { MailWarning, Plus, TriangleAlert } from "lucide-react";
+import { AvisoAtencao, AvisoSucesso, SelectNativo } from "@/components/form/campo";
+import { BarraFiltros, BuscaFiltro } from "@/components/form/filtros";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { PageHeader } from "@/components/layout/page-header";
 import { Paginacao } from "@/components/layout/paginacao";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { FORA_DA_AUDITORIA } from "@/lib/auditoria";
 import { exigirAcesso } from "@/lib/auth/session";
 import { contarPorPapel, convitesPendentes, funcionariosSemLogin, lerFiltrosUsuarios, listarUsuarios, situacaoAcesso, TAMANHO_PAGINA } from "@/lib/data/usuarios";
 import { formatarData, formatarDataHora } from "@/lib/formatos";
@@ -80,7 +81,7 @@ export default async function UsuariosPage({ searchParams }: PageProps<"/configu
 
       {sp.convidado === "1" && (
         <div className="mb-4">
-          <AvisoSucesso mensagem={sp.modo === "confirmacao" ? "Conta criada. A pessoa recebe o e-mail de confirmação do Supabase e define a senha no primeiro acesso." : "Convite enviado. A pessoa recebe um e-mail para criar a senha (o link não expira: vale até ela criar a senha)."} />
+          <AvisoSucesso mensagem="Convite enviado. A pessoa recebe um e-mail para criar a senha (o link não expira: vale até ela criar a senha)." />
         </div>
       )}
       {sp.salvo === "1" && (
@@ -95,14 +96,19 @@ export default async function UsuariosPage({ searchParams }: PageProps<"/configu
       )}
       {sp.reset === "1" && (
         <div className="mb-4">
-          <AvisoSucesso mensagem="E-mail de redefinição de senha enviado (se o endereço existir)." />
+          <AvisoSucesso mensagem="E-mail enviado com o link para criar uma nova senha." />
+        </div>
+      )}
+      {sp.sem_registro === "1" && (
+        <div className="mb-4">
+          <AvisoAtencao mensagem={FORA_DA_AUDITORIA} />
         </div>
       )}
       {!temConvite && (
         <div role="note" className="mb-4 flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
-            Sem <code>SUPABASE_SERVICE_ROLE_KEY</code> no servidor, “Convidar” cria a conta e manda o e-mail de <strong>confirmação</strong> do Supabase (a pessoa define a senha no primeiro acesso) em vez do convite formal. Para o convite formal e para o agente do Itaú, veja Administração → Integrações.
+            Falta a variável <code>SUPABASE_SERVICE_ROLE_KEY</code> no servidor: sem ela não dá para convidar nem excluir usuários. Veja como colocar em Administração → Integrações.
           </p>
         </div>
       )}
@@ -115,11 +121,8 @@ export default async function UsuariosPage({ searchParams }: PageProps<"/configu
         ))}
       </section>
 
-      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-[1fr_auto_auto_auto_auto] sm:items-center">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input name="q" defaultValue={filtros.q ?? ""} placeholder="Nome ou e-mail" className="pl-8" aria-label="Buscar usuário" />
-        </div>
+      <BarraFiltros limpar={temFiltro && "/configuracoes/usuarios"}>
+        <BuscaFiltro defaultValue={filtros.q ?? ""} placeholder="Nome ou e-mail" aria-label="Buscar usuário" />
         <SelectNativo name="papel" defaultValue={filtros.papel ?? ""} aria-label="Papel" className="sm:w-40">
           <option value="">Todos os papéis</option>
           {PAPEIS.map((p) => (
@@ -133,17 +136,7 @@ export default async function UsuariosPage({ searchParams }: PageProps<"/configu
           <option value="inativos">Inativos</option>
           <option value="todos">Todos</option>
         </SelectNativo>
-        <Button type="submit" variant="outline">
-          Filtrar
-        </Button>
-        {temFiltro ? (
-          <Button type="button" variant="ghost" nativeButton={false} render={<Link href="/configuracoes/usuarios" />}>
-            Limpar
-          </Button>
-        ) : (
-          <span />
-        )}
-      </form>
+      </BarraFiltros>
 
       <div className="rounded-xl border bg-card">
         <Table>

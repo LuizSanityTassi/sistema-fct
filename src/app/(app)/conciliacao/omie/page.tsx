@@ -9,6 +9,7 @@ import { exigirAcesso } from "@/lib/auth/session";
 import { EMPRESAS_OMIE, statusChaves, type CacheOmie, type EmpresaOmie } from "@/lib/conciliacao/omie-api";
 import { CONFIG_OMIE_PADRAO, listarEnvios } from "@/lib/conciliacao/omie-envio";
 import { podeConciliar, podeConfigurarConciliacao } from "@/lib/conciliacao/permissoes";
+import { dados } from "@/lib/data/consulta";
 import { formatarDataHora, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
 import { buscarCadastrosOmie, desfazerEnvioOmie, liberarLoteOmie, salvarConfigOmie } from "../omie-actions";
@@ -22,11 +23,9 @@ type Testado = { testado?: boolean; testadoPor?: string; testadoEm?: string };
 export default async function OmiePage({ searchParams }: PageProps<"/conciliacao/omie">) {
   const [sessao, sp] = await Promise.all([exigirAcesso("/conciliacao/omie"), searchParams]);
   const supabase = await createClient();
-  const [{ data: cfgs }, envios] = await Promise.all([
-    supabase.from("conc_config").select("chave, valor, atualizado_em").like("chave", "omie%"),
-    listarEnvios(supabase),
-  ]);
-  const cfg = new Map((cfgs ?? []).map((c) => [c.chave, c.valor]));
+  // sem a configuração a tela mostraria os valores de fábrica, e salvar por cima apagaria os certos: melhor avisar do erro
+  const [cfgs, envios] = await Promise.all([dados(supabase.from("conc_config").select("chave, valor, atualizado_em").like("chave", "omie%")), listarEnvios(supabase)]);
+  const cfg = new Map(cfgs.map((c) => [c.chave, c.valor]));
   const config = (cfg.get("omie") as { categoria: string; conta: string } | undefined) ?? CONFIG_OMIE_PADRAO;
   const chaves = await statusChaves(supabase);
   const escreve = podeConciliar(sessao.papel);
@@ -64,10 +63,12 @@ export default async function OmiePage({ searchParams }: PageProps<"/conciliacao
           return (
             <div key={e} className="rounded-xl border bg-card p-5 text-sm">
               <h2 className="mb-2 text-sm font-semibold">
-                <Ponto tom={pronto ? "sucesso" : ch.configurado ? "alerta" : "neutro"} rotulo={pronto ? "Pronto" : ch.configurado ? "Com chave, falta conferir" : "Sem chave"} className="mr-1.5" />
+                <Ponto tom={pronto ? "sucesso" : ch.configurado ? "alerta" : "neutro"} rotulo={pronto ? "Pronto" : ch.configurado ? "Com chave, falta conferir" : ch.erro ? "Não consegui consultar" : "Sem chave"} className="mr-1.5" />
                 Omie {EMPRESAS_OMIE[e]}
               </h2>
-              {!ch.configurado ? (
+              {ch.erro ? (
+                <p className="text-amber-800">Não consegui ler a chave desta empresa agora. Atualize a página em instantes; o envio pela planilha continua funcionando.</p>
+              ) : !ch.configurado ? (
                 <p className="text-muted-foreground">
                   Sem chave da API: contas desta empresa só pela planilha. Para habilitar, o administrador cola a app_key e a app_secret da Omie {EMPRESAS_OMIE[e]} em{" "}
                   <Link href="/configuracoes/integracoes" className="font-medium text-fct-tinta underline">

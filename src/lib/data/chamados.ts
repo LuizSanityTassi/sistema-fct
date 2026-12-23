@@ -1,3 +1,4 @@
+import { dados } from "@/lib/data/consulta";
 import { ehUuid } from "@/lib/data/filiais";
 import { createClient } from "@/lib/supabase/server";
 import type { CategoriaChamado, PrioridadeChamado, StatusChamado } from "@/lib/chamados/rotulos";
@@ -201,12 +202,10 @@ export async function linhaDoTempo(ticketId: string): Promise<ItemLinhaDoTempo[]
   return itens.sort((x, y) => x.quando.localeCompare(y.quando));
 }
 
-/** Pessoas ativas que atendem este setor (a regra de papelAtende, no banco). Vazio para quem não atende o setor. */
+/** Pessoas ativas que atendem este setor (a regra de papelAtende, no banco). Vazio para quem não atende o setor; falha de leitura é exceção. */
 export async function listarAtendentes(categoria: CategoriaChamado) {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("chamados_atendentes", { p_categoria: categoria });
-  if (error) console.error("[chamados] atendentes:", error.message);
-  return data ?? [];
+  return dados(supabase.rpc("chamados_atendentes", { p_categoria: categoria }));
 }
 
 export async function obterAnexo(id: string) {

@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSessao } from "@/lib/auth/session";
+import { SEM_PERMISSAO } from "@/lib/auth/session";
+import { sessaoDoRh } from "@/lib/rh/acesso";
 import { normalizar, validarOrganograma, type NoOrg } from "@/lib/rh/organograma";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
@@ -13,8 +14,7 @@ export type ResultadoSalvar = { ok: true; versao: number; nos: NoOrg[] } | { ok:
  * RH aqui no servidor; quem não existe mais no cadastro sai da caixa.
  */
 export async function salvarOrganograma(entrada: NoOrg[], observacao: string, restauradaDe: number | null): Promise<ResultadoSalvar> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin" && sessao.papel !== "rh") return { ok: false, erro: "Só o Administrador e o RH salvam o organograma." };
+  if (!(await sessaoDoRh("/rh/organograma"))) return { ok: false, erro: SEM_PERMISSAO };
   if (!Array.isArray(entrada)) return { ok: false, erro: "Organograma inválido." };
   const nos = normalizar(entrada);
   const problema = validarOrganograma(nos);

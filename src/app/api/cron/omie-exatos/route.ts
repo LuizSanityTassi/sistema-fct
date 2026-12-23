@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { enviarExatosAutomatico, INICIO_ENVIO_AUTOMATICO, type ResultadoEnvioAutomatico } from "@/lib/conciliacao/omie-envio";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { entrarRobo } from "@/lib/seguranca/cron";
 
 // Envio automático dos "Bateu exato" ao Omie (vercel.json → crons, depois da conciliação automática). Só a Vercel chama:
 // ela manda "Authorization: Bearer <CRON_SECRET>". Pega as conciliações criadas desde 18/12/2026; cada uma lança só o que
@@ -11,12 +11,8 @@ const semCache = { "Cache-Control": "no-store" };
 const PRAZO_MS = 270_000;
 
 export async function GET(req: Request) {
-  const segredo = process.env.CRON_SECRET;
-  if (!segredo) return NextResponse.json({ erro: "CRON_SECRET não configurado no servidor." }, { status: 503, headers: semCache });
-  if (req.headers.get("authorization") !== `Bearer ${segredo}`) return NextResponse.json({ erro: "Não autorizado." }, { status: 401, headers: semCache });
-
-  const admin = createAdminClient();
-  if (!admin) return NextResponse.json({ erro: "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor." }, { status: 503, headers: semCache });
+  const { admin, recusa } = await entrarRobo(req);
+  if (recusa) return recusa;
 
   const prazo = Date.now() + PRAZO_MS;
   try {

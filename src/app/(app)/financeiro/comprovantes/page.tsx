@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ReceiptText, Sheet } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
+import { Aviso, AvisoFalhas } from "@/components/layout/aviso";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio } from "@/components/layout/painel";
 import { Paginacao } from "@/components/layout/paginacao";
@@ -9,15 +10,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { exigirAcesso } from "@/lib/auth/session";
 import { CONFERENCIAS, TIPOS_VENDA, TOM_CONFERENCIA, type Conferencia, type TipoVenda } from "@/lib/comprovantes/rotulos";
-import { lerFiltrosComprovantes, listarComprovantes, opcoesDeFiltro, paramsDosFiltros, TAMANHO_PAGINA_COMPROVANTES, totaisComprovantes } from "@/lib/data/comprovantes";
+import { lerFiltrosComprovantes, listarComprovantes, opcoesDeFiltro, paramsDosFiltros, TAMANHO_PAGINA_COMPROVANTES, totaisComprovantes, urlDosFiltros } from "@/lib/data/comprovantes";
+import { criarLeitor } from "@/lib/data/consulta";
 import { formatarData, formatarMoeda } from "@/lib/formatos";
+import { diasAtras } from "@/lib/validacao/datas";
 import { conferirComprovantes } from "../../comprovantes/actions";
 import { RedeFilial } from "../../comprovantes/rede-filial";
 import { ConferenciaLista } from "./conferencia-lista";
 
 export const metadata = { title: "Conferência de comprovantes" };
-
-const diasAtras = (n: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(Date.now() - n * 86_400_000));
 
 /** Conferência dos comprovantes de venda (financeiro): separada do cadastro, que a loja faz em Operação → Comprovantes de venda. */
 export default async function ConferenciaComprovantesPage({ searchParams }: PageProps<"/financeiro/comprovantes">) {
@@ -27,15 +28,12 @@ export default async function ConferenciaComprovantesPage({ searchParams }: Page
   const filtros = lerFiltrosComprovantes(sp, { de: diasAtras(90), conferencia: "pendente" });
   if (typeof sp.situacao !== "string") filtros.situacao = "ativo";
   // os cartões contam cada conferência com os outros filtros (sem o filtro de conferência)
-  const [{ itens, total, anexos }, { redes, filiais }, porConferencia] = await Promise.all([
+  const { falhas, ler } = criarLeitor("conferência de comprovantes");
+  const [{ itens, total, pagina, paginas, anexos }, opcoes, porConferencia] = await Promise.all([
     listarComprovantes(filtros, { antigosPrimeiro: filtros.conferencia === "pendente" }),
-    opcoesDeFiltro(true),
-    totaisComprovantes({ ...filtros, conferencia: undefined }),
+    ler("as redes e as filiais do filtro", () => opcoesDeFiltro(true)),
+    ler("os totais do período", () => totaisComprovantes({ ...filtros, conferencia: undefined })),
   ]);
-  const paginas = Math.max(1, Math.ceil(total / TAMANHO_PAGINA_COMPROVANTES));
-  const params = paramsDosFiltros(filtros);
-  const query = (extra: Record<string, string | undefined> = {}) =>
-    new URLSearchParams(Object.entries({ ...params, ...extra }).filter((e): e is [string, string] => !!e[1])).toString();
 
   const linhas = itens.map((c) => {
     const f = c.filial as { codigo: string; nome: string } | null;
@@ -65,7 +63,7 @@ export default async function ConferenciaComprovantesPage({ searchParams }: Page
         descricao="Confira cada venda no convênio e no crediário com o comprovante assinado que a loja enviou: cliente, valor, parcelas e assinatura. O cadastro fica com a loja em Operação → Comprovantes de venda."
         acoes={
           total > 0 ? (
-            <Button variant="outline" nativeButton={false} render={<a href={`/api/comprovantes/planilha?${query()}`} />}>
+            <Button variant="outline" nativeButton={false} render={<a href={`/api/comprovantes/planilha?${urlDosFiltros(filtros)}`} />}>
               <Sheet data-icon="inline-start" />
               Baixar planilha
             </Button>
@@ -74,7 +72,7 @@ export default async function ConferenciaComprovantesPage({ searchParams }: Page
       />
 
       <form method="get" className="mb-4 grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <RedeFilial redes={redes} filiais={filiais} rede={filtros.rede} filial={filtros.filial} />
+        <RedeFilial redes={opcoes?.redes ?? []} filiais={opcoes?.filiais ?? []} rede={filtros.rede} filial={filtros.filial} />
         <label className="grid gap-1 text-sm">
           <span className="font-medium">Compra de</span>
           <Input type="date" name="de" defaultValue={filtros.de} />
@@ -124,14 +122,21 @@ export default async function ConferenciaComprovantesPage({ searchParams }: Page
         </div>
       </form>
 
-      <div className="mb-4 grid grid-cols-3 gap-4">
+      {filtros.aviso && (
+        <Aviso tom="atencao" className="mb-4">
+          {filtros.aviso}
+        </Aviso>
+      )}
+      <AvisoFalhas falhas={falhas} className="mb-4" />
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-3 sm:gap-4">
         {(Object.keys(CONFERENCIAS) as Conferencia[]).map((c) => (
-          <Link key={c} href={`/financeiro/comprovantes?${query({ conferencia: c })}`} className={`rounded-xl border bg-card p-4 transition-colors hover:bg-muted/40 ${filtros.conferencia === c ? "ring-2 ring-primary/20" : ""}`}>
+          <Link key={c} href={`/financeiro/comprovantes?${urlDosFiltros(filtros, { conferencia: c })}`} className={`rounded-xl border bg-card p-4 transition-colors hover:bg-muted/40 ${filtros.conferencia === c ? "ring-2 ring-primary/20" : ""}`}>
             <div className="flex items-center justify-between gap-2">
               <p className="rotulo">{CONFERENCIAS[c]}</p>
-              <Status tom={TOM_CONFERENCIA[c]}>{porConferencia.conferencia[c].qtd}</Status>
+              <Status tom={TOM_CONFERENCIA[c]}>{porConferencia ? porConferencia.conferencia[c].qtd : "—"}</Status>
             </div>
-            <p className="mt-1.5 numero-sm">{formatarMoeda(porConferencia.conferencia[c].valor)}</p>
+            <p className="mt-1.5 numero-sm">{porConferencia ? formatarMoeda(porConferencia.conferencia[c].valor) : "—"}</p>
           </Link>
         ))}
       </div>
@@ -145,10 +150,10 @@ export default async function ConferenciaComprovantesPage({ searchParams }: Page
           />
         ) : (
           <>
-            <ConferenciaLista linhas={linhas} action={conferirComprovantes} podeConferir={podeConferir} />
+            <ConferenciaLista linhas={linhas} filtros={urlDosFiltros(filtros, { pagina: String(pagina) })} action={conferirComprovantes} podeConferir={podeConferir} />
             {paginas > 1 && (
               <div className="border-t px-5 py-3">
-                <Paginacao pagina={filtros.pagina} paginas={paginas} total={total} tamanho={TAMANHO_PAGINA_COMPROVANTES} params={params} />
+                <Paginacao pagina={pagina} paginas={paginas} total={total} tamanho={TAMANHO_PAGINA_COMPROVANTES} params={paramsDosFiltros(filtros)} />
               </div>
             )}
           </>

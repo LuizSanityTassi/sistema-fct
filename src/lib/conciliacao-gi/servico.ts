@@ -5,13 +5,18 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { mapaFiliais } from "@/lib/data/conciliacao-gi";
+import { emLotes } from "@/lib/data/consulta";
 import type { Database, Json } from "@/lib/supabase/types";
 import type { Inserir, Linha } from "@/lib/tipos";
+import { analisarBoletos, raizesDosBoletos } from "@/lib/conciliacao/anomalias";
+import { chaveSemFornecedor } from "@/lib/conciliacao/chave";
+import { historicoDosFornecedores } from "@/lib/conciliacao/historico";
 import { detectarTipo, filialDoNome, lerDDA, lerTrier } from "@/lib/conciliacao/leitores";
 import { Motor, type ArquivoDDA, type ResultadoConciliacao, type ResultadoTrier, type TituloTrier } from "@/lib/conciliacao/motor";
 import { Omie, type GruposOmie, type ItemOmie } from "@/lib/conciliacao/omie";
-import { aplicarDecisao, alvoDeItem, contarUso, decidirPendencia, gravarUso, motivoDaRegra, primeiraRegra, regrasAtivas, type AlvoRegra, type StatusRegra, type Uso } from "./regras";
-import { PROBLEMAS, type GrupoItem, type TipoArquivoConc } from "@/lib/conciliacao/rotulos";
+import { contasDaRodada, planejarPendencias } from "@/lib/conciliacao/pendencias";
+import type { GrupoItem, TipoArquivoConc } from "@/lib/conciliacao/rotulos";
+import { gravarUso, regrasAtivas } from "./regras";
 
 export const BUCKET_CONCILIACAO = "conciliacao";
 export const MAX_ARQUIVO = 40 * 1024 * 1024;
@@ -137,7 +142,6 @@ export async function guardarArquivo(
 export type PedidoConciliacao = { ddaIds: string[]; trierIds: string[]; filMin: number; filMax: number; titulo?: string };
 
 const GRUPO: Record<keyof GruposOmie, GrupoItem> = { exatos: "exato", aproximados: "aproximado", soTrier: "so_trier", soDDA: "so_dda" };
-const PROBLEMAS_ITEM = new Set<string>(PROBLEMAS);
 
 function linhaItem(it: ItemOmie, grupo: GrupoItem, filiais: Filiais): Omit<Inserir<"gi_conc_itens">, "conciliacao_id"> {
   const d = it.d;
@@ -258,7 +262,7 @@ export async function executarConciliacao(supabase: Cliente, userId: string, ped
 
   const grupos = Omie.grupos(res);
   const linhas = (Object.keys(GRUPO) as (keyof GruposOmie)[]).flatMap((k) => grupos[k].map((it) => linhaItem(it, GRUPO[k], filiais)));
-  const anomalias = await analisarAnomalias(supabase, linhas, depara ?? [], aprendido ?? []);
+  const anomalias = analisarBoletos(linhas, await historicoDosFornecedores(supabase, raizesDosBoletos(linhas), true), depara ?? [], aprendido ?? []);
   const B = Motor.BATEU;
   const resumo: Record<string, Json> = {
     anomalias: anomalias.qtd,
@@ -320,7 +324,7 @@ export async function executarConciliacao(supabase: Cliente, userId: string, ped
       const { error: eItens } = await supabase.from("gi_conc_itens").insert(linhas.slice(i, i + LOTE).map((l) => ({ ...l, conciliacao_id: conc.id })));
       if (eItens) throw new Error(`Não consegui gravar os itens: ${eItens.message}`);
     }
-    pend = await registrarPendencias(supabase, conc.id, grupos, filiais);
+    pend = await registrarPendencias(supabase, { id: conc.id, filMin: pedido.filMin, filMax: pedido.filMax }, grupos, filiais);
     await registrarAprendizado(supabase, res);
     await supabase.from("gi_conc_conciliacoes").update({ resumo: { ...resumo, pendencias: pend }, duracao_ms: Date.now() - inicio }).eq("id", conc.id);
   } catch (e) {
@@ -337,200 +341,30 @@ export async function executarConciliacao(supabase: Cliente, userId: string, ped
   return { id: conc.id, avisos };
 }
 
-// ---------- anomalias (comparando cada boleto com o histórico do fornecedor) ----------
-// Mesmas regras da ferramenta anterior: valor muito/EXTREMAMENTE acima do normal, banco ou CNPJ diferente do habitual,
-// fornecedor novo, fornecedor do Trier que costuma usar outro CNPJ, boleto >10% diferente do título.
-
-type LinhaItem = Omit<Inserir<"gi_conc_itens">, "conciliacao_id">;
-type HistoricoFornecedor = { n: number; cnpjs: string[]; bancos: string[]; valores: [string, number][] };
-export type ResumoAnomalia = { chave: string; beneficiario: string | null; filial: number | null; valor: number; vencimento: string | null; avisos: string[] };
-const raizDe = (cnpj: string) => cnpj.replace(/\D/g, "").padStart(14, "0").slice(0, 8);
-/** Anomalia que bloqueia o envio ao Omie (as outras só avisam). */
-export const anomaliaGrave = (a: string) => /EXTREMAMENTE|banco diferente/.test(a);
-
-async function analisarAnomalias(
-  supabase: Cliente,
-  linhas: LinhaItem[],
-  dePara: { dda: string }[],
-  aprendido: { fornecedor: string; raiz: string; bloqueado: boolean; confirmado: boolean; vezes: number }[],
-) {
-  const comBoleto = linhas.filter((l) => l.barra && l.cnpj && l.cnpj.replace(/\D/g, "").length === 14);
-  const raizes = [...new Set(comBoleto.map((l) => raizDe(l.cnpj!)))];
-  const hist = new Map<string, HistoricoFornecedor>();
-  for (let i = 0; i < raizes.length; i += 500) {
-    const { data, error } = await supabase.rpc("gi_conc_fornecedor_historico", { p_raizes: raizes.slice(i, i + 500) });
-    if (error) throw new Error(`Não consegui ler o histórico dos fornecedores: ${error.message}`);
-    for (const h of data ?? []) hist.set(h.raiz, { n: Number(h.n), cnpjs: h.cnpjs ?? [], bancos: h.bancos ?? [], valores: ((h.valores as [string, number][] | null) ?? []).map(([k, v]) => [k, Number(v)]) });
-  }
-  const temHistorico = hist.size > 0;
-  const apPorForn = new Map<string, Set<string>>();
-  for (const x of aprendido) {
-    if (x.bloqueado || !(x.confirmado || x.vezes >= 5)) continue;
-    const k = Motor.norm(x.fornecedor);
-    if (!apPorForn.has(k)) apPorForn.set(k, new Set());
-    apPorForn.get(k)!.add(x.raiz.trim());
-  }
-  const lista: ResumoAnomalia[] = [];
-  for (const l of comBoleto) {
-    const av: string[] = [];
-    const raiz = raizDe(l.cnpj!);
-    const h = hist.get(raiz);
-    const valor = Number(l.valor);
-    // o próprio boleto (já visto numa rodada anterior) não conta contra si mesmo
-    const vals = h ? h.valores.filter(([k]) => k !== l.chave).map(([, v]) => v).sort((a, b) => a - b) : [];
-    if (temHistorico && !h) av.push("Fornecedor novo: este CNPJ nunca apareceu antes");
-    let foraPadrao = false;
-    // só avisa com histórico suficiente e diferença grande (evita alarme falso em fornecedor que varia muito)
-    if (vals.length >= 15) {
-      const med = vals[Math.floor(vals.length / 2)];
-      const p90 = vals[Math.floor(0.9 * (vals.length - 1))];
-      const mx = vals[vals.length - 1];
-      if (valor >= 2000 && valor > Math.max(4 * p90, 8 * med, 1.5 * mx)) {
-        foraPadrao = true;
-        av.push(`${valor > 10 * p90 ? "Valor EXTREMAMENTE acima" : "Valor muito acima"} do histórico deste fornecedor (normal até ${moeda(p90)}, maior já visto ${moeda(mx)})`);
-      }
-    }
-    const banco = l.barra!.slice(0, 3);
-    if (h && h.bancos.length && vals.length >= 5 && !h.bancos.includes(banco)) av.push(`Boleto emitido por banco diferente do habitual (antes: ${h.bancos.join(", ")}; agora: ${banco})`);
-    const cnpjNum = l.cnpj!.replace(/\D/g, "");
-    if (h && h.cnpjs.length && vals.length >= 5 && !h.cnpjs.includes(cnpjNum)) av.push(`CNPJ do beneficiário novo para este fornecedor (${l.cnpj})`);
-    if (l.fornecedor) {
-      const viaDePara = dePara.some((e) => e.dda && Motor.norm(l.beneficiario ?? "").startsWith(Motor.norm(e.dda)));
-      const rs = apPorForn.get(Motor.norm(l.fornecedor));
-      if (!viaDePara && rs && rs.size && !rs.has(raiz)) av.push(`O fornecedor do Trier “${l.fornecedor}” costuma usar outro CNPJ`);
-      const vt = l.valor_trier == null ? null : Number(l.valor_trier);
-      if ((l.categoria === "VALOR" || l.categoria === "DOCUMENTO") && vt && Math.abs(valor - vt) / Math.abs(vt) > 0.1) av.push(`Boleto ${Math.round((100 * (valor - vt)) / vt)}% diferente do título do Trier`);
-    }
-    if (av.length) {
-      l.dados = { ...((l.dados ?? {}) as Record<string, Json>), anomalias: av, fora_padrao: foraPadrao };
-      lista.push({ chave: l.chave, beneficiario: l.beneficiario ?? null, filial: l.filial ?? null, valor, vencimento: l.vencimento ?? null, avisos: av });
-    }
-  }
-  lista.sort((a, b) => Number(b.avisos.some(anomaliaGrave)) - Number(a.avisos.some(anomaliaGrave)) || b.valor - a.valor);
-  return { qtd: lista.length, graves: lista.filter((x) => x.avisos.some(anomaliaGrave)).length, lista: lista.slice(0, 60) };
-}
-
 // ---------- pendências ----------
 
-type Pendencia = Linha<"gi_conc_pendencias">;
-type Historico = { status: string; quando: string; por: string; motivo: string }[];
-
-async function registrarPendencias(supabase: Cliente, conciliacaoId: string, grupos: GruposOmie, filiais: Filiais) {
+/** As mesmas regras da conciliação da FCT (conciliacao/pendencias.ts), nas tabelas da GI. A GI não envia à Omie. */
+async function registrarPendencias(supabase: Cliente, conc: { id: string; filMin: number; filMax: number }, grupos: GruposOmie, filiais: Filiais) {
   const agora = new Date().toISOString();
-  const regras = await regrasAtivas(supabase);
-  const alvos = new Map<string, AlvoRegra>();
-  const uso: Uso = new Map();
-  const itens: Omit<Inserir<"gi_conc_pendencias">, "status">[] = [];
-  const ok: string[] = [];
-  for (const k of Object.keys(GRUPO) as (keyof GruposOmie)[]) {
-    for (const it of grupos[k]) {
-      const prob = k === "soDDA" ? "SO_DDA" : k === "soTrier" ? (it.resultado === "SO_TRIER" ? "SO_TRIER" : null) : PROBLEMAS_ITEM.has(it.resultado) ? it.resultado : null;
-      const chave = Omie.chave(it);
-      if (!prob) {
-        if (k !== "soTrier") ok.push(chave);
-        continue;
-      }
-      if (!alvos.has(chave)) alvos.set(chave, alvoDeItem(it, prob));
-      const d = it.d;
-      const t = it.ts[0];
-      const venc = d ? d.venc : t?.venc;
-      const somaTrier = soma(it.ts.map((x) => x.valor));
-      const det =
-        prob === "VALOR" && d && t
-          ? `Boleto ${moeda(d.valor)} × Trier ${moeda(somaTrier)}`
-          : prob === "FILIAL" && t
-            ? `Título do Trier na filial ${t.fil}`
-            : prob === "DATA" && d && t
-              ? `Boleto vence ${Motor.dtxt(d.venc)} × Trier ${Motor.dtxt(t.venc)}`
-              : d?.deParaFornecedor
-                ? `Fornecedor real: ${d.deParaFornecedor}`
-                : "";
-      const fil = Omie.filialDe(it);
-      itens.push({
-        chave,
-        problema: prob,
-        filial: fil,
-        branch_id: fil != null ? (filiais.porFilial.get(fil)?.id ?? null) : null,
-        beneficiario: d ? d.nome : (t?.forn ?? null),
-        cnpj: d ? Motor.cnpjFmt(d.doc) : null,
-        documento: it.ts.length ? it.ts.map((x) => x.doc).join(", ") : (d?.numdoc ?? null),
-        valor: r2(d ? d.valor : (t?.valor ?? 0)),
-        vencimento: isoDia(venc),
-        detalhe: ((d?.alerta ? `ALERTA: ${d.alerta} · ` : "") + det) || null,
-        conciliacao_id: conciliacaoId,
-        visto_em: agora,
-      });
-    }
+  const { vistas, bateram } = contasDaRodada(grupos, filiais, conc.id, agora);
+  const chaves = [...vistas.map((v) => v.dados.chave), ...bateram.map((b) => b.chave)].flatMap((k) => [k, chaveSemFornecedor(k)]);
+  const existentes: Linha<"gi_conc_pendencias">[] = [];
+  for (const lote of emLotes([...new Set(chaves)], 300)) {
+    const { data, error } = await supabase.from("gi_conc_pendencias").select("*").in("chave", lote);
+    if (error) throw new Error(`Pendências: ${error.message}`);
+    existentes.push(...data);
   }
-
-  // o mesmo boleto pode vir de dois arquivos (matriz e filial) e o mesmo título de dois relatórios: uma pendência por chave
-  const porChave = new Map<string, (typeof itens)[number]>();
-  for (const it of itens) if (!porChave.has(it.chave)) porChave.set(it.chave, it);
-  const itensUnicos = [...porChave.values()];
-  const okUnicos = [...new Set(ok)].filter((k) => !porChave.has(k));
-  const chaves = [...new Set([...itensUnicos.map((i) => i.chave), ...okUnicos])];
-  const existentes = new Map<string, Pendencia>();
-  for (let i = 0; i < chaves.length; i += LOTE) {
-    const { data, error } = await supabase.from("gi_conc_pendencias").select("*").in("chave", chaves.slice(i, i + LOTE));
-    if (error) throw new Error(error.message);
-    for (const p of data) existentes.set(p.chave, p);
-  }
-
-  let novas = 0;
-  let reabertas = 0;
-  let resolvidas = 0;
-  let porRegra = 0;
-  const gravar: Inserir<"gi_conc_pendencias">[] = [];
-  for (const it of itensUnicos) {
-    const ex = existentes.get(it.chave);
-    const rp = primeiraRegra(regras, alvos.get(it.chave)!, "pendencia");
-    if (!ex) {
-      novas += 1;
-      // auto explícito: no upsert em lote, coluna que falta numa linha vai nula, e a nova entra junto com as que já existem
-      let nova: Inserir<"gi_conc_pendencias"> = { ...it, status: "pendente", auto: false, criado_em: agora, historico: [{ status: "pendente", quando: agora, por: "sistema", motivo: "Encontrada na conciliação" }] };
-      if (rp) {
-        nova = aplicarDecisao(nova, { status: rp.pendencia_acao as StatusRegra, regra: rp, motivo: motivoDaRegra(rp) }, agora);
-        porRegra += 1;
-        contarUso(uso, rp);
-      }
-      gravar.push(nova);
-      continue;
-    }
-    const hist = [...((ex.historico as Historico | null) ?? [])];
-    let status = ex.status;
-    let auto = ex.auto;
-    if (ex.status === "resolvido" && ex.auto && !ex.regra_id) {
-      status = "pendente";
-      auto = false;
-      hist.push({ status: "pendente", quando: agora, por: "sistema", motivo: "Voltou a aparecer na conciliação" });
-      reabertas += 1;
-    }
-    // decisão de alguém (resolvido/justificado à mão) continua valendo; só atualizamos os dados vistos.
-    // Regra só trata a que está pendente ou a que ela mesma tratou (e reabre se não vale mais).
-    let linha: Inserir<"gi_conc_pendencias"> = { ...ex, ...it, status, auto, historico: hist };
-    const dec = decidirPendencia({ status, auto, regra_id: ex.regra_id }, rp);
-    if (dec) {
-      linha = aplicarDecisao(linha, dec, agora);
-      if (dec.regra) {
-        porRegra += 1;
-        contarUso(uso, dec.regra);
-      } else reabertas += 1;
-    }
-    gravar.push(linha);
-  }
-  for (const chave of okUnicos) {
-    const ex = existentes.get(chave);
-    if (!ex || (ex.status !== "pendente" && ex.status !== "em_analise")) continue;
-    const hist = [...((ex.historico as Historico | null) ?? []), { status: "resolvido", quando: agora, por: "sistema", motivo: "Conciliou automaticamente" }];
-    gravar.push({ ...ex, status: "resolvido", auto: true, motivo: "Conciliou automaticamente", decidido_por: null, decidido_em: agora, regra_id: null, historico: hist, visto_em: agora, conciliacao_id: conciliacaoId });
-    resolvidas += 1;
-  }
-  for (let i = 0; i < gravar.length; i += LOTE) {
-    const { error } = await supabase.from("gi_conc_pendencias").upsert(gravar.slice(i, i + LOTE), { onConflict: "chave" });
+  const plano = planejarPendencias({ vistas, bateram, existentes, envios: new Map(), regras: await regrasAtivas(supabase), faixa: { min: conc.filMin, max: conc.filMax }, conciliacaoId: conc.id, agora });
+  for (const lote of emLotes(plano.gravar, LOTE)) {
+    const { error } = await supabase.from("gi_conc_pendencias").upsert(lote, { onConflict: "chave" });
     if (error) throw new Error(`Pendências: ${error.message}`);
   }
-  await gravarUso(supabase, uso);
-  return { novas, reabertas, resolvidasAuto: resolvidas, abertasNaLeva: itensUnicos.length, porRegra };
+  for (const lote of emLotes(plano.apagar, 300)) {
+    const { error } = await supabase.from("gi_conc_pendencias").delete().in("chave", lote);
+    if (error) throw new Error(`Pendências: ${error.message}`);
+  }
+  await gravarUso(supabase, plano.uso);
+  return plano.contagem;
 }
 
 // ---------- aprendizado (fornecedor do Trier ↔ CNPJ do boleto) ----------

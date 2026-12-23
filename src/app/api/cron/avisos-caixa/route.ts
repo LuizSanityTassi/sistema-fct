@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { cronAutorizado } from "@/lib/seguranca/cron";
 import { avisosLigados, enviarAvisos } from "@/lib/caixa/avisos";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { entrarRobo } from "@/lib/seguranca/cron";
 
 // Rotina da manhã (vercel.json → crons, segunda a sábado ~7h30 de Brasília): avisa por e-mail cada gestor que tem
 // quebra de caixa esperando justificativa. Só a Vercel chama: ela manda "Authorization: Bearer <CRON_SECRET>".
@@ -9,12 +8,9 @@ export const maxDuration = 120;
 const semCache = { "Cache-Control": "no-store" };
 
 export async function GET(req: Request) {
-  const segredo = process.env.CRON_SECRET;
-  if (!segredo) return NextResponse.json({ erro: "CRON_SECRET não configurado no servidor." }, { status: 503, headers: semCache });
-  if (!cronAutorizado(req)) return NextResponse.json({ erro: "Não autorizado." }, { status: 401, headers: semCache });
+  const { admin, recusa } = await entrarRobo(req);
+  if (recusa) return recusa;
 
-  const admin = createAdminClient();
-  if (!admin) return NextResponse.json({ erro: "SUPABASE_SERVICE_ROLE_KEY não configurada no servidor." }, { status: 503, headers: semCache });
   if (!(await avisosLigados(admin))) return NextResponse.json({ pulado: "Avisos desligados na tela de Avisos por e-mail." }, { headers: semCache });
 
   try {

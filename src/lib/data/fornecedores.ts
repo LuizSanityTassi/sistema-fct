@@ -1,4 +1,4 @@
-// Ficha e histórico por fornecedor (raiz do CNPJ), em cima da view conc_boletos_vistos e das funções da migração 0022.
+// Ficha e histórico por fornecedor (raiz do CNPJ), pelas funções das migrações 0022, 0175 e 0231 (situação atual de cada boleto).
 import { vencimentoMinimoPendencias } from "@/lib/operacao";
 import { createClient } from "@/lib/supabase/server";
 
@@ -32,7 +32,10 @@ export const nomeBanco = (c: string | null | undefined) => (c ? `${c} ${BANCO_LA
 
 const n = (v: unknown) => (v == null ? 0 : Number(v));
 
-export async function listarFornecedores(q?: string, limite = 300) {
+/** Quantos fornecedores a lista mostra de uma vez (os de boleto mais recente). */
+export const LIMITE_LISTA = 300;
+
+export async function listarFornecedores(q?: string, limite = LIMITE_LISTA) {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("conc_fornecedores_lista", { p_q: q ?? "", p_limite: limite });
   if (error) throw error;
@@ -64,7 +67,7 @@ export async function fichaFornecedor(raiz: string) {
   };
 }
 
-export async function boletosFornecedor(raiz: string, limite = 300) {
+export async function boletosFornecedor(raiz: string, limite = LIMITE_LISTA) {
   const supabase = await createClient();
   // a função filtra o fornecedor antes (índice): a view olha todos os itens de todas as conciliações
   const { data, error } = await supabase.rpc("conc_boletos_da_raiz", { p_raizes: [raiz] }).order("vencimento", { ascending: false, nullsFirst: false }).limit(limite);
@@ -79,6 +82,7 @@ export async function aprendizadoDaRaiz(raiz: string) {
   return data;
 }
 
+export const LIMITE_PENDENCIAS = 100;
 /** Pendências abertas de boletos dessa raiz (o CNPJ fica formatado em conc_pendencias). */
 export async function pendenciasDaRaiz(raiz: string) {
   const supabase = await createClient();
@@ -89,7 +93,7 @@ export async function pendenciasDaRaiz(raiz: string) {
     .in("status", ["pendente", "em_analise"])
     .gte("vencimento", vencimentoMinimoPendencias())
     .order("vencimento", { ascending: true })
-    .limit(100);
+    .limit(LIMITE_PENDENCIAS);
   if (error) throw error;
   return data;
 }

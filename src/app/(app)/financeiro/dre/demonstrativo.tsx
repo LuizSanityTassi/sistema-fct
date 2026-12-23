@@ -120,6 +120,7 @@ export function Demonstrativo({ meses, porMes, editar }: { meses: string[]; porM
                     return (
                       <CelulaEditavel
                         key={c.chave}
+                        rotulo={`${d.rotulo}, ${rotuloCompetencia(c.chave)}`}
                         action={editar!.salvar}
                         campos={{ empresa: editar!.empresa, filial: editar!.filial, linha: d.linha, mes: c.chave }}
                         base={campo.valor}

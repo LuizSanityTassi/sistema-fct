@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { getSessao, semAcesso } from "@/lib/auth/session";
 import { gerarRelatorio, lerFiltrosRelatorio, tipoRelatorioValido } from "@/lib/data/relatorios";
-import { hojeIso } from "@/lib/formatos";
 import { podeAcessar } from "@/lib/nav";
 import { gerarCsv } from "@/lib/relatorios/csv";
+import { hojeBrasil } from "@/lib/validacao/datas";
 
 // Exporta o relatório em CSV (Excel pt-BR). Mesmos filtros da tela; mesmos dados (RLS).
 export async function GET(req: Request, ctx: RouteContext<"/api/relatorios/[tipo]">) {
@@ -26,7 +26,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/relatorios/[tipo
   return new NextResponse(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="relatorio-${tipo}-${hojeIso()}.csv"`,
+      "Content-Disposition": `attachment; filename="relatorio-${tipo}-${hojeBrasil()}.csv"`,
       "Cache-Control": "no-store",
     },
   });

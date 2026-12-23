@@ -12,6 +12,7 @@ import {
   type TipoRelatorioPonto,
 } from "@/lib/ponto/relatorios";
 import type { Coluna, Relatorio } from "@/lib/relatorios/csv";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { apurar, bancoDeHoras, gerePonto, lerMes, lerUuid, listarEquipe, listarMarcacoes, meuFuncionario, rotuloMes, type FuncPonto } from "./ponto";
 
 export type ParamsRelatorioPonto = { relatorio: TipoRelatorioPonto; mes: string; filial?: string; departamento?: string; funcionario?: string; q?: string };
@@ -38,6 +39,9 @@ async function quem(sessao: Sessao, p: ParamsRelatorioPonto): Promise<FuncPonto[
   return listarEquipe({ filial: p.filial, departamento: p.departamento, q: p.q });
 }
 
+/** O banco ainda não tem a coluna pedida: o código foi publicado antes da migração que a cria. */
+const faltaColuna = (e: unknown) => e instanceof Error && (e.cause as { code?: string } | undefined)?.code === "42703";
+
 /** Monta as tabelas do relatório pedido (mesmos dados da tela; o RLS limita o que cada um vê). */
 export async function montarRelatorioPonto(sessao: Sessao, p: ParamsRelatorioPonto): Promise<{ titulo: string; relatorios: Relatorio[]; funcionarios: number }> {
   const funcs = await quem(sessao, p);
@@ -48,16 +52,21 @@ export async function montarRelatorioPonto(sessao: Sessao, p: ParamsRelatorioPon
 
   if (p.relatorio === "banco") {
     const bancos = await bancoDeHoras(funcs);
-    return { titulo: RELATORIOS_PONTO.banco, relatorios: [relatorioBanco(bancos, new Date().toISOString().slice(0, 10))], funcionarios: funcs.length };
+    return { titulo: RELATORIOS_PONTO.banco, relatorios: [relatorioBanco(bancos, hojeBrasil())], funcionarios: funcs.length };
   }
   if (p.relatorio === "marcacoes") {
-    const ms = (await listarMarcacoes(funcs.map((f) => f.id), de, ate)).filter((m) => {
+    const ids = funcs.map((f) => f.id);
+    const todas = await listarMarcacoes(ids, de, ate, { comoFoiRegistrada: true }).catch((e: unknown) => {
+      if (faltaColuna(e)) return listarMarcacoes(ids, de, ate);
+      throw e;
+    });
+    const ms = todas.filter((m) => {
       const d = local(m.momento).data;
       return d >= de && d <= ate;
     });
     return { titulo, relatorios: [relatorioMarcacoes(new Map(funcs.map((f) => [f.id, f])), ms, periodo)], funcionarios: funcs.length };
   }
-  const aps = await apurar(funcs, de, ate);
+  const aps = await apurar(funcs, de, ate, { comoFechado: true });
   if (p.relatorio === "espelho") return { titulo, relatorios: aps.map((a) => relatorioEspelho(a, periodo)), funcionarios: funcs.length };
   if (p.relatorio === "horas") return { titulo, relatorios: [relatorioHoras(aps, periodo)], funcionarios: funcs.length };
   return { titulo, relatorios: [relatorioDias(aps, periodo, p.relatorio)], funcionarios: funcs.length };

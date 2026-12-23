@@ -20,21 +20,26 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { BarraProporcao, BarrasDuplas } from "@/components/graficos";
+import { AvisoFalhas } from "@/components/layout/aviso";
+import { AvisoVerificacaoIncompleta, PendenciasIndisponiveis } from "@/components/layout/aviso-pendencias";
 import { BoasVindas, type SituacaoFaixa } from "@/components/layout/boas-vindas";
+import { Indisponivel } from "@/components/layout/indisponivel";
 import { EstadoVazio, Indicador, LinkPainel, Painel, type VariacaoIndicador } from "@/components/layout/painel";
 import { SetaLink } from "@/components/layout/seta-link";
 import { Status } from "@/components/layout/status";
 import { exigirAcesso } from "@/lib/auth/session";
 import { PRIORIDADE_LABEL, STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
+import { linkChamados } from "@/lib/chamados/situacoes";
 import { carregarDashboard } from "@/lib/data/dashboard";
 import { carregarComparativos, periodos, type Comparativo } from "@/lib/data/dashboard-comparativos";
 import { carregarFiliaisOperacao } from "@/lib/data/dashboard-filiais";
-import { carregarPendencias, modulosMonitorados } from "@/lib/data/pendencias";
+import { carregarPendencias } from "@/lib/data/pendencias";
 import { horaNoBrasil, MESES as MESES_NOME } from "@/lib/data/vendas";
 import { formatarData, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { moduloBloqueado, podeAcessar } from "@/lib/nav";
 import type { AppRole } from "@/lib/roles";
 import { rotuloCargo } from "@/lib/roles";
+import { linkAso } from "@/lib/rh/aso";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { ASO_TIPO_LABEL } from "@/lib/rh/rotulos";
 import { BadgeAso } from "../rh/funcionarios/[id]/documentos-aso";
@@ -92,8 +97,8 @@ function variacaoDe(c: Comparativo): VariacaoIndicador | null {
   };
 }
 
-/** Linha do painel "Agora": ícone, nome, número e uma nota curta. */
-function LinhaAgora({ icone: Icone, rotulo, valor, nota, href, tom }: { icone: LucideIcon; rotulo: string; valor: React.ReactNode; nota?: string | null; href: string; tom?: string }) {
+/** Linha do painel "Agora": ícone, nome, número e uma nota curta. `valor` null = a consulta falhou. */
+function LinhaAgora({ icone: Icone, rotulo, valor, nota, href, tom }: { icone: LucideIcon; rotulo: string; valor: number | string | null; nota?: string | null; href: string; tom?: string }) {
   return (
     <li>
       <Link href={href} className="group flex items-center gap-3 px-5 py-3 transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/50">
@@ -102,9 +107,9 @@ function LinhaAgora({ icone: Icone, rotulo, valor, nota, href, tom }: { icone: L
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium">{rotulo}</span>
-          {nota && <span className="block truncate text-xs text-muted-foreground">{nota}</span>}
+          {valor === null ? <span className="block text-xs text-amber-800">não deu para consultar agora</span> : nota && <span className="block text-xs text-muted-foreground">{nota}</span>}
         </span>
-        <span className={`numero-sm ${tom ?? ""}`}>{valor}</span>
+        <span className={`numero-sm ${valor === null ? "text-muted-foreground" : (tom ?? "")}`}>{valor === null ? "—" : typeof valor === "number" ? valor.toLocaleString("pt-BR") : valor}</span>
       </Link>
     </li>
   );
@@ -119,20 +124,25 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const veRh = (sessao.papel === "admin" || sessao.papel === "rh" || sessao.papel === "gerente") && aberto("/rh/aso");
   const veFolha = (sessao.papel === "admin" || sessao.papel === "rh") && aberto("/rh/folha");
   const veChamados = aberto("/chamados");
-  const [d, pendencias, comparativos, operacao] = await Promise.all([carregarDashboard({ incluirFolha: veFolha }), carregarPendencias(sessao), carregarComparativos(sessao), carregarFiliaisOperacao(sessao)]);
+  const [d, central, { cartoes: comparativos, falhas: falhasDoMes }, operacao] = await Promise.all([
+    carregarDashboard({ incluirRh: veRh, incluirFolha: veFolha, incluirChamados: veChamados }),
+    carregarPendencias(sessao),
+    carregarComparativos(sessao),
+    carregarFiliaisOperacao(sessao),
+  ]);
+  const pendencias = central.itens;
   const pode = (rota: string) => podeAcessar(sessao.papel, rota, sessao.telasExtras, sessao.bloqueios);
   const quantasEsperando = (ids?: string[]) => (ids ?? []).reduce((s, id) => s + (pendencias.find((p) => p.id === id)?.quantidade ?? 0), 0);
   const acoes = ACOES.filter((a) => (!a.papeis || a.papeis.includes(sessao.papel)) && pode(a.href))
     .map((a) => ({ ...a, esperando: quantasEsperando(a.pendencias) }))
     .sort((a, b) => Number(b.esperando > 0) - Number(a.esperando > 0))
     .slice(0, 6);
-  const emAtividade = d.funcionarios.ativo + d.funcionarios.afastado + d.funcionarios.ferias;
   const hojeTexto = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Sao_Paulo" }).format(new Date());
   const hoje = hojeTexto.charAt(0).toUpperCase() + hojeTexto.slice(1);
   const hora = Number(new Intl.DateTimeFormat("pt-BR", { hour: "numeric", hour12: false, timeZone: "America/Sao_Paulo" }).format(new Date()));
   const saudacao = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
   const mensal = comparativos.find((c) => c.mensal?.length)?.mensal;
-  const niveis = resumirNiveis(pendencias, modulosMonitorados(sessao));
+  const niveis = resumirNiveis(pendencias, central.modulos);
   const qtdNivel = (n: (typeof niveis)[number]["nivel"]) => niveis.find((x) => x.nivel === n)?.quantidade ?? 0;
   const rotuloMes = periodos().rotulo;
 
@@ -171,15 +181,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       comparado: cartaoConc.anterior === null ? "sem base para comparar" : `vs. ${cartaoConc.comparadoCom}`,
       href: cartaoConc.href,
     });
-  const concVencidas = vencidas.find((p) => p.id === "conc-vencidas");
-  if (vencidas.length || pode("/conciliacao/pendencias") || pode("/rh/aso"))
+  // os prazos vêm de RH (ASO) e Alvarás: sem conferir os dois, zero não quer dizer "nenhum prazo estourado"
+  const prazosSemConferir = central.falhas.some((f) => f.area === "RH" || f.area === "Alvarás");
+  if (vencidas.length || pode("/filiais/alvaras") || pode("/rh/aso"))
     metricas.push({
       chave: "vencidas",
       rotulo: "Pendências vencidas",
       icone: CalendarX2,
-      valor: totalVencidas.toLocaleString("pt-BR"),
-      tom: totalVencidas ? "perigo" : "sucesso",
-      contexto: concVencidas?.total ? `${pctTexto((100 * concVencidas.quantidade) / concVencidas.total)} das ${concVencidas.total.toLocaleString("pt-BR")} de conciliação em aberto` : totalVencidas ? vencidas.map((p) => `${p.quantidade} em ${p.area}`).join(" · ") : "Nenhum prazo estourado",
+      valor: totalVencidas || !prazosSemConferir ? totalVencidas.toLocaleString("pt-BR") : "—",
+      tom: totalVencidas ? "perigo" : prazosSemConferir ? undefined : "sucesso",
+      contexto: [totalVencidas ? vencidas.map((p) => `${p.quantidade} em ${p.area}`).join(" · ") : prazosSemConferir ? null : "Nenhum prazo estourado", prazosSemConferir ? "não deu para conferir todos os prazos" : null].filter(Boolean).join(" · "),
       href: "/pendencias?nivel=critico",
     });
   const filiaisResumo = mostraFiliais
@@ -205,12 +216,17 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       }
     : null;
   const motivos = [contagem.critica && mostraFiliais ? pluralizar(contagem.critica, "filial crítica", "filiais críticas") : null, totalVencidas ? pluralizar(totalVencidas, "pendência vencida", "pendências vencidas") : null].filter(Boolean).join(" · ");
+  // "em dia" só com tudo verificado: consulta que falhou não é sinal verde
   const situacao: SituacaoFaixa =
     qtdNivel("critico") || (mostraFiliais && contagem.critica)
       ? { tom: "perigo", rotulo: "Exige ação", texto: motivos || niveis[0].texto }
-      : qtdNivel("atencao") || qtdNivel("vencendo") || (mostraFiliais && contagem.atencao)
-        ? { tom: "atencao", rotulo: "Pontos de atenção", texto: pluralizar(pendencias.length, "assunto em aberto", "assuntos em aberto") }
-        : { tom: "sucesso", rotulo: "Operação em dia", texto: "nada pendente agora" };
+      : central.estado === "erro"
+        ? { tom: "atencao", rotulo: "Situação não verificada", texto: "não consegui consultar as pendências agora" }
+        : qtdNivel("atencao") || qtdNivel("vencendo") || (mostraFiliais && contagem.atencao)
+          ? { tom: "atencao", rotulo: "Pontos de atenção", texto: pluralizar(pendencias.length, "assunto em aberto", "assuntos em aberto") }
+          : central.estado === "parcial" || operacao.erro
+            ? { tom: "atencao", rotulo: "Verificação incompleta", texto: "nada pendente no que deu para consultar" }
+            : { tom: "sucesso", rotulo: "Operação em dia", texto: "nada pendente agora" };
 
   return (
     <>
@@ -239,8 +255,19 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           acao={<LinkPainel href="/pendencias">{pendencias.length > 4 ? `Ver todas (${pendencias.length})` : "Central"}</LinkPainel>}
           className="lg:col-span-2"
         >
-          <NiveisPrioridade resumo={niveis} className="px-5 pb-4" />
-          {pendencias.length === 0 ? <EstadoVazio compacto icone={CircleCheckBig} titulo="Tudo em dia" descricao="Nenhuma pendência nos módulos que você usa." className="border-t" /> : <ListaPrioridades pendencias={pendencias.slice(0, 4)} />}
+          {central.estado === "erro" ? (
+            <PendenciasIndisponiveis compacto className="border-t" />
+          ) : (
+            <>
+              <NiveisPrioridade resumo={niveis} className="px-5 pb-4" />
+              <AvisoVerificacaoIncompleta central={central} className="mx-5 mb-4" />
+              {pendencias.length > 0 ? (
+                <ListaPrioridades pendencias={pendencias.slice(0, 4)} />
+              ) : (
+                central.estado === "sem_pendencias" && <EstadoVazio compacto icone={CircleCheckBig} titulo="Tudo em dia" descricao="Nenhuma pendência nos módulos que você usa." className="border-t" />
+              )}
+            </>
+          )}
         </Painel>
 
         <Painel id="acoes" titulo={<span className="text-base">Ações rápidas</span>} descricao="Atalhos para o que você mais faz no dia a dia">
@@ -269,7 +296,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       </div>
 
       {/* 3. tendência do mês */}
-      {comparativos.length > 0 && (
+      {(comparativos.length > 0 || falhasDoMes.length > 0) && (
         <section aria-labelledby="t-mes" className="mb-8">
           <div className="mb-3 flex items-end justify-between gap-3">
             <div>
@@ -279,6 +306,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
               <p className="text-xs text-muted-foreground">{rotuloMes} comparado ao mesmo período do mês anterior</p>
             </div>
           </div>
+          <AvisoFalhas falhas={falhasDoMes} className="mb-4" />
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {comparativos.map((c) => {
               const v = variacaoDe(c);
@@ -310,19 +338,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           className="mb-8"
         >
           {operacao.erro ? (
-            <div role="alert">
-              <EstadoVazio
-                compacto
-                icone={TriangleAlert}
-                titulo="Não consegui carregar as filiais"
-                descricao="Os outros números do painel não foram afetados."
-                acao={
-                  <Link href="/dashboard" className="text-sm font-medium underline underline-offset-2">
-                    Tentar de novo
-                  </Link>
-                }
-              />
-            </div>
+            <Indisponivel oque="as filiais" />
           ) : (
             <TabelaFiliais linhas={operacao.linhas.slice(0, 8)} veQuebras={operacao.ve.quebras} veConciliacao={pode("/conciliacao")} abreFicha={pode("/filiais")} />
           )}
@@ -356,8 +372,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
               <LinhaAgora
                 icone={Users}
                 rotulo="Funcionários em atividade"
-                valor={emAtividade}
-                nota={d.funcionarios.afastado + d.funcionarios.ferias > 0 ? `${d.funcionarios.afastado} afastados · ${d.funcionarios.ferias} em férias` : null}
+                valor={d.funcionarios?.emAtividade ?? null}
+                nota={d.funcionarios && d.funcionarios.afastado + d.funcionarios.ferias > 0 ? `${d.funcionarios.afastado} afastados · ${d.funcionarios.ferias} em férias` : null}
                 href="/rh/funcionarios"
               />
             )}
@@ -366,29 +382,31 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
               <LinhaAgora
                 icone={LifeBuoy}
                 rotulo="Chamados em aberto"
-                valor={d.chamados.abertos}
-                nota={d.chamados.abertos > 0 ? `${d.chamados.semResponsavel} sem responsável · ${d.chamados.urgentes} alta/crítica` : "nenhum pendente"}
+                valor={d.chamados?.abertos ?? null}
+                nota={d.chamados?.abertos ? `${d.chamados.semResponsavel} sem responsável · ${d.chamados.urgentes} alta/crítica` : "nenhum pendente"}
                 href="/chamados"
-                tom={d.chamados.urgentes > 0 ? "text-amber-700" : undefined}
+                tom={d.chamados?.urgentes ? "text-amber-700" : undefined}
               />
             )}
             {veRh && (
               <LinhaAgora
                 icone={Stethoscope}
-                rotulo="ASO vencidos"
-                valor={d.aso.vencidos}
-                nota={`${d.aso.proximos} vencem em 30 dias · ${d.aso.semAso} sem ASO`}
-                href="/rh/aso?situacao=vencidos"
-                tom={d.aso.vencidos > 0 ? "text-red-700" : "text-emerald-700"}
+                rotulo="Funcionários com ASO vencido"
+                valor={d.aso?.resumo.vencido ?? null}
+                nota={d.aso ? `${d.aso.resumo.vencendo} vencem em 30 dias · ${d.aso.resumo.sem_aso} sem ASO${d.aso.resumo.sem_validade ? ` · ${d.aso.resumo.sem_validade} sem validade` : ""}` : null}
+                href={linkAso("vencido")}
+                tom={d.aso?.resumo.vencido ? "text-red-700" : undefined}
               />
             )}
-            {veFolha && d.folha && (
+            {veFolha && (
               <LinhaAgora
                 icone={Wallet}
                 rotulo={`Folha ${rotuloCompetencia(d.competencia)}`}
-                valor={d.folha.total === 0 ? "—" : formatarMoeda(d.folha.liquido)}
+                valor={!d.folha ? null : d.folha.total === 0 ? "—" : formatarMoeda(d.folha.liquido)}
                 nota={
-                  d.folha.total === 0
+                  !d.folha
+                    ? null
+                    : d.folha.total === 0
                     ? "ainda não gerada"
                     : d.folha.paga === d.folha.total
                       ? `${d.folha.total} registros · paga`
@@ -407,26 +425,37 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       <div className="grid gap-4 lg:grid-cols-3">
         {veRh && (
           <Painel id="aso" titulo="ASO para resolver" descricao="Vencidos e vencendo nos próximos 30 dias" acao={<LinkPainel href="/rh/aso">Ver todos</LinkPainel>}>
-            {d.asoVencendo.length === 0 ? (
+            {!d.aso ? (
+              <Indisponivel oque="os ASOs" />
+            ) : d.aso.paraResolver.length === 0 ? (
               <EstadoVazio
                 compacto
                 icone={Stethoscope}
                 titulo="Nada vencendo"
-                descricao={d.aso.semAso > 0 ? `Mas ${pluralizar(d.aso.semAso, "funcionário está", "funcionários estão")} sem ASO cadastrado.` : "Nenhum ASO vence nos próximos 30 dias."}
+                descricao={d.aso.resumo.sem_aso > 0 ? `Mas ${pluralizar(d.aso.resumo.sem_aso, "funcionário está", "funcionários estão")} sem ASO registrado.` : "Nenhum ASO vence nos próximos 30 dias."}
+                acao={
+                  d.aso.resumo.sem_aso > 0 ? (
+                    <Link href={linkAso("sem_aso")} className="text-sm font-medium underline underline-offset-2">
+                      Ver quem está sem ASO
+                    </Link>
+                  ) : undefined
+                }
               />
             ) : (
               <ul className="divide-y border-t">
-                {d.asoVencendo.map((a) => (
-                  <li key={a.id} className="flex items-center justify-between gap-3 px-5 py-2.5 text-sm">
+                {d.aso.paraResolver.map(({ funcionario, exame }) => (
+                  <li key={funcionario.id} className="flex items-center justify-between gap-3 px-5 py-2.5 text-sm">
                     <div className="min-w-0">
-                      <Link href={`/rh/funcionarios/${a.employees.id}#aso`} className="block truncate font-medium hover:underline">
-                        {a.employees.nome}
+                      <Link href={`/rh/funcionarios/${funcionario.id}?aba=documentos#aso`} className="block truncate font-medium hover:underline">
+                        {funcionario.nome}
                       </Link>
-                      <p className="text-xs text-muted-foreground">
-                        {ASO_TIPO_LABEL[a.tipo]} · {formatarData(a.data_validade)}
-                      </p>
+                      {exame && (
+                        <p className="text-xs text-muted-foreground">
+                          {ASO_TIPO_LABEL[exame.tipo]} · {formatarData(exame.data_validade)}
+                        </p>
+                      )}
                     </div>
-                    <BadgeAso validade={a.data_validade} />
+                    <BadgeAso validade={exame?.data_validade ?? null} />
                   </li>
                 ))}
               </ul>
@@ -435,8 +464,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         )}
 
         {veChamados && (
-          <Painel id="urgentes" titulo="Chamados urgentes" descricao="Prioridade alta ou crítica, mais antigos primeiro" acao={<LinkPainel href="/chamados?prioridade=urgente">Ver fila</LinkPainel>}>
-            {d.chamadosUrgentes.length === 0 ? (
+          <Painel id="urgentes" titulo="Chamados urgentes" descricao="Prioridade alta ou crítica, mais antigos primeiro" acao={<LinkPainel href={linkChamados({ prioridade: "urgente" })}>Ver fila</LinkPainel>}>
+            {!d.chamadosUrgentes ? (
+              <Indisponivel oque="os chamados urgentes" />
+            ) : d.chamadosUrgentes.length === 0 ? (
               <EstadoVazio compacto icone={LifeBuoy} titulo="Nenhum chamado urgente" descricao="Nada de prioridade alta ou crítica em aberto." />
             ) : (
               <ul className="divide-y border-t">
@@ -460,11 +491,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           </Painel>
         )}
 
-        {veRh && d.regionais.length > 0 && (
-          <Painel id="regionais" titulo="Funcionários por regional" descricao={`${emAtividade} em atividade`}>
+        {veRh && !d.funcionarios && (
+          <Painel id="regionais" titulo="Funcionários por regional">
+            <Indisponivel oque="os funcionários" />
+          </Painel>
+        )}
+        {veRh && d.funcionarios && d.funcionarios.regionais.length > 0 && (
+          <Painel id="regionais" titulo="Funcionários por regional" descricao={`${d.funcionarios.emAtividade} em atividade`}>
             <ul className="space-y-3 border-t px-5 py-4">
-              {d.regionais.map(([regional, qtd]) => {
-                const pct = emAtividade > 0 ? Math.round((qtd / emAtividade) * 100) : 0;
+              {d.funcionarios.regionais.map(([regional, qtd]) => {
+                const pct = Math.round((qtd / (d.funcionarios?.emAtividade || 1)) * 100);
                 return (
                   <li key={regional} className="text-sm">
                     <div className="mb-1.5 flex items-center justify-between">

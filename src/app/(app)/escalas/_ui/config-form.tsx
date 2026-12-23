@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { AvisoSucesso, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DIAS, ROTULO_DIA } from "@/lib/escalas/motor";
@@ -50,7 +51,7 @@ export function ConfigFilialForm({
   const [estado, enviar, pendente] = useActionState(salvarFilialEscala, {});
   const e = estado.erros ?? {};
   return (
-    <form action={enviar} className="space-y-4 px-5 pb-5">
+    <Formulario estado={estado} action={enviar} className="space-y-4 px-5 pb-5">
       <input type="hidden" name="branch_id" value={branchId} />
       <ErroFormulario mensagem={estado.erro} />
       {estado.ok && <AvisoSucesso mensagem={estado.ok} />}
@@ -104,6 +105,6 @@ export function ConfigFilialForm({
           </Button>
         </div>
       )}
-    </form>
+    </Formulario>
   );
 }

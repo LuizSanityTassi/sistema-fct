@@ -2,13 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { registrarAuditoria } from "@/lib/auditoria";
+import type { ResultadoAcao } from "@/components/form/usar-acao";
+import { diferencas, registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
-import { filiaisDaEscala, filialDaEscala, simulacao } from "@/lib/data/escalas";
+import { FUNCAO_NAO_EXISTE } from "@/lib/data/consulta";
+import { filiaisDaEscala, filialDaEscala, simulacao, type Simulacao } from "@/lib/data/escalas";
 import { REGIMES, ROTULO_GRUPO, ajustarTurno, ajustarVariosDias, ehFuncao, ehRegime, type Regime, competenciaDoFim, erroPeriodoLivre, temSemanaCompleta, grupoDoDia, type ModoAjuste, rotuloData, rotuloPeriodo, ehSituacao, erroFolgas, gerarOpcoes, horaValida, limiteSemanal, minutos, reanalisar, semanasForaDo5x2, type AjusteTurno, type ConfigSimulacao, type Funcao } from "@/lib/escalas/motor";
+import { diasPorExtenso } from "@/lib/escalas/resumo";
 import { podeAcessar } from "@/lib/nav";
 import { createClient } from "@/lib/supabase/server";
-import type { Json } from "@/lib/supabase/types";
+import type { Database, Json } from "@/lib/supabase/types";
+import { ehData } from "@/lib/validacao/datas";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROTA = "/escalas";
@@ -187,9 +191,8 @@ export async function salvarColaborador(_prev: EstadoEscala, fd: FormData): Prom
   const employee = texto(fd, "employee_id");
   if (employee && !UUID.test(employee)) erros.employee_id = "Ficha inválida.";
   // afastamento com datas: fora da escala só nesses dias; volta sozinho no dia seguinte ao fim
-  const ISO = /^\d{4}-\d{2}-\d{2}$/;
-  const afastado_de = situacao === "afastado" && ISO.test(texto(fd, "afastado_de")) ? texto(fd, "afastado_de") : null;
-  const afastado_ate = situacao === "afastado" && ISO.test(texto(fd, "afastado_ate")) ? texto(fd, "afastado_ate") : null;
+  const afastado_de = situacao === "afastado" && ehData(texto(fd, "afastado_de")) ? texto(fd, "afastado_de") : null;
+  const afastado_ate = situacao === "afastado" && ehData(texto(fd, "afastado_ate")) ? texto(fd, "afastado_ate") : null;
   if (afastado_de && afastado_ate && afastado_ate < afastado_de) erros.afastado_ate = "O fim tem que ser no mesmo dia ou depois do início.";
   if (Object.keys(erros).length) return { erro: "Confira os campos destacados.", erros };
 
@@ -392,21 +395,33 @@ export async function gerarSimulacao(_prev: EstadoEscala, fd: FormData): Promise
   redirect(`${ROTA}/simulacao/${lote}${qs}`);
 }
 
-export type RespostaAjuste = { erro?: string; ok?: string; movidaDe?: number | null };
+/** Grava na opção só se ninguém mudou desde que ela foi lida. `mudou`: outra pessoa gravou antes, e nada foi alterado. */
+async function gravarSobre(supabase: Awaited<ReturnType<typeof createClient>>, s: Simulacao, valores: Database["public"]["Tables"]["esc_simulacoes"]["Update"]) {
+  const { data, error } = await supabase.from("esc_simulacoes").update(valores).eq("id", s.id).eq("atualizado_em", s.atualizadoEm).select("id");
+  return error ? { erro: msgBanco(error.message) } : { mudou: !data.length };
+}
+
+/** `mudou`: a escala na tela está velha; o calendário busca a de agora e a pessoa confere. */
+export type RespostaAjuste = { erro?: string; ok?: string; movidaDe?: number | null; mudou?: boolean };
+const ESCALA_MUDOU: RespostaAjuste = { erro: "Outra pessoa (ou outra janela sua) mudou esta escala depois que você abriu a tela, e o seu ajuste não foi salvo. O calendário já foi atualizado: confira e salve de novo.", mudou: true };
 
 /**
  * Ajuste de um dia no calendário: recalcula horas, cobertura e pendências e grava. O `modo` leva o novo horário também
  * para os outros dias da pessoa: "mesmo_horario" (dias com a mesma entrada e saída) ou "grupo" (todos os dias de
  * segunda a sexta, todos os sábados ou todos os domingos do período, conforme o dia escolhido). Folga não replica.
+ * `lida` é a versão que está na tela (Simulacao.atualizadoEm): se a escala mudou depois dela, nada é gravado.
  */
-export async function ajustarDia(simId: string, ajuste: AjusteTurno, modo: ModoAjuste | boolean = "dia"): Promise<RespostaAjuste> {
-  await sessaoComAcesso();
+export async function ajustarDia(simId: string, ajuste: AjusteTurno, modo: ModoAjuste | boolean = "dia", lida?: string): Promise<RespostaAjuste> {
+  const sessao = await sessaoComAcesso();
   if (!UUID.test(simId) || !UUID.test(ajuste.pessoaId) || !Number.isInteger(ajuste.data)) return { erro: "Dados inválidos." };
   if (ajuste.status !== "trabalho" && ajuste.status !== "folga") return { erro: "Escolha trabalho ou folga." };
   const m: ModoAjuste = modo === true ? "mesmo_horario" : modo === "mesmo_horario" || modo === "grupo" ? modo : "dia";
   const s = await simulacao(simId);
   if (!s) return { erro: "Opção não encontrada." };
   if (s.situacao !== "rascunho") return { erro: "Escala oficial não muda. Gere uma nova opção." };
+  if (lida && lida !== s.atualizadoEm) return ESCALA_MUDOU;
+  const pessoa = s.equipe.find((p) => p.id === ajuste.pessoaId);
+  const era = diasPorExtenso(s, pessoa?.turnos ?? []);
   let movidaDe: number | null = null;
   let outrosDias: number[] = [];
   const grupo = grupoDoDia(s.cobertura.find((c) => c.data === ajuste.data)?.dia ?? "seg");
@@ -417,24 +432,30 @@ export async function ajustarDia(simId: string, ajuste: AjusteTurno, modo: ModoA
     return { erro: e instanceof Error ? e.message : "Não deu para ajustar esse dia." };
   }
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("esc_simulacoes")
-    .update({
-      equipe: s.equipe as unknown as Json,
-      cobertura: s.cobertura as unknown as Json,
-      alertas: s.alertas as unknown as Json,
-      alertas_base: (s.alertasBase ?? null) as unknown as Json,
-      analise_pendente: true,
-    })
-    .eq("id", simId);
-  if (error) return { erro: msgBanco(error.message) };
+  const { erro, mudou } = await gravarSobre(supabase, s, {
+    equipe: s.equipe as unknown as Json,
+    cobertura: s.cobertura as unknown as Json,
+    alertas: s.alertas as unknown as Json,
+    alertas_base: (s.alertasBase ?? null) as unknown as Json,
+    analise_pendente: true,
+  });
+  if (erro) return { erro };
+  if (mudou) return ESCALA_MUDOU;
+  const dias = diferencas(era, diasPorExtenso(s, pessoa?.turnos ?? []));
+  await registrarAuditoria(supabase, {
+    userId: sessao.id,
+    acao: "editar",
+    entidade: "esc_simulacoes",
+    registroId: simId,
+    anterior: dias.anterior,
+    novo: { filial: s.filial.codigo, opcao: s.opcao, pessoa: pessoa?.nome, ...dias.novo },
+  });
   revalidatePath(`${ROTA}/simulacao/${s.lote}`);
   const onde = m === "grupo" ? (grupo === "seg_sex" ? " (segunda a sexta)" : ` (${ROTULO_GRUPO[grupo]})`) : "";
   const replicados = outrosDias.length ? ` Mesmo horário aplicado em mais ${outrosDias.length} dia(s)${onde}: ${outrosDias.map((d) => rotuloData(s, d)).join(", ")}.` : "";
   // escala gerada sem folgas: diz quantas semanas inteiras da pessoa ainda estão sem os dois descansos
   let folgasLoja = "";
   if (s.semFolgas && ajuste.status === "folga") {
-    const pessoa = s.equipe.find((p) => p.id === ajuste.pessoaId);
     const faltam = pessoa ? semanasForaDo5x2(s, pessoa).faltam : [];
     const primeiro = pessoa?.nome.split(" ")[0] ?? "a pessoa";
     folgasLoja = faltam.length
@@ -453,58 +474,64 @@ export async function reanalisarSimulacao(fd: FormData): Promise<void> {
   if (!s || s.situacao !== "rascunho") return;
   const volta = voltaDe(fd, s.lote);
   reanalisar(s.config, s);
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("esc_simulacoes")
-    .update({
-      equipe: s.equipe as unknown as Json,
-      cobertura: s.cobertura as unknown as Json,
-      alertas: s.alertas as unknown as Json,
-      alertas_base: s.alertasBase as unknown as Json,
-      analise: s.analise as unknown as Json,
-      analise_pendente: false,
-      analisado_em: new Date().toISOString(),
-    })
-    .eq("id", id);
-  if (error) redirect(comMsg(volta, "erro", msgBanco(error.message)));
+  const { erro, mudou } = await gravarSobre(await createClient(), s, {
+    equipe: s.equipe as unknown as Json,
+    cobertura: s.cobertura as unknown as Json,
+    alertas: s.alertas as unknown as Json,
+    alertas_base: s.alertasBase as unknown as Json,
+    analise: s.analise as unknown as Json,
+    analise_pendente: false,
+    analisado_em: new Date().toISOString(),
+  });
+  if (erro) redirect(comMsg(volta, "erro", erro));
+  if (mudou) redirect(comMsg(volta, "erro", "A escala mudou enquanto as pendências eram conferidas. Clique de novo em “Atualizar pendências”."));
   revalidatePath(`${ROTA}/simulacao/${s.lote}`);
   const a = s.analise;
   redirect(comMsg(volta, "ok", a && a.atuais === 0 ? "Pendências atualizadas: nenhuma pendência nesta opção." : `Pendências atualizadas: ${a?.resolvidas ?? 0} resolvida(s), ${a?.continuam ?? 0} continuam e ${a?.novas ?? 0} nova(s).`));
 }
 
+/** Tira a oficial do período e põe esta no lugar. Devolve a que saiu (`data`), ou nulo se não havia. */
+async function trocarOficial(supabase: Awaited<ReturnType<typeof createClient>>, s: Simulacao, continua: boolean) {
+  const troca = await supabase.rpc("esc_publicar", { p_id: s.id, p_continua: continua, p_lida_em: s.atualizadoEm });
+  if (troca.error?.code !== FUNCAO_NAO_EXISTE) return troca;
+  // enquanto a migração 0262 não é aplicada, são duas gravações (o banco não aceita duas oficiais no período)
+  const { data: anterior, error } = await supabase.from("esc_simulacoes").select("id").eq("branch_id", s.branchId).eq("ano", s.ano).eq("mes", s.mes).eq("situacao", "oficial").maybeSingle();
+  if (error) return { data: null, error };
+  if (anterior) {
+    const saiu = await supabase.from("esc_simulacoes").update({ situacao: "substituida" }).eq("id", anterior.id);
+    if (saiu.error) return { data: null, error: saiu.error };
+  }
+  const entrou = await supabase.from("esc_simulacoes").update({ situacao: "oficial", continua }).eq("id", s.id);
+  return { data: anterior?.id ?? null, error: entrou.error };
+}
+
 /**
  * Publica a opção como escala oficial do período da filial (a anterior do mesmo período vira "substituída"). Com
- * "segue até ser alterada", ela continua valendo nos próximos períodos até outra ser publicada.
+ * "segue até ser alterada", ela continua valendo nos próximos períodos até outra ser publicada. Tudo o que impede de
+ * publicar é conferido antes de mexer na anterior.
  */
-export async function publicarSimulacao(fd: FormData): Promise<void> {
+export async function publicarSimulacao(fd: FormData): Promise<ResultadoAcao> {
   const sessao = await sessaoComAcesso();
   const id = texto(fd, "id");
-  if (!UUID.test(id)) return;
-  const s = await simulacao(id);
-  if (!s || s.situacao !== "rascunho") return;
+  const s = UUID.test(id) ? await simulacao(id) : null;
+  if (s?.situacao !== "rascunho") return { erro: "Esta opção já foi publicada ou descartada. Atualize a página." };
   const volta = voltaDe(fd, s.lote);
+  const lida = texto(fd, "lida");
+  if (lida && lida !== s.atualizadoEm) redirect(comMsg(volta, "erro", "Esta escala mudou depois que você abriu a tela. Confira como ela ficou e publique de novo."));
   if (s.analisePendente) redirect(comMsg(volta, "erro", "Atualize as pendências antes de publicar."));
   if (s.alertas.length) redirect(comMsg(volta, "erro", "Resolva as pendências antes de publicar a escala oficial."));
-  const supabase = await createClient();
-  const { data: anterior } = await supabase.from("esc_simulacoes").select("id").eq("branch_id", s.branchId).eq("ano", s.ano).eq("mes", s.mes).eq("situacao", "oficial").maybeSingle();
-  if (anterior) {
-    const { error } = await supabase.from("esc_simulacoes").update({ situacao: "substituida" }).eq("id", anterior.id);
-    if (error) redirect(comMsg(volta, "erro", msgBanco(error.message)));
-  }
   const continua = texto(fd, "continua") === "1";
   if (continua && !temSemanaCompleta(s)) redirect(comMsg(volta, "erro", "Para seguir nos próximos períodos, a escala precisa ter pelo menos uma semana inteira (segunda a domingo). Publique sem “segue até ser alterada” ou escolha um período maior."));
-  const { error } = await supabase.from("esc_simulacoes").update({ situacao: "oficial", continua }).eq("id", id);
-  if (error) {
-    // devolve a anterior para oficial não dá (substituída não volta): avisa para publicar de novo
-    redirect(comMsg(volta, "erro", `Não publiquei: ${msgBanco(error.message)}`));
-  }
-  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "esc_simulacoes", registroId: id, novo: { situacao: "oficial", continua, filial: s.filial.codigo, ano: s.ano, mes: s.mes, substituiu: anterior?.id ?? null } });
+  const supabase = await createClient();
+  const { data: substituiu, error } = await trocarOficial(supabase, s, continua);
+  if (error) redirect(comMsg(volta, "erro", `Não publiquei: ${msgBanco(error.message)}`));
+  await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "esc_simulacoes", registroId: id, novo: { situacao: "oficial", continua, filial: s.filial.codigo, ano: s.ano, mes: s.mes, substituiu } });
   revalidatePath(ROTA, "layout");
   redirect(
     comMsg(
       volta,
       "ok",
-      `Escala oficial de ${rotuloPeriodo(s)} publicada para ${s.filial.codigo}.${continua ? " Ela segue valendo nos próximos períodos até outra ser publicada." : ""}${anterior ? " A anterior ficou como substituída." : ""}`,
+      `Escala oficial de ${rotuloPeriodo(s)} publicada para ${s.filial.codigo}.${continua ? " Ela segue valendo nos próximos períodos até outra ser publicada." : ""}${substituiu ? " A anterior ficou como substituída." : ""}`,
     ),
   );
 }

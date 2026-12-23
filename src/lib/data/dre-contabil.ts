@@ -1,6 +1,13 @@
 // Leitura da DRE contábil (servidor). O RLS deixa ver só Administrador, Financeiro e Contador.
 import { baseDoRateio, calcularDre, ehLinhaDre, ehLinhaRateio, ratear, somarLancamentos, type Lancamentos, type LinhaRateio } from "@/lib/financeiro/dre-contabil";
+import { dados, lerTudo } from "@/lib/data/consulta";
 import { createClient } from "@/lib/supabase/server";
+
+/** Filiais fora da DRE: não recebem valor novo e o que já tinham continua gravado (migrações 0141 e 0233). */
+export async function filiaisForaDaDre(): Promise<Set<string>> {
+  const supabase = await createClient();
+  return new Set((await dados(supabase.from("dre_filiais_bloqueadas").select("branch_id"))).map((f) => f.branch_id));
+}
 
 /** Empresas com DRE importada e os meses de cada uma ("aaaa-mm"), do mais recente. */
 export async function empresasDre() {
@@ -39,21 +46,22 @@ export async function rateiosDre(empresa: string, de: string, ate: string): Prom
 /** Valores gravados (sem rateio) da empresa nos meses pedidos ("aaaa-mm"), com a conta digitada e se foi digitado: chave "filial|mês|conta" ("" = da empresa). */
 export async function valoresGravados(empresa: string, meses: string[], filial?: string) {
   const supabase = await createClient();
-  let q = supabase
-    .from("dre_contabil")
-    .select("branch_id, competencia, linha, valor, formula, manual")
-    .eq("empresa", empresa)
-    // a parte do Trier no Crédito CMV (custo das devoluções) não aparece para digitar: quem digita mexe só na do contador
-    .or("origem.is.null,origem.neq.trier_credito_devolucoes")
-    .in(
-      "competencia",
-      meses.map((m) => `${m}-01`),
-    );
-  if (filial) q = q.eq("branch_id", filial);
-  const { data, error } = await q.range(0, 9999);
-  if (error) throw new Error(error.message);
+  const linhas = await lerTudo((de, ate) => {
+    const q = supabase
+      .from("dre_contabil")
+      .select("branch_id, competencia, linha, valor, formula, manual")
+      .eq("empresa", empresa)
+      // a parte do Trier no Crédito CMV (custo das devoluções) não aparece para digitar: quem digita mexe só na do contador
+      .or("origem.is.null,origem.neq.trier_credito_devolucoes")
+      .in(
+        "competencia",
+        meses.map((m) => `${m}-01`),
+      )
+      .order("id");
+    return (filial ? q.eq("branch_id", filial) : q).range(de, ate);
+  });
   const out = new Map<string, { valor: number; formula: string | null; manual: boolean }>();
-  for (const r of data ?? []) {
+  for (const r of linhas) {
     const k = `${r.branch_id ?? ""}|${r.competencia.slice(0, 7)}|${r.linha}`;
     const antes = out.get(k);
     out.set(k, { valor: (antes?.valor ?? 0) + Number(r.valor), formula: r.formula ?? antes?.formula ?? null, manual: r.manual || !!antes?.manual });
@@ -86,20 +94,9 @@ export async function lancamentosDre(empresa: string, de: string, ate: string) {
 
 async function lancamentosImportados(empresa: string, de: string, ate: string) {
   const supabase = await createClient();
-  const linhas: { branch_id: string | null; competencia: string; linha: string; valor: number }[] = [];
-  for (let inicio = 0; ; inicio += 1000) {
-    const { data, error } = await supabase
-      .from("dre_contabil")
-      .select("branch_id, competencia, linha, valor")
-      .eq("empresa", empresa)
-      .gte("competencia", `${de}-01`)
-      .lte("competencia", `${ate}-01`)
-      .order("id")
-      .range(inicio, inicio + 999);
-    if (error) throw new Error(error.message);
-    linhas.push(...(data ?? []));
-    if (!data || data.length < 1000) break;
-  }
+  const linhas = await lerTudo((inicio, fim) =>
+    supabase.from("dre_contabil").select("branch_id, competencia, linha, valor").eq("empresa", empresa).gte("competencia", `${de}-01`).lte("competencia", `${ate}-01`).order("id").range(inicio, fim),
+  );
   const mapa = new Map<string, Map<string, Lancamentos>>(); // filial → mês → lançamentos
   for (const l of linhas) {
     if (!ehLinhaDre(l.linha)) continue;

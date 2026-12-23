@@ -6,10 +6,10 @@ import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { importarPos, previaPos, type PreviaPos, type ResultadoPos } from "@/lib/caixa/importar-pos";
 import { createClient } from "@/lib/supabase/server";
+import { ehMes } from "@/lib/validacao/datas";
 
 export type EstadoPos = { erro?: string; previa?: PreviaPos; resultado?: ResultadoPos; nomeArquivo?: string };
 
-const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 const TAMANHO_MAXIMO = 4 * 1024 * 1024; // a Vercel aceita até 4,5 MB por envio; a planilha tem ~200 KB
 
 async function exigirFinanceiro() {
@@ -23,7 +23,7 @@ async function lerEnvio(fd: FormData) {
   if (!/\.xlsx?$/i.test(arquivo.name)) return { erro: "Envie a planilha do Excel (.xlsx)." } as const;
   if (arquivo.size > TAMANHO_MAXIMO) return { erro: "Planilha acima de 4 MB." } as const;
   const comp = fd.get("competencia");
-  const competencia = typeof comp === "string" && MES.test(comp) ? comp : undefined;
+  const competencia = typeof comp === "string" && ehMes(comp) ? comp : undefined;
   return { buf: Buffer.from(await arquivo.arrayBuffer()), nome: arquivo.name, competencia } as const;
 }
 

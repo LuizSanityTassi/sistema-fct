@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { AvisoSucesso, ErroFormulario, SelectNativo } from "@/components/form/campo";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
+import { Formulario } from "@/components/form/formulario";
 import { Input } from "@/components/ui/input";
 import type { EventoFolha } from "@/lib/rh/lancamentos";
 import type { EstadoConfig } from "./actions";
@@ -12,7 +13,7 @@ type Acao = (prev: EstadoConfig, fd: FormData) => Promise<EstadoConfig>;
 export function EventosForm({ action, eventos }: { action: Acao; eventos: EventoFolha[] }) {
   const [estado, formAction] = useActionState(action, {});
   return (
-    <form action={formAction} className="space-y-3">
+    <Formulario estado={estado} action={formAction} className="space-y-3">
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={estado.ok} />
       <div className="overflow-x-auto rounded-lg border">
@@ -77,7 +78,7 @@ export function EventosForm({ action, eventos }: { action: Acao; eventos: Evento
         </table>
       </div>
       <BotaoSalvar>Salvar eventos</BotaoSalvar>
-    </form>
+    </Formulario>
   );
 }
 
@@ -86,7 +87,7 @@ export type CnpjConfig = { id: string; codigo: string; nome: string; cnpj: strin
 export function EmpresasForm({ action, grupos }: { action: Acao; grupos: { empresa: string; filiais: CnpjConfig[] }[] }) {
   const [estado, formAction] = useActionState(action, {});
   return (
-    <form action={formAction} className="space-y-3">
+    <Formulario estado={estado} action={formAction} className="space-y-3">
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={estado.ok} />
       {grupos.map((g) => (
@@ -131,6 +132,6 @@ export function EmpresasForm({ action, grupos }: { action: Acao; grupos: { empre
         </details>
       ))}
       <BotaoSalvar>Salvar CNPJs</BotaoSalvar>
-    </form>
+    </Formulario>
   );
 }

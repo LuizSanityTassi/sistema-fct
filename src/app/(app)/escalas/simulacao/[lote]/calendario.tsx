@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { AvisoSucesso, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -28,12 +29,14 @@ import {
   type PessoaEscala,
   type Turno,
 } from "@/lib/escalas/motor";
-import { celula } from "@/lib/escalas/resumo";
+import { celula, turnoPorExtenso } from "@/lib/escalas/resumo";
 import { cn } from "@/lib/utils";
-import { ajustarDia } from "../../actions";
+import { ajustarDia, type RespostaAjuste } from "../../actions";
 
 type Props = {
   simId: string;
+  /** Versão da escala que está na tela (Simulacao.atualizadoEm). */
+  versao: string;
   ano: number;
   mes: number;
   /** 1º dia do período (nulo nas escalas antigas, do mês civil) */
@@ -65,7 +68,7 @@ function dica(p: PessoaEscala, t: Turno, periodo: PeriodoEscala) {
 }
 
 /** Calendário do mês (uma linha por pessoa). Clique num dia aberto para trocar folga ou horário. */
-export function Calendario({ simId, ano, mes, inicio, fim, jornadaSemanal, equipe, cobertura, abertura, editavel, semFolgas = false }: Props) {
+export function Calendario({ simId, versao, ano, mes, inicio, fim, jornadaSemanal, equipe, cobertura, abertura, editavel, semFolgas = false }: Props) {
   const periodo: PeriodoEscala = { ano, mes, inicio, fim };
   // mês de cada dia do período (o período da folha atravessa dois meses)
   const mesDoDia = new Map(diasDoPeriodo(periodo).map((d) => [d.data, d]));
@@ -74,12 +77,16 @@ export function Calendario({ simId, ano, mes, inicio, fim, jornadaSemanal, equip
   const faltando = (p: PessoaEscala, t: Turno) => !!semanasFaltando.get(p.id)?.has(semanaDoPeriodo(periodo, t.data));
   const totalFaltando = [...semanasFaltando.values()].reduce((s, x) => s + x.size, 0);
   const router = useRouter();
-  const [aberto, setAberto] = React.useState<{ p: PessoaEscala; t: Turno } | null>(null);
+  const [alvo, setAlvo] = React.useState<{ pessoa: string; data: number } | null>(null);
   const [status, setStatus] = React.useState<"trabalho" | "folga">("trabalho");
-  const [erro, setErro] = React.useState<string | undefined>();
+  const [resposta, setResposta] = React.useState<RespostaAjuste>({});
   const [aviso, setAviso] = React.useState<string | undefined>();
   const [modo, setModo] = React.useState<ModoAjuste>("grupo");
   const [pendente, iniciar] = React.useTransition();
+  // a pessoa e o dia como estão na escala de agora: se ela for atualizada com a janela aberta, as opções acompanham
+  const pessoa = alvo && equipe.find((p) => p.id === alvo.pessoa);
+  const turno = pessoa?.turnos.find((t) => t.data === alvo?.data);
+  const aberto = pessoa && turno ? { p: pessoa, t: turno } : null;
   const dias = cobertura.map((c) => c.data);
   const abertoNoDia = new Map(cobertura.map((c) => [c.data, c.aberto]));
   // outros dias da pessoa que podem receber o novo horário junto: todos do grupo (seg a sex / sábados / domingos) ou só os de mesmo horário
@@ -92,10 +99,10 @@ export function Calendario({ simId, ano, mes, inicio, fim, jornadaSemanal, equip
   const datas = (ds: number[]) => ds.map((d) => rotuloData(periodo, d)).join(", ");
 
   const abrir = (p: PessoaEscala, t: Turno) => {
-    setAberto({ p, t });
+    setAlvo({ pessoa: p.id, data: t.data });
     setStatus(t.status === "folga" ? "folga" : "trabalho");
     setModo("grupo");
-    setErro(undefined);
+    setResposta({});
   };
   const salvar = (fd: FormData) => {
     if (!aberto) return;
@@ -113,12 +120,14 @@ export function Calendario({ simId, ano, mes, inicio, fim, jornadaSemanal, equip
           intervaloFim: v("intervaloFim"),
         },
         status === "trabalho" ? modoValido : "dia",
+        versao,
       );
+      setResposta(r);
       if (r.erro) {
-        setErro(r.erro);
+        if (r.mudou) router.refresh(); // busca a escala de agora, com a janela ainda aberta
         return;
       }
-      setAberto(null);
+      setAlvo(null);
       setAviso(r.ok);
       router.refresh();
     });
@@ -216,7 +225,7 @@ export function Calendario({ simId, ano, mes, inicio, fim, jornadaSemanal, equip
         mouse para ver almoço e saída{editavel ? "; clique num dia aberto para ajustar." : "."}
       </p>
 
-      <Dialog open={!!aberto} onOpenChange={(o) => !o && setAberto(null)}>
+      <Dialog open={!!aberto} onOpenChange={(o) => !o && setAlvo(null)}>
         <DialogContent className="sm:max-w-md">
           {aberto && (
             <>
@@ -226,8 +235,13 @@ export function Calendario({ simId, ano, mes, inicio, fim, jornadaSemanal, equip
                   {ROTULO_DIA[aberto.t.dia]} · {rotuloData(periodo, aberto.t.data)}/{mesDoDia.get(aberto.t.data)?.ano ?? ano} · {ROTULO_FUNCAO[aberto.p.funcao]}
                 </DialogDescription>
               </DialogHeader>
-              <form action={salvar} className="grid gap-3">
-                <ErroFormulario mensagem={erro} />
+              <Formulario estado={resposta} action={salvar} className="grid gap-3">
+                <ErroFormulario mensagem={resposta.erro} />
+                {resposta.mudou && (
+                  <p className="text-sm">
+                    Agora na escala: <strong>{turnoPorExtenso(aberto.t)}</strong>.
+                  </p>
+                )}
                 <label className="grid gap-1 text-sm">
                   <span className="font-medium">Neste dia</span>
                   <SelectNativo value={status} onChange={(e) => setStatus(e.target.value as "trabalho" | "folga")}>
@@ -304,14 +318,14 @@ export function Calendario({ simId, ano, mes, inicio, fim, jornadaSemanal, equip
                     : "Horas, cobertura e pendências são recalculadas ao salvar. Depois clique em “Atualizar pendências” para registrar o que mudou."}
                 </p>
                 <div className="flex justify-end gap-2">
-                  <Button type="button" variant="outline" onClick={() => setAberto(null)}>
+                  <Button type="button" variant="outline" onClick={() => setAlvo(null)}>
                     Cancelar
                   </Button>
                   <Button type="submit" disabled={pendente}>
                     {pendente ? "Salvando…" : "Salvar ajuste"}
                   </Button>
                 </div>
-              </form>
+              </Formulario>
             </>
           )}
         </DialogContent>

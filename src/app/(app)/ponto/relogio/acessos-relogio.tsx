@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { Check, CircleCheck, Copy, TriangleAlert } from "lucide-react";
 import { CampoSenha } from "@/components/form/campo-senha";
 import { Campo, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EstadoAcessoRelogio, EstadoLinkRelogio } from "./actions";
@@ -53,7 +54,7 @@ export function FormLinkRelogio({
   };
   return (
     <div className="space-y-3 px-5 pb-5">
-      <form action={enviar} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+      <Formulario estado={estado} action={enviar} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
         <Campo id="link-filial" label="Filial">
           <SelectNativo id="link-filial" name="filial" required defaultValue="">
             <option value="" disabled>
@@ -70,7 +71,7 @@ export function FormLinkRelogio({
         <Button type="submit" disabled={pendente} onClick={() => setCopiado(false)}>
           {pendente ? "Gerando…" : "Gerar link"}
         </Button>
-      </form>
+      </Formulario>
       {estado.erro && (
         <p role="alert" className="flex items-start gap-2 text-sm text-red-700">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -108,7 +109,7 @@ type Props = {
 export function FormAcessoRelogio({ acao, filiais }: Props) {
   const [estado, enviar, pendente] = useActionState(acao, {});
   return (
-    <form
+    <Formulario estado={estado}
       action={enviar}
       className="grid gap-3 px-5 pb-5 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
     >
@@ -159,6 +160,6 @@ export function FormAcessoRelogio({ acao, filiais }: Props) {
           {estado.erro ?? estado.ok}
         </p>
       )}
-    </form>
+    </Formulario>
   );
 }

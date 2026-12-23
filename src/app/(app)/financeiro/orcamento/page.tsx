@@ -11,6 +11,7 @@ import { moedaFin } from "@/lib/financeiro/formatos";
 import { podeFecharMes } from "@/lib/financeiro/permissoes";
 import { formatarMoeda } from "@/lib/formatos";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
+import { ehMes, mesBrasil } from "@/lib/validacao/datas";
 import { CelulaEditavel } from "../caixa-contabil/celula-editavel";
 import { salvarOrcamento } from "./actions";
 
@@ -26,7 +27,7 @@ export default async function OrcamentoPage({ searchParams }: PageProps<"/financ
   const visao = sp.visao === "ano" ? "ano" : "mes";
   const [anos, competencias, dados] = await Promise.all([anosFinanceiro(), listarCompetenciasFinanceiro(), dadosOrcamento({ grupo: escopo.grupo }, escopo.ano)]);
   const mesesDoAno = [...new Set([...competencias.filter((c) => c.startsWith(escopo.ano)), ...dados.meses])].sort().reverse();
-  const mes = typeof sp.mes === "string" && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : (mesesDoAno[0] ?? `${escopo.ano}-${String(new Date().getMonth() + 1).padStart(2, "0")}`);
+  const mes = typeof sp.mes === "string" && ehMes(sp.mes) ? sp.mes : (mesesDoAno[0] ?? `${escopo.ano}-${mesBrasil().slice(5)}`);
   const podeEditar = podeFecharMes(sessao.papel);
   const base = { grupo: escopo.grupo };
   const mesesAno = Array.from({ length: 12 }, (_, i) => `${escopo.ano}-${String(i + 1).padStart(2, "0")}`);
@@ -47,26 +48,26 @@ export default async function OrcamentoPage({ searchParams }: PageProps<"/financ
     <>
       <PageHeader eyebrow="Financeiro" titulo="Orçamento" descricao="Orçado × realizado por categoria de despesa. O realizado vem dos lançamentos; dá para sobrescrever (apague para voltar ao automático)." />
 
-      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-[auto_auto_auto_auto_auto_auto] lg:items-center">
-        <SelectNativo name="grupo" defaultValue={escopo.grupo} aria-label="Grupo" className="lg:w-44">
+      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[auto_auto_auto_auto_auto_auto] xl:items-center">
+        <SelectNativo name="grupo" defaultValue={escopo.grupo} aria-label="Grupo" className="xl:w-44">
           {GRUPOS_ESCOPO.map((g) => (
             <option key={g} value={g}>
               {g === "TODOS" ? "Todas (grupo)" : g}
             </option>
           ))}
         </SelectNativo>
-        <SelectNativo name="visao" defaultValue={visao} aria-label="Visão" className="lg:w-40">
+        <SelectNativo name="visao" defaultValue={visao} aria-label="Visão" className="xl:w-40">
           <option value="mes">Mês a mês</option>
           <option value="ano">Ano (matriz)</option>
         </SelectNativo>
-        <SelectNativo name="ano" defaultValue={escopo.ano} aria-label="Ano" className="lg:w-28">
+        <SelectNativo name="ano" defaultValue={escopo.ano} aria-label="Ano" className="xl:w-28">
           {anos.map((a) => (
             <option key={a} value={a}>
               {a}
             </option>
           ))}
         </SelectNativo>
-        <SelectNativo name="mes" defaultValue={mes} aria-label="Mês" className="lg:w-48">
+        <SelectNativo name="mes" defaultValue={mes} aria-label="Mês" className="xl:w-48">
           {[...new Set([mes, ...mesesDoAno])].sort().reverse().map((m) => (
             <option key={m} value={m}>
               {rotuloCompetencia(m)}
@@ -138,8 +139,8 @@ export default async function OrcamentoPage({ searchParams }: PageProps<"/financ
                             {l.nome}
                             {estourou ? <Ponto tom="perigo" rotulo="Passou do orçamento" className="ml-1.5" /> : null}
                           </td>
-                          <CelulaEditavel action={salvarOrcamento} campos={{ ...base, categoria_id: l.id, competencia: mes, campo: "valor" }} valorAtual={c.orcado} exibicao={c.orcado == null ? "—" : formatarMoeda(c.orcado)} podeEditar={podeEditar} />
-                          <CelulaEditavel action={salvarOrcamento} campos={{ ...base, categoria_id: l.id, competencia: mes, campo: "realizado" }} valorAtual={c.realizadoInformado} exibicao={formatarMoeda(real)} automatico={formatarMoeda(c.realizado)} ajustado={c.realizadoInformado != null} classe="text-red-700" podeEditar={podeEditar} />
+                          <CelulaEditavel rotulo={`${l.nome}, orçado, ${rotuloCompetencia(mes)}`} action={salvarOrcamento} campos={{ ...base, categoria_id: l.id, competencia: mes, campo: "valor" }} valorAtual={c.orcado} exibicao={c.orcado == null ? "—" : formatarMoeda(c.orcado)} podeEditar={podeEditar} />
+                          <CelulaEditavel rotulo={`${l.nome}, realizado, ${rotuloCompetencia(mes)}`} action={salvarOrcamento} campos={{ ...base, categoria_id: l.id, competencia: mes, campo: "realizado" }} valorAtual={c.realizadoInformado} exibicao={formatarMoeda(real)} automatico={formatarMoeda(c.realizado)} ajustado={c.realizadoInformado != null} classe="text-red-700" podeEditar={podeEditar} />
                           <td className={`px-2 py-1 text-right tabular-nums ${c.orcado == null ? "text-muted-foreground" : real - c.orcado > 0 ? "text-red-700" : "text-emerald-700"}`}>{c.orcado == null ? "—" : `${real - c.orcado > 0 ? "+" : ""}${formatarMoeda(real - c.orcado)}`}</td>
                           <td className={`px-2 py-1 text-right font-semibold tabular-nums ${pctTom(p)}`}>
                             {p !== null && (
@@ -193,7 +194,7 @@ export default async function OrcamentoPage({ searchParams }: PageProps<"/financ
                           <td className="sticky left-0 bg-card px-2 py-1 pl-4">{l.nome}</td>
                           {mesesAno.map((m) => {
                             const c = l.porMes[m];
-                            return <CelulaEditavel key={m} action={salvarOrcamento} campos={{ ...base, categoria_id: l.id, competencia: m, campo: "valor" }} valorAtual={c?.orcado ?? null} exibicao={c?.orcado == null ? "—" : moedaFin(c.orcado)} automatico={`realizado ${moedaFin(realizadoEfetivo(c))}`} podeEditar={podeEditar} classe="text-xs" />;
+                            return <CelulaEditavel key={m} rotulo={`${l.nome}, orçado, ${rotuloCompetencia(m)}`} action={salvarOrcamento} campos={{ ...base, categoria_id: l.id, competencia: m, campo: "valor" }} valorAtual={c?.orcado ?? null} exibicao={c?.orcado == null ? "—" : moedaFin(c.orcado)} automatico={`realizado ${moedaFin(realizadoEfetivo(c))}`} podeEditar={podeEditar} classe="text-xs" />;
                           })}
                           <td className="px-2 py-1 text-right font-semibold tabular-nums">{oa ? moedaFin(oa) : "—"}</td>
                           <td className="px-2 py-1 text-right tabular-nums text-red-700">{moedaFin(ra)}</td>

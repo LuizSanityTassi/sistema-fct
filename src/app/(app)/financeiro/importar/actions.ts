@@ -2,13 +2,19 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getSessao } from "@/lib/auth/session";
+import type { ResultadoAcao } from "@/components/form/usar-acao";
+import { receberArquivos } from "@/lib/arquivos/receber";
+import { erroDoArquivo } from "@/lib/arquivos/regras";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
 import { ehUuid } from "@/lib/data/filiais";
 import { listarUnidadesFinanceiro } from "@/lib/data/financeiro";
+import { MAX_PLANILHAS_OMIE, PLANILHA_OMIE } from "@/lib/financeiro/arquivos";
+import { Recado, recadoDe } from "@/lib/financeiro/erros";
 import { analisarImportacao, executarImportacao, desfazerLote, lerPlanilhaOmie, type Analise, type LeituraArquivo, type ResolverUnidade } from "@/lib/financeiro/importacao-omie";
-import { podeExcluirLancamento, podeLancar } from "@/lib/financeiro/permissoes";
+import { PAPEIS_FINANCEIRO, PAPEIS_LANCAR } from "@/lib/financeiro/permissoes";
 import { unidadeDestino } from "@/lib/financeiro/terceiras";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, ehMes, hojeBrasil } from "@/lib/validacao/datas";
 
 export type AmostraItem = { unidade: string; tipo: string; grupo: string; categoria: string; valor: number; data: string; situacao: string };
 export type EstadoImportacao = {
@@ -20,11 +26,10 @@ export type EstadoImportacao = {
   foraDoMes?: number;
 };
 
-const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** Telas que usam esta importação e para onde ela volta depois de gravar. */
-const VOLTAS = new Set(["/financeiro/importar", "/financeiro/caixa-contabil/importar"]);
+const ROTA = "/financeiro/importar";
+const VOLTAS = new Set([ROTA, "/financeiro/caixa-contabil/importar"]);
 
-const MAX_ARQUIVO = 25 * 1024 * 1024;
 const ESPECIAIS: Record<string, string> = { TERCEIRIZADAS: "TERC", TELEVENDAS: "TLV", "423 - ADMINISTRATIVO 20-82": "F423" };
 
 function texto(fd: FormData, nome: string) {
@@ -73,21 +78,23 @@ async function montarResolvedor(): Promise<{ resolver: ResolverUnidade; rotulo: 
 }
 
 async function lerArquivos(fd: FormData) {
-  const arquivos = fd.getAll("arquivos").filter((f): f is File => f instanceof File && f.size > 0);
-  if (!arquivos.length) throw new Error("Escolha pelo menos um arquivo .xlsx do Omie.");
-  if (arquivos.length > 10) throw new Error("Envie até 10 arquivos por vez.");
+  const { arquivos, erro, descartar } = await receberArquivos(fd, "arquivos");
+  if (erro) throw new Recado(erro);
+  if (!arquivos.length) throw new Recado("Escolha pelo menos um arquivo .xlsx do Omie.");
+  if (arquivos.length > MAX_PLANILHAS_OMIE) throw new Recado(`Envie até ${MAX_PLANILHAS_OMIE} arquivos por vez.`);
   const anoTxt = texto(fd, "ano");
-  const ano = anoTxt && /^\d{4}$/.test(anoTxt) ? Number(anoTxt) : new Date().getFullYear();
+  const ano = anoTxt && /^\d{4}$/.test(anoTxt) ? Number(anoTxt) : Number(hojeBrasil().slice(0, 4));
   const ref = texto(fd, "referencia");
-  const dataReferencia = ref && /^\d{4}-\d{2}-\d{2}$/.test(ref) ? ref : new Date().toISOString().slice(0, 10);
+  const dataReferencia = ref && ehData(ref) ? ref : hojeBrasil();
   const mesTxt = texto(fd, "mes");
-  const mes = mesTxt && MES.test(mesTxt) ? mesTxt : null; // relatório em tabela (sem data) entra neste mês
+  const mes = mesTxt && ehMes(mesTxt) ? mesTxt : null; // relatório em tabela (sem data) entra neste mês
   const { resolver, rotulo } = await montarResolvedor();
   const leituras: LeituraArquivo[] = [];
   const itens = [];
   for (const f of arquivos) {
-    if (f.size > MAX_ARQUIVO) {
-      leituras.push({ nome: f.name, formato: "desconhecido", lidos: 0, avisos: ["maior que 25 MB"], semUnidade: [], usaramReferencia: 0 });
+    const problema = erroDoArquivo(f, PLANILHA_OMIE);
+    if (problema) {
+      leituras.push({ nome: f.name, formato: "desconhecido", lidos: 0, avisos: [problema], semUnidade: [], usaramReferencia: 0 });
       continue;
     }
     try {
@@ -95,26 +102,27 @@ async function lerArquivos(fd: FormData) {
       leituras.push(r.leitura);
       itens.push(...r.itens);
     } catch (e) {
-      leituras.push({ nome: f.name, formato: "desconhecido", lidos: 0, avisos: [e instanceof Error ? e.message : "erro ao ler"], semUnidade: [], usaramReferencia: 0 });
+      const aviso = recadoDe(e, "abrir planilha do Omie", "Não consegui abrir este arquivo. Exporte de novo do Omie em Excel (.xlsx).");
+      leituras.push({ nome: f.name, formato: "desconhecido", lidos: 0, avisos: [aviso], semUnidade: [], usaramReferencia: 0 });
     }
   }
-  return { leituras, itens, rotulo, nomes: arquivos.map((a) => a.name) };
+  return { leituras, itens, rotulo, nomes: arquivos.map((a) => a.name), descartar };
 }
 
 /** Uma ação para as duas etapas: "analisar" mostra a prévia; "importar" grava (os mesmos arquivos vêm de novo). */
 export async function importarOmie(_prev: EstadoImportacao, fd: FormData): Promise<EstadoImportacao> {
-  const sessao = await getSessao();
-  if (!podeLancar(sessao.papel)) return { erro: "Só Administrador, Financeiro e Contador importam lançamentos." };
+  const sessao = await sessaoPara(ROTA, PAPEIS_LANCAR);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const etapa = texto(fd, "etapa") === "importar" ? "importar" : "analisar";
   let lidos: Awaited<ReturnType<typeof lerArquivos>>;
   try {
     lidos = await lerArquivos(fd);
   } catch (e) {
-    return { erro: e instanceof Error ? e.message : "Não foi possível ler os arquivos." };
+    return { erro: recadoDe(e, "ler as planilhas do Omie", "Não foi possível ler os arquivos. Tente de novo.") };
   }
   // "importar novo mês" (aba do Caixa contábil): só as linhas do mês escolhido entram; as dos outros meses ficam de fora
   const mesTxt = texto(fd, "mes");
-  const mes = mesTxt && MES.test(mesTxt) ? mesTxt : null;
+  const mes = mesTxt && ehMes(mesTxt) ? mesTxt : null;
   const porMes = new Map<string, number>();
   for (const i of lidos.itens) porMes.set(i.data.slice(0, 7), (porMes.get(i.data.slice(0, 7)) ?? 0) + 1);
   const meses = [...porMes].map(([m, qtd]) => ({ mes: m, qtd })).sort((a, b) => a.mes.localeCompare(b.mes));
@@ -131,7 +139,7 @@ export async function importarOmie(_prev: EstadoImportacao, fd: FormData): Promi
   try {
     analise = await analisarImportacao(supabase, itensDoMes, admin);
   } catch (e) {
-    return { erro: e instanceof Error ? e.message : "Não foi possível analisar.", leituras: lidos.leituras };
+    return { erro: recadoDe(e, "analisar a importação do Omie", "Não foi possível comparar os arquivos com o que já está no sistema. Tente de novo."), leituras: lidos.leituras };
   }
 
   if (etapa === "importar") {
@@ -140,14 +148,15 @@ export async function importarOmie(_prev: EstadoImportacao, fd: FormData): Promi
     try {
       r = await executarImportacao(supabase, sessao.id, analise, incluirDuplicados, lidos.nomes);
     } catch (e) {
-      return { erro: e instanceof Error ? e.message : "Não foi possível importar.", leituras: lidos.leituras };
+      return { erro: recadoDe(e, "importar do Omie", "Não foi possível importar. Veja em Importações recentes se algum lote entrou antes de tentar de novo."), leituras: lidos.leituras };
     }
+    await lidos.descartar();
     revalidatePath("/financeiro");
     revalidatePath("/financeiro/lancamentos");
     revalidatePath("/financeiro/importar");
     revalidatePath("/financeiro/caixa-contabil");
     const voltar = texto(fd, "voltar");
-    const destino = voltar && VOLTAS.has(voltar) ? voltar : "/financeiro/importar";
+    const destino = voltar && VOLTAS.has(voltar) ? voltar : ROTA;
     redirect(`${destino}?lote=${r.loteId}&inseridos=${r.inseridos}&pulados=${r.pulados}${mes ? `&mes=${mes}` : ""}`);
   }
 
@@ -166,19 +175,19 @@ export async function importarOmie(_prev: EstadoImportacao, fd: FormData): Promi
   };
 }
 
-export async function desfazerLoteImportacao(fd: FormData) {
-  const sessao = await getSessao();
+export async function desfazerLoteImportacao(fd: FormData): Promise<ResultadoAcao> {
+  const sessao = await sessaoPara(ROTA, PAPEIS_FINANCEIRO);
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const lote = texto(fd, "lote");
-  if (!lote || !ehUuid(lote)) return;
+  if (!lote || !ehUuid(lote)) return { erro: "Importação não encontrada." };
   const voltar = texto(fd, "voltar");
-  const tela = voltar && VOLTAS.has(voltar) ? voltar : "/financeiro/importar";
-  if (!podeExcluirLancamento(sessao.papel)) redirect(`${tela}?erro=${encodeURIComponent("Só Administrador e Financeiro desfazem importações.")}`);
+  const tela = voltar && VOLTAS.has(voltar) ? voltar : ROTA;
   const supabase = await createClient();
   let removidos = 0;
   try {
     removidos = await desfazerLote(supabase, sessao.id, lote);
   } catch (e) {
-    redirect(`${tela}?erro=${encodeURIComponent(e instanceof Error ? e.message : "falha")}`);
+    return { erro: recadoDe(e, "desfazer importação", "Não foi possível desfazer a importação. Atualize a página e confira o lote antes de tentar de novo.") };
   }
   revalidatePath("/financeiro");
   revalidatePath("/financeiro/lancamentos");

@@ -1,13 +1,13 @@
 // As datas de vencimento do filtro de DDA x Trier ficam guardadas no navegador até a pessoa trocar ou limpar.
 // O endereço manda: com venc_de ou venc_ate nele (mesmo vazios, que é como se limpa), vale o endereço; sem nenhum, vale o guardado.
-export const COOKIE_VENC = "fct_conc_venc";
+import { ehData } from "@/lib/validacao/datas";
 
-const DIA = /^\d{4}-\d{2}-\d{2}$/;
+export const COOKIE_VENC = "fct_conc_venc";
 
 /** Valor do cookie: "2026-11-05|2026-11-30"; um dos lados pode ficar vazio. */
 export function datasDoCookie(valor: string | undefined): { de?: string; ate?: string } {
   const [de, ate] = (valor ?? "").split("|");
-  return { de: de && DIA.test(de) ? de : undefined, ate: ate && DIA.test(ate) ? ate : undefined };
+  return { de: de && ehData(de) ? de : undefined, ate: ate && ehData(ate) ? ate : undefined };
 }
 
 export function cookieDasDatas(de: string | undefined, ate: string | undefined) {

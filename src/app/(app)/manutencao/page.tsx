@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { exigirAcesso } from "@/lib/auth/session";
 import { podeVerGastos, SECOES_GASTO } from "@/lib/chamados/gastos";
+import { linkChamados } from "@/lib/chamados/situacoes";
 import { tempoDesde } from "@/lib/chamados/sla";
 import { rotuloTipo } from "@/lib/chamados/tipos";
 import { descreverHorasMedias, filaSetor, resumoFilaSetor } from "@/lib/data/fila-setor";
@@ -16,7 +17,7 @@ import { BadgePrioridade, BadgeStatusChamado } from "../chamados/badges-chamado"
 
 export const metadata = { title: "Manutenção" };
 
-const LISTA = "/chamados?categoria=manutencao";
+const LISTA = linkChamados({ categoria: "manutencao" });
 
 function Kpi({ rotulo, valor, nota, href, tom }: { rotulo: string; valor: string | number; nota?: string | null; href: string; tom?: string }) {
   return (
@@ -137,11 +138,11 @@ export default async function ManutencaoPage({ searchParams }: PageProps<"/manut
           rotulo="Urgentes"
           valor={fila.urgentes}
           nota={fila.criticos > 0 ? `${fila.criticos} crítico(s)` : "prioridade alta ou crítica"}
-          href={`${LISTA}&prioridade=urgente`}
+          href={linkChamados({ categoria: "manutencao", prioridade: "urgente" })}
           tom={fila.urgentes > 0 ? "text-red-700" : undefined}
         />
-        <Kpi rotulo="Aguardando" valor={fila.aguardando} nota={`${fila.aguardandoTerceiro} com terceiro (fornecedor, técnico)`} href={`${LISTA}&status=aguardando`} />
-        <Kpi rotulo="Resolvidos (30 dias)" valor={fila.resolvidos30} nota={descreverHorasMedias(fila.horasMedias)} href={`${LISTA}&status=resolvido&dias=30`} tom="text-emerald-700" />
+        <Kpi rotulo="Aguardando" valor={fila.aguardando} nota={`${fila.aguardandoTerceiro} com terceiro (fornecedor, técnico)`} href={linkChamados({ categoria: "manutencao", situacao: "aguardando" })} />
+        <Kpi rotulo="Resolvidos (30 dias)" valor={fila.resolvidos30} nota={descreverHorasMedias(fila.horasMedias)} href={linkChamados({ categoria: "manutencao", situacao: "resolvidos_30" })} tom="text-emerald-700" />
       </section>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -196,7 +197,7 @@ export default async function ManutencaoPage({ searchParams }: PageProps<"/manut
               {fila.porLoja.slice(0, 12).map((l) => (
                 <li key={l.id ?? "-"} className="flex justify-between gap-3">
                   {l.id ? (
-                    <Link href={`${LISTA}&filial=${l.id}`} className="truncate hover:underline" title={l.nome}>
+                    <Link href={linkChamados({ categoria: "manutencao", filial: l.id })} className="truncate hover:underline" title={l.nome}>
                       {l.codigo} {l.nome && <span className="text-muted-foreground">· {l.nome}</span>}
                     </Link>
                   ) : (

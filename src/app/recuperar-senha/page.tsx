@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Send } from "lucide-react";
 import { AvisoSucesso, Campo, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { TelaAcesso } from "@/components/layout/tela-acesso";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,7 +23,7 @@ export default function RecuperarSenhaPage() {
         </Link>
       }
     >
-      <form action={formAction} className="space-y-4">
+      <Formulario estado={state} action={formAction} className="space-y-4">
         <Campo id="email" label="E-mail">
           <Input id="email" name="email" type="email" autoComplete="email" inputMode="email" required className="h-10" />
         </Campo>
@@ -32,7 +33,7 @@ export default function RecuperarSenhaPage() {
           <Send data-icon="inline-start" />
           {pending ? "Enviando…" : "Enviar link"}
         </Button>
-      </form>
+      </Formulario>
     </TelaAcesso>
   );
 }

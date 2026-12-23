@@ -4,6 +4,7 @@ import * as React from "react";
 import { useActionState } from "react";
 import { CheckCircle2, Eye, EyeOff, Search } from "lucide-react";
 import { Campo, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EstadoDiagnostico, EstadoIntegracao } from "./actions";
@@ -55,7 +56,7 @@ function Botoes({ pendente, podeLimpar, rotulo }: { pendente: boolean; podeLimpa
 export function TrierForm({ action, status }: { action: Acao; status: { url: string; usuario: boolean; senha: boolean; origemAmbiente: boolean } }) {
   const [estado, formAction, pendente] = useActionState(action, {});
   return (
-    <form action={formAction} className="space-y-3">
+    <Formulario estado={estado} action={formAction} className="space-y-3">
       <div className="grid gap-3 md:grid-cols-3">
         <Campo id="trier-url" label="Endereço do Trier" dica="padrão: o servidor da rede (redefct.ddns.com.br:4647)">
           <Input id="trier-url" name="url" placeholder={status.url} className="font-mono text-xs" />
@@ -69,14 +70,14 @@ export function TrierForm({ action, status }: { action: Acao; status: { url: str
       <ErroFormulario mensagem={estado.erro} />
       <Sucesso msg={estado.ok} />
       <Botoes pendente={pendente} podeLimpar={status.usuario || status.senha} rotulo="login no Trier" />
-    </form>
+    </Formulario>
   );
 }
 
 export function OmieForm({ action, empresa, nome, status }: { action: Acao; empresa: "nazario" | "varela"; nome: string; status: { appKey: boolean; appSecret: boolean; final: string; origemAmbiente: boolean } }) {
   const [estado, formAction, pendente] = useActionState(action, {});
   return (
-    <form action={formAction} className="space-y-3">
+    <Formulario estado={estado} action={formAction} className="space-y-3">
       <input type="hidden" name="empresa" value={empresa} />
       <div className="grid gap-3 md:grid-cols-2">
         <Segredo id={`omie-${empresa}-key`} name="app_key" label={`app_key — Omie ${nome}`} salvo={status.appKey} final={status.final} />
@@ -86,7 +87,7 @@ export function OmieForm({ action, empresa, nome, status }: { action: Acao; empr
       <ErroFormulario mensagem={estado.erro} />
       <Sucesso msg={estado.ok} />
       <Botoes pendente={pendente} podeLimpar={status.appKey || status.appSecret} rotulo={`a Omie ${nome}`} />
-    </form>
+    </Formulario>
   );
 }
 
@@ -94,7 +95,7 @@ export function SmtpForm({ action, status }: { action: Acao; status: { host: boo
   const [estado, formAction, pendente] = useActionState(action, {});
   const dica = (salvo: boolean, padrao: string) => (salvo ? "já salvo — deixe em branco para manter" : `padrão: ${padrao}`);
   return (
-    <form action={formAction} className="space-y-3">
+    <Formulario estado={estado} action={formAction} className="space-y-3">
       <div className="grid gap-3 md:grid-cols-[2fr_1fr_2fr_2fr]">
         <Campo id="smtp-host" label="Servidor" dica={dica(status.host, status.padrao.host)}>
           <Input id="smtp-host" name="host" placeholder={status.padrao.host} autoComplete="off" className="font-mono text-xs" />
@@ -110,35 +111,35 @@ export function SmtpForm({ action, status }: { action: Acao; status: { host: boo
       <ErroFormulario mensagem={estado.erro} />
       <Sucesso msg={estado.ok} />
       <Botoes pendente={pendente} podeLimpar={status.host || status.porta || status.usuario || status.senha} rotulo="o e-mail" />
-    </form>
+    </Formulario>
   );
 }
 
 export function BunkerForm({ action, salvo }: { action: Acao; salvo: boolean }) {
   const [estado, formAction, pendente] = useActionState(action, {});
   return (
-    <form action={formAction} className="space-y-3">
+    <Formulario estado={estado} action={formAction} className="space-y-3">
       <div className="max-w-xl">
         <Segredo id="bunker-chave" name="chave" label="authorizationCode (API do Bunker)" salvo={salvo} />
       </div>
       <ErroFormulario mensagem={estado.erro} />
       <Sucesso msg={estado.ok} />
       <Botoes pendente={pendente} podeLimpar={salvo} rotulo="o Bunker" />
-    </form>
+    </Formulario>
   );
 }
 
 export function GoogleMapsForm({ action, salvo, final }: { action: Acao; salvo: boolean; final: string }) {
   const [estado, formAction, pendente] = useActionState(action, {});
   return (
-    <form action={formAction} className="space-y-3">
+    <Formulario estado={estado} action={formAction} className="space-y-3">
       <div className="max-w-xl">
         <Segredo id="google-chave" name="chave" label="Chave da API do Google Maps (Places API New)" salvo={salvo} final={final} />
       </div>
       <ErroFormulario mensagem={estado.erro} />
       <Sucesso msg={estado.ok} />
       <Botoes pendente={pendente} podeLimpar={salvo} rotulo="o Google" />
-    </form>
+    </Formulario>
   );
 }
 
@@ -164,7 +165,7 @@ export function DiagnosticoTrierForm({ action, ontem, ultimo, tema = "caixa" }: 
   const [estado, formAction, pendente] = useActionState(action, {});
   const t = TEXTOS_DIAGNOSTICO[tema];
   return (
-    <form action={formAction} className="space-y-3 border-t pt-4">
+    <Formulario estado={estado} aoSalvar="manter" action={formAction} className="space-y-3 border-t pt-4">
       <div>
         <h3 className="text-sm font-semibold">{t.titulo}</h3>
         <p className="text-xs text-muted-foreground">
@@ -199,14 +200,14 @@ export function DiagnosticoTrierForm({ action, ontem, ultimo, tema = "caixa" }: 
           ))}
         </ul>
       )}
-    </form>
+    </Formulario>
   );
 }
 
 export function ClickForm({ action, status }: { action: Acao; status: { email: boolean; senha: boolean } }) {
   const [estado, formAction, pendente] = useActionState(action, {});
   return (
-    <form action={formAction} className="space-y-3">
+    <Formulario estado={estado} action={formAction} className="space-y-3">
       <div className="grid gap-3 md:grid-cols-2">
         <Campo id="click-email" label="E-mail do usuário no Click" dica={status.email ? "já salvo — deixe em branco para manter" : "o mesmo login do clicksolutionsbi.com.br"}>
           <Input id="click-email" name="email" type="email" autoComplete="off" />
@@ -216,6 +217,6 @@ export function ClickForm({ action, status }: { action: Acao; status: { email: b
       <ErroFormulario mensagem={estado.erro} />
       <Sucesso msg={estado.ok} />
       <Botoes pendente={pendente} podeLimpar={status.email || status.senha} rotulo="o Click" />
-    </form>
+    </Formulario>
   );
 }

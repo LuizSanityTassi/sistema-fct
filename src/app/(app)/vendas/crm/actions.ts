@@ -1,17 +1,21 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { receberArquivo } from "@/lib/arquivos/receber";
+import { erroDoArquivo } from "@/lib/arquivos/regras";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
-import { importarDiaBunker } from "@/lib/crm/bunker-api";
-import { lerCsvCrm } from "@/lib/crm/bunker-csv";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
+import { importarDiaBunker, PRAZO_BUSCA_MS } from "@/lib/crm/bunker-api";
+import { CSV_CRM, lerCsvCrm } from "@/lib/crm/bunker-csv";
+import { mensagemDoErro } from "@/lib/data/consulta";
 import { chaveBunker } from "@/lib/integracoes/segredos";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, hojeBrasil, somarDias } from "@/lib/validacao/datas";
 
 export type EstadoCrm = { erro?: string; ok?: string; avisos?: string[] };
 
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
-const hojeBrasil = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+/** Quem envia e busca o CRM. A tela abre para mais gente; o módulo bloqueado também fecha estas ações. */
+const quemImporta = () => sessaoPara("/vendas/crm", ["admin", "financeiro"]);
 const br = (d: string) => d.split("-").reverse().join("/");
 /**
  * Fora disso, o arquivo não é do dia informado: o Bunker conta quase as mesmas vendas que os atendimentos do Trier (de
@@ -24,13 +28,14 @@ const FAIXA_TRIER = { min: 0.7, max: 1.25 };
  * atendimentos do Trier daquele dia para não gravar um período errado como se fosse o dia, e substitui o dia inteiro.
  */
 export async function importarCrm(_prev: EstadoCrm, fd: FormData): Promise<EstadoCrm> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin" && sessao.papel !== "financeiro") return { erro: "Só o administrador e o financeiro enviam o CRM." };
-  const arquivo = fd.get("arquivo");
-  if (!(arquivo instanceof File) || !arquivo.size) return { erro: "Escolha o arquivo CSV exportado do Bunker." };
-  if (arquivo.size > 4 * 1024 * 1024) return { erro: "Arquivo maior que 4 MB: exporte um dia por vez." };
+  const sessao = await quemImporta();
+  if (!sessao) return { erro: SEM_PERMISSAO };
+  const { arquivo, erro: semArquivo, descartar } = await receberArquivo(fd, "arquivo");
+  if (!arquivo) return { erro: semArquivo ?? "Escolha o arquivo CSV exportado do Bunker." };
+  const motivo = erroDoArquivo(arquivo, CSV_CRM);
+  if (motivo) return { erro: `${motivo} Exporte um dia por vez.` };
   const diaInformado = String(fd.get("dia") ?? "").trim();
-  if (diaInformado && !DATA.test(diaInformado)) return { erro: "Dia inválido." };
+  if (diaInformado && !ehData(diaInformado)) return { erro: "Dia inválido." };
 
   let lido;
   try {
@@ -75,6 +80,7 @@ export async function importarCrm(_prev: EstadoCrm, fd: FormData): Promise<Estad
     p_resumo: { conferencia, avisos: avisos.slice(0, 20) },
   });
   if (error) return { erro: `Não consegui gravar: ${error.message}`, avisos };
+  await descartar();
   const vendas = linhas.reduce((s, l) => s + l.qtd_vendas, 0);
   const fidelizadas = linhas.reduce((s, l) => s + l.qtd_fidelizadas, 0);
   await registrarAuditoria(supabase, {
@@ -94,28 +100,30 @@ export async function importarCrm(_prev: EstadoCrm, fd: FormData): Promise<Estad
 
 /** Até quantos dias por clique (cada dia leva ~100 s na API do Bunker com a cesta; a página tem 300 s). */
 const MAX_DIAS_API = 3;
-const somarDia = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** Busca o CRM direto na API do Bunker, de um dia a outro (no máximo 3 por vez), e grava cada dia (substitui o dia). */
 export async function buscarCrmBunker(_prev: EstadoCrm, fd: FormData): Promise<EstadoCrm> {
-  const sessao = await getSessao();
-  if (sessao.papel !== "admin" && sessao.papel !== "financeiro") return { erro: "Só o administrador e o financeiro buscam o CRM." };
+  const sessao = await quemImporta();
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const de = String(fd.get("de") ?? "").trim();
   const ate = String(fd.get("ate") ?? "").trim() || de;
-  if (!DATA.test(de) || !DATA.test(ate) || de > ate) return { erro: "Escolha o primeiro e o último dia." };
+  if (!ehData(de) || !ehData(ate) || de > ate) return { erro: "Escolha o primeiro e o último dia." };
   if (ate >= hojeBrasil()) return { erro: "O dia de hoje ainda não acabou: busque até ontem." };
   const dias: string[] = [];
-  for (let d = de; d <= ate; d = somarDia(d, 1)) dias.push(d);
+  for (let d = de; d <= ate; d = somarDias(d, 1)) dias.push(d);
   if (dias.length > MAX_DIAS_API) return { erro: `No máximo ${MAX_DIAS_API} dias por vez (cada dia leva perto de 2 minutos).` };
   const supabase = await createClient();
-  const chave = await chaveBunker(supabase);
+  const chave = await chaveBunker(supabase).catch((e: unknown) => ({ falha: mensagemDoErro(e) }));
   if (!chave) return { erro: "A chave da API do Bunker não está cadastrada (Configurações → Integrações)." };
+  if (typeof chave !== "string") return { erro: chave.falha };
+  // o prazo é da página inteira: o dia que não couber volta com aviso, em vez de a página cair no meio
+  const prazo = Date.now() + PRAZO_BUSCA_MS;
   const resultados = [];
-  for (const d of dias) resultados.push(await importarDiaBunker(supabase, chave, d, sessao.nome));
-  const certos = resultados.filter((r) => r.ok);
+  for (const d of dias) resultados.push(await importarDiaBunker(supabase, chave, d, sessao.nome, prazo));
   await registrarAuditoria(supabase, { userId: sessao.id, acao: "importar", entidade: "crm_fidelizacao_dia", novo: { origem: "api do bunker", dias, resultados: resultados.map((r) => r.mensagem) } });
   revalidatePath("/vendas/crm");
-  const errados = resultados.filter((r) => !r.ok).map((r) => r.mensagem);
-  if (!certos.length) return { erro: errados.join(" ") };
-  return { ok: `CRM buscado no Bunker: ${certos.map((r) => r.mensagem).join(" ")}`, avisos: errados };
+  const inteiros = resultados.filter((r) => r.ok && !r.incompleto);
+  const avisos = resultados.filter((r) => !inteiros.includes(r)).map((r) => r.mensagem);
+  if (!resultados.some((r) => r.ok)) return { erro: avisos.join(" ") };
+  return { ok: inteiros.length ? `CRM buscado no Bunker: ${inteiros.map((r) => r.mensagem).join(" ")}` : undefined, avisos };
 }

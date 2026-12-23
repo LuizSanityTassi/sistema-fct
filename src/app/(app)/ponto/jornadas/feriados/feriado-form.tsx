@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Input } from "@/components/ui/input";
 import type { EstadoPonto } from "@/lib/ponto/form";
 
@@ -15,10 +16,10 @@ export function FeriadoForm({ action, filiais }: Props) {
   const [estado, formAction] = useActionState(action, {});
   const erro = (c: string) => estado.erros?.[c];
   return (
-    <form action={formAction} noValidate className="space-y-3 p-5 pt-0">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-3 p-5 pt-0">
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={estado.ok} />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[10rem_1fr_14rem_10rem_auto] lg:items-end">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[10rem_minmax(0,1fr)_14rem_10rem_auto] lg:items-end">
         <Campo id="f-data" label="Data" obrigatorio erro={erro("data")}>
           <Input id="f-data" name="data" type="date" aria-invalid={!!erro("data")} />
         </Campo>
@@ -44,6 +45,6 @@ export function FeriadoForm({ action, filiais }: Props) {
         </Campo>
         <BotaoSalvar>Adicionar</BotaoSalvar>
       </div>
-    </form>
+    </Formulario>
   );
 }

@@ -4,11 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { diferencas, registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
-import { lerDecimal } from "@/lib/formatos";
+import { SEM_PERMISSAO, sessaoPara } from "@/lib/auth/session";
+import { naoDeu } from "@/lib/chamados/erros";
+import { dados } from "@/lib/data/consulta";
+import { lerNumero } from "@/lib/validacao/numeros";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
-import { EVENTOS_MANUAIS, prefixoPatrimonio, proximoPatrimonio, TIPOS_ATIVO, type TipoEventoAtivo } from "@/lib/ti/rotulos";
+import { EVENTOS_MANUAIS, prefixoPatrimonio, proximoPatrimonio, STATUS_ATIVO_LABEL, TIPOS_ATIVO } from "@/lib/ti/rotulos";
+import { ehData } from "@/lib/validacao/datas";
 
 export type EstadoAtivo = { erro?: string; erros?: Record<string, string> };
 
@@ -29,9 +32,13 @@ function errosDoZod(e: z.ZodError) {
   return erros;
 }
 
-async function exigirTi() {
-  const sessao = await getSessao();
-  return sessao.papel === "admin" || sessao.papel === "ti" ? sessao : null;
+/** Mexer no inventário: administrador e TI. */
+const sessaoDaTi = () => sessaoPara("/ti/ativos", ["admin", "ti"]);
+
+function atualizarTelas(id: string) {
+  revalidatePath("/ti");
+  revalidatePath("/ti/ativos");
+  revalidatePath(`/ti/ativos/${id}`);
 }
 
 const CODIGOS_TIPO = TIPOS_ATIVO.map((t) => t.codigo) as [string, ...string[]];
@@ -46,7 +53,7 @@ const esquema = z.object({
   responsavel_employee_id: z.uuid({ error: "Responsável inválido." }).optional(),
   data_aquisicao: z.iso.date({ error: "Data inválida." }).optional(),
   valor: z.preprocess(
-    (v) => (v === undefined ? undefined : typeof v === "string" ? (lerDecimal(v) ?? Number.NaN) : v),
+    (v) => (v === undefined ? undefined : typeof v === "string" ? (lerNumero(v) ?? Number.NaN) : v),
     z.number({ error: "Valor inválido." }).min(0, "Não pode ser negativo.").max(10_000_000, "Valor muito alto.").optional(),
   ),
   fornecedor: z.string().trim().max(80, "Máximo de 80 caracteres.").optional(),
@@ -60,17 +67,22 @@ const esquema = z.object({
 
 const CAMPOS = ["branch_id", "tipo", "descricao", "patrimonio", "numero_serie", "status", "responsavel_employee_id", "data_aquisicao", "valor", "fornecedor", "observacoes", "setor", "hostname", "ip", "anydesk", "garantia_ate"] as const;
 
-/** Código patrimonial livre para a loja e o tipo (TI-F009-PC-003). */
+/** Código patrimonial livre para a loja e o tipo (TI-F009-PC-003). Exceção se não der para ler a loja ou os códigos já usados. */
 async function gerarPatrimonio(supabase: Awaited<ReturnType<typeof createClient>>, branchId: string, tipo: string) {
-  const { data: loja } = await supabase.from("branches").select("codigo").eq("id", branchId).maybeSingle();
-  const prefixo = prefixoPatrimonio(loja?.codigo ?? "LOJA", tipo);
-  const { data: usados } = await supabase.from("it_assets").select("patrimonio").like("patrimonio", `${prefixo}%`);
-  return proximoPatrimonio(prefixo, (usados ?? []).map((u) => u.patrimonio));
+  const loja = await dados(supabase.from("branches").select("codigo").eq("id", branchId).maybeSingle());
+  if (!loja) throw new Error("unidade não encontrada");
+  const prefixo = prefixoPatrimonio(loja.codigo, tipo);
+  const usados = await dados(supabase.from("it_assets").select("patrimonio").like("patrimonio", `${prefixo}%`));
+  return proximoPatrimonio(prefixo, usados.map((u) => u.patrimonio));
 }
 
+const CHAVE_REPETIDA = "23505";
+/** Quantos códigos tentar quando outro cadastro pega o mesmo número antes deste. */
+const TENTATIVAS = 3;
+
 export async function salvarAtivo(id: string | null, _prev: EstadoAtivo, fd: FormData): Promise<EstadoAtivo> {
-  const sessao = await exigirTi();
-  if (!sessao) return { erro: "Só Administrador e TI alteram o inventário." };
+  const sessao = await sessaoDaTi();
+  if (!sessao) return { erro: SEM_PERMISSAO };
 
   const r = esquema.safeParse(Object.fromEntries(CAMPOS.map((c) => [c, texto(fd, c)])));
   if (!r.success) return { erro: "Confira os campos destacados.", erros: errosDoZod(r.error) };
@@ -82,7 +94,6 @@ export async function salvarAtivo(id: string | null, _prev: EstadoAtivo, fd: For
     patrimonio: d.patrimonio ?? null,
     numero_serie: d.numero_serie ?? null,
     status: d.status,
-    responsavel_employee_id: d.responsavel_employee_id ?? null,
     data_aquisicao: d.data_aquisicao ?? null,
     valor: d.valor ?? null,
     fornecedor: d.fornecedor ?? null,
@@ -93,42 +104,62 @@ export async function salvarAtivo(id: string | null, _prev: EstadoAtivo, fd: For
     anydesk: d.anydesk ?? null,
     garantia_ate: d.garantia_ate ?? null,
   };
+  // o responsável só é gravado quando a pessoa mexeu no campo. A lista da tela não traz quem está de férias ou desligado, e a TI
+  // não vê funcionários: vazio, sem saber quem estava lá antes, não quer dizer "ninguém"
+  const antes = fd.get("responsavel_anterior");
+  const escolha = d.responsavel_employee_id ?? null;
+  const mudouResponsavel = !id || (typeof antes === "string" ? (escolha ?? "") !== antes : escolha !== null);
+  const gravar = { ...registro, ...(mudouResponsavel ? { responsavel_employee_id: escolha } : {}) };
 
   const supabase = await createClient();
-  // patrimônio em branco: o sistema gera o código da etiqueta (TI-loja-tipo-número)
-  if (!registro.patrimonio) registro.patrimonio = await gerarPatrimonio(supabase, registro.branch_id, registro.tipo);
-  let destino = id;
-  if (id) {
-    const { data: atual } = await supabase.from("it_assets").select("*").eq("id", id).maybeSingle();
-    if (!atual) return { erro: "Ativo não encontrado." };
-    const { error } = await supabase.from("it_assets").update(registro).eq("id", id);
-    if (error) return { erro: error.code === "23505" ? "Já existe um ativo com esse patrimônio." : `Não foi possível salvar: ${error.message}` };
-    const dif = diferencas(atual, registro);
-    await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "it_assets", registroId: id, anterior: dif.anterior, novo: dif.novo });
-  } else {
-    const { data: criado, error } = await supabase.from("it_assets").insert(registro).select("id").single();
-    if (error) return { erro: error.code === "23505" ? "Já existe um ativo com esse patrimônio." : `Não foi possível salvar: ${error.message}` };
-    destino = criado.id;
-    await registrarAuditoria(supabase, { userId: sessao.id, acao: "criar", entidade: "it_assets", registroId: destino, novo: registro });
+  const { data: atual, error: erroLeitura } = id ? await supabase.from("it_assets").select("*").eq("id", id).maybeSingle() : { data: null, error: null };
+  if (erroLeitura) return naoDeu("ler o equipamento", erroLeitura, "Não consegui abrir o equipamento agora. Tente de novo.");
+  if (id && !atual) return { erro: "Equipamento não encontrado." };
+
+  let destino: string | undefined;
+  for (let tentativa = 1; !destino; tentativa++) {
+    // patrimônio em branco: o sistema gera o código da etiqueta (TI-loja-tipo-número)
+    if (!d.patrimonio) {
+      try {
+        gravar.patrimonio = await gerarPatrimonio(supabase, d.branch_id, d.tipo);
+      } catch (e) {
+        return naoDeu("gerar o patrimônio", e, "Não consegui gerar o código de patrimônio agora. Tente de novo ou digite o código.");
+      }
+    }
+    const { data: feitos, error } = await (id ? supabase.from("it_assets").update(gravar).eq("id", id).select("id") : supabase.from("it_assets").insert(gravar).select("id"));
+    if (error?.code === CHAVE_REPETIDA) {
+      if (d.patrimonio) return { erro: "Confira os campos destacados.", erros: { patrimonio: "Já existe um equipamento com este patrimônio." } };
+      if (tentativa < TENTATIVAS) continue;
+      return { erro: "Não consegui um código de patrimônio livre. Tente de novo ou digite o código." };
+    }
+    if (error) return naoDeu("salvar o equipamento", error, "Não foi possível salvar o equipamento. Tente de novo.");
+    if (!feitos.length) return { erro: SEM_PERMISSAO };
+    destino = feitos[0].id;
   }
-  revalidatePath("/ti");
-  revalidatePath("/ti/ativos");
-  revalidatePath(`/ti/ativos/${destino}`);
+  if (atual) {
+    const dif = diferencas(atual, gravar);
+    await registrarAuditoria(supabase, { userId: sessao.id, acao: "editar", entidade: "it_assets", registroId: destino, anterior: dif.anterior, novo: dif.novo });
+  } else await registrarAuditoria(supabase, { userId: sessao.id, acao: "criar", entidade: "it_assets", registroId: destino, novo: gravar });
+  atualizarTelas(destino);
   redirect(`/ti/ativos/${destino}?salvo=1`);
 }
 
 /** Muda a situação do ativo (uso / estoque / manutenção / baixado). Só admin/TI. */
-export async function alterarStatusAtivo(fd: FormData) {
-  const sessao = await exigirTi();
-  if (!sessao) return;
-  const id = String(fd.get("id") ?? "");
+export async function alterarStatusAtivo(fd: FormData): Promise<EstadoEvento> {
+  const sessao = await sessaoDaTi();
+  if (!sessao) return { erro: SEM_PERMISSAO };
+  const id = texto(fd, "id") ?? "";
   const parse = z.enum(Constants.public.Enums.it_asset_status).safeParse(fd.get("status"));
-  if (!parse.success) return;
+  if (!parse.success) return { erro: "Situação inválida." };
   const supabase = await createClient();
-  const { data: atual } = await supabase.from("it_assets").select("id, status, branch_id").eq("id", id).maybeSingle();
-  if (!atual || atual.status === parse.data) return;
-  const { error } = await supabase.from("it_assets").update({ status: parse.data }).eq("id", id);
-  if (error) return;
+  const { data: atual, error: erroLeitura } = await supabase.from("it_assets").select("id, status, branch_id").eq("id", id).maybeSingle();
+  if (erroLeitura) return naoDeu("ler o equipamento", erroLeitura, "Não consegui abrir o equipamento agora. Tente de novo.");
+  if (!atual) return { erro: "Equipamento não encontrado." };
+  const ok = `Situação: ${STATUS_ATIVO_LABEL[parse.data]}.`;
+  if (atual.status === parse.data) return { ok };
+  const { data: feitos, error } = await supabase.from("it_assets").update({ status: parse.data }).eq("id", id).select("id");
+  if (error) return naoDeu("mudar a situação do equipamento", error, "Não foi possível mudar a situação. Tente de novo.");
+  if (!feitos.length) return { erro: SEM_PERMISSAO };
   await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: parse.data === "baixado" ? "inativar" : "editar",
@@ -137,26 +168,25 @@ export async function alterarStatusAtivo(fd: FormData) {
     anterior: { status: atual.status },
     novo: { status: parse.data },
   });
-  revalidatePath("/ti");
-  revalidatePath("/ti/ativos");
-  revalidatePath(`/ti/ativos/${id}`);
+  atualizarTelas(id);
+  return { ok };
 }
 
 export type EstadoEvento = { erro?: string; ok?: string };
 
 /** Registro manual no histórico do equipamento (manutenção, troca de peça, anotação). */
 export async function registrarEventoAtivo(assetId: string, _prev: EstadoEvento, fd: FormData): Promise<EstadoEvento> {
-  const sessao = await exigirTi();
-  if (!sessao) return { erro: "Só Administrador e TI registram no histórico." };
-  const tipo = texto(fd, "tipo") as TipoEventoAtivo | undefined;
+  const sessao = await sessaoDaTi();
+  if (!sessao) return { erro: SEM_PERMISSAO };
+  const tipo = EVENTOS_MANUAIS.find((t) => t === fd.get("tipo"));
   const descricao = (texto(fd, "descricao") ?? "").slice(0, 1000);
   const data = texto(fd, "data");
-  if (!tipo || !EVENTOS_MANUAIS.includes(tipo)) return { erro: "Escolha o tipo." };
+  if (!tipo) return { erro: "Escolha o tipo." };
   if (descricao.length < 2) return { erro: "Descreva o que foi feito." };
-  if (data && !/^\d{4}-\d{2}-\d{2}$/.test(data)) return { erro: "Data inválida." };
+  if (data && !ehData(data)) return { erro: "Data inválida." };
   const supabase = await createClient();
   const { error } = await supabase.from("it_asset_eventos").insert({ asset_id: assetId, tipo, descricao, autor_nome: sessao.nome, ...(data ? { data } : {}) });
-  if (error) return { erro: `Não foi possível registrar: ${error.message}` };
+  if (error) return naoDeu("registrar no histórico do equipamento", error, "Não foi possível registrar. Tente de novo.");
   revalidatePath(`/ti/ativos/${assetId}`);
   return { ok: "Registrado no histórico." };
 }

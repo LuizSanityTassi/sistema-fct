@@ -5,11 +5,12 @@ import * as React from "react";
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { naSelecaoUnidade } from "@/lib/financeiro/terceiras";
 import { ordemGrupo, TIPO_FIN_LABEL, TIPOS_FIN, type FinTipo } from "@/lib/financeiro/rotulos";
-import { hojeIso } from "@/lib/formatos";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import type { EstadoLancamento } from "./actions";
 
 export type OpcaoUnidadeFin = { id: string; codigo: string; nome: string; ativo: boolean; grupo: string };
@@ -57,7 +58,7 @@ export function LancamentoForm({ action, unidades, categorias, valores = {}, vol
   }
 
   return (
-    <form action={formAction} noValidate className="space-y-6">
+    <Formulario estado={estado} action={formAction} noValidate className="space-y-6">
       <ErroFormulario mensagem={estado.erro} />
       <fieldset disabled={somenteLeitura} className="space-y-6 disabled:opacity-70">
         <section className="rounded-xl border bg-card p-5">
@@ -73,7 +74,7 @@ export function LancamentoForm({ action, unidades, categorias, valores = {}, vol
               </SelectNativo>
             </Campo>
             <Campo id="data" label="Data" obrigatorio erro={erro("data")} dica="A competência é o mês da data">
-              <Input id="data" name="data" type="date" defaultValue={valores.data ?? hojeIso()} aria-invalid={!!erro("data")} />
+              <Input id="data" name="data" type="date" defaultValue={valores.data ?? hojeBrasil()} aria-invalid={!!erro("data")} />
             </Campo>
             <Campo id="valor" label="Valor (R$)" obrigatorio erro={erro("valor")}>
               <Input
@@ -135,6 +136,6 @@ export function LancamentoForm({ action, unidades, categorias, valores = {}, vol
           {somenteLeitura ? "Voltar" : "Cancelar"}
         </Button>
       </div>
-    </form>
+    </Formulario>
   );
 }

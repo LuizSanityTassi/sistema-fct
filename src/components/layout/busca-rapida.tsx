@@ -3,10 +3,11 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Banknote, Building2, ClipboardList, CornerDownLeft, LifeBuoy, Loader2, MessageCircleQuestion, MonitorCog, Search, Store, UserCog, Users, type LucideIcon } from "lucide-react";
+import { EntrarDeNovo } from "@/components/layout/entrar-de-novo";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { buscaValida, type GrupoBusca, type TipoBusca } from "@/lib/busca";
-import { telasDaBusca } from "@/lib/nav";
-import { perguntasDoPapel } from "@/lib/perguntas/catalogo";
+import { podeAcessar, telasDaBusca } from "@/lib/nav";
+import { perguntasDaPessoa } from "@/lib/perguntas/catalogo";
 import type { AppRole } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +39,7 @@ export function BuscaRapida({ papel, extras, bloqueios }: { papel: AppRole; extr
   const [ativo, setAtivo] = React.useState(0);
   const [grupos, setGrupos] = React.useState<GrupoBusca[]>([]);
   const [buscando, setBuscando] = React.useState(false);
-  const [erro, setErro] = React.useState<string | null>(null);
+  const [erro, setErro] = React.useState<React.ReactNode>(null);
   const idLista = React.useId();
   const espera = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const pedido = React.useRef<AbortController | null>(null);
@@ -57,7 +58,10 @@ export function BuscaRapida({ papel, extras, bloqueios }: { papel: AppRole; extr
       .slice(0, 6);
   }, [termo, itens]);
   // perguntas prontas entram quando há termo (sem termo, a lista de telas já mostra "Perguntas prontas")
-  const todasPerguntas = React.useMemo(() => perguntasDoPapel(papel, bloqueios), [papel, bloqueios]);
+  const todasPerguntas = React.useMemo(
+    () => (podeAcessar(papel, "/perguntas", extras, bloqueios) ? perguntasDaPessoa({ papel, telasExtras: extras ?? [], bloqueios: bloqueios ?? [] }) : []),
+    [papel, extras, bloqueios],
+  );
   const perguntas = React.useMemo(() => {
     const t = normalizar(termo.trim());
     if (!t) return [];
@@ -84,13 +88,31 @@ export function BuscaRapida({ papel, extras, bloqueios }: { papel: AppRole; extr
   const opcoes = React.useMemo(() => secoes.flatMap((s) => s.opcoes), [secoes]);
   const atual = opcoes.length ? Math.min(ativo, opcoes.length - 1) : 0;
 
+  const cancelarBusca = React.useCallback(() => {
+    if (espera.current) clearTimeout(espera.current);
+    pedido.current?.abort();
+    espera.current = null;
+    pedido.current = null;
+  }, []);
+  const fechar = React.useCallback(() => {
+    cancelarBusca();
+    setAberta(false);
+    setTermo("");
+    setAtivo(0);
+    setGrupos([]);
+    setBuscando(false);
+    setErro(null);
+  }, [cancelarBusca]);
+  React.useEffect(() => cancelarBusca, [cancelarBusca]);
+
   React.useEffect(() => {
     const atalho = (e: KeyboardEvent) => {
       const alvo = e.target as HTMLElement | null;
       const digitando = alvo?.closest("input, textarea, select, [contenteditable='true']");
       if ((e.key === "k" || e.key === "K") && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
-        setAberta((v) => !v);
+        if (aberta) fechar();
+        else setAberta(true);
       } else if (e.key === "/" && !digitando && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         setAberta(true);
@@ -103,18 +125,11 @@ export function BuscaRapida({ papel, extras, bloqueios }: { papel: AppRole; extr
       window.removeEventListener("keydown", atalho);
       window.removeEventListener("fct:busca-rapida", abrirPorEvento);
     };
-  }, []);
+  }, [aberta, fechar]);
 
   React.useEffect(() => {
     document.getElementById(`${idLista}-${atual}`)?.scrollIntoView({ block: "nearest" });
   }, [atual, idLista]);
-
-  const cancelarBusca = () => {
-    if (espera.current) clearTimeout(espera.current);
-    pedido.current?.abort();
-    espera.current = null;
-    pedido.current = null;
-  };
 
   // busca nos dados 250 ms depois da última tecla; a anterior é cancelada
   const digitar = (valor: string) => {
@@ -133,17 +148,21 @@ export function BuscaRapida({ papel, extras, bloqueios }: { papel: AppRole; extr
       pedido.current = controle;
       try {
         const r = await fetch(`/api/busca?q=${encodeURIComponent(valor.trim())}`, { signal: controle.signal, headers: { Accept: "application/json" } });
-        // sessão expirada: o proxy manda para o login (HTML) em vez do JSON
-        if (r.redirected || !r.headers.get("content-type")?.includes("json")) {
+        // login vencido (401) ou desvio para a página de login, que não é JSON
+        if (r.status === 401 || r.redirected) {
           setGrupos([]);
-          setErro("Sua sessão expirou. Entre de novo para buscar nos dados.");
+          setErro(
+            <>
+              Seu login venceu. <EntrarDeNovo />
+            </>,
+          );
           setBuscando(false);
           return;
         }
-        const corpo = (await r.json()) as { grupos?: GrupoBusca[]; erro?: string };
+        const corpo = (await r.json()) as { grupos?: GrupoBusca[]; erro?: string | null };
         if (controle.signal.aborted) return;
         setGrupos(corpo.grupos ?? []);
-        setErro(r.ok ? null : (corpo.erro ?? "Não consegui buscar agora."));
+        setErro(corpo.erro ?? (r.ok ? null : "Não consegui buscar agora."));
       } catch (e) {
         if ((e as Error).name === "AbortError") return;
         setGrupos([]);
@@ -153,15 +172,6 @@ export function BuscaRapida({ papel, extras, bloqueios }: { papel: AppRole; extr
     }, 250);
   };
 
-  const fechar = () => {
-    cancelarBusca();
-    setAberta(false);
-    setTermo("");
-    setAtivo(0);
-    setGrupos([]);
-    setBuscando(false);
-    setErro(null);
-  };
   const abrir = (href: string) => {
     fechar();
     router.push(href);
@@ -204,6 +214,7 @@ export function BuscaRapida({ papel, extras, bloqueios }: { papel: AppRole; extr
 
 
   const temTermo = buscaValida(termo);
+  const mostrarErro = !!erro && !buscando;
   const inicioSecao = secoes.map((_, i) => secoes.slice(0, i).reduce((s, x) => s + x.opcoes.length, 0));
   return (
     <>
@@ -234,7 +245,7 @@ export function BuscaRapida({ papel, extras, bloqueios }: { papel: AppRole; extr
           <p role="status" className="sr-only">
             {buscando ? "Buscando…" : temTermo ? `${opcoes.length} resultado(s)` : ""}
           </p>
-          <ul id={idLista} role="listbox" aria-label="Resultados" className="max-h-[min(62vh,30rem)] overflow-y-auto p-2">
+          <ul id={idLista} role="listbox" aria-label="Resultados" className={cn("max-h-[min(62vh,30rem)] overflow-y-auto p-2", mostrarErro && !opcoes.length && "hidden")}>
             {secoes.map((s, si) => (
               <React.Fragment key={s.rotulo ?? "telas"}>
                 {s.rotulo && (
@@ -272,15 +283,15 @@ export function BuscaRapida({ papel, extras, bloqueios }: { papel: AppRole; extr
             ))}
             {opcoes.length === 0 && (
               <li role="presentation" className="px-3 py-8 text-center text-sm text-muted-foreground">
-                {buscando ? "Buscando…" : erro ? erro : `Nada encontrado para “${termo}”.`}
-              </li>
-            )}
-            {opcoes.length > 0 && erro && (
-              <li role="presentation" className="px-3 py-2 text-xs text-red-700">
-                {erro}
+                {buscando ? "Buscando…" : `Nada encontrado para “${termo}”.`}
               </li>
             )}
           </ul>
+          {mostrarErro && (
+            <p role="alert" className={cn("px-4 text-sm", opcoes.length ? "border-t py-2.5 text-red-700" : "py-8 text-center")}>
+              {erro}
+            </p>
+          )}
           <p className="border-t bg-muted/40 px-4 py-2 text-[11px] text-muted-foreground">
             {!temTermo && <span className="mr-1">Digite 2 letras para buscar também funcionários, filiais, chamados (#número), equipamentos, pendências e caixas (número do caixa).</span>}
             <kbd className="font-sans font-semibold">↑ ↓</kbd> escolher · <kbd className="font-sans font-semibold">Enter</kbd> abrir · <kbd className="font-sans font-semibold">Esc</kbd> fechar ·{" "}

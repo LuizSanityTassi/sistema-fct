@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
+import { dados } from "@/lib/data/consulta";
 import { ehUuid } from "@/lib/data/filiais";
 import type { ContaBancaria } from "@/lib/financeiro/carteira";
 import { formatarDataHora } from "@/lib/formatos";
@@ -15,9 +16,9 @@ export default async function EditarContaPage({ params }: PageProps<"/financeiro
   if (sessao.papel !== "admin" && sessao.papel !== "financeiro") redirect("/financeiro/carteira");
   if (!ehUuid(id)) notFound();
   const supabase = await createClient();
-  const { data } = await supabase.from("fin_contas_bancarias").select("id, apelido, banco, agencia, conta, tipo, grupo, ativa, aceita_sangria, observacao, atualizado_em, omie_varela, omie_nazario").eq("id", id).maybeSingle();
-  if (!data) notFound();
-  const conta = data as ContaBancaria;
+  const achada = await dados(supabase.from("fin_contas_bancarias").select("id, apelido, banco, agencia, conta, tipo, grupo, ativa, aceita_sangria, observacao, atualizado_em, omie_varela, omie_nazario").eq("id", id).maybeSingle());
+  if (!achada) notFound();
+  const conta = achada as ContaBancaria;
   return (
     <>
       <PageHeader eyebrow="Financeiro · Carteira" titulo={conta.apelido} descricao={`Última alteração em ${formatarDataHora(conta.atualizado_em)}`} />

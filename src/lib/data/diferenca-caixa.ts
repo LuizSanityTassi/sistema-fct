@@ -1,8 +1,10 @@
 // Leituras da diferença de caixa (servidor). A RLS decide o que cada um vê: financeiro/admin tudo; colaborador,
 // responsável e gerente só as quebras do seu caixa ou da sua filial.
 import { cache } from "react";
+import { lerLista } from "@/lib/data/consulta";
 import { desdeOInicio, INICIO_OPERACAO } from "@/lib/operacao";
 import { createClient } from "@/lib/supabase/server";
+import { diasAtras, ehData, ehMes } from "@/lib/validacao/datas";
 
 export const TAMANHO_PAGINA_CAIXA = 50;
 
@@ -13,19 +15,18 @@ export const quebraNaFolha = cache(async () => {
   return data !== false;
 });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DIA = /^\d{4}-\d{2}-\d{2}$/;
 
 export type FiltrosCaixa = { de: string; ate: string; filial: string | null; situacao: string; q: string | null; pagina: number };
 
 const isoDe = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-/** Ontem no horário de Brasília (UTC−3). */
-export const ontemNoBrasil = () => isoDe(Date.now() - 27 * 3_600_000);
+/** Ontem em São Paulo. */
+export const ontemNoBrasil = () => diasAtras(1);
 
 export function lerFiltrosCaixa(sp: Record<string, string | string[] | undefined>): FiltrosCaixa {
   const t = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).trim() : "");
   // o que é anterior ao início da operação não aparece, nem pedindo a data
-  const ate = desdeOInicio(DIA.test(t("ate")) ? t("ate") : ontemNoBrasil());
-  const de = desdeOInicio(DIA.test(t("de")) && t("de") <= ate ? t("de") : isoDe(Date.parse(`${ate}T12:00:00Z`) - 6 * 86_400_000));
+  const ate = desdeOInicio(ehData(t("ate")) ? t("ate") : ontemNoBrasil());
+  const de = desdeOInicio(ehData(t("de")) && t("de") <= ate ? t("de") : isoDe(Date.parse(`${ate}T12:00:00Z`) - 6 * 86_400_000));
   const pagina = Math.max(1, Number.parseInt(t("pagina"), 10) || 1);
   return { de, ate, filial: UUID.test(t("filial")) ? t("filial") : null, situacao: t("situacao"), q: t("q") || null, pagina };
 }
@@ -43,23 +44,22 @@ function aplicarSituacao<Q extends { eq: (c: string, v: string) => Q }>(consulta
 
 export async function listarCaixas(f: FiltrosCaixa) {
   const supabase = await createClient();
-  let consulta = supabase.from("caixa_diferencas").select(COLUNAS, { count: "exact" }).gte("dia", f.de).lte("dia", f.ate);
-  if (f.filial) consulta = consulta.eq("branch_id", f.filial);
-  consulta = aplicarSituacao(consulta, f.situacao);
-  if (f.q) {
-    const termo = f.q.replace(/[%_,().]/g, " ").trim();
-    if (/^\d+$/.test(termo)) consulta = consulta.or(`numero_caixa.eq.${termo},cod_operador.eq.${termo}`);
-    else if (termo) consulta = consulta.ilike("nome_operador", `%${termo}%`);
-  }
-  const de = (f.pagina - 1) * TAMANHO_PAGINA_CAIXA;
-  const { data, error, count } = await consulta
-    .order("dia", { ascending: false })
-    .order("branch_id")
-    .order("numero_caixa", { ascending: false })
-    .range(de, de + TAMANHO_PAGINA_CAIXA - 1);
-  if (error) throw new Error(error.message);
-  const total = count ?? 0;
-  return { itens: data ?? [], total, pagina: f.pagina, paginas: Math.max(1, Math.ceil(total / TAMANHO_PAGINA_CAIXA)) };
+  const { linhas: itens, ...lista } = await lerLista(
+    (de, ate) => {
+      let consulta = supabase.from("caixa_diferencas").select(COLUNAS, { count: "exact" }).gte("dia", f.de).lte("dia", f.ate);
+      if (f.filial) consulta = consulta.eq("branch_id", f.filial);
+      consulta = aplicarSituacao(consulta, f.situacao);
+      if (f.q) {
+        const termo = f.q.replace(/[%_,().]/g, " ").trim();
+        if (/^\d+$/.test(termo)) consulta = consulta.or(`numero_caixa.eq.${termo},cod_operador.eq.${termo}`);
+        else if (termo) consulta = consulta.ilike("nome_operador", `%${termo}%`);
+      }
+      return consulta.order("dia", { ascending: false }).order("branch_id").order("numero_caixa", { ascending: false }).order("id").range(de, ate);
+    },
+    f.pagina,
+    TAMANHO_PAGINA_CAIXA,
+  );
+  return { ...lista, itens };
 }
 
 /** Números do período (filial opcional), sem o filtro de situação: caixas, quebras por andamento, faltas e sobras. */
@@ -164,7 +164,7 @@ export async function quebrasVisiveis(f: { abertas: boolean; filial?: string | n
   let q = supabase.from("caixa_diferencas").select(`${COLUNAS}, justificativa, justificada_por_nome, decisao_obs, branch_id`).eq("classe", "quebra").gte("dia", INICIO_OPERACAO);
   if (f.abertas) q = q.in("andamento", ["pendente", "justificada"]);
   if (f.filial && UUID.test(f.filial)) q = q.eq("branch_id", f.filial);
-  if (f.mes && /^\d{4}-\d{2}$/.test(f.mes)) q = q.eq("competencia", `${f.mes}-01`);
+  if (f.mes && ehMes(f.mes)) q = q.eq("competencia", `${f.mes}-01`);
   const { data, error } = await q.order("dia", { ascending: false }).limit(1000);
   if (error) throw new Error(error.message);
   return data ?? [];

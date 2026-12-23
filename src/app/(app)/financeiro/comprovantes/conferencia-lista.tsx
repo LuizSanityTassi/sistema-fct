@@ -29,7 +29,18 @@ export type LinhaConferencia = {
 };
 
 /** Fila da conferência: marcar vários (com anexo) e conferir de uma vez; cada linha abre a conferência dela, com a foto. */
-export function ConferenciaLista({ linhas, action, podeConferir }: { linhas: LinhaConferencia[]; action: (prev: EstadoAcao, fd: FormData) => Promise<EstadoAcao>; podeConferir: boolean }) {
+export function ConferenciaLista({
+  linhas,
+  filtros,
+  action,
+  podeConferir,
+}: {
+  linhas: LinhaConferencia[];
+  /** Os filtros da lista (URL): o comprovante aberto segue neles ao ir para o próximo e ao voltar. */
+  filtros: string;
+  action: (prev: EstadoAcao, fd: FormData) => Promise<EstadoAcao>;
+  podeConferir: boolean;
+}) {
   const [estado, enviar, pendente] = useActionState(action, {});
   const marcaveis = linhas.filter((l) => !l.cancelado && l.conferencia === "pendente" && l.anexos.length > 0).map((l) => l.id);
   const [marcadas, setMarcadas] = React.useState<Set<string>>(new Set());
@@ -85,7 +96,7 @@ export function ConferenciaLista({ linhas, action, podeConferir }: { linhas: Lin
         <TableBody>
           {linhas.map((l) => {
             const marcavel = marcaveis.includes(l.id);
-            const href = `/financeiro/comprovantes/${l.id}`;
+            const href = `/financeiro/comprovantes/${l.id}?${filtros}`;
             return (
               <TableRow key={l.id} className={l.cancelado ? "opacity-60" : marcadas.has(l.id) ? "bg-emerald-50/60" : undefined}>
                 {podeConferir && (

@@ -1,32 +1,36 @@
 // Assistente de IA: as consultas que a IA pode pedir (só servidor). Todas só leem, pelo client da pessoa logada (RLS), e
 // cada uma só existe para quem abre a tela correspondente. Dados pessoais vão quando a pessoa já os vê na tela (decisão do
-// Luiz, 03/11/2026) e a ficha do funcionário fica registrada na auditoria. O conteúdo dos arquivos não é aberto. Denúncias
-// ficam de fora: a tela promete a quem denuncia que só o comitê lê.
+// Luiz, 03/11/2026) e toda consulta que traz gente fica registrada na auditoria. O conteúdo dos arquivos não é aberto.
+// Denúncias ficam de fora: a tela promete a quem denuncia que só o comitê lê.
 import { z } from "zod";
 import { registrarAuditoria } from "@/lib/auditoria";
 import type { Sessao } from "@/lib/auth/session";
 import { dadosAnalise } from "@/lib/data/analise";
 import { carregarFiliaisOperacao, REGRA_STATUS, ROTULO_STATUS } from "@/lib/data/dashboard-filiais";
 import { dreDoPeriodo, lerEscopo } from "@/lib/data/dre";
-import { listarAsos, listarDocumentos } from "@/lib/data/documentos";
+import { carregarAso } from "@/lib/data/aso";
+import { listarDocumentos } from "@/lib/data/documentos";
 import { contas, empresasDre, juntarMapas, lancamentosDre, somar as somarDre } from "@/lib/data/dre-contabil";
 import { contarSemRegistro, listarFolha, resumoFolha } from "@/lib/data/folha";
 import { contarPorStatus, listarFuncionarios, listarSalarios, obterFuncionario } from "@/lib/data/funcionarios";
 import { carregarCompetencia } from "@/lib/data/lancamentos-folha";
-import { carregarPendencias, type AreaPendencia } from "@/lib/data/pendencias";
+import { carregarPendencias } from "@/lib/data/pendencias";
 import { responderPergunta } from "@/lib/data/perguntas";
 import { listarAusencias, listarEquipe } from "@/lib/data/ponto";
 import { montarRelatorioPonto } from "@/lib/data/ponto-relatorios";
 import { porPeriodo, serieVendas, somar as somarVendas, ultimoDiaVendas, vendasPorFilial, type MetricasVendas } from "@/lib/data/vendas";
 import { LINHAS_DRE, ROTULO_LINHA, type ContasDre } from "@/lib/financeiro/dre-contabil";
 import { podeAcessar } from "@/lib/nav";
-import { perguntasDoPapel } from "@/lib/perguntas/catalogo";
+import type { AreaPendencia } from "@/lib/pendencias/central";
+import { perguntasDaPessoa } from "@/lib/perguntas/catalogo";
 import { AUSENCIA_LABEL } from "@/lib/ponto/calculo";
 import type { Relatorio } from "@/lib/relatorios/csv";
 import { somarMeses } from "@/lib/rh/competencia";
 import { CATEGORIA_DOC_LABEL, CONTRATO_LABEL, STATUS_LABEL } from "@/lib/rh/rotulos";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, hojeBrasil } from "@/lib/validacao/datas";
 import type { Ferramenta } from "./agente";
+import { DESCRICAO_FICHA_COMPLETA, DESCRICAO_FICHA_RESUMIDA, fichaParaIa, veFichaCompleta } from "./ficha";
 
 const MAX_LINHAS = 80;
 /** Materiais de estudo carregados em ia_materiais (chave → título). */
@@ -37,11 +41,13 @@ const MATERIAIS = {
   turnaround: "Reestruturação de Empresas e Turnaround",
   lideranca: "Liderança e Gestão de Equipes Financeiras de Alta Performance",
 } as const;
-const COLUNAS_FORA = new Set(["_href"]);
 const AREAS_FORA = new Set<AreaPendencia>(["Denúncias"]);
 
 const MES = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Use aaaa-mm");
-const DIA = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Use aaaa-mm-dd");
+const DIA = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Use aaaa-mm-dd")
+  .refine(ehData, "Esse dia não existe no calendário");
 const CODIGO_FILIAL = z.string().min(2).max(20).describe("Código da filial, ex.: F001. Use listar_filiais para achar pelo nome.");
 const REGIONAL = z.enum(["Sul", "Serra", "Oeste", "Televendas"]);
 const GRUPO_CAIXA = z.enum(["TODOS", "VARELA", "ITAJAÍ", "NAZÁRIO", "BLUMENAU", "VARELA + ITAJAÍ", "NAZÁRIO + BLUMENAU"]);
@@ -49,22 +55,38 @@ const GRUPO_CAIXA = z.enum(["TODOS", "VARELA", "ITAJAÍ", "NAZÁRIO", "BLUMENAU"
 const r2 = (v: number | null | undefined) => (v === null || v === undefined ? null : Math.round(v * 100) / 100);
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? null : Math.round(v * 1000) / 10);
 
-function criar<E extends z.ZodObject>(def: { nome: string; rota: string; status: string; descricao: string; esquema: E; executar: (entrada: z.output<E>) => Promise<unknown> }) {
+type Consulta<E extends z.ZodObject, R> = {
+  nome: string;
+  rota: string;
+  status: string;
+  descricao: string;
+  esquema: E;
+  executar: (entrada: z.output<E>) => Promise<R>;
+  /** O que a auditoria guarda, além do pedido, quando a resposta traz gente. null = só números, lojas ou fornecedores. */
+  pessoas: ((resposta: R) => { quantidade: number; funcionarios?: string[] } | null) | null;
+};
+
+/** Chave que começa com "_" é só do sistema (link da linha, ids para a auditoria) e não vai para a IA. */
+const semInternas = (chave: string, valor: unknown) => (chave.startsWith("_") ? undefined : valor);
+
+function criar<E extends z.ZodObject, R>(def: Consulta<E, R>) {
   const entrada: Record<string, unknown> = z.toJSONSchema(def.esquema);
   delete entrada.$schema;
-  const ferramenta: Ferramenta & { rota: string } = {
+  return {
     nome: def.nome,
     rota: def.rota,
     status: def.status,
     descricao: def.descricao,
     entrada,
-    rodar: async (bruto) => {
+    /** `registro`: o que anotar na auditoria antes de entregar (null = a resposta não traz gente). */
+    consultar: async (bruto: unknown) => {
       const lido = def.esquema.safeParse(bruto);
       if (!lido.success) throw new Error(`Parâmetros inválidos: ${lido.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
-      return JSON.stringify(await def.executar(lido.data));
+      const resposta = await def.executar(lido.data);
+      const pessoas = def.pessoas?.(resposta) ?? null;
+      return { texto: JSON.stringify(resposta, semInternas), registro: pessoas && { consulta: def.nome, ...lido.data, ...pessoas } };
     },
   };
-  return ferramenta;
 }
 
 async function filiais() {
@@ -103,19 +125,18 @@ const contasDre = (c: ContasDre) => ({
   lucro_pct: pct(c.lucroPct),
 });
 
-const limparLinha = (l: Record<string, unknown>) => Object.fromEntries(Object.entries(l).filter(([k]) => !COLUNAS_FORA.has(k)));
-
-/** Tabela de relatório sem as colunas de fora e com tamanho limitado. */
+/** Tabela de relatório com tamanho limitado. */
 const tabela = (r: Relatorio) => ({
   titulo: r.titulo,
-  totais: r.totais ? limparLinha(r.totais) : undefined,
-  linhas: r.linhas.slice(0, MAX_LINHAS).map(limparLinha),
+  totais: r.totais,
+  linhas: r.linhas.slice(0, MAX_LINHAS),
   linhas_sem_mostrar: Math.max(0, r.linhas.length - MAX_LINHAS) || undefined,
 });
 
-/** Quem pediu dado pessoal pela IA fica na auditoria. */
-async function anotarConsulta(sessao: Sessao, consulta: string, detalhe: Record<string, unknown>) {
-  await registrarAuditoria(await createClient(), { userId: sessao.id, acao: "exportar", entidade: "ia_consulta", novo: { consulta, ...detalhe } });
+/** Quem pediu dado de pessoa pela IA fica na auditoria. Sem conseguir anotar, a consulta não entrega. */
+async function anotarConsulta(sessao: Sessao, registro: Record<string, unknown>) {
+  const anotou = await registrarAuditoria(await createClient(), { userId: sessao.id, acao: "exportar", entidade: "ia_consulta", novo: registro });
+  if (!anotou) throw new Error("Não consegui registrar esta consulta na auditoria, então os dados não foram entregues. Diga à pessoa para tentar de novo em instantes.");
 }
 
 /** Série do caixa contábil só nos meses pedidos (mês sem valor fica de fora) e o total deles. */
@@ -138,28 +159,38 @@ function mesesEntre(de: string, ate: string) {
 
 /** As consultas que esta pessoa pode pedir, em ordem fixa (a ordem faz parte do que a API guarda em cache). */
 export function ferramentasDe(sessao: Sessao): Ferramenta[] {
-  const relatorios = perguntasDoPapel(sessao.papel, sessao.bloqueios);
+  const relatorios = perguntasDaPessoa(sessao);
   const todas = [
     criar({
       nome: "aso",
       rota: "/rh/aso",
       status: "Consultando os ASOs",
-      descricao: "ASOs (exames ocupacionais) cadastrados: funcionário, filial, tipo, data e validade. Quem não tem nenhum ASO aparece no relatório pronto aso-pendente.",
+      descricao: "Situação do ASO (exame ocupacional) de cada funcionário em atividade: filial, situação, tipo, data e validade do exame que vale, e quantos funcionários há em cada situação.",
       esquema: z.object({
-        situacao: z.enum(["vencidos", "proximos", "validos", "todos"]).optional().describe("proximos = vencem em até 30 dias. Padrão: todos."),
+        situacao: z.enum(["vencido", "sem_aso", "vencendo", "sem_validade", "valido", "todos"]).optional().describe("vencendo = vence em até 30 dias; sem_aso = nenhum exame registrado; sem_validade = exame sem a data de validade. Padrão: todos."),
         filial: CODIGO_FILIAL.optional(),
         busca: z.string().max(60).optional().describe("Parte do nome do funcionário."),
         pagina: z.number().int().min(1).optional(),
       }),
       executar: async ({ situacao, filial, busca, pagina }) => {
-        const r = await listarAsos({ situacao: situacao ?? "todos", filial: filial ? (await idDaFilial(filial)).id : undefined, q: busca, pagina: pagina ?? 1 });
+        const r = await carregarAso({ situacao: situacao ?? "todos", filial: filial ? (await idDaFilial(filial)).id : undefined, q: busca, pagina: pagina ?? 1 });
         return {
+          funcionarios_por_situacao: r.resumo,
           total: r.total,
           pagina: r.pagina,
           paginas: r.paginas,
-          asos: r.itens.map((a) => ({ funcionario: a.employees.nome, filial: a.employees.branches?.codigo ?? null, tipo: a.tipo, realizado_em: a.data_realizacao, validade: a.data_validade, observacoes: a.observacoes })),
+          funcionarios: r.itens.map((l) => ({
+            funcionario: l.funcionario.nome,
+            filial: l.funcionario.branches?.codigo ?? null,
+            situacao: l.situacao,
+            tipo: l.exame?.tipo ?? null,
+            realizado_em: l.exame?.data_realizacao ?? null,
+            validade: l.exame?.data_validade ?? null,
+            observacoes: l.exame?.observacoes ?? null,
+          })),
         };
       },
+      pessoas: (r) => ({ quantidade: r.funcionarios.length }),
     }),
     criar({
       nome: "ausencias",
@@ -179,10 +210,12 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
           linhas_sem_mostrar: Math.max(0, linhas.length - MAX_LINHAS) || undefined,
         };
       },
+      pessoas: (r) => ({ quantidade: r.ausencias.length }),
     }),
     criar({
       nome: "caixa_contabil",
       rota: "/financeiro/caixa-contabil",
+      pessoas: null,
       status: "Consultando o caixa contábil",
       descricao:
         "Caixa contábil (demonstrativo pelo que entrou e saiu no caixa, com os ajustes do contador já somados) de um grupo ou de uma unidade, mês a mês dentro de um ano: receitas, custo da mercadoria, despesas, saídas, resultado do mês, ajuste do contador no resultado, saldo inicial, resultado acumulado, caixinha, contas correntes, limites, capacidade e payback. detalhe: familias (padrão), grupos (ex.: Despesas com Pessoal) ou categorias (cada categoria do Omie; até 3 meses). Valores sem sinal: receitas entram, custo e despesas saem; resultado = receitas − saídas + ajuste. Para comparar anos, chame uma vez para cada.",
@@ -260,6 +293,7 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
     criar({
       nome: "caixa_contabil_lojas",
       rota: "/financeiro/caixa-contabil",
+      pessoas: null,
       status: "Comparando as lojas no caixa contábil",
       descricao:
         "Resumo e ranking das unidades no caixa contábil num mês ou na soma de vários (mesmo ano): receitas, despesas (com os grupos de despesa que mais pesaram) e resultado de cada unidade, do maior para o menor resultado, mais o consolidado. Vem dos lançamentos, SEM os ajustes do contador (o caixa_contabil de uma unidade traz com ajuste).",
@@ -307,10 +341,19 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
     criar({
       nome: "central_pendencias",
       rota: "/pendencias",
+      pessoas: null,
       status: "Olhando a central de pendências",
       descricao: "O que precisa de ação agora em todos os módulos que a pessoa acompanha (caixa, conciliação, DRE, chamados, coordenação, RH, folha e ponto), com quantidade e gravidade.",
       esquema: z.object({}),
-      executar: async () => (await carregarPendencias(sessao)).filter((p) => !AREAS_FORA.has(p.area)).map((p) => ({ area: p.area, gravidade: p.severidade, titulo: p.titulo, detalhe: p.detalhe, quantidade: p.quantidade, prazo: p.prazo, e_da_pessoa: p.minha })),
+      executar: async () => {
+        const central = await carregarPendencias(sessao);
+        const falhas = central.falhas.filter((f) => !AREAS_FORA.has(f.area));
+        return {
+          pendencias: central.itens.filter((p) => !AREAS_FORA.has(p.area)).map((p) => ({ area: p.area, gravidade: p.severidade, titulo: p.titulo, detalhe: p.detalhe, quantidade: p.quantidade, prazo: p.prazo, e_da_pessoa: p.minha })),
+          modulos_sem_pendencia: central.modulos.filter((m) => m.estado === "em_dia").map((m) => m.area),
+          nao_verificado: falhas.length ? { aviso: "Estas consultas falharam. Diga à pessoa que não deu para verificar; não diga que está em dia.", itens: falhas } : undefined,
+        };
+      },
     }),
     criar({
       nome: "documentos_funcionarios",
@@ -327,10 +370,12 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
         const r = await listarDocumentos({ q: busca, filial: filial ? (await idDaFilial(filial)).id : undefined, categoria, pagina: pagina ?? 1 });
         return { total: r.total, pagina: r.pagina, paginas: r.paginas, documentos: r.itens.map((d) => ({ funcionario: d.employees.nome, filial: d.employees.branches?.codigo ?? null, categoria: CATEGORIA_DOC_LABEL[d.categoria], nome: d.nome, data: d.data_documento, assinatura: d.assinatura })) };
       },
+      pessoas: (r) => ({ quantidade: r.documentos.length }),
     }),
     criar({
       nome: "dre",
       rota: "/financeiro/dre",
+      pessoas: null,
       status: "Consultando a DRE",
       descricao:
         "DRE contábil de um mês ou da soma de vários (de até ate): contas e totais da empresa ou de uma filial e, sem filial, o resultado de cada filial. Despesas e deduções vêm negativas. Para comparar períodos, chame uma vez para cada.",
@@ -368,56 +413,20 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
       nome: "ficha_funcionario",
       rota: "/rh/funcionarios",
       status: "Abrindo a ficha do funcionário",
-      descricao: "Ficha completa de quem bate com a busca (até 5 pessoas): CPF, RG, PIS, nascimento, endereço, e-mail, telefone, cargo, departamento, filial, contrato, admissão, desligamento, filhos, dependentes, observações e histórico de salário. Fica registrado na auditoria.",
+      descricao: veFichaCompleta(sessao.papel) ? DESCRICAO_FICHA_COMPLETA : DESCRICAO_FICHA_RESUMIDA,
       esquema: z.object({ busca: z.string().min(2).max(60).describe("Parte do nome ou a matrícula."), filial: CODIGO_FILIAL.optional() }),
       executar: async ({ busca, filial }) => {
         const r = await listarFuncionarios({ q: busca, filial: filial ? (await idDaFilial(filial)).id : undefined, situacao: "todos", pagina: 1 });
         const escolhidos = r.itens.slice(0, 5);
-        await anotarConsulta(sessao, "ficha_funcionario", { busca, funcionarios: escolhidos.map((f) => f.id) });
         const fichas = await Promise.all(
           escolhidos.map(async (f) => {
-            const [d, salarios] = await Promise.all([obterFuncionario(f.id), listarSalarios(f.id)]);
-            if (!d) return null;
-            return {
-              nome: d.nome,
-              matricula: d.matricula,
-              cpf: d.cpf,
-              nascimento: d.data_nascimento,
-              email: d.email,
-              telefone: d.telefone,
-              cargo: d.cargo,
-              departamento: d.departamento?.nome ?? null,
-              filial: d.unidade?.codigo ?? null,
-              contrato: d.tipo_contrato ? CONTRATO_LABEL[d.tipo_contrato] : null,
-              admissao: d.data_admissao,
-              desligamento: d.data_desligamento,
-              situacao: STATUS_LABEL[d.status],
-              horas_mes: d.horas_mes,
-              filhos: d.num_filhos,
-              dependentes: d.num_dependentes,
-              observacoes: d.observacoes,
-              pis: d.pis,
-              mae: d.nome_mae,
-              pai: d.nome_pai,
-              endereco: [d.endereco, d.endereco_numero, d.bairro, d.cidade, d.uf, d.cep].filter(Boolean).join(", ") || null,
-              celular: d.celular,
-              escolaridade: d.escolaridade,
-              estado_civil: d.estado_civil,
-              rg: d.rg,
-              raca_cor: d.raca_cor,
-              titulo_eleitor: d.titulo_eleitor,
-              cnh: d.cnh,
-              cnh_vencimento: d.cnh_vencimento,
-              reservista: d.reservista,
-              horario_trabalho: d.horario_trabalho,
-              periodo_experiencia: d.periodo_experiencia,
-              adicionais: d.adicionais,
-              salarios: salarios.map((s) => ({ salario: r2(Number(s.salario)), de: s.vigencia_inicio, ate: s.vigencia_fim })),
-            };
+            const [d, salarios] = await Promise.all([obterFuncionario(f.id), veFichaCompleta(sessao.papel) ? listarSalarios(f.id) : []]);
+            return d && fichaParaIa(d, sessao.papel, salarios);
           }),
         );
-        return { encontrados: r.total, fichas: fichas.filter(Boolean) };
+        return { encontrados: r.total, fichas: fichas.filter(Boolean), _funcionarios: escolhidos.map((f) => f.id) };
       },
+      pessoas: (r) => ({ quantidade: r.fichas.length, funcionarios: r._funcionarios }),
     }),
     criar({
       nome: "folha_lancamentos",
@@ -457,6 +466,7 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
           linhas_sem_mostrar: Math.max(0, linhas.length - MAX_LINHAS) || undefined,
         };
       },
+      pessoas: (r) => (r.funcionarios ? { quantidade: r.funcionarios.length } : null),
     }),
     criar({
       nome: "folha_pagamento",
@@ -478,12 +488,13 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
           funcionarios: r.itens.map((f) => ({ funcionario: f.employees.nome, matricula: f.employees.matricula, filial: f.employees.branches?.codigo ?? null, situacao: f.status, salario_base: r2(Number(f.salario_base)), horas_extras: r2(Number(f.horas_extras)), adicionais: r2(Number(f.adicionais)), beneficios: r2(Number(f.beneficios)), inss: r2(Number(f.inss)), irrf: r2(Number(f.irrf)), outros_descontos: r2(Number(f.outros_descontos)), liquido: r2(Number(f.valor_liquido)), fgts: r2(Number(f.fgts)) })),
         };
       },
+      pessoas: (r) => (r.funcionarios ? { quantidade: r.funcionarios.length } : null),
     }),
     criar({
       nome: "funcionarios",
       rota: "/rh/funcionarios",
       status: "Consultando os funcionários",
-      descricao: "Funcionários que a pessoa pode ver: nome, matrícula, cargo, filial, admissão, contrato e situação, 25 por página, mais a contagem geral por situação. CPF, contato e salário ficam na ficha_funcionario.",
+      descricao: "Funcionários que a pessoa pode ver: nome, matrícula, cargo, filial, admissão, contrato e situação, 25 por página, mais a contagem geral por situação. Os outros dados de cadastro ficam na ficha_funcionario.",
       esquema: z.object({
         busca: z.string().max(60).optional().describe("Parte do nome, da matrícula ou do cargo."),
         filial: CODIGO_FILIAL.optional(),
@@ -500,10 +511,12 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
           funcionarios: r.itens.map((f) => ({ nome: f.nome, matricula: f.matricula, cargo: f.cargo, filial: f.unidade?.codigo ?? null, admissao: f.data_admissao, contrato: f.tipo_contrato ? CONTRATO_LABEL[f.tipo_contrato] : null, situacao: STATUS_LABEL[f.status] })),
         };
       },
+      pessoas: (r) => ({ quantidade: r.funcionarios.length }),
     }),
     criar({
       nome: "listar_filiais",
       rota: "/assistente",
+      pessoas: null,
       status: "Procurando a filial",
       descricao: "Filiais que a pessoa pode ver: código, nome, regional e se está ativa. Use para achar o código quando citarem a loja pelo nome.",
       esquema: z.object({}),
@@ -512,6 +525,7 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
     criar({
       nome: "materiais_gestao",
       rota: "/assistente",
+      pessoas: null,
       status: "Consultando os materiais de gestão",
       descricao: `Busca trechos nos materiais de estudo de gestão guardados no sistema: ${Object.values(MATERIAIS).join("; ")}. Use em perguntas de conceito, método, fórmula ou boa prática desses temas (orçamento, forecast, capital de giro, ciclo financeiro e operacional, prazos médios, controladoria, indicadores, reestruturação, turnaround, liderança de equipe financeira). Devolve trechos com material e página. Busque por palavras-chave; se vier pouco, tente outras palavras.`,
       esquema: z.object({
@@ -542,6 +556,7 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
         const r = await montarRelatorioPonto(sessao, { relatorio, mes, filial: filial ? (await idDaFilial(filial)).id : undefined, q: busca });
         return { titulo: r.titulo, funcionarios: r.funcionarios, tabelas: r.relatorios.slice(0, 3).map(tabela), pessoas_sem_mostrar: Math.max(0, r.relatorios.length - 3) || undefined };
       },
+      pessoas: (r) => ({ quantidade: r.funcionarios }),
     }),
     ...(relatorios.length
       ? [
@@ -558,17 +573,19 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
             executar: async ({ id, mes, filial }) => {
               const resposta = await responderPergunta(sessao, id, { mes, filial: filial ? (await idDaFilial(filial)).id : undefined });
               if (!resposta) throw new Error("Relatório inexistente.");
-              const { relatorio, nota } = resposta;
-              return { ...tabela(relatorio), nota: nota ?? undefined };
+              const { relatorio, nota, pergunta } = resposta;
+              return { ...tabela(relatorio), nota: nota ?? undefined, _comPessoas: !!pergunta.pessoas };
             },
+            pessoas: (r) => (r._comPessoas ? { quantidade: r.linhas.length } : null),
           }),
         ]
       : []),
     criar({
       nome: "situacao_filiais",
       rota: "/dashboard",
+      pessoas: null,
       status: "Olhando a situação das filiais",
-      descricao: `Situação de cada filial agora, da pior para a melhor: crítica, atenção ou em dia, com os motivos, quebras em aberto, conciliações vencidas e chamados. Regra: crítica com quebras em aberto a partir de R$ ${REGRA_STATUS.quebrasValor}, ${REGRA_STATUS.quebrasParadas}+ quebras paradas, ${REGRA_STATUS.concVencidas}+ conciliações vencidas ou venda abaixo de ${REGRA_STATUS.ritmoCritico}% do ritmo da meta.`,
+      descricao: `Situação de cada filial agora, da pior para a melhor: crítica, atenção ou em dia, com os motivos, quebras em aberto, pendências de conciliação (as que vencem de hoje em diante) e chamados. Regra: crítica com quebras em aberto a partir de R$ ${REGRA_STATUS.quebrasValor}, ${REGRA_STATUS.quebrasParadas}+ quebras paradas ou venda abaixo de ${REGRA_STATUS.ritmoCritico}% do ritmo da meta.`,
       esquema: z.object({}),
       executar: async () => {
         const { linhas, ve, erro } = await carregarFiliaisOperacao(sessao);
@@ -581,7 +598,7 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
           motivos: l.pendencias,
           // módulo bloqueado fica de fora da resposta (zero pareceria "nenhuma quebra")
           ...(ve.quebras && { quebras_abertas: l.quebrasAbertas, quebras_paradas: l.quebrasParadas, quebras_valor: r2(l.quebrasValor) }),
-          ...(ve.conciliacao && { conciliacoes_vencidas: l.concVencidas }),
+          ...(ve.conciliacao && { pendencias_conciliacao: l.concAbertas }),
           ...(ve.chamados && { chamados_abertos: l.chamados }),
           ritmo_da_meta_pct: r2(l.pctRitmo),
         }));
@@ -590,6 +607,7 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
     criar({
       nome: "vendas_por_filial",
       rota: "/vendas/filiais",
+      pessoas: null,
       status: "Consultando as vendas por filial",
       descricao: "Venda de cada filial entre duas datas (inclui as centrais de televendas), da maior para a menor, com o total. Para comparar períodos, chame uma vez para cada, com a mesma quantidade de dias.",
       esquema: z.object({ de: DIA, ate: DIA, regional: REGIONAL.optional() }),
@@ -609,6 +627,7 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
     criar({
       nome: "vendas_por_horario",
       rota: "/vendas",
+      pessoas: null,
       status: "Consultando a venda por horário",
       descricao:
         "Venda por hora do dia (Trier, Relatório de Vendas Por Horário), por filial: quantidade de vendas (atendimentos), produtos e valor em cada hora cheia — hora 7 = 07:00 às 07:59. É o total da filial no Trier (com a televendas lançada nela), igual ao total do dia da filial. Faixa: 'das 7h às 8h' = hora_de 7 e hora_ate 7; 'das 7h às 9h' = 7 e 8; 'depois das 18h' = hora_de 18. O dia de hoje é parcial (atualiza a cada ~25 min). Sem filial, soma as filiais que a pessoa vê (ou a regional). Devolve por hora, por filial (quando não pede uma) e por dia (quando o período tem mais de um dia). Período de até 62 dias; o histórico começa no mês passado.",
@@ -657,7 +676,7 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
           somar(porDia, l.data, l);
           somar(total, "t", l);
         }
-        const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+        const hoje = hojeBrasil();
         return {
           periodo: { de, ate },
           faixa,
@@ -678,6 +697,7 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
     criar({
       nome: "vendas_por_periodo",
       rota: "/vendas",
+      pessoas: null,
       status: "Consultando a evolução das vendas",
       descricao: "Venda da rede (ou de uma regional) dia a dia ou mês a mês, para ver tendência.",
       esquema: z.object({ de: DIA, ate: DIA, por: z.enum(["dia", "mes"]), regional: z.enum(["Sul", "Serra", "Oeste"]).optional() }),
@@ -688,7 +708,16 @@ export function ferramentasDe(sessao: Sessao): Ferramenta[] {
       },
     }),
   ];
-  return todas.filter((f) => podeAcessar(sessao.papel, f.rota, sessao.telasExtras, sessao.bloqueios));
+  return todas
+    .filter((f) => podeAcessar(sessao.papel, f.rota, sessao.telasExtras, sessao.bloqueios))
+    .map(({ consultar, ...f }) => ({
+      ...f,
+      rodar: async (bruto) => {
+        const { texto, registro } = await consultar(bruto);
+        if (registro) await anotarConsulta(sessao, registro);
+        return texto;
+      },
+    }));
 }
 
 /** Instruções fixas (sem data nem nada que mude a cada pergunta, para a API aproveitar o cache). */

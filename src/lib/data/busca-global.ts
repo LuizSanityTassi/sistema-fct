@@ -18,7 +18,7 @@ const de = <T extends string>(mapa: Record<T, string>, v: string | null) => (v &
 
 type Linha = { tipo: string; id: string; titulo: string; detalhe: string | null; extra: string | null; situacao: string | null; valor: number | null; data: string | null };
 
-function item(l: Linha, papel: Sessao["papel"]): ItemBusca | null {
+function item(l: Linha, sessao: Sessao): ItemBusca | null {
   const valor = l.valor == null ? null : Number(l.valor);
   switch (l.tipo) {
     case "funcionario":
@@ -53,7 +53,7 @@ function item(l: Linha, papel: Sessao["papel"]): ItemBusca | null {
         href: `/conciliacao/pendencias?status=todas&q=${encodeURIComponent(l.titulo.slice(0, 60))}`,
       };
     case "caixa": {
-      const financeiro = podeAcessar(papel, "/financeiro/diferenca-caixa");
+      const financeiro = podeAcessar(sessao.papel, "/financeiro/diferenca-caixa", sessao.telasExtras, sessao.bloqueios);
       return {
         tipo: "caixa",
         id: l.id,
@@ -77,7 +77,8 @@ function item(l: Linha, papel: Sessao["papel"]): ItemBusca | null {
   }
 }
 
-export async function buscarTudo(sessao: Sessao, termo: string): Promise<GrupoBusca[]> {
+/** `aviso`: parte da busca falhou. O resto é mostrado, e a janela diz o que ficou de fora. */
+export async function buscarTudo(sessao: Sessao, termo: string): Promise<{ grupos: GrupoBusca[]; aviso: string | null }> {
   const q = termo.trim().slice(0, 80);
   const supabase = await createClient();
   const comFornecedores = q.length >= 3 && podeAcessar(sessao.papel, "/conciliacao/fornecedores", sessao.telasExtras, sessao.bloqueios);
@@ -86,13 +87,14 @@ export async function buscarTudo(sessao: Sessao, termo: string): Promise<GrupoBu
     comFornecedores ? supabase.rpc("conc_fornecedores_lista", { p_q: q, p_limite: 5 }) : Promise.resolve({ data: [], error: null }),
   ]);
   if (error) throw new Error(error.message);
+  if (fornecedores.error) console.error("[busca] fornecedores:", fornecedores.error.message);
 
   const porTipo = new Map<TipoBusca, ItemBusca[]>();
   const somar = (i: ItemBusca | null) => {
     if (!i || !podeAcessar(sessao.papel, i.href.split("?")[0], sessao.telasExtras, sessao.bloqueios)) return;
     porTipo.set(i.tipo, [...(porTipo.get(i.tipo) ?? []), i]);
   };
-  for (const l of (data ?? []) as Linha[]) somar(item(l, sessao.papel));
+  for (const l of (data ?? []) as Linha[]) somar(item(l, sessao));
   for (const f of fornecedores.data ?? []) {
     somar({
       tipo: "fornecedor",
@@ -103,5 +105,8 @@ export async function buscarTudo(sessao: Sessao, termo: string): Promise<GrupoBu
       href: `/conciliacao/fornecedores/${encodeURIComponent(f.raiz.trim())}`,
     });
   }
-  return GRUPOS_BUSCA.filter((g) => porTipo.has(g.tipo)).map((g) => ({ ...g, itens: porTipo.get(g.tipo)! }));
+  return {
+    grupos: GRUPOS_BUSCA.filter((g) => porTipo.has(g.tipo)).map((g) => ({ ...g, itens: porTipo.get(g.tipo)! })),
+    aviso: fornecedores.error ? "Não consegui buscar nos fornecedores agora." : null,
+  };
 }

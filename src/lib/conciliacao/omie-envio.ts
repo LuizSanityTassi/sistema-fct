@@ -6,18 +6,23 @@ import JSZip from "jszip";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { registrarAuditoria } from "@/lib/auditoria";
 import type { ItemConciliacao } from "@/lib/data/conciliacao";
+import { dados, emLotes, mensagemDoErro } from "@/lib/data/consulta";
 import type { Database, Json } from "@/lib/supabase/types";
 import type { Linha } from "@/lib/tipos";
 import { Motor, type TituloDDA, type TituloTrierConciliado } from "./motor";
 import { Omie, type ConfigOmie, type ItemOmie, type LinhaOmie } from "./omie";
 import { mapaFiliais, obterConfig } from "@/lib/data/conciliacao";
+import { hojeBrasil } from "@/lib/validacao/datas";
 import { chavesOmieServico } from "@/lib/integracoes/segredos";
+import { anomaliaGrave, avisosAbertos, type DecisoesDeAviso, SEM_DECISOES } from "./anomalias";
 import { conferirDuplicidade, normalizarBarra, type Bloqueio, type ContaConferir } from "./duplicidade";
-import { LIMITE_LANCAMENTO_API, proximoLote } from "./rotulos";
+import { decisoesDeAviso } from "./historico";
+import { LIMITE_LANCAMENTO_API, pendenciaAberta, proximoLote } from "./rotulos";
 import { buscarCadastros, chavesOmie, EMPRESAS_OMIE, lancarContas, todosTitulosOmie, type CacheOmie, type Chaves, type ContaApi, type EmpresaOmie, type ResultadoLancamento } from "./omie-api";
 import { OMIE_MODELO_B64 } from "./omie-modelo";
 import { alvoDeLinha, aplicarNasLinhas, contarUso, gravarUso, regrasAtivas, regrasDaConta, regrasUsadas, type Regra, type RegrasDaConta, type Uso } from "./regras";
 import { BUCKET_CONCILIACAO } from "./servico";
+import { escolherPendencias, fecharPorEnvio, MOTIVOS_DE_ENVIO, motivoDoEnvio, pendenciaDeCadaConta, pendenciasDasContas, type Conta } from "./situacao";
 
 /** Busca na Omie conta corrente, categoria e departamentos da empresa e guarda em conc_config (omie_cache_<empresa>). */
 export async function atualizarCadastrosOmie(supabase: Cliente, ch: Chaves, empresa: EmpresaOmie, sessao: { id: string; nome: string }) {
@@ -39,10 +44,11 @@ export async function atualizarCadastrosOmie(supabase: Cliente, ch: Chaves, empr
 
 type Cliente = SupabaseClient<Database>;
 type Conciliacao = Linha<"conc_conciliacoes">;
+/** O filtro vai na URL: chave de título, com o fornecedor, passa do que o servidor aceita em lotes maiores. */
+const CHAVES_POR_VEZ = 300;
 
 const diaDe = (iso: string | null | undefined) => (iso ? Math.round(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) / 86_400_000) : null);
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const hojeIso = () => new Date().toISOString().slice(0, 10);
 
 export const CONFIG_OMIE_PADRAO: ConfigOmie = { categoria: "Boletos Pagos Fornecedores", conta: "Itaú Principal" };
 const CONFERIR = new Set(["VALOR_DATA", "DOCUMENTO", "DATA", "VALOR", "FILIAL"]);
@@ -124,21 +130,20 @@ export type ContaEnvio = {
   enviadoEm: string | null;
   enviadoVia: string | null;
   pendencia: { status: string; motivo: string | null } | null;
-  /** Avisos da detecção de anomalias (histórico do fornecedor). */
+  /** Avisos da comparação com o histórico do fornecedor, sem os que alguém já conferiu e liberou. */
   anomalias: string[];
   /** Regras automáticas que valem para a conta (categoria e/ou departamento da Omie). */
   regras: { nomes: string; categoria: string | null; departamento: string | null } | null;
 };
 
-export function contaDeLinha(l: ItemConciliacao, enviado: { enviado_em: string; via: string } | undefined, pendencia: { status: string; motivo: string | null } | undefined, regras: Regra[] = []): ContaEnvio {
+export function contaDeLinha(l: ItemConciliacao, enviado: { enviado_em: string; via: string } | undefined, pendencia: { status: string; motivo: string | null } | undefined, regras: Regra[] = [], decisoes: DecisoesDeAviso = SEM_DECISOES): ContaEnvio {
   const it = itemDeLinha(l);
   const dep = Omie.departamento(Omie.filialDe(it), it.d ? it.d.pagadorCnpj || it.d.pagador : null);
-  const anomalias = Array.isArray((l.dados as DadosItem | null)?.anomalias) ? ((l.dados as DadosItem).anomalias as string[]) : [];
   const rr = regrasDaConta(regras, alvoDeLinha(l));
   const usadas = regrasUsadas(rr);
   return {
     regras: usadas.length ? { nomes: usadas.map((r) => r.nome).join(", "), categoria: rr.categoria?.categoria_omie ?? null, departamento: rr.departamento?.departamento_omie ?? null } : null,
-    anomalias,
+    anomalias: avisosAbertos((l.dados as DadosItem | null)?.anomalias, l, decisoes),
     chave: l.chave,
     grupo: l.grupo,
     categoria: l.categoria,
@@ -186,37 +191,25 @@ export async function contasAEnviar(supabase: Cliente, conciliacaoId: string, gr
   }
   const vistos = new Set<string>();
   const unicos = linhas.filter((l) => (vistos.has(l.chave) ? false : (vistos.add(l.chave), true)));
-  const lotes = Array.from({ length: Math.ceil(unicos.length / 500) }, (_, i) => unicos.slice(i * 500, (i + 1) * 500).map((l) => l.chave));
-  const pendencias = new Map<string, { status: string; motivo: string | null }>();
-  const respostas = await Promise.all(lotes.map((lote) => supabase.from("conc_pendencias").select("chave, status, motivo").in("chave", lote)));
-  for (const { data, error } of respostas) {
-    if (error) throw new Error(error.message);
-    for (const p of data) pendencias.set(p.chave, { status: p.status, motivo: p.motivo });
-  }
-  const regras = await regrasAtivas(supabase);
-  return unicos.map((l) => contaDeLinha(l, undefined, pendencias.get(l.chave), regras));
+  const [pendencias, regras, decisoes] = await Promise.all([pendenciaDeCadaConta(supabase, unicos), regrasAtivas(supabase), decisoesDeAviso(supabase)]);
+  return unicos.map((l) => contaDeLinha(l, undefined, pendencias.get(l.chave), regras, decisoes ?? SEM_DECISOES));
 }
 
 /** As contas selecionadas, para validar e enviar. */
 export async function contasDaConciliacao(supabase: Cliente, conciliacaoId: string, somenteChaves: string[]): Promise<ContaEnvio[]> {
   const unicos = await itensPorChave(supabase, conciliacaoId, somenteChaves);
-  const chaves = unicos.map((l) => l.chave);
   const enviados = new Map<string, { enviado_em: string; via: string }>();
-  const pendencias = new Map<string, { status: string; motivo: string | null }>();
-  for (let i = 0; i < chaves.length; i += 500) {
-    const lote = chaves.slice(i, i + 500);
-    const [env, pend] = await Promise.all([
-      supabase.from("conc_enviados_omie").select("chave, enviado_em, via").in("chave", lote).is("desfeito_em", null),
-      supabase.from("conc_pendencias").select("chave, status, motivo").in("chave", lote),
-    ]);
-    // erro na leitura não pode virar "pode enviar" na tela
-    if (env.error) throw new Error(`Não consegui conferir os envios: ${env.error.message}`);
-    if (pend.error) throw new Error(`Não consegui ler as pendências: ${pend.error.message}`);
-    for (const e of env.data) enviados.set(e.chave, { enviado_em: e.enviado_em, via: e.via });
-    for (const p of pend.data) pendencias.set(p.chave, { status: p.status, motivo: p.motivo });
+  // erro na leitura não pode virar "pode enviar" na tela
+  const pendencias = await pendenciaDeCadaConta(supabase, unicos).catch((e: unknown) => {
+    throw new Error(`Não consegui ler as pendências: ${mensagemDoErro(e)}`);
+  });
+  for (const lote of emLotes(unicos.map((l) => l.chave), CHAVES_POR_VEZ)) {
+    const { data, error } = await supabase.from("conc_enviados_omie").select("chave, enviado_em, via").in("chave", lote).is("desfeito_em", null);
+    if (error) throw new Error(`Não consegui conferir os envios: ${error.message}`);
+    for (const e of data) enviados.set(e.chave, { enviado_em: e.enviado_em, via: e.via });
   }
-  const regras = await regrasAtivas(supabase);
-  return unicos.map((l) => contaDeLinha(l, enviados.get(l.chave), pendencias.get(l.chave), regras));
+  const [regras, decisoes] = await Promise.all([regrasAtivas(supabase), decisoesDeAviso(supabase)]);
+  return unicos.map((l) => contaDeLinha(l, enviados.get(l.chave), pendencias.get(l.chave), regras, decisoes ?? SEM_DECISOES));
 }
 
 // ---------- validação ----------
@@ -242,7 +235,7 @@ export function validarEnvio(contas: ContaEnvio[], verbo: "planilha" | "api"): V
     }
     if (c.alerta) add(grave, c, `alerta: ${c.alerta}`);
     // anomalias graves (valor EXTREMAMENTE acima, banco diferente) bloqueiam; as outras só avisam
-    for (const a of c.anomalias) add(/EXTREMAMENTE|banco diferente/.test(a) ? grave : atencao, c, `fora do padrão: ${a}`);
+    for (const a of c.anomalias) add(anomaliaGrave(a) ? grave : atencao, c, `fora do padrão: ${a}`);
     if (c.pendencia?.status === "justificado") add(grave, c, `pendência justificada: ${c.pendencia.motivo ?? ""}`);
     if (c.barra) porBarra.set(c.barra, [...(porBarra.get(c.barra) ?? []), c]);
     const k3 = `${c.raiz}|${Math.round(c.valor * 100)}|${c.vencimento ?? ""}`;
@@ -318,7 +311,7 @@ async function marcarEnviados(
       throw new Error(`Registro de enviados: ${error.message}`);
     }
   }
-  await resolverPendencias(supabase, userId, itens.map((i) => i.linha.chave), via === "api" ? "Lançado no Omie" : "Enviado ao Omie");
+  await resolverPendencias(supabase, userId, itens.map((i) => i.linha), motivoDoEnvio(via));
 }
 
 /** Boletos (código de barras) que já têm envio ativo, por qualquer chave/filial/conciliação. */
@@ -372,26 +365,15 @@ async function barradasPelaValidacao(supabase: Cliente, conciliacaoId: string, c
   return new Map(v.grave.map((g) => [g.chave, g.motivos.join("; ")]));
 }
 
-async function resolverPendencias(supabase: Cliente, userId: string | null, chaves: string[], motivo: string) {
+/** Fecha as pendências das contas enviadas (do boleto, todas: ele pode ter uma com outra filial). */
+async function resolverPendencias(supabase: Cliente, userId: string | null, contas: Conta[], motivo: string) {
   const agora = new Date().toISOString();
-  for (let i = 0; i < chaves.length; i += 500) {
-    const { data, error: eSel } = await supabase.from("conc_pendencias").select("*").in("chave", chaves.slice(i, i + 500)).in("status", ["pendente", "em_analise"]);
-    if (eSel) {
-      console.error("[omie] pendências:", eSel.message);
-      continue;
-    }
-    if (!data?.length) continue;
-    const linhas = data.map((p) => ({
-      ...p,
-      status: "resolvido" as const,
-      auto: true,
-      motivo,
-      decidido_por: userId,
-      decidido_em: agora,
-      historico: [...(((p.historico as { status: string; quando: string; por: string; motivo: string }[] | null) ?? [])), { status: "resolvido", quando: agora, por: "sistema", motivo }] as Json,
-    }));
-    const { error } = await supabase.from("conc_pendencias").upsert(linhas, { onConflict: "chave" });
-    if (error) console.error("[omie] pendências:", error.message);
+  try {
+    const abertas = (await pendenciasDasContas(supabase, contas)).filter((p) => pendenciaAberta(p.status));
+    for (const lote of emLotes(abertas, 500)) await dados(supabase.from("conc_pendencias").upsert(lote.map((p) => fecharPorEnvio(p, motivo, agora, userId)), { onConflict: "chave" }));
+  } catch (e) {
+    // o envio já está registrado: a próxima conciliação vê isso e fecha a pendência
+    console.error("[omie] pendências:", mensagemDoErro(e));
   }
 }
 
@@ -448,7 +430,7 @@ async function montarPlanilha(supabase: Cliente, userId: string, conc: Conciliac
   const linhas: LinhaOmie[] = Omie.montarLinhas(itens, cfg, Motor.ROTULO);
   const porRegra = aplicarNasLinhas(linhas, linhasItens.map(alvoDeLinha), await regrasAtivas(supabase));
   const buffer = (await Omie.gerar(JSZip, OMIE_MODELO_B64, linhas)) as Buffer;
-  const hoje = hojeIso();
+  const hoje = hojeBrasil();
   const nome = `Omie_Contas_Pagar_${conc.fil_min}-${conc.fil_max}_${hoje}.xlsx`;
   const total = r2(linhasItens.reduce((s, l) => s + Number(l.valor), 0));
   const storagePath = `omie/${conc.id}/${Date.now()}-${nome}`;
@@ -504,21 +486,31 @@ const PRAZO_CONFERIR_PLANILHA_MS = 200_000;
 /** Contas com envio registrado e não desfeito: nunca sobem de novo, nem com "mesmo assim". */
 async function jaEnviadas(supabase: Cliente, chaves: string[]) {
   const out = new Set<string>();
-  for (let i = 0; i < chaves.length; i += 500) {
-    const { data, error } = await supabase.from("conc_enviados_omie").select("chave").in("chave", chaves.slice(i, i + 500)).is("desfeito_em", null);
+  for (const lote of emLotes(chaves, CHAVES_POR_VEZ)) {
+    const { data, error } = await supabase.from("conc_enviados_omie").select("chave").in("chave", lote).is("desfeito_em", null);
     if (error) throw new Error(`Não consegui conferir os envios: ${error.message}`);
     for (const e of data) out.add(e.chave);
   }
   return out;
 }
 
-/** Contas cujo envio uma pessoa desfez: voltam para a tela e o robô não lança de novo por conta própria. */
-async function envioDesfeito(supabase: Cliente, chaves: string[]) {
+/**
+ * Contas cujo envio uma pessoa desfez: voltam para a tela e o robô não lança de novo por conta própria. Vale para o boleto, que
+ * pode ter sido enviado com outra filial na chave.
+ */
+async function envioDesfeito(supabase: Cliente, contas: { chave: string; barra: string | null }[]) {
   const out = new Set<string>();
-  for (let i = 0; i < chaves.length; i += 500) {
-    const { data, error } = await supabase.from("conc_enviados_omie").select("chave").in("chave", chaves.slice(i, i + 500)).not("desfeito_em", "is", null);
-    if (error) throw new Error(`Não consegui conferir os envios desfeitos: ${error.message}`);
+  const erro = (e: { message: string }) => new Error(`Não consegui conferir os envios desfeitos: ${e.message}`);
+  for (const lote of emLotes(contas.map((c) => c.chave), CHAVES_POR_VEZ)) {
+    const { data, error } = await supabase.from("conc_enviados_omie").select("chave").in("chave", lote).not("desfeito_em", "is", null);
+    if (error) throw erro(error);
     for (const e of data) out.add(e.chave);
+  }
+  const porBarra = new Map(contas.filter((c) => !out.has(c.chave)).map((c) => [normalizarBarra(c.barra), c.chave]));
+  for (const lote of emLotes([...porBarra.keys()].filter(Boolean), 200)) {
+    const { data, error } = await supabase.from("conc_enviados_omie").select("barra").in("barra", lote).not("desfeito_em", "is", null);
+    if (error) throw erro(error);
+    for (const e of data) if (e.barra) out.add(porBarra.get(e.barra)!);
   }
   return out;
 }
@@ -707,11 +699,11 @@ export async function enviarExatosAutomatico(supabase: Cliente, conc: Conciliaca
   if (naoTestadas.length) return { ...zero, motivo: `Omie sem teste confirmado: ${naoTestadas.join(", ")}` };
   const cfg: ConfigOmie = { ...CONFIG_OMIE_PADRAO, ...((mapa.get("omie") as Partial<ConfigOmie> | undefined) ?? {}) };
   const aPartirDe = vencimentoMinimoPendencias();
-  const vencimento = new Map<string, string | null>();
+  const novas = new Map<string, { chave: string; vencimento: string | null; barra: string | null }>();
   for (let inicio = 0; ; inicio += 1000) {
     const { data, error } = await supabase
       .from("conc_itens")
-      .select("chave, vencimento")
+      .select("chave, vencimento, barra")
       .eq("conciliacao_id", conc.id)
       .eq("grupo", "exato")
       .eq("categoria", "EXATO")
@@ -724,17 +716,17 @@ export async function enviarExatosAutomatico(supabase: Cliente, conc: Conciliaca
     for (const l of data) {
       if (tentadas.has(l.chave)) continue;
       tentadas.add(l.chave);
-      vencimento.set(l.chave, l.vencimento);
+      novas.set(l.chave, l);
     }
     if (data.length < 1000) break;
   }
-  const desfeitas = await envioDesfeito(supabase, [...vencimento.keys()]);
-  const fila = [...vencimento.keys()].filter((k) => !desfeitas.has(k));
+  const desfeitas = await envioDesfeito(supabase, [...novas.values()]);
+  const fila = [...novas.keys()].filter((k) => !desfeitas.has(k));
   if (!fila.length) return { ...zero, motivo: "nenhum 'Bateu exato' novo" };
   const out: ResultadoEnvioAutomatico = { ...zero };
   const motivos = new Set<string>();
   while (fila.length && !out.parada && Date.now() < prazoMs) {
-    const lote = proximoLote(fila, (k) => vencimento.get(k));
+    const lote = proximoLote(fila, (k) => novas.get(k)?.vencimento);
     fila.splice(0, lote.length);
     let r: ResultadoApi;
     try {
@@ -803,9 +795,9 @@ export async function desfazerEnvio(supabase: Cliente, userId: string, nomeUsuar
   const api = /^api:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})\|([0-9a-f-]{36}|sistema)$/.exec(lote);
   const arq = /^arq:([0-9a-f-]{36})$/.exec(lote);
   if (!api && !arq) throw new Error("Envio inválido. Recarregue a página e tente de novo.");
-  const data: { chave: string }[] = [];
+  const data: { chave: string; beneficiario: string | null }[] = [];
   for (let inicio = 0; ; inicio += 1000) {
-    let consulta = supabase.from("conc_enviados_omie").select("chave").is("desfeito_em", null);
+    let consulta = supabase.from("conc_enviados_omie").select("chave, beneficiario").is("desfeito_em", null);
     if (arq) consulta = consulta.eq("arquivo_id", arq[1]);
     else {
       const [, minuto, quem] = api!;
@@ -820,16 +812,19 @@ export async function desfazerEnvio(supabase: Cliente, userId: string, nomeUsuar
   if (!data.length) throw new Error("Nenhuma conta encontrada nesse envio (já foi desfeito?).");
   const agora = new Date().toISOString();
   const chaves = data.map((e) => e.chave);
-  for (let i = 0; i < chaves.length; i += 500) {
-    const { error: eUp } = await supabase.from("conc_enviados_omie").update({ desfeito_em: agora, desfeito_por: userId, motivo_desfazer: motivo }).in("chave", chaves.slice(i, i + 500));
+  for (const parte of emLotes(chaves, CHAVES_POR_VEZ)) {
+    const { error: eUp } = await supabase.from("conc_enviados_omie").update({ desfeito_em: agora, desfeito_por: userId, motivo_desfazer: motivo }).in("chave", parte);
     if (eUp) throw new Error(eUp.message);
   }
   // pendências fechadas por esse envio voltam a ficar abertas
-  for (let i = 0; i < chaves.length; i += 500) {
-    const { data: pend, error: ePend } = await supabase.from("conc_pendencias").select("*").in("chave", chaves.slice(i, i + 500)).eq("status", "resolvido").in("motivo", ["Enviado ao Omie", "Lançado no Omie"]);
-    if (ePend) throw new Error(`O envio foi desfeito, mas não consegui reabrir as pendências: ${ePend.message}`);
-    if (!pend?.length) continue;
-    const linhas = pend.map((p) => ({
+  const contas = data.map((e) => ({ chave: e.chave, fornecedor: e.beneficiario }));
+  const fechadas = (await pendenciasDasContas(supabase, contas).catch((e: unknown) => {
+    throw new Error(`O envio foi desfeito, mas não consegui reabrir as pendências: ${mensagemDoErro(e)}`);
+  })).filter((p) => p.status === "resolvido" && MOTIVOS_DE_ENVIO.includes(p.motivo ?? ""));
+  // uma por conta: o mesmo boleto pode ter tido pendência com duas filiais
+  const reabrir = [...new Map([...escolherPendencias(contas, fechadas).values()].map((p) => [p.chave, p])).values()];
+  for (const lote of emLotes(reabrir, 500)) {
+    const linhas = lote.map((p) => ({
       ...p,
       status: "pendente" as const,
       auto: false,

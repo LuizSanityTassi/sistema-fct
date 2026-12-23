@@ -13,8 +13,8 @@ import { LancamentoForm } from "../../lancamento-form";
 
 export const metadata = { title: "Editar lançamento" };
 
-export default async function EditarLancamentoPage({ params, searchParams }: PageProps<"/financeiro/lancamentos/[id]/editar">) {
-  const [sessao, { id }, sp] = await Promise.all([exigirAcesso("/financeiro/lancamentos"), params, searchParams]);
+export default async function EditarLancamentoPage({ params }: PageProps<"/financeiro/lancamentos/[id]/editar">) {
+  const [sessao, { id }] = await Promise.all([exigirAcesso("/financeiro/lancamentos"), params]);
   if (!podeLancar(sessao.papel)) redirect("/financeiro/lancamentos");
   const l = await obterLancamento(id);
   if (!l) notFound();
@@ -22,7 +22,6 @@ export default async function EditarLancamentoPage({ params, searchParams }: Pag
   const [unidades, categorias, fechado] = await Promise.all([listarUnidadesFinanceiro(), listarCategorias(), mesFechado(competencia)]);
   const admin = sessao.papel === "admin";
   const bloqueado = fechado && !admin;
-  const erro = typeof sp.erro === "string" ? sp.erro : null;
   const voltar = `/financeiro/lancamentos?competencia=${competencia}`;
 
   return (
@@ -46,12 +45,6 @@ export default async function EditarLancamentoPage({ params, searchParams }: Pag
         }
       />
 
-      {erro && (
-        <div role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <p>{erro}</p>
-        </div>
-      )}
       {fechado && (
         <div className="mb-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />

@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Dica, DicaProvider } from "@/components/ui/tooltip";
+import { AvisosRapidos } from "@/components/layout/avisos-rapidos";
 import { BuscaRapida } from "@/components/layout/busca-rapida";
 import { Emblema } from "@/components/layout/marca";
 import { SinoPendencias } from "@/components/layout/sino-pendencias";
@@ -388,6 +389,7 @@ export function AppShell({ usuario, onSair, menuRecolhido = false, children }: A
           </main>
         </div>
       </div>
+      <AvisosRapidos />
     </DicaProvider>
   );
 }

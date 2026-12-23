@@ -3,9 +3,27 @@
 import * as React from "react";
 import { useActionState } from "react";
 import { CircleCheckBig, TriangleAlert } from "lucide-react";
-import { ErroFormulario } from "@/components/form/campo";
+import { Campo, ErroFormulario } from "@/components/form/campo";
+import { CampoArquivo } from "@/components/form/campo-arquivo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
+import { PLANILHA_DA_CONTABILIDADE } from "@/lib/rh/arquivos";
 import type { EstadoCodigos } from "./actions";
+
+/** Fica dentro do formulário: depois de um envio que deu certo, o campo e a contagem voltam vazios juntos. */
+function EscolherPlanilhas({ pendente }: { pendente: boolean }) {
+  const [qtd, setQtd] = React.useState(0);
+  return (
+    <>
+      <Campo id="planilhas" label="Planilhas da contabilidade (uma por CNPJ)" className="w-full sm:max-w-md">
+        <CampoArquivo id="planilhas" name="planilhas" regra={PLANILHA_DA_CONTABILIDADE} multiple aoMudar={(arquivos) => setQtd(arquivos.length)} />
+      </Campo>
+      <Button type="submit" disabled={pendente || qtd === 0}>
+        {pendente ? "Lendo…" : qtd ? `Atualizar códigos (${qtd})` : "Atualizar códigos"}
+      </Button>
+    </>
+  );
+}
 
 /**
  * Sobe as planilhas que a contabilidade devolve (uma por CNPJ) e deixa os códigos do sistema iguais aos delas. Os
@@ -13,25 +31,11 @@ import type { EstadoCodigos } from "./actions";
  */
 export function CodigosContabilidadeForm({ action }: { action: (prev: EstadoCodigos, fd: FormData) => Promise<EstadoCodigos> }) {
   const [estado, enviar, pendente] = useActionState(action, {});
-  const [qtd, setQtd] = React.useState(0);
   return (
     <div className="space-y-3">
-      <form action={enviar} className="flex flex-wrap items-end gap-3">
-        <label className="grid gap-1.5 text-sm">
-          <span className="font-medium">Planilhas da contabilidade (.xls / .xlsx, uma por CNPJ)</span>
-          <input
-            type="file"
-            name="planilhas"
-            multiple
-            accept=".xls,.xlsx"
-            onChange={(e) => setQtd(e.target.files?.length ?? 0)}
-            className="block text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-foreground hover:file:bg-primary/90"
-          />
-        </label>
-        <Button type="submit" disabled={pendente || qtd === 0}>
-          {pendente ? "Lendo…" : qtd ? `Atualizar códigos (${qtd})` : "Atualizar códigos"}
-        </Button>
-      </form>
+      <Formulario estado={estado} action={enviar} className="flex flex-wrap items-end gap-3">
+        <EscolherPlanilhas pendente={pendente} />
+      </Formulario>
       <ErroFormulario mensagem={estado.erro} />
       {estado.resultados && (
         <ul className="divide-y rounded-lg border text-sm">

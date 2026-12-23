@@ -1,4 +1,6 @@
 // Competência da folha no formato "AAAA-MM". Módulo puro (usado em server e client).
+import { hojeBrasil, mesBrasil } from "@/lib/validacao/datas";
+
 export const COMPETENCIA_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 const MESES = [
@@ -16,8 +18,9 @@ const MESES = [
   "dezembro",
 ];
 
-export function competenciaAtual(data = new Date()) {
-  return `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, "0")}`;
+/** Mês corrente em São Paulo. */
+export function competenciaAtual(agora = new Date()) {
+  return mesBrasil(agora);
 }
 
 export function competenciaValida(valor: string | undefined | null): valor is string {
@@ -35,7 +38,7 @@ export function competenciaDaQuebra(diaIso: string) {
 
 /** Competência das quebras de hoje, no fuso de Brasília. */
 export function competenciaQuebraAtual(agora = new Date()) {
-  return competenciaDaQuebra(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(agora));
+  return competenciaDaQuebra(hojeBrasil(agora));
 }
 
 /** "2026-10" vira "21/09 a 20/10" (os dias de caixa que entram nessa competência). */

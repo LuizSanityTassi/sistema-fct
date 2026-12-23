@@ -15,16 +15,24 @@ const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export class OmieErro extends Error {}
 
-/** Chaves da empresa (tela de Integrações ou ambiente) ou null se ainda não configuradas. */
+/** Chaves da empresa (tela de Integrações ou ambiente) ou null se ainda não configuradas. Falha de leitura vira exceção. */
 export const chavesOmie = (supabase: SupabaseClient<Database>, emp: EmpresaOmie) => chavesOmieDe(supabase, emp);
 
+/** `erro`: a leitura falhou agora e não se sabe se a chave existe. */
+export type StatusChave = { configurado: boolean; final: string; origem: "sistema" | "ambiente" | null; erro?: string };
+
 /** O que a tela pode saber das chaves: se existem, de onde vêm e os 4 últimos caracteres. */
-export async function statusChaves(supabase: SupabaseClient<Database>): Promise<Record<EmpresaOmie, { configurado: boolean; final: string; origem: "sistema" | "ambiente" | null }>> {
-  const s = async (emp: EmpresaOmie) => {
-    const c = await chavesOmieDe(supabase, emp);
-    return { configurado: !!c, final: c ? c.app_key.slice(-4) : "", origem: c?.origem ?? null };
+export async function statusChaves(supabase: SupabaseClient<Database>): Promise<Record<EmpresaOmie, StatusChave>> {
+  const s = async (emp: EmpresaOmie): Promise<StatusChave> => {
+    try {
+      const c = await chavesOmieDe(supabase, emp);
+      return { configurado: !!c, final: c ? c.app_key.slice(-4) : "", origem: c?.origem ?? null };
+    } catch (e) {
+      return { configurado: false, final: "", origem: null, erro: e instanceof Error ? e.message : String(e) };
+    }
   };
-  return { nazario: await s("nazario"), varela: await s("varela") };
+  const [nazario, varela] = await Promise.all([s("nazario"), s("varela")]);
+  return { nazario, varela };
 }
 
 type Resposta = Record<string, unknown>;

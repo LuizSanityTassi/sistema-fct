@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { listarDepartamentosDaUnidade, listarUnidadesParaSelecao } from "@/lib/data/funcionarios";
 import { lerUuid } from "@/lib/data/ponto";
+import { ehMes } from "@/lib/validacao/datas";
 
 export type FiltrosPonto = { filial?: string; departamento?: string; q?: string; mes?: string };
 
@@ -15,7 +16,7 @@ export function lerFiltrosPonto(sp: Record<string, string | string[] | undefined
     filial,
     departamento: filial ? lerUuid(s("departamento")) : undefined,
     q: s("q").slice(0, 60) || undefined,
-    mes: /^\d{4}-\d{2}$/.test(s("mes")) ? s("mes") : undefined,
+    mes: ehMes(s("mes")) ? s("mes") : undefined,
   };
 }
 

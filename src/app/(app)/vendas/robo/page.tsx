@@ -1,14 +1,19 @@
 import { Bot } from "lucide-react";
+import { AvisoAtencao } from "@/components/form/campo";
+import { AvisoFalhas } from "@/components/layout/aviso";
+import { Indisponivel } from "@/components/layout/indisponivel";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio, Painel } from "@/components/layout/painel";
 import { Status } from "@/components/layout/status";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import { RELATORIOS_VENDAS, type RelatorioVendas } from "@/lib/conciliacao/trier-robo";
+import { criarLeitor, dados } from "@/lib/data/consulta";
 import { formatarData, formatarDataHora } from "@/lib/formatos";
-import { credenciaisTrier } from "@/lib/integracoes/segredos";
+import { credenciaisTrier, motivoSemTrier } from "@/lib/integracoes/segredos";
 import { createClient } from "@/lib/supabase/server";
 import { INICIO_HISTORICO, ontemNoBrasil, RELATORIOS_COLETA } from "@/lib/vendas/coleta";
+import { excelGuardados } from "@/lib/vendas/leitura";
 import { buscarVendasAgora, relerVendas } from "./actions";
 import { BuscarVendasForm, RelerVendasForm } from "./buscar-form";
 
@@ -22,11 +27,17 @@ const ROTULO_STATUS = { ok: "guardado", vazio: "sem movimento", erro: "erro" } a
 export default async function RoboVendasPage() {
   await exigirAcesso("/vendas/robo");
   const supabase = await createClient();
-  const [cred, { data: coletas }, { data: cobertura }] = await Promise.all([
+  const { falhas, ler } = criarLeitor("robo-vendas");
+  const [cred, coletas, cobertura, guardados] = await Promise.all([
     credenciaisTrier(supabase),
-    supabase.from("vendas_coletas").select("id, relatorio, de, ate, coletado_em, status, erro, ms, tamanho, lido_em, linhas").order("coletado_em", { ascending: false }).limit(40),
-    supabase.from("vendas_filial_dia").select("data").order("data").limit(1),
+    ler("as últimas buscas", () =>
+      dados(supabase.from("vendas_coletas").select("id, relatorio, de, ate, coletado_em, status, erro, ms, tamanho, lido_em, linhas").order("coletado_em", { ascending: false }).limit(40)),
+    ),
+    ler("desde quando há vendas guardadas", () => dados(supabase.from("vendas_filial_dia").select("data").order("data").limit(1))),
+    ler("as buscas que ficaram sem ler", () => excelGuardados(supabase, { soNaoLidos: true })),
   ]);
+  // o dia de hoje é buscado de novo a cada 10 minutos: só conta o que devia estar fechado
+  const semLer = (guardados ?? []).filter((c) => !c.parcial).sort((a, b) => a.de.localeCompare(b.de));
   const configurado = Boolean(cred.usuario && cred.senha);
   const rotulo = (r: string) => RELATORIOS_VENDAS[r as RelatorioVendas]?.rotulo ?? r;
   const ontem = ontemNoBrasil();
@@ -39,11 +50,19 @@ export default async function RoboVendasPage() {
         titulo="Robô de vendas"
         descricao="Busca no Trier os relatórios de vendas de todas as filiais (por data, CMV por grupo e por laboratório, vendedores e tele-entrega) e já lê os números para o painel de vendas. Roda sozinho toda madrugada com o dia anterior e, no tempo que sobra, vai trazendo o histórico desde jan/2025."
       />
+      <AvisoFalhas falhas={falhas} className="mb-4" />
+      {semLer.length > 0 && (
+        <div className="mb-4">
+          <AvisoAtencao
+            mensagem={`${semLer.length === 1 ? "Um relatório veio do Trier e não pôde ser lido" : `${semLer.length} relatórios vieram do Trier e não puderam ser lidos`}: ${semLer.length === 1 ? "" : "o mais antigo é "}${rotulo(semLer[0].relatorio)}, de ${formatarData(semLer[0].de)}${semLer[0].erro ? ` (${semLer[0].erro.replace(/^leitura: /, "")})` : ""}. Até ler, os números desse período são os da leitura anterior ou não existem. O robô tenta de novo sozinho os deste mês e do mês anterior; se o motivo for um cadastro que faltava, acerte e use “Ler o que ficou sem ler”.`}
+          />
+        </div>
+      )}
       <Painel
         titulo="Buscar agora"
         icone={Bot}
         className="mb-4"
-        descricao={configurado ? `Só lê: não muda nada no Trier.${desde ? ` Vendas guardadas desde ${formatarData(desde)}.` : ""}` : "Falta o usuário e a senha do robô do Trier em Administração → Integrações."}
+        descricao={configurado ? `Só lê: não muda nada no Trier.${desde ? ` Vendas guardadas desde ${formatarData(desde)}.` : ""}` : motivoSemTrier(cred)}
       >
         <div className="border-t px-5 py-4">
           <BuscarVendasForm action={buscarVendasAgora} ontem={ontem} inicioHistorico={INICIO_HISTORICO} relatorios={RELATORIOS_COLETA.map((chave) => ({ chave, rotulo: RELATORIOS_VENDAS[chave].rotulo }))} configurado={configurado} />
@@ -55,7 +74,9 @@ export default async function RoboVendasPage() {
         </div>
       </Painel>
       <Painel titulo="Últimas buscas">
-        {!coletas?.length ? (
+        {!coletas ? (
+          <Indisponivel oque="as últimas buscas" />
+        ) : !coletas.length ? (
           <EstadoVazio icone={Bot} titulo="Nenhuma busca ainda" descricao="Use “Buscar do Trier agora” ou espere a rodada da madrugada." />
         ) : (
           <Table>

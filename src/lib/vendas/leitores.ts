@@ -2,15 +2,21 @@
 // matriz e devolvem os números por filial (número da filial no Trier: F002 → 2). Layouts conferidos nos Excel de
 // 27/10/2026 (todas as filiais, agrupado por filial).
 
+import { lerNumero } from "@/lib/validacao/numeros";
+
 export type Matriz = unknown[][];
 
+export class LeituraErro extends Error {}
+
 const txt = (v: unknown) => (v === null || v === undefined ? "" : String(v).replace(/\s+/g, " ").trim());
+/** Célula vazia ou só com traço é zero. Texto que não é número para a leitura: virar zero esconderia venda. */
 const num = (v: unknown) => {
-  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+  if (typeof v === "number" && Number.isFinite(v)) return v;
   const s = txt(v);
-  if (!s) return 0;
-  const n = Number(/,\d{1,3}$/.test(s) ? s.replace(/\./g, "").replace(",", ".") : s);
-  return Number.isFinite(n) ? n : 0;
+  if (!s || /^[-–—]+$/.test(s)) return 0;
+  const n = lerNumero(s, { casas: null });
+  if (n === null) throw new LeituraErro(`não entendi o número "${s.slice(0, 30)}" (o relatório mudou?)`);
+  return n;
 };
 const inteiro = (v: unknown) => (typeof v === "number" ? Number.isInteger(v) : /^\d+$/.test(txt(v)));
 const cent = (v: number) => Math.round(v * 100) / 100;
@@ -20,8 +26,6 @@ const filialDoTexto = (s: string) => {
   return m ? Number(m[1]) : null;
 };
 const indice = (linha: unknown[], teste: (t: string) => boolean, depoisDe = -1) => linha.findIndex((c, i) => i > depoisDe && teste(txt(c)));
-
-export class LeituraErro extends Error {}
 
 // ---------- Rel_0056 Vendas por Data, agrupado por filial, só o total ----------
 

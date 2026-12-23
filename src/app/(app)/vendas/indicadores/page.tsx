@@ -24,10 +24,12 @@ import {
   type LojaClick,
 } from "@/lib/data/click";
 import { ehCentralTeleClick } from "@/lib/click/tele";
+import { mensagemDoErro } from "@/lib/data/consulta";
 import { ABAS_PRODUTOS, contagemProdutosClick } from "@/lib/data/click-produtos";
 import { hojeNoBrasil, mesmoDia, ultimoDia } from "@/lib/data/vendas";
 import { formatarData, formatarDataHora } from "@/lib/formatos";
 import { cn } from "cn";
+import { ehMes } from "@/lib/validacao/datas";
 import { AbasVendas, decimal, inteiro, moeda, moedaCurta, pct, variacao, variacaoPp } from "../comum";
 import { BuscarClick, BuscarProdutosClick } from "./buscar-click";
 import { EvolucaoClick, type PontoEvolucao } from "./evolucao";
@@ -99,9 +101,15 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
   const centralTele = ehCentralTeleClick(loja);
   const inicioSerie = mesesAntes(mesAtual, 24);
 
-  const [serie, coleta, filiais] = await Promise.all([clickSerie(inicioSerie, fimDoMes(mesAtual), loja), ultimaColetaClick(), filiaisClick()]);
+  const [serie, busca, filiais] = await Promise.all([
+    clickSerie(inicioSerie, fimDoMes(mesAtual), loja),
+    // não saber quando foi a última busca não impede de ver os números
+    ultimaColetaClick().catch((e: unknown) => void console.error("[indicadores] última busca:", mensagemDoErro(e))),
+    filiaisClick(),
+  ]);
+  const coleta = busca?.boa;
   const meses = serie.filter((p) => p.venda > 0).map((p) => p.mes);
-  const pedido = /^\d{4}-\d{2}$/.test(s("mes")) ? `${s("mes")}-01` : "";
+  const pedido = ehMes(s("mes")) ? `${s("mes")}-01` : "";
   const mes = pedido && meses.includes(pedido) ? pedido : (meses.at(-1) ?? mesAtual);
   const doMes = serie.find((p) => p.mes === mes);
   const parcial = mes === mesAtual;
@@ -278,10 +286,16 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
         </label>
         <Button type="submit">Pesquisar</Button>
         <p className="ml-auto self-center text-right text-xs text-muted-foreground">
-          {coleta?.terminado_em ? <>Atualizado em {formatarDataHora(coleta.terminado_em)}</> : "Ainda sem busca do robô"}
+          {coleta?.terminado_em ? <>Atualizado em {formatarDataHora(coleta.terminado_em)}</> : busca ? "Ainda sem busca do robô" : "Não consegui ver quando foi a última busca"}
           {coleta?.carga_click && <> · carga do Click {formatarDataHora(coleta.carga_click)}</>}
         </p>
       </form>
+
+      {busca?.falha && (
+        <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <strong className="font-semibold">A busca mais recente no Click não deu certo</strong> ({formatarDataHora(busca.falha.em)}): {busca.falha.mensagem.replace(/\.$/, "")}. {coleta?.terminado_em ? <>Os números abaixo são os da busca de {formatarDataHora(coleta.terminado_em)}.</> : null}
+        </div>
+      )}
 
       {parcial && (
         <div role="status" className="mb-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">

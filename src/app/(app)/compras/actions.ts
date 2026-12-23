@@ -8,14 +8,14 @@ import { podeEscreverCompras } from "@/lib/compras/permissao";
 import { lerPrePedido, type PedidoLido } from "@/lib/compras/pre-pedido";
 import { caminhoDeEspelho, ehPedidoDoDia } from "@/lib/compras/rotulos";
 import { buscarEspelhoNotasTrier } from "@/lib/conciliacao/trier-robo";
-import { credenciaisTrier, credenciaisTrierServico } from "@/lib/integracoes/segredos";
+import { credenciaisTrier, credenciaisTrierServico, motivoSemTrier } from "@/lib/integracoes/segredos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { ehData, hojeBrasil } from "@/lib/validacao/datas";
 
 export type EstadoImportacao = { erro?: string; ok?: string; avisos?: string[] };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const BUCKET = "compras";
 const MAX_AVISOS = 40;
 const podeImportar = podeEscreverCompras;
@@ -24,7 +24,6 @@ const revalidar = () => {
   revalidatePath("/compras/notas");
   revalidatePath("/compras/importar");
 };
-const hojeBrasil = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
 type Cliente = Awaited<ReturnType<typeof createClient>>;
 
@@ -38,7 +37,7 @@ export async function importarPrePedidos(_prev: EstadoImportacao, fd: FormData):
   const sessao = await getSessao();
   if (!(await podeImportar(sessao.papel))) return { erro: "Só o Compras e o administrador importam pré-pedidos." };
   const data = String(fd.get("data_pedido") ?? "").trim();
-  if (!DATA.test(data)) return { erro: "Informe a data do pedido." };
+  if (!ehData(data)) return { erro: "Informe a data do pedido." };
   if (data > hojeBrasil()) return { erro: "A data do pedido não pode ser no futuro." };
   const arquivos = fd.getAll("arquivos").filter((a): a is File => a instanceof File && a.size > 0);
   if (!arquivos.length) return { erro: "Escolha o arquivo do pré-pedido (Excel do Trier)." };
@@ -189,7 +188,7 @@ export async function buscarEspelhoNoTrier(_prev: EstadoImportacao, fd: FormData
   if (!(await podeImportar(sessao.papel))) return { erro: "Só o Compras e o administrador buscam as notas no Trier." };
   const de = String(fd.get("de") ?? "").trim();
   const ate = String(fd.get("ate") ?? "").trim();
-  if (!DATA.test(de) || !DATA.test(ate)) return { erro: "Informe o período (de e até)." };
+  if (!ehData(de) || !ehData(ate)) return { erro: "Informe o período (de e até)." };
   if (de > ate) return { erro: "O primeiro dia não pode ser depois do último." };
   if (ate > hojeBrasil()) return { erro: "O período não pode passar de hoje." };
   const dias = Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / 86_400_000) + 1;
@@ -199,7 +198,7 @@ export async function buscarEspelhoNoTrier(_prev: EstadoImportacao, fd: FormData
   // a senha do robô é lida com a chave de serviço (o Compras não lê os segredos); nunca sai do servidor
   const admin = createAdminClient();
   const cred = admin ? await credenciaisTrierServico(admin) : await credenciaisTrier(supabase);
-  if (!cred.usuario || !cred.senha) return { erro: "O robô do Trier não tem usuário e senha: o administrador configura em Administração → Integrações." };
+  if (!cred.usuario || !cred.senha) return { erro: motivoSemTrier(cred) };
   let gerado: Awaited<ReturnType<typeof buscarEspelhoNotasTrier>>;
   try {
     gerado = await buscarEspelhoNotasTrier(cred, de, ate, 200_000);

@@ -3,7 +3,9 @@
 // das tabelas (admin, financeiro e coordenador todas; gerente as dele).
 import { unstable_cache } from "next/cache";
 import { getSessao } from "@/lib/auth/session";
+import { dados, lerTudo } from "@/lib/data/consulta";
 import { createClient } from "@/lib/supabase/server";
+import { hojeBrasil, somarDias } from "@/lib/validacao/datas";
 
 /** Regionais das vendas (decisão de 28/10/2026): Sul F001–F099, Serra F101–F199, Oeste F301–F422. */
 export const REGIONAIS_VENDAS = ["Sul", "Serra", "Oeste"] as const;
@@ -297,14 +299,13 @@ export const chaveMetaVendedor = (codigo: number) => `vendedor:${codigo}`;
 export async function metasDoMes(mes: string): Promise<Map<string, number>> {
   const supabase = await createClient();
   const [metas, equipe, centrais] = await Promise.all([
-    supabase.from("vendas_metas").select("chave, valor").eq("mes", mes).range(0, 4999),
-    supabase.from("vendas_televendas_vendedores").select("vendedor_codigo, equipe"),
-    supabase.from("branches").select("id, cidade").like("codigo", `${PREFIXO_CENTRAL_TELE}%`).eq("ativo", true),
+    lerTudo((de, ate) => supabase.from("vendas_metas").select("chave, valor").eq("mes", mes).order("chave").range(de, ate)),
+    dados(supabase.from("vendas_televendas_vendedores").select("vendedor_codigo, equipe")),
+    dados(supabase.from("branches").select("id, cidade").like("codigo", `${PREFIXO_CENTRAL_TELE}%`).eq("ativo", true)),
   ]);
-  if (metas.error) throw new Error(metas.error.message);
-  const mapa = new Map((metas.data ?? []).map((m) => [m.chave, n(m.valor)]));
-  for (const c of centrais.data ?? []) {
-    const vendedores = (equipe.data ?? []).filter((v) => v.equipe === c.cidade).map((v) => mapa.get(chaveMetaVendedor(v.vendedor_codigo)));
+  const mapa = new Map(metas.map((m) => [m.chave, n(m.valor)]));
+  for (const c of centrais) {
+    const vendedores = equipe.filter((v) => v.equipe === c.cidade).map((v) => mapa.get(chaveMetaVendedor(v.vendedor_codigo)));
     const soma = vendedores.reduce<number>((s, v) => s + (v ?? 0), 0);
     if (soma && !mapa.has(`filial:${c.id}`)) mapa.set(`filial:${c.id}`, soma);
   }
@@ -347,7 +348,7 @@ export function faixasDeDias(dias: string[]) {
 
 // ---------- datas (horário de Brasília) ----------
 
-export const hojeNoBrasil = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+export const hojeNoBrasil = () => hojeBrasil();
 export const horaNoBrasil = (iso: string) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
 /** Último dia das telas: hoje (parcial, lido às `lidoEm`) quando o robô de hoje já leu o dia; senão ontem. */
@@ -357,7 +358,7 @@ export async function ultimoDiaVendas(): Promise<{ dia: string; parcial: boolean
   const hoje = hojeNoBrasil();
   return data ? { dia: hoje, parcial: true, lidoEm: data } : { dia: somarDias(hoje, -1), parcial: false, lidoEm: null };
 }
-export const somarDias = (dia: string, dias: number) => new Date(Date.parse(`${dia}T12:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10);
+export { somarDias };
 export const ultimoDia = (ano: number, mes: number) => new Date(Date.UTC(ano, mes, 0)).getUTCDate();
 export const diaDaSemana = (dia: string) => new Date(`${dia}T12:00:00Z`).getUTCDay();
 const dois = (v: number) => String(v).padStart(2, "0");

@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, ErroFormulario, SelectNativo } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import type { LembreteDre } from "@/lib/financeiro/dre-lembrete";
 import type { EstadoLembrete } from "../actions";
 
@@ -10,7 +11,7 @@ import type { EstadoLembrete } from "../actions";
 export function LembreteForm({ action, config, podeEditar }: { action: (prev: EstadoLembrete, fd: FormData) => Promise<EstadoLembrete>; config: LembreteDre; podeEditar: boolean }) {
   const [estado, enviar] = useActionState(action, {});
   return (
-    <form action={enviar} className="space-y-3">
+    <Formulario estado={estado} action={enviar} className="space-y-3">
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={estado.ok} />
       <fieldset disabled={!podeEditar} className="flex flex-wrap items-end gap-3">
@@ -30,6 +31,6 @@ export function LembreteForm({ action, config, podeEditar }: { action: (prev: Es
         </label>
         {podeEditar && <BotaoSalvar>Salvar</BotaoSalvar>}
       </fieldset>
-    </form>
+    </Formulario>
   );
 }

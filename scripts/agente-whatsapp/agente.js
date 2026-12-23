@@ -6,6 +6,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { exec } = require("node:child_process");
+const { abrirCaderno, anotarNoLog, rodada } = require("./envios");
 
 const PASTA = __dirname;
 const SESSAO = path.join(PASTA, "sessao");
@@ -16,7 +17,7 @@ function log(...partes) {
   const linha = `[${new Date().toLocaleString("pt-BR")}] ${partes.join(" ")}`;
   console.log(linha);
   try {
-    fs.appendFileSync(LOG, linha + "\n");
+    anotarNoLog(LOG, linha);
   } catch {}
 }
 
@@ -32,6 +33,7 @@ if (!cfg.chave || !/^ag_[0-9a-f]{48}$/.test(cfg.chave)) {
   process.exit(1);
 }
 const PORTAL = String(cfg.portal || "https://portal.farmaciafct.com.br").replace(/\/$/, "");
+const caderno = abrirCaderno(path.join(PASTA, "envios.json"), PORTAL, log);
 
 let baileys, pino, QR, qrTerminal;
 try {
@@ -43,7 +45,7 @@ try {
   log("Faltam as bibliotecas. Rode o iniciar.bat (ele instala na primeira vez).");
   process.exit(1);
 }
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = baileys;
+const { default: makeWASocket, useMultiFileAuthState: abrirSessao, DisconnectReason, fetchLatestBaileysVersion, Browsers } = baileys;
 
 let sock = null;
 let conectado = false;
@@ -51,14 +53,13 @@ let numero = null;
 let situacao = "iniciando";
 let gruposParaMandar = null; // lista nova de grupos, mandada na próxima rodada
 let ultimaListaGrupos = 0;
-let resultados = []; // resultado dos envios, mandado na próxima rodada
 let ocupado = false;
 let qrAberto = false;
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function conectar() {
-  const { state, saveCreds } = await useMultiFileAuthState(SESSAO);
+  const { state, saveCreds } = await abrirSessao(SESSAO);
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
   sock = makeWASocket({
     version,
@@ -111,40 +112,35 @@ async function conectar() {
   });
 }
 
-async function rodada() {
+/** Os grupos em que o número está, de 5 em 5 minutos (mesmo quando a última tentativa falhou). */
+async function grupos() {
+  if (conectado && Date.now() - ultimaListaGrupos > 5 * 60 * 1000) {
+    ultimaListaGrupos = Date.now();
+    const todos = await sock.groupFetchAllParticipating();
+    gruposParaMandar = Object.values(todos).map((g) => ({ jid: g.id, nome: g.subject || g.id }));
+  }
+  return gruposParaMandar;
+}
+
+async function perguntar(corpo) {
+  const r = await fetch(`${PORTAL}/api/whatsapp/agente`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Agente": cfg.chave },
+    body: JSON.stringify(corpo),
+    signal: AbortSignal.timeout(60_000), // sem isto, uma conexão que nunca responde pararia o agente
+  });
+  const j = await r.json().catch(() => ({}));
+  if (r.ok && corpo.grupos) gruposParaMandar = null;
+  return { ...j, ok: r.ok, erro: j.erro || `HTTP ${r.status}` };
+}
+
+const enviar = (p) => sock.sendMessage(p.grupo, { text: p.mensagem });
+
+async function volta() {
   if (ocupado) return;
   ocupado = true;
   try {
-    if (conectado && Date.now() - ultimaListaGrupos > 5 * 60 * 1000) {
-      const todos = await sock.groupFetchAllParticipating();
-      gruposParaMandar = Object.values(todos).map((g) => ({ jid: g.id, nome: g.subject || g.id }));
-      ultimaListaGrupos = Date.now();
-    }
-    const corpo = { numero, conectado, situacao, resultados };
-    if (gruposParaMandar) corpo.grupos = gruposParaMandar;
-    const r = await fetch(`${PORTAL}/api/whatsapp/agente`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Agente": cfg.chave },
-      body: JSON.stringify(corpo),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      log("O portal recusou:", j.erro || `HTTP ${r.status}`);
-      return;
-    }
-    resultados = [];
-    if (corpo.grupos) gruposParaMandar = null;
-    for (const p of j.pendentes || []) {
-      try {
-        await sock.sendMessage(p.grupo, { text: p.mensagem });
-        resultados.push({ id: p.id, ok: true });
-        log(`Enviado #${p.id} para o grupo ${p.grupo}.`);
-      } catch (e) {
-        resultados.push({ id: p.id, ok: false, erro: String(e?.message || e).slice(0, 200) });
-        log(`Falhou #${p.id}:`, e?.message || e);
-      }
-      await espera(1500);
-    }
+    await rodada({ caderno, corpo: { numero, conectado, situacao }, grupos, perguntar, enviar, espera, log });
   } catch (e) {
     log("Erro na rodada (sem internet?):", e.message);
   } finally {
@@ -154,4 +150,4 @@ async function rodada() {
 
 log(`Agente WhatsApp iniciando (portal ${PORTAL}).`);
 conectar().catch((e) => log("Erro ao conectar:", e.message));
-setInterval(rodada, 10_000);
+setInterval(volta, 10_000);

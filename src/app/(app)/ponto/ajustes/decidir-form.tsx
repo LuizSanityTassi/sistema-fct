@@ -4,10 +4,12 @@ import { useActionState, useState } from "react";
 import { Check, X } from "lucide-react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, Campo, ErroFormulario } from "@/components/form/campo";
+import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { EstadoPonto } from "@/lib/ponto/form";
+import { MotivoFechado } from "../_ui/motivo-fechado";
 
 type Props = {
   action: (prev: EstadoPonto, fd: FormData) => Promise<EstadoPonto>;
@@ -40,22 +42,18 @@ export function DecidirAjuste({ action, id, resumo, mesFechado }: Props) {
           {estado.ok ? (
             <AvisoSucesso mensagem={estado.ok} />
           ) : (
-            <form action={formAction} className="space-y-3">
+            <Formulario estado={estado} action={formAction} className="space-y-3">
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="decisao" value={decisao ?? ""} />
               <ErroFormulario mensagem={estado.erro} />
               <Campo id={`resp-${id}`} label={decisao === "recusar" ? "Motivo da recusa" : "Observação (opcional)"} obrigatorio={decisao === "recusar"}>
                 <Input id={`resp-${id}`} name="resposta" maxLength={500} placeholder={decisao === "recusar" ? "O funcionário vai ler esta resposta" : ""} />
               </Campo>
-              {mesFechado && (
-                <Campo id={`fech-${id}`} label="Motivo da exceção (mês fechado)" obrigatorio dica="Só o administrador altera um mês fechado; o motivo vai para a auditoria.">
-                  <Input id={`fech-${id}`} name="motivo_fechado" maxLength={300} />
-                </Campo>
-              )}
+              <MotivoFechado id={`fech-${id}`} mesFechado={mesFechado} estado={estado} />
               <BotaoSalvar variant={decisao === "recusar" ? "destructive" : "default"} rotuloPendente="Salvando…">
                 {decisao === "aprovar" ? "Aprovar" : "Recusar"}
               </BotaoSalvar>
-            </form>
+            </Formulario>
           )}
         </DialogContent>
       </Dialog>

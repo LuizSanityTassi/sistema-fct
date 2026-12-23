@@ -2,9 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import type { ResultadoAcao } from "@/components/layout/confirmar-acao";
 import { registrarAuditoria } from "@/lib/auditoria";
-import { getSessao } from "@/lib/auth/session";
-import { BUCKET_DOCUMENTOS, caminhoArquivo, validarArquivo } from "@/lib/rh/arquivos";
+import { SEM_PERMISSAO } from "@/lib/auth/session";
+import { mensagemDoErro } from "@/lib/data/consulta";
+import { sessaoDoRh } from "@/lib/rh/acesso";
+import { caminhoArquivo } from "@/lib/rh/arquivos";
+import { apagarDocumento, guardarDocumento, lerDocumento, SEM_CONFIRMACAO } from "@/lib/rh/guardar-arquivo";
 import { createClient } from "@/lib/supabase/server";
 import { Constants } from "@/lib/supabase/types";
 import type { EstadoArquivo } from "../documentos/actions";
@@ -26,11 +30,6 @@ function errosDoZod(e: z.ZodError) {
   return erros;
 }
 
-async function exigirRh() {
-  const sessao = await getSessao();
-  return sessao.papel === "admin" || sessao.papel === "rh" ? sessao : null;
-}
-
 const esquemaAso = z
   .object({
     tipo: z.enum(Constants.public.Enums.aso_type, { error: "Escolha o tipo de exame." }),
@@ -45,8 +44,8 @@ const esquemaAso = z
 
 /** Registra um ASO (com laudo opcional). Só admin/RH. */
 export async function salvarAso(employeeId: string, _prev: EstadoArquivo, fd: FormData): Promise<EstadoArquivo> {
-  const sessao = await exigirRh();
-  if (!sessao) return { erro: "Só Administrador e RH podem registrar ASO." };
+  const sessao = await sessaoDoRh("/rh/aso");
+  if (!sessao) return { erro: SEM_PERMISSAO };
 
   const r = esquemaAso.safeParse({
     tipo: texto(fd, "tipo"),
@@ -55,18 +54,14 @@ export async function salvarAso(employeeId: string, _prev: EstadoArquivo, fd: Fo
     observacoes: texto(fd, "observacoes"),
   });
   const erros = r.success ? {} : errosDoZod(r.error);
-  const arq = validarArquivo(fd.get("arquivo"), false);
-  if (arq.erro) erros.arquivo = arq.erro;
-  if (!r.success || Object.keys(erros).length > 0) return { erro: "Confira os campos destacados.", erros };
+  const laudo = await lerDocumento(fd, { obrigatorio: false });
+  if (laudo.erro) erros.arquivo = laudo.erro;
+  if (!r.success || laudo.erro) return { erro: "Confira os campos destacados.", erros };
 
   const supabase = await createClient();
-  let caminho: string | null = null;
-  if (arq.arquivo) {
-    caminho = caminhoArquivo(employeeId, arq.arquivo.name, "aso");
-    const { error: erroUpload } = await supabase.storage
-      .from(BUCKET_DOCUMENTOS)
-      .upload(caminho, await arq.arquivo.arrayBuffer(), { contentType: arq.arquivo.type, upsert: false });
-    if (erroUpload) return { erro: `Falha no envio do laudo: ${erroUpload.message}` };
+  const caminho = laudo.arquivo && caminhoArquivo(employeeId, laudo.arquivo.name, "aso");
+  if (laudo.arquivo && caminho && !(await guardarDocumento(supabase, caminho, laudo.arquivo))) {
+    return { erro: "Não foi possível guardar o laudo, e o ASO não foi registrado. Tente de novo." };
   }
 
   const registro = {
@@ -79,9 +74,12 @@ export async function salvarAso(employeeId: string, _prev: EstadoArquivo, fd: Fo
   };
   const { data: criado, error } = await supabase.from("employee_aso").insert(registro).select("id").single();
   if (error) {
-    if (caminho) await supabase.storage.from(BUCKET_DOCUMENTOS).remove([caminho]);
-    return { erro: `Não foi possível registrar o ASO: ${error.message}` };
+    console.error("[rh/aso] registrar:", mensagemDoErro(error));
+    if (!error.code) return { erro: SEM_CONFIRMACAO };
+    if (caminho) await apagarDocumento(supabase, caminho);
+    return { erro: "Não foi possível registrar o ASO. Tente de novo." };
   }
+  await laudo.descartar();
 
   await registrarAuditoria(supabase, {
     userId: sessao.id,
@@ -96,19 +94,24 @@ export async function salvarAso(employeeId: string, _prev: EstadoArquivo, fd: Fo
 }
 
 /** Exclusão lógica do ASO. Só admin/RH. */
-export async function removerAso(fd: FormData) {
-  const sessao = await exigirRh();
-  if (!sessao) return;
+export async function removerAso(fd: FormData): Promise<ResultadoAcao> {
+  const sessao = await sessaoDoRh("/rh/aso");
+  if (!sessao) return { erro: SEM_PERMISSAO };
   const id = String(fd.get("id") ?? "");
   const supabase = await createClient();
-  const { data: aso } = await supabase
+  const { data: aso, error: erroLeitura } = await supabase
     .from("employee_aso")
     .select("id, employee_id, tipo, data_realizacao")
     .eq("id", id)
     .maybeSingle();
-  if (!aso) return;
-  const { error } = await supabase.from("employee_aso").update({ ativo: false }).eq("id", id);
-  if (error) return;
+  if (erroLeitura) {
+    console.error("[rh/aso] ler:", mensagemDoErro(erroLeitura));
+    return { erro: "Não foi possível consultar o ASO agora. Tente de novo." };
+  }
+  if (!aso) return { erro: "Esse ASO não existe mais. Atualize a página." };
+  const { data: removido, error } = await supabase.from("employee_aso").update({ ativo: false }).eq("id", id).select("id");
+  if (error) console.error("[rh/aso] remover:", mensagemDoErro(error));
+  if (error || !removido.length) return { erro: "Não foi possível remover o ASO. Nada foi alterado. Tente de novo." };
   await registrarAuditoria(supabase, {
     userId: sessao.id,
     acao: "inativar",
