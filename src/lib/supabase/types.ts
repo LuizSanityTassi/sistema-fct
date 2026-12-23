@@ -10020,6 +10020,8 @@ export type Database = {
       ponto_leitor_conferir: { Args: { p_leitor: string }; Returns: undefined }
       integracao_incidentes_atualizar: { Args: { p_itens: Json }; Returns: { abertos: number; normalizados: number; em_aberto: number }[] }
       integracoes_sinais: { Args: never; Returns: Json }
+      dados_atualizacao: { Args: { p_fontes: string[] }; Returns: { fonte: string; em: string | null; parado_desde: string | null }[] }
+      conc_envios_lotes: { Args: { p_limite?: number; p_pular?: number }; Returns: { lote: string; quando: string; por: string | null; via: string; arquivo_id: string | null; arquivo: string | null; qtd: number; valor: number; filiais: number[]; empresa: string | null; total: number }[] }
       recursos_ligados: { Args: never; Returns: string[] }
       robo_execucao_abrir: { Args: { p_rotina: string }; Returns: string }
       esc_publicar: { Args: { p_id: string; p_continua: boolean; p_lida_em: string }; Returns: string | null }

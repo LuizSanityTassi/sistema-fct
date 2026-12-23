@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ClipboardList, Upload } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
+import { DadosAtualizados } from "@/components/layout/dados-atualizados";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio } from "@/components/layout/painel";
 import { Paginacao } from "@/components/layout/paginacao";
@@ -44,6 +45,8 @@ export default async function PedidosNotasPage({ searchParams }: PageProps<"/com
           ) : undefined
         }
       />
+
+      <DadosAtualizados fontes={["compras-trier"]} />
 
       <form method="get" className="mb-4 grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-3 lg:grid-cols-[auto_auto_1.2fr_1fr_1fr_6rem_auto]">
         <label className="grid gap-1 text-sm">

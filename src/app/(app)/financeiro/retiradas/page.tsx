@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeftRight, ChevronLeft, TriangleAlert } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
 import { Aviso } from "@/components/layout/aviso";
+import { DadosAtualizados } from "@/components/layout/dados-atualizados";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio, Painel } from "@/components/layout/painel";
 import { Status } from "@/components/layout/status";
@@ -64,6 +65,8 @@ export default async function RetiradasPage({ searchParams }: PageProps<"/financ
           ) : undefined
         }
       />
+
+      <DadosAtualizados fontes={["retiradas-trier"]} />
 
       <form method="get" className="mb-4 grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_auto_auto_auto_auto_auto]">
         <label className="grid gap-1 text-sm">

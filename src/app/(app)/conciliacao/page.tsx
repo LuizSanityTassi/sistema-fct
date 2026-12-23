@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { FolderUp, Scale } from "lucide-react";
+import { DadosAtualizados } from "@/components/layout/dados-atualizados";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -83,17 +84,19 @@ export default async function ConciliacaoPage() {
         }
       />
 
+      <DadosAtualizados fontes={["conciliacao", "retorno"]} />
+
       {r ? (
         <section className="mb-6">
           <p className="mb-2 text-xs text-muted-foreground">
             Resumo de Itajaí, Varela e Nazário: soma da última conciliação de cada empresa. Os números contam só o que vence de hoje em diante.
           </p>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-            <Kpi rotulo="Bateram" valor={pct(r.pctBateu)} nota={`${r.bateu.toLocaleString("pt-BR")} de ${r.qtdTrier.toLocaleString("pt-BR")} títulos · ${pct(r.pctValorBateu)} do valor`} tom="text-emerald-700" destinos={destinos("?aba=exato", (p) => pct(p.pctBateu))} />
+            <Kpi rotulo="Bateram" valor={pct(r.pctBateu)} nota={`${r.bateu.toLocaleString("pt-BR")} de ${r.qtdTrier.toLocaleString("pt-BR")} títulos · ${pct(r.pctValorBateu)} do valor${r.bateu > r.aberto.exato ? ` · ${n(r.bateu - r.aberto.exato)} já enviada(s)` : ""}`} tom="text-emerald-700" destinos={destinos("?aba=exato", (p) => pct(p.pctBateu))} />
             <Kpi rotulo="Para conferir" valor={r.aberto.conferir.toLocaleString("pt-BR")} nota={`valor, data ou filial diferente${r.conferir > r.aberto.conferir ? ` · ${r.conferir - r.aberto.conferir} já enviada(s)` : ""}`} tom={r.aberto.conferir > 0 ? "text-amber-700" : undefined} destinos={destinos("?aba=aproximado", (p) => n(p.aberto.conferir))} />
             <Kpi rotulo="Só no Trier" valor={r.aberto.soTrier.toLocaleString("pt-BR")} nota={`${formatarMoeda(r.aberto.valorSoTrier)} sem boleto no banco${r.soTrier > r.aberto.soTrier ? ` · ${r.soTrier - r.aberto.soTrier} já enviada(s)` : ""}`} tom={r.aberto.soTrier > 0 ? "text-red-700" : undefined} destinos={destinos("?aba=so_trier", (p) => `${n(p.aberto.soTrier)} · ${formatarMoeda(p.aberto.valorSoTrier)}`)} />
             <Kpi rotulo="Só no DDA" valor={r.aberto.soDDA.toLocaleString("pt-BR")} nota={`${formatarMoeda(r.aberto.valorSoDDA)} sem título no Trier${r.soDDA > r.aberto.soDDA ? ` · ${r.soDDA - r.aberto.soDDA} já enviada(s)` : ""}`} tom={r.aberto.soDDA > 0 ? "text-sky-700" : undefined} destinos={destinos("?aba=so_dda", (p) => `${n(p.aberto.soDDA)} · ${formatarMoeda(p.aberto.valorSoDDA)}`)} />
-            <Kpi rotulo="Desconto no vencimento" valor={formatarMoeda(r.descontoNoVencimento)} nota="pagando no dia" destinos={destinos("?aba=descontos", (p) => formatarMoeda(p.desconto.noVencimento.valor))} />
+            <Kpi rotulo="Desconto no vencimento" valor={formatarMoeda(r.descontoNoVencimento)} nota={`pagando no dia · ${formatarMoeda(r.aberto.descontoNoVencimento)} em contas a enviar`} destinos={destinos("?aba=descontos", (p) => formatarMoeda(p.desconto.noVencimento.valor))} />
             <Kpi rotulo="Fora do padrão" valor={r.anomalias.toLocaleString("pt-BR")} nota="comparado ao histórico do fornecedor" tom={r.anomalias > 0 ? "text-orange-700" : undefined} destinos={destinos("#anomalias", (p) => n(p.anomalias))} />
           </div>
 

@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { SelectNativo } from "@/components/form/campo";
+import { DadosAtualizados } from "@/components/layout/dados-atualizados";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,6 +51,8 @@ export default async function CaixaPage({ searchParams }: PageProps<"/financeiro
   return (
     <>
       <PageHeader eyebrow="Financeiro" titulo="Caixa" descricao="Acompanhamento da diretoria por empresa (VARELA inclui Itajaí; NAZÁRIO inclui Blumenau): foto do dia, provisão × realizado do mês e o dia a dia." />
+
+      <DadosAtualizados fontes={["caixa-omie"]} />
 
       <nav aria-label="Abas" className="mb-4 flex flex-wrap gap-2">
         {ABAS.map((a) => (

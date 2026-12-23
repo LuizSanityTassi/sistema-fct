@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronLeft, CloudDownload, FileUp, HeartHandshake } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
+import { DadosAtualizados } from "@/components/layout/dados-atualizados";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio, Painel } from "@/components/layout/painel";
 import { Button } from "@/components/ui/button";
@@ -87,6 +88,7 @@ export default async function CrmPage({ searchParams }: PageProps<"/vendas/crm">
         descricao="Índice de fidelização do Bunker: quantas vendas tiveram o cliente identificado, por loja e por vendedor. Índice = vendas fidelizadas ÷ vendas. Os números vêm do relatório “Índice de Fidelização por Vendedor (Adm)” do Bunker, enviado aqui um dia por vez. O vendedor do televendas sai da loja onde vendeu e aparece na central do tele (TLV), como nas Vendas."
       />
       <AbasVendas ativa="/vendas/crm" papel={sessao.papel} />
+      <DadosAtualizados fontes={["crm-bunker"]} />
 
       <form method="get" className="mb-4 flex flex-wrap items-end gap-2 rounded-xl border bg-card p-3">
         <CamposPeriodo p={periodo} rota="/vendas/crm" extra={extra} />

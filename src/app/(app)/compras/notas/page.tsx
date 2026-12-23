@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ReceiptText } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
+import { DadosAtualizados } from "@/components/layout/dados-atualizados";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio } from "@/components/layout/painel";
 import { Paginacao } from "@/components/layout/paginacao";
@@ -25,6 +26,8 @@ export default async function NotasEntradaPage({ searchParams }: PageProps<"/com
   return (
     <>
       <PageHeader eyebrow="Compras" titulo="Notas de entrada" descricao="Notas lidas do espelho do Trier (Rel_0005), com os itens de cada uma. Por padrão sem as transferências entre lojas." />
+
+      <DadosAtualizados fontes={["compras-trier"]} />
 
       <form method="get" className="mb-4 grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-3 lg:grid-cols-[auto_auto_1.2fr_1.4fr_auto_auto]">
         <label className="grid gap-1 text-sm">

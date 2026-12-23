@@ -10,6 +10,9 @@ import { exigirAcesso } from "@/lib/auth/session";
 import { podeConciliar } from "@/lib/conciliacao/permissoes";
 import { descreverAcoes, descreverCondicoes, listarRegras, previaPendencias, previaUltimaConciliacao } from "@/lib/conciliacao/regras";
 import { formatarData, formatarDataHora, pluralizar } from "@/lib/formatos";
+import { STATUS_PENDENCIA_ABERTA } from "@/lib/conciliacao/pendencias-link";
+import { contar } from "@/lib/data/consulta";
+import { vencimentoMinimoPendencias } from "@/lib/operacao";
 import { createClient } from "@/lib/supabase/server";
 import { aplicarRegrasAgora, excluirRegra } from "./actions";
 
@@ -27,7 +30,12 @@ export default async function RegrasPage({ searchParams }: PageProps<"/conciliac
   const escreve = podeConciliar(sessao.papel);
   const supabase = await createClient();
   const regras = await listarRegras(supabase);
-  const [pend, ultima] = await Promise.all([previaPendencias(supabase, regras), previaUltimaConciliacao(supabase, regras)]);
+  const [pend, ultima, emAberto] = await Promise.all([
+    previaPendencias(supabase, regras),
+    previaUltimaConciliacao(supabase, regras),
+    // o mesmo critério da lista de pendências, para o número e a lista baterem
+    contar(supabase.from("conc_pendencias").select("chave", { count: "exact", head: true }).in("status", STATUS_PENDENCIA_ABERTA).gte("vencimento", vencimentoMinimoPendencias())),
+  ]);
   const erro = typeof sp.erro === "string" ? sp.erro : null;
   const aviso = typeof sp.aviso === "string" ? sp.aviso : null;
   const aplicou = typeof sp.aplicou === "string" ? Number(sp.aplicou) : null;
@@ -47,7 +55,7 @@ export default async function RegrasPage({ searchParams }: PageProps<"/conciliac
               {regras.some((r) => r.pendencia_acao) && (
                 <ConfirmarAcao
                   titulo="Aplicar as regras nas pendências agora?"
-                  descricao={`Trata as pendências em aberto que casam com regras ativas e reabre as que uma regra tratou e não vale mais. Decisões de pessoas e pendências em análise não mudam. Hoje há ${pluralizar(pend.abertas, "pendência em aberto", "pendências em aberto")}.`}
+                  descricao={`Trata as pendências em aberto que casam com regras ativas e reabre as que uma regra tratou e não vale mais. Decisões de pessoas e pendências em análise não mudam. Hoje há ${pluralizar(pend.abertas, "pendência sem decisão", "pendências sem decisão")}, contando as vencidas.`}
                   rotuloBotao="Aplicar nas pendências"
                   action={aplicarRegrasAgora}
                 />
@@ -91,7 +99,7 @@ export default async function RegrasPage({ searchParams }: PageProps<"/conciliac
         {[
           ["Regras ativas", String(ativas), regras.length > ativas ? `${regras.length - ativas} inativa(s)` : null],
           ["Pendências tratadas por regra", String(tratadasHoje), "resolvidas ou justificadas sem ninguém mexer"],
-          ["Pendências em aberto", String(pend.abertas), "esperando alguém (ou uma regra)"],
+          ["Pendências em aberto", String(emAberto), "vencem de hoje em diante, como na lista de pendências"],
           ["Última conciliação", ultima.conciliacao ? formatarData(ultima.conciliacao.criado_em) : "—", ultima.conciliacao ? "prévia das regras de categoria e departamento" : null],
         ].map(([r, v, nota]) => (
           <div key={r} className="rounded-xl border bg-card p-4">
