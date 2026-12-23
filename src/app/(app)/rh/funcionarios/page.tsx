@@ -40,7 +40,6 @@ export default async function FuncionariosPage({ searchParams }: PageProps<"/rh/
   return (
     <>
       <PageHeader
-        eyebrow="Pessoas"
         titulo="Funcionários"
         descricao={
           sessao.papel === "gerente"

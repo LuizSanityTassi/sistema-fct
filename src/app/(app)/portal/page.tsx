@@ -44,8 +44,8 @@ export default async function PortalPage() {
 
   return (
     <>
-      <header className="mb-6 border-l-[3px] border-fct-red pl-4">
-        <h1 className="text-2xl font-bold tracking-tight">
+      <header className="mb-5 border-l-[3px] border-fct-red pl-4">
+        <h1 className="text-[1.375rem] leading-7 sm:text-2xl sm:leading-8">
           {saudacao}, {sessao.nome.split(" ")[0]}
         </h1>
         <p className="mt-0.5 text-sm text-muted-foreground">

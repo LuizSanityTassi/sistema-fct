@@ -46,7 +46,6 @@ export default async function RoboVendasPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Automações"
         titulo="Robô de vendas"
         descricao="Busca no Trier os relatórios de vendas de todas as filiais (por data, CMV por grupo e por laboratório, vendedores e tele-entrega) e já lê os números para o painel de vendas. Roda sozinho toda madrugada com o dia anterior e, no tempo que sobra, vai trazendo o histórico desde jan/2025."
       />

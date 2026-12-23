@@ -1,11 +1,11 @@
 import { Esqueleto } from "@/components/ui/skeleton";
 
-/** Enquanto o painel carrega: o desenho dele em cinza (faixa, resumo, prioridades e cartões do mês). */
+/** Enquanto o painel carrega: o desenho dele em cinza (saudação, resumo, prioridades e cartões do mês). */
 export default function CarregandoPainel() {
   return (
     <div role="status" aria-live="polite" aria-label="Carregando o painel">
       <span className="sr-only">Carregando…</span>
-      <Esqueleto className="mb-6 h-40 w-full rounded-2xl" />
+      <Esqueleto className="mb-5 h-13 w-72 max-w-full" />
       <Esqueleto className="mb-3 h-4 w-40" />
       <div className="mb-8 grid gap-4 rounded-xl border bg-card p-5 xl:grid-cols-2">
         <div>

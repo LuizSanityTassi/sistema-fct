@@ -51,17 +51,16 @@ export default async function ChamadosPage({ searchParams }: PageProps<"/chamado
   const temFiltro = Boolean(filtros.q || filtros.categoria.length || filtros.tipo.length || filtros.prioridade || filtros.filial.length || recortes.length || filtros.status !== "abertos" || filtros.visao !== "todos");
 
   const cartoes = [
-    { rotulo: "SLA estourado", valor: resumo.slaEstourado, href: CARTOES_CHAMADOS.slaEstourado.href, classe: resumo.slaEstourado ? "text-red-700" : "text-emerald-700" },
-    { rotulo: "Sem responsável", valor: resumo.semResponsavel, href: CARTOES_CHAMADOS.semResponsavel.href, classe: "text-amber-700" },
-    { rotulo: "Em andamento", valor: resumo.emAndamento, href: CARTOES_CHAMADOS.emAndamento.href, classe: "text-sky-700" },
-    { rotulo: "Aguardando", valor: resumo.aguardando, href: CARTOES_CHAMADOS.aguardando.href, classe: "text-violet-700" },
-    { rotulo: "Resolvidos (30 dias)", valor: resumo.resolvidos30, href: CARTOES_CHAMADOS.resolvidos30.href, classe: "text-emerald-700" },
+    { rotulo: "SLA estourado", valor: resumo.slaEstourado, href: CARTOES_CHAMADOS.slaEstourado.href, classe: resumo.slaEstourado ? "text-red-700" : "" },
+    { rotulo: "Sem responsável", valor: resumo.semResponsavel, href: CARTOES_CHAMADOS.semResponsavel.href, classe: resumo.semResponsavel ? "text-amber-700" : "" },
+    { rotulo: "Em andamento", valor: resumo.emAndamento, href: CARTOES_CHAMADOS.emAndamento.href, classe: "" },
+    { rotulo: "Aguardando", valor: resumo.aguardando, href: CARTOES_CHAMADOS.aguardando.href, classe: "" },
+    { rotulo: "Resolvidos (30 dias)", valor: resumo.resolvidos30, href: CARTOES_CHAMADOS.resolvidos30.href, classe: "" },
   ];
 
   return (
     <>
       <PageHeader
-        eyebrow="Operação"
         titulo="Chamados"
         descricao="Abertura e acompanhamento de solicitações de TI, RH, financeiro, manutenção e compras."
         acoes={

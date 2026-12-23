@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, ClipboardCheck, Download, FileText, ImageIcon, TriangleAlert } from "lucide-react";
 import { AvisoSucesso } from "@/components/form/campo";
-import { AvisoFalhas } from "@/components/layout/aviso";
+import { Aviso, AvisoFalhas } from "@/components/layout/aviso";
 import { PageHeader } from "@/components/layout/page-header";
 import { Painel } from "@/components/layout/painel";
 import { Status } from "@/components/layout/status";
@@ -71,7 +71,6 @@ export default async function ComprovantePage({ params, searchParams }: PageProp
   return (
     <>
       <PageHeader
-        eyebrow="Operação · Comprovantes de venda"
         titulo={`${TIPOS_VENDA[c.tipo as TipoVenda] ?? "Venda"} · ${c.cliente}`}
         acoes={
           <>
@@ -90,12 +89,11 @@ export default async function ComprovantePage({ params, searchParams }: PageProp
       />
       <AvisoFalhas falhas={falhas} className="mb-4" />
       {ativo && conferencia === "divergente" && (
-        <div role="alert" className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <Aviso tom="perigo" className="mb-4">
           <p>
             <span className="font-medium">O financeiro apontou um problema:</span> “{c.conferencia_obs}”. Anexe o comprovante certo em “Comprovante assinado” (ele volta sozinho para a conferência) ou, se a venda saiu errada, cancele e cadastre de novo.
           </p>
-        </div>
+        </Aviso>
       )}
       {sp.novo === "1" && (
         <div className="mb-4">
@@ -103,9 +101,9 @@ export default async function ComprovantePage({ params, searchParams }: PageProp
         </div>
       )}
       {sp.sem_anexo === "1" && c.anexos.length === 0 && (
-        <p role="alert" className="mb-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <Aviso tom="atencao" className="mb-4">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />O comprovante foi cadastrado, mas o anexo não subiu. Envie de novo logo abaixo.
-        </p>
+        </Aviso>
       )}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_24rem]">

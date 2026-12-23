@@ -36,7 +36,6 @@ export default async function FeriadosPage({ searchParams }: PageProps<"/ponto/j
   return (
     <>
       <PageHeader
-        eyebrow="Ponto · jornadas"
         titulo="Feriados"
         descricao="Feriado sem escala vira folga para todos da filial; trabalhar nele conta como extra a 100%. Nacionais valem para todas as filiais; municipais, só para a filial escolhida."
         acoes={

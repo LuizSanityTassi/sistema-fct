@@ -27,7 +27,6 @@ export default async function CategoriasPage({ searchParams }: PageProps<"/finan
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro"
         titulo="Categorias"
         descricao="Plano de categorias dos lançamentos e como cada uma entra no caixa contábil e na visão financeira."
         acoes={

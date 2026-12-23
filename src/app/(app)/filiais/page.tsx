@@ -36,7 +36,6 @@ export default async function FiliaisPage({ searchParams }: PageProps<"/filiais"
   return (
     <>
       <PageHeader
-        eyebrow="Operação"
         titulo="Filiais"
         descricao="Grupos, unidades (lojas e empresas de apoio) e seus responsáveis. A unidade é a base de todo o sistema."
         acoes={

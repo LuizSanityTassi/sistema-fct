@@ -30,7 +30,6 @@ export default async function RecursosPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Administração"
         titulo="Recursos"
         descricao="O que já está pronto e espera uma decisão da empresa. Ligar vale na hora; desligar volta ao que era, sem apagar nada."
       />

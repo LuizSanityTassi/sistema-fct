@@ -15,7 +15,6 @@ export default async function BasePrecosPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Auditoria de lojas"
         titulo="Base de preços"
         descricao="De onde vem o “valor no sistema” da auditoria de precificação: o auditor digita o código reduzido e o produto e o preço aparecem sozinhos."
       />

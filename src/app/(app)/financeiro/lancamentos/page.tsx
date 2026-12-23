@@ -73,7 +73,6 @@ export default async function LancamentosPage({ searchParams }: PageProps<"/fina
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro"
         titulo="Lançamentos"
         descricao="Entradas e saídas realizadas por unidade. Filtre por competência, grupo, unidade ou categoria; as somas seguem o filtro."
         acoes={

@@ -8,6 +8,7 @@ import { arred41 } from "@/lib/financeiro/formatos";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { CelulaEditavel } from "./celula-editavel";
 import type { RespostaCelula } from "./actions";
+import { chip } from "@/lib/estilos";
 
 type Props = {
   dre: Dre;
@@ -188,13 +189,13 @@ export function DreTabela({ dre, escopo, podeEditar, destacarAjustes, salvarAjus
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-xs text-muted-foreground">Detalhe:</span>
         {([1, 2, 3] as const).map((n) => (
-          <button key={n} type="button" onClick={() => setNivel(n)} className={`rounded-full border px-3 py-1 text-xs ${nivel === n ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}>
+          <button key={n} type="button" onClick={() => setNivel(n)} className={chip(nivel === n, "text-xs")}>
             {n === 1 ? "Totais" : n === 2 ? "Grupos" : "Categorias"}
           </button>
         ))}
         <Link
           href={vazias.href}
-          className={`rounded-full border px-3 py-1 text-xs ${vazias.ligado ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}
+          className={chip(vazias.ligado, "text-xs")}
           title="Mostra também as contas do molde que não tiveram valor, para digitar nelas"
         >
           {vazias.ligado ? "Esconder contas sem valor" : "Mostrar contas sem valor"}

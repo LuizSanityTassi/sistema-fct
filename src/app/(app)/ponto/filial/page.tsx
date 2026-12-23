@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { SelectFilial } from "../folha-assinatura/select-filial";
 import { horaLocal } from "../_ui/marcacoes";
 import { textoHorario } from "../_ui/resumo-jornada";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Ponto por filial" };
 
@@ -144,7 +145,6 @@ export default async function PontoFilialPage({ searchParams }: PageProps<"/pont
   return (
     <>
       <PageHeader
-        eyebrow="Ponto"
         titulo="Ponto por filial"
         descricao="Todos os colaboradores da filial lado a lado, com as marcações de cada dia do período escolhido. Passe o mouse no dia para ver o previsto, as horas e as ocorrências; clique no nome para abrir o espelho da pessoa."
         acoes={
@@ -225,9 +225,9 @@ export default async function PontoFilialPage({ searchParams }: PageProps<"/pont
       {filial && aps.length > 0 && (
         <>
           {fechado.length > 0 && (
-            <p className="mb-4 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+            <Aviso tom="info" className="mb-4">
               <Lock className="size-4" aria-hidden /> Mês fechado nesta filial ({fechado.map((f) => f.competencia.slice(5, 7) + "/" + f.competencia.slice(0, 4)).join(", ")}): as marcações estão travadas.
-            </p>
+            </Aviso>
           )}
 
           <section className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">

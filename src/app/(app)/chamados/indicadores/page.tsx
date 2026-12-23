@@ -10,6 +10,7 @@ import { duracao, SLA_PRIMEIRA_RESPOSTA_MIN } from "@/lib/chamados/sla";
 import { carregarIndicadoresChamados } from "@/lib/data/chamados-indicadores";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { ehMes } from "@/lib/validacao/datas";
+import { chip } from "@/lib/estilos";
 
 export const metadata = { title: "Indicadores de chamados" };
 
@@ -36,7 +37,6 @@ export default async function IndicadoresChamadosPage({ searchParams }: PageProp
   return (
     <>
       <PageHeader
-        eyebrow="Chamados"
         titulo="Indicadores de chamados"
         descricao={`Tempo de primeira resposta e de resolução, prazo de atendimento (SLA: ${Object.entries(SLA_PRIMEIRA_RESPOSTA_MIN)
           .map(([p, m]) => `${PRIORIDADE_LABEL[p as keyof typeof PRIORIDADE_LABEL].toLowerCase()} ${duracao(m)}`)
@@ -56,7 +56,7 @@ export default async function IndicadoresChamadosPage({ searchParams }: PageProp
           </Link>
         )}
         {PERIODOS.map((p) => (
-          <Link key={p} href={`/chamados/indicadores?dias=${p}`} aria-current={!mes && dias === p ? "page" : undefined} className={`rounded-full border px-3 py-1 text-sm ${!mes && dias === p ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}>
+          <Link key={p} href={`/chamados/indicadores?dias=${p}`} aria-current={!mes && dias === p ? "page" : undefined} className={chip(!mes && dias === p)}>
             Últimos {p} dias
           </Link>
         ))}

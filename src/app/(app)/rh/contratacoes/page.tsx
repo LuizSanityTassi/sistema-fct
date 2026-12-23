@@ -49,7 +49,6 @@ export default async function ContratacoesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Pessoas"
         titulo="Links de contratação"
         descricao="Envie o link para a pessoa preencher o formulário de admissão e mandar os documentos. O link vale por 72 horas."
       />

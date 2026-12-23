@@ -8,15 +8,16 @@ import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EstadoDiagnostico, EstadoIntegracao } from "./actions";
+import { Aviso } from "@/components/layout/aviso";
 
 type Acao = (prev: EstadoIntegracao, fd: FormData) => Promise<EstadoIntegracao>;
 
 function Sucesso({ msg }: { msg?: string }) {
   if (!msg) return null;
   return (
-    <p className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+    <Aviso tom="sucesso">
       <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden /> {msg}
-    </p>
+    </Aviso>
   );
 }
 

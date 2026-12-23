@@ -73,7 +73,6 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro"
         titulo="Visão geral"
         descricao="Receitas, despesas e resultado realizado por grupo, mês e unidade. Valores sem centavos, como a diretoria acompanha."
         acoes={

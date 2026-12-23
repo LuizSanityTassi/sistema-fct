@@ -35,6 +35,7 @@ import { ChecklistDesligamento, type ItemAutomatico, type ItemManual } from "./c
 import { DocumentosEAso } from "./documentos-aso";
 import { LiberarExtraAba } from "./liberar-extra-aba";
 import { PontoDaFicha } from "./ponto-ficha";
+import { Abas } from "@/components/layout/abas";
 
 export async function generateMetadata({ params }: PageProps<"/rh/funcionarios/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -238,19 +239,19 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
 
       <AvisoFalhas falhas={ficha.falhas} className="mb-4" />
 
-      <nav aria-label="Seções da ficha" className="mb-4 flex gap-1 overflow-x-auto border-b">
-        {abas.map((a) => (
-          <Link
-            key={a.chave}
-            href={linkAba(a.chave)}
-            aria-current={aba === a.chave ? "page" : undefined}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm whitespace-nowrap ${aba === a.chave ? "border-primary font-semibold text-fct-tinta" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-          >
-            {a.rotulo}
-            {a.chave === "caixa" && !!quebrasAbertas && <span className="ml-1.5 rounded-full bg-orange-100 px-1.5 text-[11px] font-semibold text-orange-800">{quebrasAbertas}</span>}
-          </Link>
-        ))}
-      </nav>
+      <Abas
+        rotulo="Seções da ficha"
+        itens={abas.map((a) => ({
+          href: linkAba(a.chave),
+          ativa: aba === a.chave,
+          rotulo: (
+            <>
+              {a.rotulo}
+              {a.chave === "caixa" && !!quebrasAbertas && <span className="rounded-full bg-orange-100 px-1.5 text-[11px] font-semibold text-orange-800">{quebrasAbertas}</span>}
+            </>
+          ),
+        }))}
+      />
 
       {aba === "geral" && (
         <>

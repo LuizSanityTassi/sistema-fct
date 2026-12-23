@@ -26,7 +26,7 @@ export default async function NovoFuncionarioPage({ searchParams }: PageProps<"/
 
   return (
     <>
-      <PageHeader eyebrow="Pessoas" titulo="Novo funcionário" descricao="Admissão de um funcionário em uma unidade." />
+      <PageHeader titulo="Novo funcionário" descricao="Admissão de um funcionário em uma unidade." />
       <FuncionarioForm
         action={salvarFuncionario.bind(null, null)}
         unidades={unidades.filter((u) => u.ativo || u.id === filialInicial)}

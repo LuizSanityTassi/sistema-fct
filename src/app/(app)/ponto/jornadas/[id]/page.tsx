@@ -19,7 +19,7 @@ export default async function EditarJornadaPage({ params }: PageProps<"/ponto/jo
   const aviso = await avisoSeAlcancaFechado(await alcanceDaJornada(j.id));
   return (
     <>
-      <PageHeader eyebrow="Ponto · jornada" titulo={j.nome} descricao="Alterar horários, tolerância e onde a jornada vale." />
+      <PageHeader titulo={j.nome} descricao="Alterar horários, tolerância e onde a jornada vale." />
       {aviso && (
         <Aviso tom="atencao" className="mb-4" titulo="Mudar esta jornada mexe em mês que já foi fechado">
           {aviso}

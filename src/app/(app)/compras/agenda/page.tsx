@@ -53,7 +53,6 @@ export default async function AgendaComprasPage({ searchParams }: PageProps<"/co
   return (
     <>
       <PageHeader
-        eyebrow="Compras"
         titulo="Agenda de compras"
         descricao="Quando comprar de cada fabricante e quanto. O pedido sugerido sai da foto do Click, loja por loja: venda média do dia × (dias até a compra seguinte + entrega + segurança) − estoque − pendente."
         acoes={

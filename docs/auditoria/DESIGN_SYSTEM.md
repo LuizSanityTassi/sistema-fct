@@ -1,6 +1,6 @@
 # Padrão visual
 
-Retrato do que existe hoje e regras para usar. O redesenho do portal (página inicial, menu e visual novo) ainda não começou.
+Retrato do que existe hoje e regras para usar. Um teste (`testes/unidade/visual-padrao.test.ts`) impede a volta do que já foi padronizado.
 
 ## Cores
 
@@ -30,6 +30,9 @@ Situação usa um dos sete tons de `src/lib/tons.ts`: neutro, sucesso, atenção
 | Precisa de | Use |
 |---|---|
 | Título da tela com ações | `PageHeader` |
+| Abertura do painel geral | `BoasVindas` |
+| Abas de um módulo ou de uma ficha | `Abas` |
+| Filtro de um clique; escolha de um entre poucos | `chip()` e `segmento()`, de `src/lib/estilos.ts` |
 | Bloco de conteúdo, indicador, lista vazia | `Painel`, `Indicador`, `EstadoVazio` |
 | Consulta que falhou | `Indisponivel` no bloco; `Aviso` ou `AvisoFalhas` no topo |
 | Erro da tela inteira, endereço inexistente | `TelaErro`, `NaoEncontrado` |
@@ -50,4 +53,9 @@ Botão: `default` para a ação principal (uma por tela), `outline` e `ghost` pa
 4. Valor digitado mostra embaixo o que será gravado.
 5. Nada passa da largura da janela de 360 a 1920 px; tabela larga rola dentro do próprio quadro.
 6. Todo botão funciona pelo teclado e trava enquanto grava.
-7. Sem emoji como ícone, sem banner grande e sem repetir a mesma informação na tela.
+7. O topo da tela tem título, descrição e ações. A linha pequena acima do título só diz o que o caminho não diz (número, unidade, data).
+8. Número só tem cor quando é bom ou ruim. Zero e contagem neutra ficam na cor do texto.
+9. O preto cheio é só da ação principal; filtro ativo usa fundo suave.
+10. Aviso na tela é sempre `Aviso`, nunca uma caixa colorida escrita à mão.
+11. Sem degradê e sem bloco grande de cor cheia. VARELA e NAZÁRIO se distinguem pelo filete e pelo nome.
+12. Sem emoji como ícone, sem banner grande e sem repetir a mesma informação na tela.

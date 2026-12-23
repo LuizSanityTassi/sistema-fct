@@ -32,7 +32,6 @@ export default async function NovaQuebraPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Diferença de caixa"
         titulo="Lançar quebra manual"
         descricao={`Para a quebra que não veio do Trier (ou que precisa ser lançada mesmo dentro da tolerância). ${naFolha ? "Entra no desconto “Quebra de caixa” da folha do mês e vai" : "Vai"} para o gestor da loja justificar; o financeiro decide depois, como nas outras.`}
         acoes={

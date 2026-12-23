@@ -29,7 +29,6 @@ export default async function TiPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Tecnologia"
         titulo="TI"
         descricao="Fila de chamados de TI, solicitações de acesso e inventário de equipamentos por unidade."
         acoes={
@@ -55,7 +54,6 @@ export default async function TiPage() {
           valor={fila.resolvidos30}
           nota={fila.horasMedias !== null ? `tempo médio ${fila.horasMedias < 48 ? `${fila.horasMedias} h` : `${Math.round(fila.horasMedias / 24)} dias`}` : null}
           href={linkChamados({ categoria: "ti", situacao: "resolvidos_30" })}
-          tom="text-emerald-700"
         />
         <Kpi
           rotulo="Ativos em uso"

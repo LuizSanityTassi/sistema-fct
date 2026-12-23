@@ -11,7 +11,6 @@ export default async function NovaAuditoriaEstoquePage() {
   return (
     <>
       <PageHeader
-        eyebrow="Auditoria de estoque"
         titulo="Nova auditoria de estoque"
         descricao="Escolha a filial, importe o arquivo de estoque exportado da Trier e confira as colunas. Depois é só passar o código para a equipe."
       />

@@ -76,7 +76,6 @@ export default async function AlvarasPage({ searchParams }: PageProps<"/filiais/
   return (
     <>
       <PageHeader
-        eyebrow="Filiais"
         titulo="Alvarás e licenças"
         descricao="Alvará Sanitário, Alvará de Funcionamento, CRF, Bombeiros e AFE de cada filial. Vencido e vencendo (60 dias) saem da data de vencimento."
       />
@@ -84,14 +83,14 @@ export default async function AlvarasPage({ searchParams }: PageProps<"/filiais/
       <section aria-label="Resumo" className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
         {cartoes.map((c) => (
           <Link key={c.rotulo} href={link({ situacao: c.filtro })} className={`rounded-xl border bg-card p-4 transition-colors hover:border-primary/40 ${situacaoFiltro?.chave === c.filtro && c.filtro ? "border-primary/60" : ""}`}>
-            <span className="rotulo">{c.rotulo}</span>
-            <span className={`mt-1 block text-lg font-semibold tabular-nums ${c.valor ? TEXTO[c.tom] : "text-muted-foreground"}`}>{c.valor}</span>
+            <span className="rotulo block">{c.rotulo}</span>
+            <span className={`mt-1 numero-sm block ${c.valor ? TEXTO[c.tom] : "text-muted-foreground"}`}>{c.valor}</span>
           </Link>
         ))}
       </section>
 
-      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[auto_auto_auto_auto_auto] sm:items-center">
-        <SelectNativo name="situacao" defaultValue={situacaoFiltro?.chave ?? ""} aria-label="Situação" className="xl:w-56">
+      <form method="get" className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3">
+        <SelectNativo name="situacao" defaultValue={situacaoFiltro?.chave ?? ""} aria-label="Situação" className="sm:w-56">
           <option value="">Todas as situações</option>
           {FILTROS.map((f) => (
             <option key={f.chave} value={f.chave}>
@@ -99,7 +98,7 @@ export default async function AlvarasPage({ searchParams }: PageProps<"/filiais/
             </option>
           ))}
         </SelectNativo>
-        <SelectNativo name="tipo" defaultValue={tipoFiltro ?? ""} aria-label="Documento" className="xl:w-52">
+        <SelectNativo name="tipo" defaultValue={tipoFiltro ?? ""} aria-label="Documento" className="sm:w-52">
           <option value="">Todos os documentos</option>
           {TIPOS_DOCUMENTO.map((t) => (
             <option key={t} value={t}>
@@ -107,7 +106,7 @@ export default async function AlvarasPage({ searchParams }: PageProps<"/filiais/
             </option>
           ))}
         </SelectNativo>
-        <SelectNativo name="regional" defaultValue={regional ?? ""} aria-label="Regional" className="xl:w-44">
+        <SelectNativo name="regional" defaultValue={regional ?? ""} aria-label="Regional" className="sm:w-44">
           <option value="">Todas as regionais</option>
           {regionais.map((r) => (
             <option key={r} value={r}>

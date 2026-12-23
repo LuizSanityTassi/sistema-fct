@@ -51,7 +51,6 @@ export default async function EscalasPage({ searchParams }: PageProps<"/escalas"
   return (
     <>
       <PageHeader
-        eyebrow="Ponto · Escala 5x2"
         titulo="Escala 5x2 das filiais"
         descricao="Horário de cada loja, equipe da escala e a pré-análise do próximo mês: se as folgas fecham com farmacêutico em todo o horário de funcionamento."
         acoes={

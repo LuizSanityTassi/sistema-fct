@@ -1,5 +1,4 @@
 import React from "react";
-import Link from "next/link";
 import { SelectNativo } from "@/components/form/campo";
 import { DadosAtualizados } from "@/components/layout/dados-atualizados";
 import { PageHeader } from "@/components/layout/page-header";
@@ -17,6 +16,7 @@ import { ehData, ehMes, hojeBrasil } from "@/lib/validacao/datas";
 import { CelulaEditavel } from "../caixa-contabil/celula-editavel";
 import { salvarFluxoDiario, salvarFluxoMensal } from "./actions";
 import { CampoTexto } from "./campo-texto";
+import { Abas } from "@/components/layout/abas";
 
 export const metadata = { title: "Caixa" };
 
@@ -50,17 +50,11 @@ export default async function CaixaPage({ searchParams }: PageProps<"/financeiro
 
   return (
     <>
-      <PageHeader eyebrow="Financeiro" titulo="Caixa" descricao="Acompanhamento da diretoria por empresa (VARELA inclui Itajaí; NAZÁRIO inclui Blumenau): foto do dia, provisão × realizado do mês e o dia a dia." />
+      <PageHeader titulo="Caixa" descricao="Acompanhamento da diretoria por empresa (VARELA inclui Itajaí; NAZÁRIO inclui Blumenau): foto do dia, provisão × realizado do mês e o dia a dia." />
 
       <DadosAtualizados fontes={["caixa-omie"]} />
 
-      <nav aria-label="Abas" className="mb-4 flex flex-wrap gap-2">
-        {ABAS.map((a) => (
-          <Link key={a.chave} href={`/financeiro/caixa?aba=${a.chave}&data=${data}&mes=${mes}`} aria-current={aba === a.chave ? "page" : undefined} className={`rounded-full border px-3 py-1 text-sm ${aba === a.chave ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}>
-            {a.rotulo}
-          </Link>
-        ))}
-      </nav>
+      <Abas itens={ABAS.map((a) => ({ href: `/financeiro/caixa?aba=${a.chave}&data=${data}&mes=${mes}`, rotulo: a.rotulo, ativa: aba === a.chave }))} />
 
       {aba === "diario" && (
         <>

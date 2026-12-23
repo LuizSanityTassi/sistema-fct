@@ -43,7 +43,7 @@ export default async function RobosPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Automações" titulo="Robôs e agente" descricao="A conciliação roda sozinha todo dia: o agente manda os retornos do Itaú, o robô gera o relatório do Trier e o sistema concilia cada faixa de filiais." />
+      <PageHeader titulo="Robôs e agente" descricao="A conciliação roda sozinha todo dia: o agente manda os retornos do Itaú, o robô gera o relatório do Trier e o sistema concilia cada faixa de filiais." />
 
       <AvisoFalhas falhas={falhas} className="mb-4" />
 
@@ -71,7 +71,7 @@ export default async function RobosPage() {
         {!trier ? (
           <p className="mb-3 text-sm text-amber-800">Não consegui ler agora o usuário e a senha do robô. Enquanto isso, o relatório pode ser enviado à mão em DDA x Trier → Arquivos.</p>
         ) : !trier.configurado ? (
-          <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <Aviso tom="atencao" className="mb-3">
             Robô ainda sem usuário e senha do Trier.{" "}
             {admin ? (
               <>
@@ -85,7 +85,7 @@ export default async function RobosPage() {
               "Peça ao administrador para cadastrar em Administração → Integrações."
             )}{" "}
             Enquanto isso, o relatório pode ser enviado à mão em DDA x Trier → Arquivos.
-          </p>
+          </Aviso>
         ) : (
           <p className="mb-3 text-xs text-muted-foreground">
             Usuário do robô: {trier.usuario} ({trier.origem === "sistema" ? "cadastrado em Administração → Integrações" : "variáveis de ambiente do servidor"}). A senha nunca aparece no sistema.
@@ -120,9 +120,9 @@ export default async function RobosPage() {
           Um script agendado no PC onde o Itaú Mailbox baixa os retornos de DDA manda cada .RET novo para <code className="rounded bg-muted px-1 text-xs">/api/conciliacao/agente</code> com uma chave própria (só serve para enviar; não entra no sistema). Arquivo repetido não duplica; o que não é do Itaú é ignorado ali mesmo.
         </p>
         {!agenteHabilitado && (
-          <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <Aviso tom="atencao" className="mb-3">
             O endereço do agente só funciona com <code className="rounded bg-white/70 px-1 text-xs">SUPABASE_SERVICE_ROLE_KEY</code> definida nas variáveis de ambiente do servidor (o agente não tem sessão de usuário). Nunca no código, no Git ou no navegador.
-          </p>
+          </Aviso>
         )}
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
           <span className="sobrescrito">Instalador:</span>

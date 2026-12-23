@@ -56,7 +56,6 @@ export default async function EquipePage({ searchParams }: PageProps<"/ponto/equ
   return (
     <>
       <PageHeader
-        eyebrow="Ponto"
         titulo="Equipe e jornadas"
         descricao="Jornada de cada funcionário (o cadastro vem do RH), PIN e digital do relógio e como está o dia agora. Marque vários para trocar a jornada de uma vez."
       />
@@ -64,9 +63,9 @@ export default async function EquipePage({ searchParams }: PageProps<"/ponto/equ
       <section className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {[
           ["Trabalhando", contar("trabalhando"), "trabalhando", "text-emerald-700"],
-          ["Em intervalo", contar("intervalo"), "intervalo", "text-sky-700"],
+          ["Em intervalo", contar("intervalo"), "intervalo", ""],
           ["Não marcou", contar("nao_marcou"), "nao_marcou", "text-red-700"],
-          ["Ausentes", contar("ausente"), "ausente", "text-violet-700"],
+          ["Ausentes", contar("ausente"), "ausente", ""],
           ["Já saíram", contar("saiu"), "saiu", ""],
           ["Sem jornada", semJornada, "sem_jornada", semJornada ? "text-amber-700" : ""],
         ].map(([r, v, s, c]) => (

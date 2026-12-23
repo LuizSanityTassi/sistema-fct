@@ -32,7 +32,6 @@ export default async function NotaEntradaPage({ params }: PageProps<"/compras/no
   return (
     <>
       <PageHeader
-        eyebrow="Compras · Notas de entrada"
         titulo={`NF ${n.numero} · ${n.filial_codigo}`}
         acoes={
           <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/compras/notas" />}>

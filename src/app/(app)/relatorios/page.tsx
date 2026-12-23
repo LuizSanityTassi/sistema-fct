@@ -13,6 +13,7 @@ import { formatarData, formatarMoeda } from "@/lib/formatos";
 import { ORDEM_ASO, SITUACAO_ASO } from "@/lib/rh/aso";
 import { competenciaAtual, rotuloCompetencia, somarMeses } from "@/lib/rh/competencia";
 import type { Coluna, Valor } from "@/lib/relatorios/csv";
+import { Abas } from "@/components/layout/abas";
 
 export const metadata = { title: "Relatórios" };
 
@@ -49,7 +50,6 @@ export default async function RelatoriosPage({ searchParams }: PageProps<"/relat
   return (
     <>
       <PageHeader
-        eyebrow="Operação"
         titulo="Relatórios"
         descricao="Consolidados prontos para conferência e exportação em planilha. Cada papel vê só o que tem acesso."
         acoes={
@@ -60,22 +60,11 @@ export default async function RelatoriosPage({ searchParams }: PageProps<"/relat
         }
       />
 
-      <nav aria-label="Tipo de relatório" className="mb-4 flex flex-wrap gap-2">
-        {tipos.map((t) => (
-          <Link
-            key={t}
-            href={`/relatorios?tipo=${t}`}
-            aria-current={filtros.tipo === t ? "page" : undefined}
-            className={`rounded-full border px-3 py-1 text-sm ${filtros.tipo === t ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}
-          >
-            {TIPOS_RELATORIO[t]}
-          </Link>
-        ))}
-      </nav>
+      <Abas rotulo="Tipo de relatório" itens={tipos.map((t) => ({ href: `/relatorios?tipo=${t}`, rotulo: TIPOS_RELATORIO[t], ativa: filtros.tipo === t }))} />
 
-      <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 lg:grid-cols-[auto_auto_auto_auto_auto_auto] lg:items-center">
+      <form method="get" className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3">
         <input type="hidden" name="tipo" value={filtros.tipo} />
-        <SelectNativo name="filial" defaultValue={filtros.filial ?? ""} aria-label="Unidade" className="lg:w-56">
+        <SelectNativo name="filial" defaultValue={filtros.filial ?? ""} aria-label="Unidade" className="sm:w-56">
           <option value="">Todas as unidades</option>
           {unidades.map((u) => (
             <option key={u.id} value={u.id}>
@@ -84,7 +73,7 @@ export default async function RelatoriosPage({ searchParams }: PageProps<"/relat
           ))}
         </SelectNativo>
         {filtros.tipo === "aso" && (
-          <SelectNativo name="situacao" defaultValue={filtros.situacao ?? "todos"} aria-label="Situação" className="lg:w-44">
+          <SelectNativo name="situacao" defaultValue={filtros.situacao ?? "todos"} aria-label="Situação" className="sm:w-44">
             <option value="todos">Todas as situações</option>
             {ORDEM_ASO.map((s) => (
               <option key={s} value={s}>
@@ -95,12 +84,12 @@ export default async function RelatoriosPage({ searchParams }: PageProps<"/relat
         )}
         {filtros.tipo === "chamados" && (
           <>
-            <Input name="de" type="date" defaultValue={filtros.de} aria-label="De" className="lg:w-40" />
-            <Input name="ate" type="date" defaultValue={filtros.ate} aria-label="Até" className="lg:w-40" />
+            <Input name="de" type="date" defaultValue={filtros.de} aria-label="De" className="sm:w-40" />
+            <Input name="ate" type="date" defaultValue={filtros.ate} aria-label="Até" className="sm:w-40" />
           </>
         )}
         {filtros.tipo === "folha" && (
-          <SelectNativo name="competencia" defaultValue={filtros.competencia} aria-label="Competência" className="lg:w-48">
+          <SelectNativo name="competencia" defaultValue={filtros.competencia} aria-label="Competência" className="sm:w-48">
             {competencias.map((c) => (
               <option key={c} value={c}>
                 {rotuloCompetencia(c)}

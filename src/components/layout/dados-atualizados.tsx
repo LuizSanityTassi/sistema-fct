@@ -27,15 +27,14 @@ export function DataDosDados({ lista, className }: { lista: Frescor[] | null; cl
   return (
     <div className={cn("mb-4 space-y-2 empty:hidden", className)}>
       {velhos.length > 0 && (
-        <Aviso tom="atencao" titulo="Dados desatualizados">
-          <ul>
+        <Aviso tom="atencao" titulo="Dados desatualizados: a tela mostra o último dado válido, não o de agora">
+          <ul className="flex flex-wrap gap-x-4">
             {velhos.map((f) => (
               <li key={f.nome}>
                 {f.nome}: {f.texto}.
               </li>
             ))}
           </ul>
-          <p className="mt-0.5">A tela mostra o último dado válido, não o de agora.</p>
         </Aviso>
       )}
       {novos.length > 0 && <p className="text-xs text-muted-foreground">{novos.map((f) => `${f.nome}: ${f.texto}`).join(" · ")}</p>}

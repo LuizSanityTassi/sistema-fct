@@ -22,7 +22,6 @@ export default async function AuditoriaEstoquePage() {
   return (
     <>
       <PageHeader
-        eyebrow="Auditoria de lojas"
         titulo="Auditoria de estoque"
         descricao="Contagem do estoque da loja com o código de barras pela câmera do celular, contra o arquivo de estoque da Trier. A equipe entra com o código da auditoria e conta junto; o resultado mostra faltas, sobras e o que não foi contado."
         acoes={

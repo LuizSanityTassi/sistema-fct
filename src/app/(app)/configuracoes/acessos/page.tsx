@@ -30,7 +30,6 @@ export default async function PedidosAcessoPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Administração"
         titulo="Pedidos de acesso"
         descricao="Quem tenta abrir uma tela que o perfil não libera pode pedir acesso. O acesso continua sendo pelo perfil: para liberar, ajuste o perfil ou as filiais da pessoa em Usuários e depois marque o pedido como atendido. Quem pediu recebe a resposta por e-mail."
       />

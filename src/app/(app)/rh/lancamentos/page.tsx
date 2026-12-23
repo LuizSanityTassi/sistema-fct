@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, Search, Settings2, TriangleAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, Search, Settings2 } from "lucide-react";
 import { SelectNativo } from "@/components/form/campo";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { competenciaAtual, competenciaValida, rotuloCompetencia, somarMeses } fr
 import { normalizarNome } from "@/lib/rh/lancamentos";
 import { createClient } from "@/lib/supabase/server";
 import { GradeLancamentos, LinkBaixarPlanilha, type GrupoGrade } from "./grade";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Lançamentos da folha" };
 
@@ -85,7 +86,6 @@ export default async function LancamentosFolhaPage({ searchParams }: PageProps<"
   return (
     <>
       <PageHeader
-        eyebrow="Pessoas"
         titulo="Lançamentos da folha"
         descricao="Horas extras, adicional noturno, quebra de caixa e os demais eventos do mês por funcionário. No fechamento, gera a planilha da contabilidade (Domínio), um arquivo por CNPJ."
         acoes={
@@ -103,10 +103,9 @@ export default async function LancamentosFolhaPage({ searchParams }: PageProps<"
       />
 
       {txt("erro") && (
-        <div role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <Aviso tom="perigo" className="mb-4">
           <p>{txt("erro")}</p>
-        </div>
+        </Aviso>
       )}
 
       <section className="mb-4 flex flex-col gap-3 rounded-xl border bg-card p-3 lg:flex-row lg:items-center lg:justify-between">

@@ -12,6 +12,7 @@ import { reduzirFoto } from "@/lib/caixa/foto";
 import { BUSCAS_EMPRESAS, PAGINAS_POR_BUSCA } from "@/lib/micromarketing/google";
 import { ETAPAS, FOTO_VISITA, ORDEM_ETAPAS, RESULTADOS, type Resultado } from "@/lib/micromarketing/regras";
 import { apagarEmpresa, apagarVisita, buscarEmpresasGoogle, registrarVisita, salvarEmpresa, salvarLocalLoja, salvarMeta, type EstadoMkt } from "./actions";
+import { chip } from "@/lib/estilos";
 
 type Posicao = { lat: number; lng: number; precisao: number };
 
@@ -307,7 +308,7 @@ export function VisitaForm({ empresaId, hoje }: { empresaId: string; hoje: strin
             role="radio"
             aria-checked={resultado === r}
             onClick={() => setResultado(r)}
-            className={`rounded-lg border px-3 py-1.5 text-sm ${resultado === r ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}
+            className={chip(resultado === r, "px-3 py-1.5 text-sm")}
           >
             {RESULTADOS[r]}
           </button>

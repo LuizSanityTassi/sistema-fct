@@ -82,18 +82,13 @@ export function AvisoInstalarApp() {
   };
 
   return (
-    <div className="mb-5 flex items-start gap-3 rounded-xl border bg-card p-3.5 md:hidden">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-fct-red-fundo text-white">
-        <Smartphone className="size-[18px]" aria-hidden />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">Instale o Sistema FCT no celular</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">Abre direto da tela inicial e dá para fotografar o cupom na hora de justificar.</p>
-        <Button size="sm" className="mt-2.5" onClick={() => (situacao === "pode-instalar" ? void instalar() : setPassos(true))}>
-          {situacao === "pode-instalar" ? "Instalar" : "Como instalar"}
-        </Button>
-      </div>
-      <button type="button" onClick={fechar} className="-mt-1 -mr-1 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Fechar aviso de instalação">
+    <div className="mb-4 flex items-center gap-2.5 rounded-xl border bg-card py-2 pr-2 pl-3 md:hidden">
+      <Smartphone className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <p className="min-w-0 flex-1 text-sm">Portal no celular</p>
+      <Button size="sm" variant="outline" onClick={() => (situacao === "pode-instalar" ? void instalar() : setPassos(true))}>
+        {situacao === "pode-instalar" ? "Instalar" : "Como instalar"}
+      </Button>
+      <button type="button" onClick={fechar} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Fechar aviso de instalação">
         <X className="size-4" aria-hidden />
       </button>
       <DialogoPassos aberto={passos} onOpenChange={setPassos} situacao={situacao} />

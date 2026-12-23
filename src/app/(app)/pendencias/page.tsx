@@ -6,6 +6,7 @@ import { exigirAcesso } from "@/lib/auth/session";
 import { carregarPendencias } from "@/lib/data/pendencias";
 import { COR_SEVERIDADE, ehNivel, nivelDaPendencia, ROTULO_SEVERIDADE } from "@/lib/pendencias-visual";
 import { NiveisPrioridade, resumirNiveis } from "../dashboard/prioridades";
+import { chip } from "@/lib/estilos";
 
 export const metadata = { title: "Central de pendências" };
 
@@ -28,9 +29,8 @@ export default async function PendenciasPage({ searchParams }: PageProps<"/pende
     const s = q.toString();
     return s ? `/pendencias?${s}` : "/pendencias";
   };
-  const chip = (ativo: boolean) => `rounded-full border px-3 py-1 text-sm ${ativo ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`;
 
-  const cabecalho = <PageHeader eyebrow="Início" titulo="Central de pendências" descricao="O que precisa de ação agora, de todos os módulos que você usa. Clique para abrir a tela já filtrada." />;
+  const cabecalho = <PageHeader titulo="Central de pendências" descricao="O que precisa de ação agora, de todos os módulos que você usa. Clique para abrir a tela já filtrada." />;
   if (central.estado === "erro")
     return (
       <>

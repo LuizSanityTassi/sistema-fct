@@ -18,7 +18,6 @@ export default async function NovoLancamentoPage({ searchParams }: PageProps<"/f
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro"
         titulo="Novo lançamento"
         descricao="Entrada ou saída já realizada em uma unidade. A competência é o mês da data informada."
       />

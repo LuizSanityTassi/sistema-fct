@@ -85,7 +85,6 @@ export default async function AuditoriaPontoPage({ searchParams }: PageProps<"/p
   return (
     <>
       <PageHeader
-        eyebrow="Ponto"
         titulo="Auditoria do ponto"
         descricao="Tudo o que mudou no ponto: registros, ajustes (antes e depois), aprovações, escalas, ausências, fechamentos, reaberturas e exportações, com quem fez e quando."
       />

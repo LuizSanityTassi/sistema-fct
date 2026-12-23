@@ -17,6 +17,7 @@ import { lerPagina } from "@/lib/validacao/parametros";
 import { buscarCadastrosOmie, desfazerEnvioOmie, liberarLoteOmie, salvarConfigOmie } from "../omie-actions";
 import { ConfigOmieForm } from "./config-omie-form";
 import { DesfazerForm } from "./desfazer-form";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Omie" };
 
@@ -38,7 +39,6 @@ export default async function OmiePage({ searchParams }: PageProps<"/conciliacao
   return (
     <>
       <PageHeader
-        eyebrow="DDA x Trier"
         titulo="Omie"
         descricao="Como as contas conciliadas chegam ao Omie: planilha de importação ou API. Filiais 300 em diante (e TRIO) são da Nazário; abaixo de 300, da Varela."
       />
@@ -49,10 +49,9 @@ export default async function OmiePage({ searchParams }: PageProps<"/conciliacao
         </div>
       )}
       {erro && (
-        <div role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <Aviso tom="perigo" className="mb-4">
           <p>{erro}</p>
-        </div>
+        </Aviso>
       )}
 
       <section className="mb-4 grid gap-4 lg:grid-cols-2">

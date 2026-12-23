@@ -10,6 +10,7 @@ import { justificarQuebra } from "./actions";
 import { AnexosQuebra } from "./anexos-quebra";
 import { JustificativaForm } from "./justificativa-form";
 import { VisaoCoordenador } from "./visao-coordenador";
+import { chip } from "@/lib/estilos";
 
 export const metadata = { title: "Quebras de caixa" };
 
@@ -28,7 +29,6 @@ export default async function QuebrasCaixaPage({ searchParams }: PageProps<"/cai
   return (
     <>
       <PageHeader
-        eyebrow="Operação"
         titulo={coordenador ? `Quebras de caixa · regional ${sessao.regional ?? "—"}` : "Quebras de caixa"}
         descricao={
           coordenador
@@ -50,7 +50,7 @@ export default async function QuebrasCaixaPage({ searchParams }: PageProps<"/cai
       ) : (
         <>
           <nav aria-label="Filtro" className="mb-4 flex gap-2 text-sm">
-            <Link href="/caixa" aria-current={ver === "abertas" ? "page" : undefined} className={`rounded-full border px-3 py-1 ${ver === "abertas" ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}>
+            <Link href="/caixa" aria-current={ver === "abertas" ? "page" : undefined} className={chip(ver === "abertas")}>
               Em aberto
             </Link>
             {ver === "justificar" && (
@@ -58,7 +58,7 @@ export default async function QuebrasCaixaPage({ searchParams }: PageProps<"/cai
                 Para você justificar ({quebras.length})
               </Link>
             )}
-            <Link href="/caixa?ver=todas" aria-current={todas ? "page" : undefined} className={`rounded-full border px-3 py-1 ${todas ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}>
+            <Link href="/caixa?ver=todas" aria-current={todas ? "page" : undefined} className={chip(todas)}>
               Todas
             </Link>
           </nav>

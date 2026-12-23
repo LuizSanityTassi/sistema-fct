@@ -7,13 +7,12 @@ import {
   LifeBuoy,
   Scale,
   Stethoscope,
-  TriangleAlert,
   Users,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { BarraProporcao, BarrasDuplas } from "@/components/graficos";
-import { AvisoFalhas } from "@/components/layout/aviso";
+import { Aviso, AvisoFalhas } from "@/components/layout/aviso";
 import { AvisoVerificacaoIncompleta, PendenciasIndisponiveis } from "@/components/layout/aviso-pendencias";
 import { BoasVindas, type SituacaoFaixa } from "@/components/layout/boas-vindas";
 import { Indisponivel } from "@/components/layout/indisponivel";
@@ -184,12 +183,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       </BoasVindas>
 
       {erro === "sem_permissao" && (
-        <div role="alert" className="mb-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <Aviso tom="atencao" className="mb-6">
           <p>
             <strong>Acesso não permitido.</strong> Seu perfil não tem permissão para a página solicitada.
           </p>
-        </div>
+        </Aviso>
       )}
 
       {/* 1. como está a operação agora */}

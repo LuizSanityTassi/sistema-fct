@@ -45,7 +45,6 @@ export default async function ConferirSangriaPage({ params }: PageProps<"/financ
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro · Conferência de sangrias"
         titulo={`Conferir ${filial?.codigo ?? ""} · ${formatarData(s.data_deposito)}`}
         acoes={
           <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/financeiro/sangrias" />}>

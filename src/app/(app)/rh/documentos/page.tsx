@@ -26,7 +26,6 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/rh/do
   return (
     <>
       <PageHeader
-        eyebrow="Pessoas"
         titulo="Documentos"
         descricao="Todos os documentos enviados para as fichas dos funcionários. O envio é feito na ficha de cada um, também para quem já foi desligado (rescisão, por exemplo)."
       />

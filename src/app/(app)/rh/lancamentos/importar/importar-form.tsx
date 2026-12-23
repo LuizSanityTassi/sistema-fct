@@ -3,13 +3,14 @@
 import * as React from "react";
 import { useActionState } from "react";
 import Link from "next/link";
-import { CheckCircle2, CircleAlert, FileSpreadsheet, Upload } from "lucide-react";
+import { CircleAlert, FileSpreadsheet, Upload } from "lucide-react";
 import { Campo, ErroFormulario } from "@/components/form/campo";
 import { CampoArquivo } from "@/components/form/campo-arquivo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PLANILHA } from "@/lib/arquivos/regras";
 import type { EstadoImportacaoRh } from "./actions";
+import { Aviso } from "@/components/layout/aviso";
 
 type Props = { action: (prev: EstadoImportacaoRh, fd: FormData) => Promise<EstadoImportacaoRh>; competencia: string };
 
@@ -73,15 +74,14 @@ export function ImportarRhForm({ action, competencia }: Props) {
       </section>
 
       {estado.gravado && a && (
-        <div role="status" className="flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <Aviso tom="sucesso">
           <p>
             Importado: {estado.gravado.valores} valor(es) e {estado.gravado.observacoes} observação(ões).{" "}
             <Link href={`/rh/lancamentos?competencia=${a.competencia}`} className="font-medium underline">
               Abrir os lançamentos
             </Link>
           </p>
-        </div>
+        </Aviso>
       )}
 
       {a && (

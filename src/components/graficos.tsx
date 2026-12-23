@@ -53,7 +53,7 @@ export function BarrasDuplas({ dados, rotuloA, rotuloB, titulo, className }: { d
           </span>
         ))}
       </div>
-      <table className="sr-only">
+      <div className="sr-only"><table>
         <caption>{titulo}</caption>
         <thead>
           <tr>
@@ -71,7 +71,7 @@ export function BarrasDuplas({ dados, rotuloA, rotuloB, titulo, className }: { d
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </div>
   );
 }
@@ -113,7 +113,7 @@ export function ColunasResultado({ dados, titulo, rotuloValor, className }: { da
           </span>
         ))}
       </div>
-      <table className="sr-only">
+      <div className="sr-only"><table>
         <caption>{titulo}</caption>
         <thead>
           <tr>
@@ -129,7 +129,7 @@ export function ColunasResultado({ dados, titulo, rotuloValor, className }: { da
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </div>
   );
 }

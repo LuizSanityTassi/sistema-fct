@@ -3,6 +3,8 @@ import type { VariacaoIndicador } from "@/components/layout/painel";
 import { formatarMoeda } from "@/lib/formatos";
 import { podeAcessar } from "@/lib/nav";
 import type { AppRole } from "@/lib/roles";
+import { Abas } from "@/components/layout/abas";
+import { Aviso } from "@/components/layout/aviso";
 
 export const moeda = (v: number | null | undefined) => (v === null || v === undefined ? "—" : formatarMoeda(v));
 export const inteiro = (v: number | null | undefined) => (v === null || v === undefined ? "—" : Math.round(v).toLocaleString("pt-BR"));
@@ -44,7 +46,7 @@ export function variacaoPp(atual: number | null, anterior: number | null, compar
 export function AvisoDiasFaltando({ faltam, texto, admin }: { faltam: number; texto: string; admin: boolean }) {
   if (!faltam) return null;
   return (
-    <div role="status" className="mb-4 flex flex-wrap items-start gap-x-2 gap-y-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+    <Aviso tom="atencao" className="mb-4">
       <strong className="font-semibold">Período incompleto:</strong>
       <span>
         {faltam === 1 ? "falta o dia" : `faltam ${faltam} dias`} {texto} — os números ficam menores até o robô buscar.
@@ -61,7 +63,7 @@ export function AvisoDiasFaltando({ faltam, texto, admin }: { faltam: number; te
           " O robô completa de madrugada."
         )}
       </span>
-    </div>
+    </Aviso>
   );
 }
 
@@ -80,18 +82,5 @@ const ABAS = [
 export function AbasVendas({ ativa, papel }: { ativa: (typeof ABAS)[number]["href"]; papel: AppRole }) {
   const abas = ABAS.filter((a) => podeAcessar(papel, a.href));
   if (abas.length < 2) return null;
-  return (
-    <nav aria-label="Abas" className="mb-4 flex flex-wrap gap-2 print:hidden">
-      {abas.map((a) => (
-        <Link
-          key={a.href}
-          href={a.href}
-          aria-current={a.href === ativa ? "page" : undefined}
-          className={`rounded-full border px-3 py-1 text-sm ${a.href === ativa ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}
-        >
-          {a.rotulo}
-        </Link>
-      ))}
-    </nav>
-  );
+  return <Abas itens={abas.map((a) => ({ href: a.href, rotulo: a.rotulo, ativa: a.href === ativa }))} />;
 }

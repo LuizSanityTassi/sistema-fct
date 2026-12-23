@@ -26,7 +26,6 @@ export default async function CarteiraPage({ searchParams }: PageProps<"/finance
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro"
         titulo="Carteira"
         descricao="As contas da empresa: bancos, aplicações, caixas e cofres, com agência e conta."
         acoes={

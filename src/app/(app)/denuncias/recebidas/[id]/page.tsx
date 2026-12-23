@@ -38,7 +38,6 @@ export default async function DenunciaPage({ params }: PageProps<"/denuncias/rec
   return (
     <>
       <PageHeader
-        eyebrow="Denúncia recebida"
         titulo={`Protocolo ${d.protocolo}`}
         descricao={`${CATEGORIAS_DENUNCIA[d.categoria as keyof typeof CATEGORIAS_DENUNCIA] ?? d.categoria} · recebida em ${formatarData(d.recebida_em)}`}
         acoes={

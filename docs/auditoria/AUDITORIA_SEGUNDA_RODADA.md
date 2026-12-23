@@ -25,7 +25,7 @@ Quem retomar em outra sessão começa por aqui. O repositório é público: nada
 | 10 | Central de recursos | Testada; ligar cada recurso é decisão da empresa |
 | 11 | Página inicial por cargo, favoritos e últimos acessos | Testada |
 | 12 | Filial 360° | Testada; contratos e internet/telefonia são decisão da empresa |
-| 13 | Visual das demais telas | Não iniciada |
+| 13 | Visual das demais telas | Testada |
 | 14 | Rotina de integridade entre módulos | Não iniciada |
 | 15 | Regressão dos 15 módulos | Não iniciada |
 
@@ -233,6 +233,24 @@ Em produção (só leitura), contando a tabela inteira:
 
 **Riscos.** A visão geral faz duas contagens a mais (ajustes de ponto e checklists da coordenação). O tempo em produção ainda não foi medido.
 
+## Parte 7
+
+### 21. Visual das demais telas
+
+- **Problema:** cada módulo tinha as suas abas, filtros e avisos. O nome do módulo aparecia duas vezes, o painel geral abria com um banner grande, zero e contagem neutra vinham coloridos, e o Fluxo de caixa usava blocos de cor cheia. No celular (390 px), Financeiro e Vendas passavam da largura da tela em 74 e 191 px.
+- **Solução:** as mudanças foram feitas nos componentes comuns e valem para todas as telas.
+  - Abas iguais em todos os módulos; no celular, a aba aberta é trazida para a vista.
+  - Topo menor e sem repetir o módulo, em 172 arquivos.
+  - Saudação discreta no lugar do banner do painel geral.
+  - 57 avisos escritos à mão trocados pelo componente `Aviso`.
+  - Cor no número só quando é bom ou ruim, e nunca no zero, nos cartões revistos.
+  - Fluxo de caixa, DRE e caixa contábil com cores suaves; VARELA continua vermelho e NAZÁRIO, azul.
+  - O campo de mês não corta mais o ano.
+- **Arquivos:** `src/lib/estilos.ts`, `src/components/layout/` (`abas`, `page-header`, `painel`, `boas-vindas`, `aviso`, `dados-atualizados`, `aviso-instalar`), `src/app/globals.css` e as telas que os usam.
+- **O que não mudou:** nenhum cálculo, consulta, permissão ou texto de regra.
+- **Não feito:** as tabelas do Fluxo de caixa mensal e das previsões mantêm as cores da planilha do Financeiro; coluna configurável e filtro salvo não foram criados.
+- **Risco:** visual apenas. Quem procurava um botão pela cor preta pode estranhar no começo.
+
 ## Decisões da empresa
 
 | Quem | Decisão |
@@ -295,6 +313,15 @@ Em produção (só leitura), contando a tabela inteira:
 ## Implantação da parte 6
 
 Sem migração: só o código. Para desfazer, reverter o PR; nenhum dado é alterado.
+
+**Feito em 23/12/2026.** PR 40 na main às 17h51.
+
+## Implantação da parte 7
+
+1. Publicar o código. Não há migração.
+2. Conferir versão, erros e o painel geral.
+
+Reversão: voltar à publicação anterior na Vercel. O banco não muda.
 
 ## Resultado dos testes
 
@@ -364,7 +391,18 @@ Parte 6, em 23/12/2026, com dados inventados:
 | Gerente de outra filial | vê só o cadastro e os alvarás, com a explicação |
 | Larguras | visão geral em 360, 768, 1024, 1280, 1440 e 1920 px; ponto e histórico em 390 px; vendas em 1366 px: sem rolagem lateral |
 
+Parte 7, em 23/12/2026, com dados inventados:
+
+| Verificação | Resultado |
+|---|---|
+| Regras e componentes | 1.576 testes passaram |
+| Banco local, com todas as migrações | 188 passaram |
+| TypeScript, ESLint e build de produção | sem erro |
+| 144 endereços em 390 e 1366 px, administrador | sem erro e sem rolagem lateral; antes, 2 passavam da largura em 390 px |
+| 20 telas principais em 360, 768, 1024, 1280, 1440 e 1920 px | sem erro e sem rolagem lateral |
+| 20 telas principais no tema escuro, 1366 px | sem erro |
+| Gerente e coordenador, 7 telas em 390 e 1366 px | sem rolagem lateral; Relatórios continua fechado para o coordenador |
+
 ## Próximos passos, em ordem
 
-1. Visual das demais telas (13).
-2. Integridade e regressão completa (14 e 15).
+1. Integridade e regressão completa (14 e 15).

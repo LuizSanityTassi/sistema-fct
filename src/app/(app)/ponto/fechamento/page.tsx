@@ -19,6 +19,7 @@ import { AbasPonto } from "../_ui/abas";
 import { BarraFiltrosPonto, lerFiltrosPonto } from "../_ui/filtros";
 import { FecharMes, ReabrirMes } from "./acoes-fechamento";
 import { fecharMes, reabrirMes } from "./actions";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Fechamento do ponto" };
 
@@ -92,7 +93,6 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/ponto
   return (
     <>
       <PageHeader
-        eyebrow="Ponto"
         titulo={`Fechamento · ${rotuloMes(mes)}`}
         descricao="Confira as inconsistências e os ajustes pendentes de cada filial. Fechar trava o mês e lança o saldo de cada funcionário no banco de horas; só o administrador reabre."
       />
@@ -130,9 +130,9 @@ export default async function FechamentoPage({ searchParams }: PageProps<"/ponto
       )}
 
       {!terminou && (
-        <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <Aviso tom="atencao" className="mb-4">
           {rotuloMes(mes)} ainda não terminou: dá para conferir, mas fechar só depois do último dia.
-        </p>
+        </Aviso>
       )}
 
       {uma && (

@@ -42,7 +42,6 @@ export default async function UsuariosPage({ searchParams }: PageProps<"/configu
   return (
     <>
       <PageHeader
-        eyebrow="Administração"
         titulo="Usuários"
         descricao="Quem acessa o sistema, com qual papel e em quais unidades."
         acoes={

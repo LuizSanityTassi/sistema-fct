@@ -62,7 +62,7 @@ export default async function FolhaEquipePage({ searchParams }: PageProps<"/folh
 
   return (
     <>
-      <PageHeader eyebrow="Folha" titulo="Folha da equipe" descricao="Horas extras, adicional noturno, quebra de caixa e os demais eventos do mês dos colaboradores vinculados a você. Só consulta: quem lança é o RH." />
+      <PageHeader titulo="Folha da equipe" descricao="Horas extras, adicional noturno, quebra de caixa e os demais eventos do mês dos colaboradores vinculados a você. Só consulta: quem lança é o RH." />
 
       {dados.filiais.length === 0 ? (
         <section className="rounded-xl border bg-card">

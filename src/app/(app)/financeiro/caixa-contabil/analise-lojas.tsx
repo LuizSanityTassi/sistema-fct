@@ -7,6 +7,7 @@ import { abreviarGrupo, GRUPOS_DESPESA_ORD } from "@/lib/financeiro/dre";
 import { moedaSemRs } from "@/lib/financeiro/formatos";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { cabecalhosOrdenaveis, type Direcao } from "../dre/comum";
+import { chip } from "@/lib/estilos";
 
 /**
  * Ranking de lojas, resumo por loja e comparativo mês a mês do Caixa contábil (antes ficavam em "Inadimplência e
@@ -261,15 +262,15 @@ export function ResumoLojasView({
           <h2 className="mb-2 text-sm font-semibold">Lojas ativas por resultado · {nomePeriodo}</h2>
           <table className="w-full">
             <tbody>
-              <tr className="bg-red-600 font-semibold text-white">
+              <tr className="border-b bg-red-50 font-semibold text-red-800">
                 <td className="px-3 py-1.5">Com prejuízo</td>
                 <td className="px-3 py-1.5 text-right">{nPrej}</td>
               </tr>
-              <tr className="bg-sky-300 font-semibold text-sky-950">
+              <tr className="border-b bg-sky-50 font-semibold text-sky-800">
                 <td className="px-3 py-1.5">Empataram (±1 mil)</td>
                 <td className="px-3 py-1.5 text-right">{nEmp}</td>
               </tr>
-              <tr className="bg-emerald-600 font-semibold text-white">
+              <tr className="bg-emerald-50 font-semibold text-emerald-800">
                 <td className="px-3 py-1.5">Com lucro</td>
                 <td className="px-3 py-1.5 text-right">{nLucro}</td>
               </tr>
@@ -437,7 +438,7 @@ export function ComparativoView({ dre, mes, link }: { dre: DreAno; mes?: string;
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2 text-xs">
         {meses.slice(1).map((m) => (
-          <Link key={m} href={link({ mes: m })} className={`rounded-full border px-3 py-1 ${m === B ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}>
+          <Link key={m} href={link({ mes: m })} className={chip(m === B)}>
             {rotuloCompetencia(m)} × {rotuloCompetencia(meses[meses.indexOf(m) - 1])}
           </Link>
         ))}

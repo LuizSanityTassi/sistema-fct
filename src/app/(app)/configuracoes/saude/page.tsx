@@ -118,7 +118,7 @@ export default async function SaudePage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader eyebrow="Administração" titulo="Saúde das integrações" descricao="O que está chegando de fora, o que parou e o que fazer. Robô que terminou sem erro só aparece funcionando se o dado chegou." />
+      <PageHeader titulo="Saúde das integrações" descricao="O que está chegando de fora, o que parou e o que fazer. Robô que terminou sem erro só aparece funcionando se o dado chegou." />
       <AvisoFalhas falhas={falhas} className="mb-4" />
 
       {contagem.length > 0 && (

@@ -32,7 +32,6 @@ export default async function ChecklistPage({ params, searchParams }: PageProps<
   return (
     <>
       <PageHeader
-        eyebrow="Coordenação · Checklist da loja"
         titulo={`${filial?.codigo ?? ""} ${filial?.nome ?? ""} · ${formatarData(c.data)}`}
         acoes={
           <>

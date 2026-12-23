@@ -11,6 +11,8 @@ import { ehChaveDe } from "@/lib/validacao/parametros";
 import { cn } from "cn";
 import { AbasVendas, moeda } from "../comum";
 import { desligarVendedor, ligarSugestoes, ligarVendedor } from "./actions";
+import { segmento } from "@/lib/estilos";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Acesso dos vendedores" };
 
@@ -51,15 +53,14 @@ export default async function AcessoVendedoresPage({ searchParams }: PageProps<"
   return (
     <>
       <PageHeader
-        eyebrow="Vendas"
         titulo="Acesso dos vendedores"
         descricao="Ligue o código de cada vendedor do Trier ao funcionário. Ligado, ele entra com o login dele e vê em Comercial → Minhas vendas única e exclusivamente a própria venda (sem custo, sem a venda dos colegas ou da loja)."
       />
       <AbasVendas ativa="/vendas/vendedores" papel={sessao.papel} />
       {msg && (
-        <div role="status" className="mb-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <Aviso tom="info" className="mb-4">
           {msg}
-        </div>
+        </Aviso>
       )}
 
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -83,7 +84,7 @@ export default async function AcessoVendedoresPage({ searchParams }: PageProps<"
       <form method="get" className="mb-4 flex flex-wrap items-end gap-2 rounded-xl border bg-card p-3">
         <div className="flex rounded-lg border p-0.5 text-sm" role="group" aria-label="Quais">
           {(Object.keys(VISOES) as Visao[]).map((v) => (
-            <Link key={v} href={`/vendas/vendedores?ver=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}`} aria-current={visao === v ? "page" : undefined} className={cn("rounded-md px-3 py-1", visao === v ? "bg-primary text-primary-foreground" : "hover:bg-muted")}>
+            <Link key={v} href={`/vendas/vendedores?ver=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}`} aria-current={visao === v ? "page" : undefined} className={segmento(visao === v)}>
               {VISOES[v]}
             </Link>
           ))}

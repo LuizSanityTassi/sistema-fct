@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DIAS_SEMANA, type AcaoAgenda } from "@/lib/compras/agenda";
 import { apagarLancamento, lancarNaAgenda, salvarAgenda, type EstadoAgenda } from "./actions";
+import { chip } from "@/lib/estilos";
 
 type OpcaoFabricante = { fabricante: string; produtos: number; lojas: number; comprador: string; agenda: string | null };
 type ValoresAgenda = {
@@ -216,7 +217,7 @@ export function LancarNaAgenda({ agendaId, hoje, proxima }: { agendaId: string; 
             role="radio"
             aria-checked={acao === v}
             onClick={() => setAcao(v)}
-            className={`rounded-lg border px-3 py-1.5 text-sm ${acao === v ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}
+            className={chip(acao === v, "px-3 py-1.5 text-sm")}
           >
             {r}
           </button>

@@ -10,6 +10,7 @@ import { competenciaQuebraAtual, periodoDaQuebra, rotuloCompetencia, somarMeses 
 import { createClient } from "@/lib/supabase/server";
 import { ehMes } from "@/lib/validacao/datas";
 import { AnexosQuebra } from "./anexos-quebra";
+import { chip } from "@/lib/estilos";
 
 /** Quebras de caixa de todas as lojas da regional do coordenador (só leitura; quem justifica é o gestor da loja). */
 export async function VisaoCoordenador({ usuarioId, regional, sp }: { usuarioId: string; regional: string | null; sp: Record<string, string | string[] | undefined> }) {
@@ -58,21 +59,21 @@ export async function VisaoCoordenador({ usuarioId, regional, sp }: { usuarioId:
         <Link
           href={link({})}
           aria-current={ver === "abertas" ? "page" : undefined}
-          className={`rounded-full border px-3 py-1 ${ver === "abertas" ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}
+          className={chip(ver === "abertas")}
         >
           Em aberto
         </Link>
         <Link
           href={link({ ver: "sem_justificativa" })}
           aria-current={ver === "sem_justificativa" ? "page" : undefined}
-          className={`rounded-full border px-3 py-1 ${ver === "sem_justificativa" ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}
+          className={chip(ver === "sem_justificativa")}
         >
           Sem justificativa
         </Link>
         <Link
           href={link({ ver: "mes", mes })}
           aria-current={ver === "mes" ? "page" : undefined}
-          className={`rounded-full border px-3 py-1 ${ver === "mes" ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}
+          className={chip(ver === "mes")}
         >
           Por mês
         </Link>

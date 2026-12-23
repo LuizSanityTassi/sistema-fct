@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { exportarExcel } from "./exportar";
 import type { ContagemLoja } from "./loja";
 import { Confirmar, SeloSituacao } from "./ui";
+import { chip } from "@/lib/estilos";
 
 export function AbaResultado({ loja, agora, abrirProduto, abrirNaoCadastrado }: { loja: ContagemLoja; agora: number; abrirProduto: (i: number) => void; abrirNaoCadastrado: (c: string) => void }) {
   const base = loja.base!;
@@ -224,7 +225,7 @@ export function AbaResultado({ loja, agora, abrirProduto, abrirNaoCadastrado }: 
                   setFiltro(k);
                   setLimite(300);
                 }}
-                className={cn("rounded-full border px-3 py-1 text-xs", filtro === k ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40")}
+                className={chip(filtro === k, "text-xs")}
               >
                 {rotulo} <span className="opacity-70">{fmt(n)}</span>
               </button>

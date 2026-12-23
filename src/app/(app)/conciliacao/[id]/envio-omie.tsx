@@ -19,6 +19,7 @@ import { EVENTO_SINO } from "@/lib/pendencias-visual";
 import type { Tom } from "@/lib/tons";
 import { hojeBrasil } from "@/lib/validacao/datas";
 import type { EstadoValidacao } from "../omie-actions";
+import { chip } from "@/lib/estilos";
 
 type StatusEmpresa = { nome: string; configurado: boolean; pronto: boolean; testado: boolean };
 type Props = {
@@ -313,7 +314,7 @@ export function EnvioOmie({ conciliacaoId, contas, grupo, contagem, api, config,
             href={`/conciliacao/${conciliacaoId}?aba=omie&grupo=${g.chave}`}
             title={g.dica}
             aria-current={grupo === g.chave ? "true" : undefined}
-            className={`rounded-full border px-3 py-1 text-sm ${grupo === g.chave ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"} ${emLotes ? "pointer-events-none opacity-60" : ""}`}
+            className={chip(grupo === g.chave, emLotes ? "pointer-events-none opacity-60" : undefined)}
           >
             {g.rotulo} <span className={grupo === g.chave ? "opacity-80" : "text-muted-foreground"}>({contagem[g.chave] ?? 0} a enviar{marcadasNo(g.chave) ? ` · ${marcadasNo(g.chave)} marcada(s)` : ""})</span>
           </Link>

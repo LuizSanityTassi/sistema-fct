@@ -61,7 +61,7 @@ export default async function RankingPage({ searchParams }: PageProps<"/coordena
 
   return (
     <>
-      <PageHeader eyebrow="Coordenação" titulo="Ranking das lojas" descricao="Lojas mais bem avaliadas nos checklists do coordenador, por regional. Média das notas (0 a 5 estrelas) dos checklists do período; cancelados não contam." />
+      <PageHeader titulo="Ranking das lojas" descricao="Lojas mais bem avaliadas nos checklists do coordenador, por regional. Média das notas (0 a 5 estrelas) dos checklists do período; cancelados não contam." />
       <AbasCoordenacao ativa="/coordenacao/ranking" papel={sessao.papel} />
 
       <form method="get" className="mb-4 flex flex-wrap items-end gap-2 rounded-xl border bg-card p-3">

@@ -27,7 +27,7 @@ export default async function EditarFilialPage({ params }: PageProps<"/filiais/[
 
   return (
     <>
-      <PageHeader eyebrow="Filiais" titulo={`Editar ${filial.codigo} — ${filial.nome}`} />
+      <PageHeader titulo={`Editar ${filial.codigo} — ${filial.nome}`} />
       <FilialForm
         action={salvarFilial.bind(null, filial.id)}
         organizacoes={organizacoes}

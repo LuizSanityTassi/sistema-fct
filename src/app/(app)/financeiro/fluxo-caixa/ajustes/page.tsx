@@ -25,7 +25,6 @@ export default async function AjustesFluxoPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro"
         titulo="Ajustes do fluxo de caixa"
         descricao="Importar o a pagar do Omie, escolher onde cada categoria entra no relatório e compartilhar a tela."
         acoes={

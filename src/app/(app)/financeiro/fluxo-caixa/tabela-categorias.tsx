@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { chip } from "@/lib/estilos";
 
 export type LinhaCategoria = {
   /** 1 = bloco (DESPESAS FIXAS…), 2 = grupo dentro do bloco, 3 = categoria do Omie */
@@ -53,11 +54,11 @@ export function TabelaCategorias({ colunas, linhas, totalGeral, faixa, rotuloTot
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {!faixa && <h2 className="mr-2 text-base font-semibold">A pagar por categoria</h2>}
         {([1, 2, 3] as const).map((n) => (
-          <button key={n} type="button" onClick={() => setNivel(n)} className={`rounded-full border px-3 py-1 text-xs ${nivel === n ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}>
+          <button key={n} type="button" onClick={() => setNivel(n)} className={chip(nivel === n, "text-xs")}>
             {n === 1 ? "Blocos" : n === 2 ? "Grupos" : "Categorias"}
           </button>
         ))}
-        <button type="button" onClick={() => setZeradas(!zeradas)} className={`rounded-full border px-3 py-1 text-xs ${zeradas ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}>
+        <button type="button" onClick={() => setZeradas(!zeradas)} className={chip(zeradas, "text-xs")}>
           {zeradas ? "Esconder categorias sem valor" : "Mostrar todas as categorias do Omie"}
         </button>
       </div>

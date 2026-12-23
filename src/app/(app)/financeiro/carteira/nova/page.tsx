@@ -11,7 +11,7 @@ export default async function NovaContaPage() {
   if (sessao.papel !== "admin" && sessao.papel !== "financeiro") redirect("/financeiro/carteira");
   return (
     <>
-      <PageHeader eyebrow="Financeiro · Carteira" titulo="Nova conta" descricao="Banco, aplicação, caixa ou cofre da empresa." />
+      <PageHeader titulo="Nova conta" descricao="Banco, aplicação, caixa ou cofre da empresa." />
       <ContaForm action={salvarConta.bind(null, null)} />
     </>
   );

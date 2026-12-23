@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MAX_PLANILHAS_OMIE, PLANILHA_OMIE } from "@/lib/financeiro/arquivos";
 import type { EstadoImportacao } from "./actions";
+import { Aviso } from "@/components/layout/aviso";
 
 type Props = {
   action: (prev: EstadoImportacao, fd: FormData) => Promise<EstadoImportacao>;
@@ -115,9 +116,9 @@ export function ImportarForm({ action, anoPadrao, hoje, mesPadrao, voltar }: Pro
       )}
 
       {estado.meses && estado.meses.length > 0 && (estado.foraDoMes ?? 0) > 0 && (
-        <p className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-200">
+        <Aviso tom="info">
           O arquivo traz {estado.meses.map((m) => `${mesBr(m.mes)} (${m.qtd})`).join(", ")}: {estado.foraDoMes} linha(s) de outros meses ficam de fora.
-        </p>
+        </Aviso>
       )}
 
       {a && (
@@ -139,10 +140,10 @@ export function ImportarForm({ action, anoPadrao, hoje, mesPadrao, voltar }: Pro
           </section>
           {a.invalidos > 0 && <p className="text-xs text-red-700">{a.invalidos} linha(s) inválida(s) (valor zero ou data ruim) ficam de fora.</p>}
           {a.categoriasNovas.length > 0 && (
-            <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+            <Aviso tom="info">
               <p className="font-medium">{a.categoriasNovas.length} categoria(s) nova(s) serão criadas (sem classificação no caixa contábil — classifique depois em Categorias):</p>
               <p className="text-xs">{a.categoriasNovas.map((c) => `${c.tipo === "pagar" ? "Pagar" : "Receber"} · ${c.grupo} › ${c.nome} (${c.qtd})`).join(" · ")}</p>
-            </div>
+            </Aviso>
           )}
           <div className="rounded-xl border bg-card">
             <table className="w-full text-sm">

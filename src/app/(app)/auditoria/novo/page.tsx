@@ -13,7 +13,7 @@ export default async function NovoChecklistAuditoriaPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Auditoria de lojas · Checklist" titulo="Verificação do cumprimento das normas das farmácias" descricao="Responda cada item na visita à loja. O que você marcar fica salvo neste aparelho até finalizar." />
+      <PageHeader titulo="Verificação do cumprimento das normas das farmácias" descricao="Responda cada item na visita à loja. O que você marcar fica salvo neste aparelho até finalizar." />
       {lojas.length === 0 ? (
         <section className="rounded-xl border bg-card">
           <EstadoVazio

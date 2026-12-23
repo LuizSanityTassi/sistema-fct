@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronLeft, TriangleAlert } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { AvisoSucesso } from "@/components/form/campo";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { PageHeader } from "@/components/layout/page-header";
@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 import { conferirPlanilhaPos, desfazerImportacaoPos, lancarPlanilhaPos } from "./actions";
 import { quebraNaFolha } from "@/lib/data/diferenca-caixa";
 import { ImportarPosForm } from "./importar-form";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Importar planilha POS" };
 
@@ -25,7 +26,6 @@ export default async function ImportarPosPage({ searchParams }: PageProps<"/fina
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro"
         titulo="Importar planilha POS"
         descricao="A planilha semanal “POS Folha de Quebra de Caixa” (vendas pagas em outras modalidades: PIX CNPJ, cartão POS, débito online, boleto…). Cada venda vira uma quebra do vendedor, ligada pelo código do Trier, e vai para a folha da competência escolhida. Pode importar a planilha da semana de novo: o que já entrou não duplica."
         acoes={
@@ -44,10 +44,9 @@ export default async function ImportarPosPage({ searchParams }: PageProps<"/fina
         </div>
       )}
       {erro && (
-        <p role="alert" className="mb-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <Aviso tom="perigo" className="mb-4">
           {erro}
-        </p>
+        </Aviso>
       )}
 
       <ImportarPosForm conferir={conferirPlanilhaPos} lancar={lancarPlanilhaPos} naFolha={await quebraNaFolha()} />

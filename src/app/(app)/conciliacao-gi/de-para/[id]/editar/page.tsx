@@ -15,7 +15,7 @@ export default async function EditarDeParaPage({ params }: PageProps<"/conciliac
   if (!d) notFound();
   return (
     <>
-      <PageHeader eyebrow="Conciliação GI" titulo={`Editar “${d.dda}”`} />
+      <PageHeader titulo={`Editar “${d.dda}”`} />
       <DeParaForm action={salvarDePara.bind(null, d.id)} valores={{ dda: d.dda, fornecedores: d.fornecedores, alerta: d.alerta, ativo: d.ativo }} modo="edicao" />
     </>
   );

@@ -38,7 +38,6 @@ export default async function AtivosPage({ searchParams }: PageProps<"/ti/ativos
   return (
     <>
       <PageHeader
-        eyebrow="Tecnologia"
         titulo="Ativos de TI"
         descricao="Equipamentos por unidade, com patrimônio, situação, rede e histórico. Etiquetas com QR Code: marque os equipamentos e clique em “Etiquetas dos marcados” (vários na mesma folha), ou filtre uma loja para imprimir todos os dela."
         acoes={

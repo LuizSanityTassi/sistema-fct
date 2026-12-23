@@ -36,7 +36,7 @@ export default async function RelatoriosPontoPage({ searchParams }: PageProps<"/
 
   return (
     <>
-      <PageHeader eyebrow="Ponto" titulo="Relatórios do ponto" descricao="Escolha o relatório, a filial e o mês. Exporte em Excel, CSV ou imprima / salve em PDF." acoes={<BotoesExportar params={params} />} />
+      <PageHeader titulo="Relatórios do ponto" descricao="Escolha o relatório, a filial e o mês. Exporte em Excel, CSV ou imprima / salve em PDF." acoes={<BotoesExportar params={params} />} />
       <AbasPonto grupo="fechamento" ativa="/ponto/relatorios" papel={sessao.papel} extras={sessao.telasExtras} sp={sp} />
 
       <nav aria-label="Relatórios" className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">

@@ -107,7 +107,6 @@ export default async function TelevendasPage({ searchParams }: PageProps<"/venda
   return (
     <>
       <PageHeader
-        eyebrow="Vendas"
         titulo="Televendas"
         descricao="O que a equipe de tele-vendas vendeu, por vendedor e por equipe, sem as vendas de e-commerce. Essa venda sai da filial onde o Trier lançou e conta só aqui, como uma loja à parte; o e-commerce da equipe continua na filial (vale de setembro/2026 em diante, desde quando há relatório por vendedor)."
       />

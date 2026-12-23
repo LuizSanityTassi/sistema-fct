@@ -14,6 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Tom } from "@/lib/tons";
 import { alternarAvisos, enviarAvisosAgora, enviarTesteAvisos } from "./actions";
 import { AlternarAvisos, EnvioAvisos } from "./avisos-form";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Avisos por e-mail" };
 export const maxDuration = 120;
@@ -57,7 +58,6 @@ export default async function AvisosCaixaPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro"
         titulo="Avisos por e-mail"
         descricao="Toda manhã, de segunda a sábado: o gestor recebe as quebras que ele precisa justificar, com o link para o sistema; o colaborador recebe as quebras no nome dele, para explicar ao gestor. Quem não tem nada em aberto não recebe nada, e ninguém recebe duas vezes no mesmo dia (quem é as duas coisas recebe um e-mail só)."
         acoes={
@@ -69,14 +69,14 @@ export default async function AvisosCaixaPage() {
       />
 
       {!admin && (
-        <p role="alert" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <Aviso tom="atencao" className="mb-6">
           Falta a variável <code className="rounded bg-card px-1 text-xs">SUPABASE_SERVICE_ROLE_KEY</code> neste servidor: sem ela o sistema não consegue montar nem enviar os avisos.
-        </p>
+        </Aviso>
       )}
       {falha && (
-        <p role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <Aviso tom="perigo" className="mb-6">
           Não consegui montar a lista de hoje: {falha}
-        </p>
+        </Aviso>
       )}
 
       <div className="mb-6 grid gap-4 md:grid-cols-3">

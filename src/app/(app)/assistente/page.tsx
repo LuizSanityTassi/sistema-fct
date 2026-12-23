@@ -22,7 +22,7 @@ function paraTela(papel: string, conteudo: string): MensagemChat | null {
 
 export default async function AssistentePage() {
   const sessao = await exigirAcesso("/assistente");
-  const cabecalho = <PageHeader eyebrow="Diretoria Estratégica" titulo="Assistente IA" descricao="Pergunte em português e a IA responde com os dados do sistema. Ela vê só o que você já pode ver e não altera nada." />;
+  const cabecalho = <PageHeader titulo="Assistente IA" descricao="Pergunte em português e a IA responde com os dados do sistema. Ela vê só o que você já pode ver e não altera nada." />;
   if (!process.env.ANTHROPIC_API_KEY) {
     return (
       <>

@@ -1,5 +1,4 @@
 import { notFound, redirect } from "next/navigation";
-import { TriangleAlert } from "lucide-react";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { PageHeader } from "@/components/layout/page-header";
 import { exigirAcesso } from "@/lib/auth/session";
@@ -10,6 +9,7 @@ import { formatarData, formatarDataHora } from "@/lib/formatos";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { excluirLancamento, salvarLancamento } from "../../actions";
 import { LancamentoForm } from "../../lancamento-form";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Editar lançamento" };
 
@@ -27,7 +27,6 @@ export default async function EditarLancamentoPage({ params }: PageProps<"/finan
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro"
         titulo={bloqueado ? "Lançamento" : "Editar lançamento"}
         descricao={`${l.unidade?.codigo ?? ""} ${l.unidade?.nome ?? ""} · ${formatarData(l.data)} · origem ${ORIGEM_FIN_LABEL[l.origem]}${l.legado_id ? ` · nº ${l.legado_id} no sistema anterior` : ""}`}
         acoes={
@@ -46,13 +45,12 @@ export default async function EditarLancamentoPage({ params }: PageProps<"/finan
       />
 
       {fechado && (
-        <div className="mb-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <Aviso tom="atencao" className="mb-4">
           <p>
             A competência {rotuloCompetencia(competencia)} está fechada.{" "}
             {admin ? "Como administrador, você ainda pode alterar; a mudança fica na auditoria." : "Somente leitura: peça ao administrador para reabrir o mês."}
           </p>
-        </div>
+        </Aviso>
       )}
 
       <LancamentoForm

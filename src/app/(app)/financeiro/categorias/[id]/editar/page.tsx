@@ -17,7 +17,7 @@ export default async function EditarCategoriaPage({ params }: PageProps<"/financ
 
   return (
     <>
-      <PageHeader eyebrow="Financeiro" titulo={`Editar ${c.nome}`} descricao={`${TIPO_FIN_LABEL[c.tipo]} · ${c.grupo}`} />
+      <PageHeader titulo={`Editar ${c.nome}`} descricao={`${TIPO_FIN_LABEL[c.tipo]} · ${c.grupo}`} />
       <CategoriaForm
         action={salvarCategoria.bind(null, c.id)}
         opcoes={opcoesClassificacao(categorias)}

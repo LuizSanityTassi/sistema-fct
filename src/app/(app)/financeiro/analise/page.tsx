@@ -33,7 +33,6 @@ export default async function AnalisePage({ searchParams }: PageProps<"/financei
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro"
         titulo="Inadimplência"
         descricao="Inadimplência de crediário e convênio, mês a mês, com a taxa sobre o recebido."
         acoes={

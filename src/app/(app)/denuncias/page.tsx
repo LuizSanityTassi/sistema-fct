@@ -36,7 +36,6 @@ export default async function CanalDenunciasPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Ética e conduta"
         titulo="Canal de denúncias"
         descricao="Viu ou sofreu assédio, discriminação, fraude ou outra conduta errada? Conte aqui com segurança. Toda denúncia é analisada com sigilo."
         acoes={

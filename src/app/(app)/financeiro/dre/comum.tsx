@@ -6,6 +6,7 @@ import { SelectNativo } from "@/components/form/campo";
 import { Button } from "@/components/ui/button";
 import { TableHead } from "@/components/ui/table";
 import type { MapaDre, RateioDre } from "@/lib/data/dre-contabil";
+import { Abas } from "@/components/layout/abas";
 
 /** Valor do filtro "Empresa" que junta todas as empresas com DRE importada. */
 export const TODAS = "todas";
@@ -49,27 +50,14 @@ export type VisaoDre = (typeof VISOES_DRE)[number][0];
  * mês; só para quem importa).
  */
 export function AbasDre({ ativa, base, filial, podeImportar }: { ativa: VisaoDre | "importar"; base?: Props["base"]; filial?: string; podeImportar: boolean }) {
-  const classe = (sel: boolean) => `rounded-full border px-3 py-1 ${sel ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`;
-  return (
-    <nav className="mb-4 flex flex-wrap items-center gap-2 text-sm" aria-label="Visões da DRE">
-      {VISOES_DRE.filter(([v]) => v !== "lancar" || podeImportar).map(([v, r]) => (
-        <Link
-          key={v}
-          href={`/financeiro/dre${base || v !== "resumo" ? "?" : ""}${query({ ...base, ver: v === "resumo" ? undefined : v, filial: v === "demonstrativo" ? filial : undefined })}`}
-          aria-current={ativa === v ? "page" : undefined}
-          className={classe(ativa === v)}
-        >
-          {r}
-        </Link>
-      ))}
-      {podeImportar && (
-        <Link href="/financeiro/dre/importar" aria-current={ativa === "importar" ? "page" : undefined} className={`inline-flex items-center gap-1.5 ${classe(ativa === "importar")}`}>
-          <FileUp className="size-3.5" aria-hidden />
-          Importar novo mês
-        </Link>
-      )}
-    </nav>
-  );
+  const itens = VISOES_DRE.filter(([v]) => v !== "lancar" || podeImportar).map(([v, r]) => ({
+    href: `/financeiro/dre${base || v !== "resumo" ? "?" : ""}${query({ ...base, ver: v === "resumo" ? undefined : v, filial: v === "demonstrativo" ? filial : undefined })}`,
+    rotulo: r as string,
+    ativa: ativa === v,
+    icone: undefined as React.ReactNode,
+  }));
+  if (podeImportar) itens.push({ href: "/financeiro/dre/importar", rotulo: "Importar novo mês", ativa: ativa === "importar", icone: <FileUp className="size-3.5" aria-hidden /> });
+  return <Abas rotulo="Visões da DRE" itens={itens} />;
 }
 
 /** Empresas escolhidas que não têm DRE em algum dos meses dados. */

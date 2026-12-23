@@ -45,7 +45,6 @@ export default async function WhatsappSetoresPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Chamados"
         titulo="WhatsApp dos setores"
         descricao="Chamado aberto vai sozinho para o grupo de WhatsApp do setor (RH e DP no mesmo grupo). Quem manda é um número conectado pelo agente do computador do escritório, sem custo."
       />

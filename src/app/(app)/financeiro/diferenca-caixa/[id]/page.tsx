@@ -51,7 +51,6 @@ export default async function CaixaDetalhePage({ params }: PageProps<"/financeir
   return (
     <>
       <PageHeader
-        eyebrow="Diferença de caixa"
         titulo={manual ? `Quebra manual · ${c.filial?.codigo ?? ""}` : `Caixa ${c.numero_caixa} · ${c.filial?.codigo ?? ""}`}
         descricao={
           manual

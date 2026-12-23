@@ -24,7 +24,6 @@ export default async function AuditoriaPage({ searchParams }: PageProps<"/audito
   return (
     <>
       <PageHeader
-        eyebrow="Auditoria de lojas"
         titulo="Checklist de auditoria"
         descricao="Verificação do cumprimento das normas das farmácias: o auditor responde cada item (Sim, Não, Regular ou Não utilizar) na visita à loja."
         acoes={

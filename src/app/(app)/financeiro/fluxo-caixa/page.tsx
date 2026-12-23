@@ -18,6 +18,7 @@ import { ehData, ehMes, hojeBrasil } from "@/lib/validacao/datas";
 import { TabelaCategorias, type LinhaCategoria } from "./tabela-categorias";
 import { TabelaMensal } from "./tabela-mensal";
 import { TabelaDiaria, type LinhaDia } from "./tabela-diaria";
+import { chip } from "@/lib/estilos";
 
 export const metadata = { title: "Fluxo de caixa" };
 
@@ -143,7 +144,6 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
     const q = new URLSearchParams({ visao, empresa: empresa ?? "TODAS", mes, ano, dia, ...extra });
     return `${ROTA_FLUXO}?${q}`;
   };
-  const chip = (ativo: boolean) => `rounded-full border px-3 py-1 text-sm ${ativo ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`;
 
   const linhasDia: LinhaDia[] = diasEntre(de, ate).map((d) => {
     const x = fluxo.get(d);
@@ -201,7 +201,6 @@ export default async function FluxoCaixaPage({ searchParams }: PageProps<"/finan
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro"
         titulo="Fluxo de caixa"
         descricao="A receber (previsão do financeiro) × a pagar (Omie), balanço, previsão de cartão e os motivos de cada dia. VARELA inclui Itajaí; NAZÁRIO inclui Blumenau."
         acoes={

@@ -86,7 +86,6 @@ export default async function RelogioPage({
   return (
     <>
       <PageHeader
-        eyebrow="Ponto"
         titulo="Relógio da filial"
         descricao="O relógio abre em tela cheia, sem o menu do sistema: o funcionário só coloca o dedo ou digita a matrícula e o PIN. Para sair, pede a senha."
         acoes={

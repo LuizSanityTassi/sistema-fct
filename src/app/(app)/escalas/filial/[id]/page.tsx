@@ -30,7 +30,6 @@ export default async function FilialEscalaPage({ params, searchParams }: PagePro
   return (
     <>
       <PageHeader
-        eyebrow="Escala 5x2 · filial"
         titulo={`${f.codigo} · ${f.nome}`}
         descricao={`${f.regional ?? "Sem regional"} · ${f.equipe.filter((p) => situacaoHoje(p, hojeNoBrasil()) === "ativo").length} pessoas ativas na escala. Pré-análise de ${rotuloCompetencia(ref.ano, ref.mes)}: ${pre.rotulo.toLowerCase()}.`}
         acoes={

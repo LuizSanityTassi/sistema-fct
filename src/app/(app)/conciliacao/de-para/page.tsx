@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, TriangleAlert } from "lucide-react";
+import { Plus } from "lucide-react";
 import { AvisoSucesso } from "@/components/form/campo";
 import { BadgeAtivo } from "@/components/layout/badge-status";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
@@ -11,6 +11,7 @@ import { podeConciliar } from "@/lib/conciliacao/permissoes";
 import { listarAprendizado, listarDePara } from "@/lib/data/conciliacao";
 import { formatarData, formatarMoeda } from "@/lib/formatos";
 import { excluirDePara, marcarAprendizado } from "../actions";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "De-para de fornecedores" };
 
@@ -26,7 +27,6 @@ export default async function DeParaPage({ searchParams }: PageProps<"/conciliac
   return (
     <>
       <PageHeader
-        eyebrow="DDA x Trier"
         titulo="De-para de fornecedores"
         descricao="Boletos em nome de fundos/securitizadoras que na verdade são de um fornecedor, e as correspondências que o sistema aprendeu conciliando."
         acoes={
@@ -45,10 +45,9 @@ export default async function DeParaPage({ searchParams }: PageProps<"/conciliac
         </div>
       )}
       {erro && (
-        <div role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <Aviso tom="perigo" className="mb-4">
           <p>{erro}</p>
-        </div>
+        </Aviso>
       )}
 
       <section className="mb-6 rounded-xl border bg-card">

@@ -22,7 +22,7 @@ export default async function FornecedoresPage({ searchParams }: PageProps<"/con
 
   return (
     <>
-      <PageHeader eyebrow="DDA x Trier" titulo="Fornecedores" descricao="Cada fornecedor pela raiz do CNPJ: quantos boletos já passaram pela conciliação, quanto bateu direto, faixa normal de valores, bancos e CNPJs usados. É daqui que saem os avisos de “fora do padrão”." />
+      <PageHeader titulo="Fornecedores" descricao="Cada fornecedor pela raiz do CNPJ: quantos boletos já passaram pela conciliação, quanto bateu direto, faixa normal de valores, bancos e CNPJs usados. É daqui que saem os avisos de “fora do padrão”." />
 
       <BarraFiltros limpar={q && "/conciliacao/fornecedores"}>
         <BuscaFiltro defaultValue={q} placeholder="Nome do beneficiário, fornecedor no Trier ou CNPJ" aria-label="Buscar fornecedor" />
