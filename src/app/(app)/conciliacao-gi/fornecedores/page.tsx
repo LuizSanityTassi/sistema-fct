@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { Paginacao } from "@/components/layout/paginacao";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
-import { formatarRaiz, listarFornecedores } from "@/lib/data/fornecedores-gi";
+import { formatarRaiz, listarFornecedores, MAXIMO_FORNECEDORES, TAMANHO_PAGINA_FORNECEDORES } from "@/lib/data/fornecedores-gi";
 import { formatarData, formatarMoeda, pluralizar } from "@/lib/formatos";
+import { lerPagina } from "@/lib/validacao/parametros";
 
 export const metadata = { title: "Fornecedores · GI" };
 
@@ -15,7 +17,7 @@ const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` :
 export default async function FornecedoresPage({ searchParams }: PageProps<"/conciliacao-gi/fornecedores">) {
   const [, sp] = await Promise.all([exigirAcesso("/conciliacao-gi/fornecedores"), searchParams]);
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 80) : "";
-  const lista = await listarFornecedores(q || undefined);
+  const lista = await listarFornecedores(q, lerPagina(sp.pagina));
 
   return (
     <>
@@ -34,7 +36,7 @@ export default async function FornecedoresPage({ searchParams }: PageProps<"/con
             Limpar
           </Button>
         )}
-        <span className="ml-auto text-xs text-muted-foreground">{pluralizar(lista.length, "fornecedor", "fornecedores")}{lista.length >= 300 ? " (mostrando os 300 mais recentes — refine a busca)" : ""}</span>
+        <span className="ml-auto text-xs text-muted-foreground">{pluralizar(lista.total, "fornecedor", "fornecedores")}{lista.total >= MAXIMO_FORNECEDORES ? " (só os de boleto mais recente; refine a busca)" : ""}</span>
       </form>
 
       <div className="rounded-xl border bg-card">
@@ -52,14 +54,14 @@ export default async function FornecedoresPage({ searchParams }: PageProps<"/con
             </TableRow>
           </TableHeader>
           <TableBody>
-            {lista.length === 0 ? (
+            {lista.linhas.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="vazio">
                   {q ? "Nenhum fornecedor com esse nome ou CNPJ." : "Nenhum boleto passou pela conciliação ainda. Faça uma conciliação e os fornecedores aparecem aqui."}
                 </TableCell>
               </TableRow>
             ) : (
-              lista.map((f) => (
+              lista.linhas.map((f) => (
                 <TableRow key={f.raiz}>
                   <TableCell>
                     <Link href={`/conciliacao-gi/fornecedores/${f.raiz}`} className="font-medium hover:underline">
@@ -81,6 +83,11 @@ export default async function FornecedoresPage({ searchParams }: PageProps<"/con
             )}
           </TableBody>
         </Table>
+        {lista.total > 0 && (
+          <div className="border-t px-4 py-3">
+            <Paginacao pagina={lista.pagina} paginas={lista.paginas} total={lista.total} tamanho={TAMANHO_PAGINA_FORNECEDORES} params={{ q: q || undefined }} />
+          </div>
+        )}
       </div>
     </>
   );

@@ -95,7 +95,7 @@ describe("chamados", () => {
   const abrir = async (href: string) => (await listarChamados(lerFiltrosChamados(parametros(href)), EU)).itens.map((x) => x.id).sort();
   it("'Por loja' dos indicadores abre os chamados do mesmo período", async () => {
     usar({ tickets });
-    const { porLoja } = await carregarIndicadoresChamados(30);
+    const { porLoja } = await carregarIndicadoresChamados("30");
     expect(porLoja[0].total).toBe(2);
     expect(await abrir(linkChamados({ situacao: "todos", filial: LOJA, abertura: "30" }))).toEqual(["medio", "novo"]);
   });

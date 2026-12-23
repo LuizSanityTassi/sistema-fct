@@ -2,13 +2,14 @@ import Link from "next/link";
 import { Download, Search, TriangleAlert } from "lucide-react";
 import { AvisoSucesso, SelectNativo } from "@/components/form/campo";
 import { PageHeader } from "@/components/layout/page-header";
+import { Paginacao } from "@/components/layout/paginacao";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import { podeConciliar } from "@/lib/conciliacao/permissoes";
 import { TIPO_ARQUIVO_LABEL } from "@/lib/conciliacao/rotulos";
-import { lerFiltrosArquivos, listarArquivos, mapaFiliais, type ArquivoLista } from "@/lib/data/conciliacao-gi";
+import { lerFiltrosArquivos, listarArquivos, mapaFiliais, TAMANHO_PAGINA_ARQUIVOS, type ArquivoLista } from "@/lib/data/conciliacao-gi";
 import { formatarData, formatarDataHora, formatarMoeda } from "@/lib/formatos";
 import { arquivarArquivo, desarquivarArquivo, enviarArquivos } from "../actions";
 import { BadgeTipoArquivo, Filial } from "../badges-conc";
@@ -34,7 +35,7 @@ const tamanho = (b: number) => (b >= 1_048_576 ? `${(b / 1_048_576).toFixed(1)} 
 export default async function ArquivosPage({ searchParams }: PageProps<"/conciliacao-gi/arquivos">) {
   const [sessao, sp] = await Promise.all([exigirAcesso("/conciliacao-gi/arquivos"), searchParams]);
   const filtros = lerFiltrosArquivos(sp);
-  const [arquivos, filiais] = await Promise.all([listarArquivos(filtros), mapaFiliais()]);
+  const [{ linhas: arquivos, total, pagina, paginas }, filiais] = await Promise.all([listarArquivos(filtros), mapaFiliais()]);
   const escreve = podeConciliar(sessao.papel);
   const erro = typeof sp.erro === "string" ? sp.erro : null;
   const ok = sp.ok === "arquivado" ? "Arquivo arquivado." : sp.ok === "desarquivado" ? "Arquivo de volta à lista." : null;
@@ -107,7 +108,7 @@ export default async function ArquivosPage({ searchParams }: PageProps<"/concili
             {arquivos.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={5} className="vazio">
-                  {filtros.arquivados ? "Nenhum arquivo arquivado." : "Nenhum arquivo enviado ainda."}
+                  {filtros.arquivados ? "Nenhum arquivo arquivado com esses filtros." : temFiltro ? "Nenhum arquivo com esses filtros." : "Nenhum arquivo enviado ainda."}
                 </TableCell>
               </TableRow>
             ) : (
@@ -154,6 +155,17 @@ export default async function ArquivosPage({ searchParams }: PageProps<"/concili
             )}
           </TableBody>
         </Table>
+        {total > 0 && (
+          <div className="border-t px-4 py-3">
+            <Paginacao
+              pagina={pagina}
+              paginas={paginas}
+              total={total}
+              tamanho={TAMANHO_PAGINA_ARQUIVOS}
+              params={{ q: filtros.q, tipo: filtros.tipo, filial: filtros.filial === undefined ? undefined : String(filtros.filial), arquivados: filtros.arquivados ? "1" : undefined }}
+            />
+          </div>
+        )}
       </div>
     </>
   );

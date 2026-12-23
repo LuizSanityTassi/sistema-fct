@@ -3,7 +3,20 @@ import { formatarValorGrade } from "@/lib/rh/lancamentos";
 
 export type EventoEquipe = { id: string; nome: string; unidade: string };
 export type FuncionarioEquipe = { id: string; nome: string; matricula: string | null; funcao: string; noMes: boolean; valores: Record<string, number> };
-export type GrupoEquipe = { filial: { id: string; codigo: string; nome: string }; funcionarios: FuncionarioEquipe[] };
+export type GrupoEquipe = { filial: { id: string; codigo: string; nome: string }; funcionarios: FuncionarioEquipe[]; /** Quantos a filial tem no filtro, contando os das outras páginas. */ total: number };
+
+/** Uma página de colaboradores, sem separar ninguém da filial dele. */
+export function paginaDosGrupos(grupos: GrupoEquipe[], pagina: number, tamanho: number): GrupoEquipe[] {
+  let antes = 0;
+  const [de, ate] = [(pagina - 1) * tamanho, pagina * tamanho];
+  return grupos
+    .map((g) => {
+      const inicio = antes;
+      antes += g.funcionarios.length;
+      return { ...g, funcionarios: g.funcionarios.slice(Math.max(0, de - inicio), Math.max(0, ate - inicio)) };
+    })
+    .filter((g) => g.funcionarios.length > 0);
+}
 
 /** Os lançamentos do mês só para ver, sem nenhum campo: quem lança é o RH. */
 export function TabelaEquipe({ eventos, grupos }: { eventos: EventoEquipe[]; grupos: GrupoEquipe[] }) {
@@ -34,7 +47,7 @@ export function TabelaEquipe({ eventos, grupos }: { eventos: EventoEquipe[]; gru
                       <span className="font-semibold text-fct-tinta">
                         {g.filial.codigo} · {g.filial.nome}
                       </span>
-                      <span className="text-muted-foreground">{g.funcionarios.length === 1 ? "1 colaborador" : `${g.funcionarios.length} colaboradores`}</span>
+                      <span className="text-muted-foreground">{g.total === 1 ? "1 colaborador" : `${g.total} colaboradores`}</span>
                     </div>
                   </td>
                 </tr>

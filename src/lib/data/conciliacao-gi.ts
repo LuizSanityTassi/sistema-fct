@@ -13,8 +13,9 @@ import {
   type StatusPendencia,
   type TipoArquivoConc,
 } from "@/lib/conciliacao/rotulos";
-import { lerTudo } from "@/lib/data/consulta";
+import { lerLista, lerTudo } from "@/lib/data/consulta";
 import { createClient } from "@/lib/supabase/server";
+import { lerPagina, termoDeBusca } from "@/lib/validacao/parametros";
 
 export const TAMANHO_PAGINA_ITENS = 100;
 const LOTE = 1000;
@@ -56,7 +57,10 @@ export type FilialGi = Awaited<ReturnType<typeof listarFiliaisGi>>[number];
 
 // ---------- arquivos ----------
 
-export type FiltrosArquivos = { tipo?: TipoArquivoConc; q?: string; filial?: number; arquivados: boolean };
+/** Arquivos por página da lista. */
+export const TAMANHO_PAGINA_ARQUIVOS = 50;
+
+export type FiltrosArquivos = { tipo?: TipoArquivoConc; q?: string; filial?: number; arquivados: boolean; pagina: number };
 
 export function lerFiltrosArquivos(sp: Record<string, string | string[] | undefined>): FiltrosArquivos {
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
@@ -67,28 +71,27 @@ export function lerFiltrosArquivos(sp: Record<string, string | string[] | undefi
     q: s("q") || undefined,
     filial: Number.isFinite(filial) ? filial : undefined,
     arquivados: s("arquivados") === "1",
+    pagina: lerPagina(s("pagina")),
   };
 }
 
 export async function listarArquivos(f: FiltrosArquivos) {
   const supabase = await createClient();
-  let consulta = supabase
-    .from("gi_conc_arquivos")
-    .select("id, tipo, nome, extensao, tamanho, meta, filial, origem, enviado_em, vezes, arquivado_em, motivo_arquivo, quem:profiles!gi_conc_arquivos_enviado_por_fkey(nome)")
-    .order("enviado_em", { ascending: false })
-    .limit(500);
-  consulta = f.arquivados ? consulta.not("arquivado_em", "is", null) : consulta.is("arquivado_em", null);
-  if (f.tipo) consulta = consulta.eq("tipo", f.tipo);
-  if (f.filial !== undefined) consulta = consulta.eq("filial", f.filial);
-  if (f.q) {
-    const termo = f.q.replace(/[%_,().\\]/g, " ").trim();
+  const termo = termoDeBusca(f.q);
+  return lerLista((de, ate) => {
+    let consulta = supabase
+      .from("gi_conc_arquivos")
+      .select("id, tipo, nome, extensao, tamanho, meta, filial, origem, enviado_em, vezes, arquivado_em, motivo_arquivo, quem:profiles!gi_conc_arquivos_enviado_por_fkey(nome)", { count: "exact" })
+      .order("enviado_em", { ascending: false })
+      .order("id");
+    consulta = f.arquivados ? consulta.not("arquivado_em", "is", null) : consulta.is("arquivado_em", null);
+    if (f.tipo) consulta = consulta.eq("tipo", f.tipo);
+    if (f.filial !== undefined) consulta = consulta.eq("filial", f.filial);
     if (termo) consulta = consulta.ilike("nome", `%${termo}%`);
-  }
-  const { data, error } = await consulta;
-  if (error) throw error;
-  return data;
+    return consulta.range(de, ate);
+  }, f.pagina, TAMANHO_PAGINA_ARQUIVOS);
 }
-export type ArquivoLista = Awaited<ReturnType<typeof listarArquivos>>[number];
+export type ArquivoLista = Awaited<ReturnType<typeof listarArquivos>>["linhas"][number];
 
 export const obterArquivo = cache(async (id: string) => {
   if (!ehUuid(id)) return null;

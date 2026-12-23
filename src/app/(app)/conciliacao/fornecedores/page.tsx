@@ -2,12 +2,13 @@ import Link from "next/link";
 import { BarraFiltros, BuscaFiltro } from "@/components/form/filtros";
 import { Indisponivel } from "@/components/layout/indisponivel";
 import { PageHeader } from "@/components/layout/page-header";
+import { Paginacao } from "@/components/layout/paginacao";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
 import { criarLeitor } from "@/lib/data/consulta";
-import { formatarRaiz, LIMITE_LISTA, listarFornecedores } from "@/lib/data/fornecedores";
+import { formatarRaiz, listarFornecedores, MAXIMO_FORNECEDORES, TAMANHO_PAGINA_FORNECEDORES } from "@/lib/data/fornecedores";
 import { formatarData, formatarMoeda, pluralizar } from "@/lib/formatos";
-import { textoDe } from "@/lib/validacao/parametros";
+import { lerPagina, textoDe } from "@/lib/validacao/parametros";
 
 export const metadata = { title: "Fornecedores" };
 
@@ -17,7 +18,7 @@ export default async function FornecedoresPage({ searchParams }: PageProps<"/con
   const [, sp] = await Promise.all([exigirAcesso("/conciliacao/fornecedores"), searchParams]);
   const q = textoDe(sp, "q").slice(0, 80);
   const { ler } = criarLeitor("conciliacao/fornecedores");
-  const lista = await ler("os fornecedores", () => listarFornecedores(q));
+  const lista = await ler("os fornecedores", () => listarFornecedores(q, lerPagina(sp.pagina)));
 
   return (
     <>
@@ -34,7 +35,7 @@ export default async function FornecedoresPage({ searchParams }: PageProps<"/con
       ) : (
       <div className="rounded-xl border bg-card">
         <p className="px-4 py-3 text-xs text-muted-foreground">
-          {lista.length >= LIMITE_LISTA ? `Os ${LIMITE_LISTA} fornecedores com boleto mais recente. Para achar outro, busque pelo nome ou CNPJ.` : pluralizar(lista.length, "fornecedor", "fornecedores")}
+          {lista.total >= MAXIMO_FORNECEDORES ? `Os ${MAXIMO_FORNECEDORES} fornecedores com boleto mais recente. Para achar outro, busque pelo nome ou CNPJ.` : pluralizar(lista.total, "fornecedor", "fornecedores")}
         </p>
         <Table>
           <TableHeader>
@@ -50,14 +51,14 @@ export default async function FornecedoresPage({ searchParams }: PageProps<"/con
             </TableRow>
           </TableHeader>
           <TableBody>
-            {lista.length === 0 ? (
+            {lista.linhas.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="vazio">
                   {q ? "Nenhum fornecedor com esse nome ou CNPJ." : "Nenhum boleto passou pela conciliação ainda. Faça uma conciliação e os fornecedores aparecem aqui."}
                 </TableCell>
               </TableRow>
             ) : (
-              lista.map((f) => (
+              lista.linhas.map((f) => (
                 <TableRow key={f.raiz}>
                   <TableCell>
                     <Link href={`/conciliacao/fornecedores/${f.raiz}`} className="font-medium hover:underline">
@@ -79,6 +80,11 @@ export default async function FornecedoresPage({ searchParams }: PageProps<"/con
             )}
           </TableBody>
         </Table>
+        {lista.total > 0 && (
+          <div className="border-t px-4 py-3">
+            <Paginacao pagina={lista.pagina} paginas={lista.paginas} total={lista.total} tamanho={TAMANHO_PAGINA_FORNECEDORES} params={{ q: q || undefined }} />
+          </div>
+        )}
       </div>
       )}
     </>

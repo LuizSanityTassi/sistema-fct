@@ -1,6 +1,7 @@
 // Ficha e histórico por fornecedor (raiz do CNPJ), pelas funções das migrações 0022, 0175 e 0231 (situação atual de cada boleto).
 import { vencimentoMinimoPendencias } from "@/lib/operacao";
 import { createClient } from "@/lib/supabase/server";
+import { lerLista } from "./consulta";
 
 export const ehRaiz = (v: string) => /^\d{8}$/.test(v);
 export const formatarRaiz = (r: string) => `${r.slice(0, 2)}.${r.slice(2, 5)}.${r.slice(5, 8)}`;
@@ -32,16 +33,20 @@ export const nomeBanco = (c: string | null | undefined) => (c ? `${c} ${BANCO_LA
 
 const n = (v: unknown) => (v == null ? 0 : Number(v));
 
-/** Quantos fornecedores a lista mostra de uma vez (os de boleto mais recente). */
+/** Quantos boletos a ficha do fornecedor mostra de uma vez (os de vencimento mais recente). */
 export const LIMITE_LISTA = 300;
 
-export async function listarFornecedores(q?: string, limite = LIMITE_LISTA) {
+/** Fornecedores por página. */
+export const TAMANHO_PAGINA_FORNECEDORES = 50;
+/** O máximo que a função do banco devolve (os de boleto mais recente). */
+export const MAXIMO_FORNECEDORES = 1000;
+
+export async function listarFornecedores(q: string, pedida: number) {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("conc_fornecedores_lista", { p_q: q ?? "", p_limite: limite });
-  if (error) throw error;
-  return data.map((r) => ({ ...r, qtd: n(r.qtd), total: n(r.total), cnpjs: n(r.cnpjs), bancos: n(r.bancos), exatos: n(r.exatos), divergencias: n(r.divergencias), fora_padrao: n(r.fora_padrao) }));
+  const r = await lerLista((de, ate) => supabase.rpc("conc_fornecedores_lista", { p_q: q, p_limite: MAXIMO_FORNECEDORES }, { count: "exact" }).range(de, ate), pedida, TAMANHO_PAGINA_FORNECEDORES);
+  return { ...r, linhas: r.linhas.map((l) => ({ ...l, qtd: n(l.qtd), total: n(l.total), cnpjs: n(l.cnpjs), bancos: n(l.bancos), exatos: n(l.exatos), divergencias: n(l.divergencias), fora_padrao: n(l.fora_padrao) })) };
 }
-export type FornecedorLista = Awaited<ReturnType<typeof listarFornecedores>>[number];
+export type FornecedorLista = Awaited<ReturnType<typeof listarFornecedores>>["linhas"][number];
 
 export async function fichaFornecedor(raiz: string) {
   const supabase = await createClient();

@@ -2,7 +2,7 @@
 
 Quem retomar em outra sessão começa por aqui. O repositório é público: nada de fornecedor, CNPJ, valor ou nome de pessoa neste arquivo.
 
-**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). Parte 2 no ar desde as 12h22 (PR 36, migrações 0376 e 0377 aplicadas; os valores da DRE conferidos iguais antes e depois). Parte 3 no ar desde as 12h59 (PR 37, migração 0378 aplicada; as 234 contas veem as mesmas quebras de antes, conferido uma a uma). Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado.
+**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). Parte 2 no ar desde as 12h22 (PR 36, migrações 0376 e 0377 aplicadas; os valores da DRE conferidos iguais antes e depois). Parte 3 no ar desde as 12h59 (PR 37, migração 0378 aplicada; as 234 contas veem as mesmas quebras de antes, conferido uma a uma). Parte 4 pronta e testada na branch `fix/auditoria2-etapa4`, ainda não publicada (migração 0379). Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado.
 
 ## Atividades
 
@@ -13,15 +13,15 @@ Quem retomar em outra sessão começa por aqui. O repositório é público: nada
 | 2 | Aviso por e-mail dos incidentes | Aguardando decisão empresarial |
 | 4 | Aviso do DDA abre a mesma lista que contou | Testada |
 | 4 | Demais avisos da Central de Pendências | Testada, com uma exceção (abaixo) |
-| 4 | Cartões e atalhos das outras telas | Testada; restam os cartões de SLA do painel |
+| 4 | Cartões e atalhos das outras telas | Testada |
 | 5 | Fechamento do ponto: quais filiais entram e por quê | Testada |
 | 5 | Falta de quem tem escala e não usa o ponto | Aguardando decisão empresarial (RH) |
 | 1 | Testes de regressão do que já estava certo | Testada para avisos, ASO, chamados, sangrias, comprovantes e ajustes |
-| 3 | Data e fonte dos dados | Testada em 11 telas; falta DRE, painel geral e as que não dependem de robô |
+| 3 | Data e fonte dos dados | Testada em 13 telas; faltam as que não dependem de robô |
 | 6 | Espelho de mês fechado: revisão, versões reabertas e prévia do impacto | Testada; ligar é decisão do RH |
 | 7 | Retiradas × conferência de caixa | Testada; restringir a conferência é decisão do Financeiro |
 | 8 | DRE: digitado × Trier, histórico e volta ao automático | Testada; a prioridade é decisão do Financeiro |
-| 9 | Desempenho | Testada para quebras de caixa, Omie e Regras; faltam as tabelas compridas e as consultas listadas na parte 3 |
+| 9 | Desempenho | Testada para quebras de caixa, Omie, Regras, ponto, escalas e tabelas compridas; falta medir no ar |
 | 10 | Central de recursos | Não iniciada |
 | 11, 12, 13 | Página inicial, filial 360° e visual | Não iniciada |
 | 14 | Rotina de integridade entre módulos | Não iniciada |
@@ -142,6 +142,40 @@ O tempo das telas no navegador só dá para comparar depois de publicar.
 - **Quem vê:** qualquer conta ativa lê só a data e se há parada. O motivo do incidente continua restrito.
 - **Arquivos:** `src/lib/integracoes/frescor.ts`, `src/lib/data/atualizacao.ts`, `src/components/layout/dados-atualizados.tsx`. **Testes:** `data-dos-dados`, `desempenho-e-data`.
 
+## Parte 4
+
+### 14. Ponto e escalas mais rápidos
+
+- **Problema:** a regra de quem pode ler o ponto e as escalas rodava uma função para cada linha. Com 1.507 marcações, só contar levava 2,7 s para um gerente e 1,2 s para um coordenador, e o tempo cresce todo dia.
+- **Solução:** o banco pergunta uma vez quais filiais e funcionários a pessoa enxerga. Mudam 13 regras de leitura e a lista de filiais visíveis, que outras 22 regras já usavam. Nenhuma regra de gravação mudou.
+- **Mesmo acesso:** um teste compara 69 contas fictícias (20 perfis, com e sem loja, filial extra, regional, equipe em outra loja e conta desativada) em 8 tabelas: as linhas são as mesmas. As outras tabelas (vínculos, banco de horas, espelho e simulações) usam as mesmas listas, conferidas filial por filial e funcionário por funcionário.
+
+| Contar 1.525 folgas (banco local; as contas veem as mesmas linhas antes e depois) | Antes | Depois |
+|---|---|---|
+| Administrador | 728 ms | 5 ms |
+| Coordenador | 2.656 ms | 27 ms |
+| Gerente | 9.464 ms | 34 ms |
+
+- **Não mudaram:** `fin_resumo_unidades`, `dashboard_filiais`, `vendas_serie`, `vendas_filiais` e `fin_dre`. Medidas em produção, hoje respondem entre 12 e 240 ms; a média alta era de antes.
+- **Arquivos:** migração 0379. **Testes:** `ponto-mais-rapido` (banco).
+
+### 15. Tabelas compridas
+
+- **Solução:** arquivos do DDA e fornecedores trazem 50 por página, e a folha da equipe, 100 pessoas. Filtro e busca continuam ao trocar de página, o total é o de verdade e o total de cada filial conta quem está em outra página. O mesmo código foi feito para a GI, que segue desligada.
+- **Ficaram inteiras, de propósito:** lançamentos da folha, categorias, orçamento e indicadores do Click. São grades de edição ou têm poucas linhas, e dividir atrapalharia quem digita.
+- **Testes:** `listas-compridas`, `folha-equipe-paginas`.
+
+### 16. Data dos dados na DRE e no painel geral
+
+- **Solução:** a DRE diz de quando são as vendas fechadas do Trier; o painel geral diz de quando são venda, caixa e conciliação, só para quem abre essas telas.
+- **Achado no caminho:** a DRE caía com erro se uma importação tivesse sido gravada sem nenhum mês. Agora essa importação é ignorada.
+
+### 17. Cartões de prazo de atendimento
+
+- **Problema:** no painel geral, "Chamados abertos" e "1ª resposta no prazo" contavam o mês, mas abriam os últimos 30 dias.
+- **Solução:** abrem os indicadores do mesmo mês, com o mesmo número, e "estourados agora" abre exatamente esses chamados. A tela de indicadores passava da largura do celular (527 px em 360); corrigido.
+- **Testes:** `listas-compridas`, `cartoes-e-listas`.
+
 ## Decisões da empresa
 
 | Quem | Decisão |
@@ -179,6 +213,16 @@ O tempo das telas no navegador só dá para comparar depois de publicar.
 5. Conferir Omie, Regras, DDA e a faixa da data em vendas e financeiro.
 
 **Voltar atrás:** republicar a versão anterior; a regra antiga e os comandos estão na migração.
+
+## Implantação da parte 4
+
+1. Guardar o que cada conta enxerga hoje nas tabelas de ponto e escala e nas que usam a lista de filiais.
+2. Aplicar a `0379_ponto_e_escalas_mais_rapidos.sql`. Só troca regras de leitura; não mexe em dado.
+3. Repetir a conferência do passo 1. Se uma conta mudar, voltar as regras antigas na hora (estão no fim da migração).
+4. Publicar o código, que não depende da migração.
+5. Conferir ponto, escalas, arquivos do DDA, fornecedores, folha da equipe, DRE e painel geral.
+
+**Voltar atrás:** republicar a versão anterior; as regras antigas estão na migração.
 
 ## Resultado dos testes
 
@@ -218,9 +262,17 @@ Parte 3, em 23/12/2026, com dados inventados:
 | Omie com 130 lotes | 50 por página, 3 páginas |
 | Indicadores do Click | a faixa não foi vista com dados: a base de teste só mostra a tela vazia |
 
+Parte 4, em 23/12/2026, com dados inventados:
+
+| Verificação | Resultado |
+|---|---|
+| Regras e componentes | 1.529 testes passaram |
+| Banco local, com todas as migrações | 185 passaram |
+| TypeScript, ESLint e build de produção | sem erro |
+| Arquivos, fornecedores, folha da equipe, indicadores de chamados, DRE e painel geral | sem erro; em 360 px, sem rolagem lateral (fornecedores só visto em 1366 px) |
+
 ## Próximos passos, em ordem
 
-1. Desempenho: as consultas e as tabelas compridas que restaram (parte 3, item 12).
-2. Data dos dados na DRE e no painel geral; cartões de SLA do painel.
-3. Recursos, página inicial, filial 360° e visual (10 a 13).
-4. Integridade e regressão completa (14 e 15).
+1. Publicar a parte 4 e medir de novo no ar.
+2. Recursos, página inicial, filial 360° e visual (10 a 13).
+3. Integridade e regressão completa (14 e 15).

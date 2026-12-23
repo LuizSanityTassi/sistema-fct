@@ -2,6 +2,7 @@ import Link from "next/link";
 import { FileUp, ScrollText } from "lucide-react";
 import { ColunasResultado } from "@/components/graficos";
 import { SelectNativo } from "@/components/form/campo";
+import { DadosAtualizados } from "@/components/layout/dados-atualizados";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio } from "@/components/layout/painel";
 import { Status } from "@/components/layout/status";
@@ -62,7 +63,8 @@ export default async function DrePage({ searchParams }: PageProps<"/financeiro/d
     </Button>
   ) : undefined;
 
-  const empresas = await empresasDre();
+  // importação sem nenhum mês não tem o que mostrar (e sem mês não há ano para abrir)
+  const empresas = (await empresasDre()).filter((e) => e.meses.length > 0);
   if (!empresas.length) {
     return (
       <>
@@ -139,6 +141,8 @@ export default async function DrePage({ searchParams }: PageProps<"/financeiro/d
 
       <AbasDre ativa={ver} base={base} filial={s("filial") || undefined} podeImportar={podeImportar} />
       <TravaContabil papel={sessao.papel} />
+      {/* venda, custo e devoluções do mês fechado vêm do robô; o resto é da planilha do contador (data no topo) */}
+      <DadosAtualizados fontes={["vendas-trier"]} />
 
       {ver === "resumo" ? (
         <Resumo {...props} porEmpresa={porEmpresa} />

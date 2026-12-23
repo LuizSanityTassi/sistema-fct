@@ -3,7 +3,7 @@
 // quem abre a tela dele. Um cartão que falhar não derruba o painel, mas o painel diz qual faltou.
 import type { Sessao } from "@/lib/auth/session";
 import { linkCaixa } from "@/lib/caixa/situacoes";
-import type { LinhaChamado } from "@/lib/chamados/situacoes";
+import { linkIndicadores, type LinhaChamado } from "@/lib/chamados/situacoes";
 import { situacaoSla } from "@/lib/chamados/sla";
 import { linkPendencias } from "@/lib/conciliacao/pendencias-link";
 import { contar, criarLeitor, dados, lerTudo } from "@/lib/data/consulta";
@@ -151,7 +151,7 @@ async function chamados(supabase: Cliente, p: Periodos): Promise<Comparativo[]> 
     {
       id: "chamados",
       titulo: "Chamados abertos",
-      href: "/chamados/indicadores",
+      href: linkIndicadores(p.competencia),
       atual: abertosAtual.length,
       anterior: abertosAnt.length,
       formato: "numero",
@@ -166,7 +166,7 @@ async function chamados(supabase: Cliente, p: Periodos): Promise<Comparativo[]> 
     cards.push({
       id: "sla",
       titulo: "1ª resposta no prazo",
-      href: "/chamados/indicadores",
+      href: linkIndicadores(p.competencia),
       atual: r2(slaAtual),
       anterior: slaAnt === null ? null : r2(slaAnt),
       formato: "pct",
