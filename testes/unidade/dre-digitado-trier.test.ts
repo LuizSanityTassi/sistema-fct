@@ -14,7 +14,7 @@ const OUTRA = "00000000-0000-4000-8000-0000000000f2";
 const lido = (branch_id: string, linha: string, valor: number, l: Linha = {}) => ({ empresa: "EMPRESA", branch_id, competencia: "2026-10-01", linha, valor, lido_em: "2026-11-01T12:00:00Z", ...l });
 const naDre = (branch_id: string, linha: string, valor: number, l: Linha = {}) => ({ id: `${branch_id}${linha}${valor}`, empresa: "EMPRESA", branch_id, competencia: "2026-10-01", linha, valor, manual: true, origem: "trier", ...l });
 const evento = (tipo: string, antes: number, l: Linha = {}) => ({ quando: "2026-11-02T12:00:00Z", quem: "Pessoa Fictícia", tipo, branch_id: LOJA, competencia: "2026-10-01", linha: "vendas", antes, depois: null, conta: null, motivo: null, ...l });
-const usar = (dre_trier_valores: Linha[], dre_contabil: Linha[], historico: Linha[] = []) => void (estado.banco = supabaseFalso({ tabelas: { dre_trier_valores, dre_contabil }, rpc: { dre_historico: () => historico } }));
+const usar = (dre_trier_valores: Linha[], dre_contabil: Linha[], historico: Linha[] = []) => void (estado.banco = supabaseFalso({ tabelas: { dre_trier_valores, dre_contabil, dre_filiais_bloqueadas: [] }, rpc: { dre_historico: () => historico } }));
 const situacoes = async () => (await conferenciaTrier(["EMPRESA"], ["2026-10"])).map((c) => [c.linha, c.origem, c.vale, c.situacao]);
 
 beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
@@ -36,8 +36,12 @@ describe("comparação", () => {
     usar([lido(LOJA, "vendas", 300)], [naDre(LOJA, "vendas", 300)], [evento("trier", 300)]);
     expect((await situacoes())[0][3]).toBe("igual");
   });
+  it("filial fora da DRE não aparece como diferença", async () => {
+    estado.banco = supabaseFalso({ tabelas: { dre_trier_valores: [lido(LOJA, "vendas", 300), lido(OUTRA, "vendas", 50)], dre_contabil: [naDre(LOJA, "vendas", 300)], dre_filiais_bloqueadas: [{ branch_id: OUTRA }] }, rpc: { dre_historico: () => [] } });
+    expect((await conferenciaTrier(["EMPRESA"], ["2026-10"])).map((c) => c.filial)).toEqual([LOJA]);
+  });
   it("histórico que não abre vira erro, não uma lista sem histórico", async () => {
-    estado.banco = supabaseFalso({ tabelas: { dre_trier_valores: [lido(LOJA, "vendas", 300)], dre_contabil: [] }, rpc: { dre_historico: () => { throw new Error("tempo esgotado"); } } });
+    estado.banco = supabaseFalso({ tabelas: { dre_trier_valores: [lido(LOJA, "vendas", 300)], dre_contabil: [], dre_filiais_bloqueadas: [] }, rpc: { dre_historico: () => { throw new Error("tempo esgotado"); } } });
     await expect(conferenciaTrier(["EMPRESA"], ["2026-10"])).rejects.toThrow();
   });
 });

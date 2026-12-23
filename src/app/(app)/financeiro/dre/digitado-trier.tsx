@@ -8,8 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { recursoLigado } from "@/lib/data/recursos";
 import { conferenciaTrier, type CelulaTrier, type EventoDre } from "@/lib/data/dre-trier";
 import { ROTULO_LINHA } from "@/lib/financeiro/dre-contabil";
-import { moedaFin } from "@/lib/financeiro/formatos";
-import { formatarDataHora, pluralizar } from "@/lib/formatos";
+import { formatarDataHora, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { voltarAoTrier } from "./actions";
 import { Filtros, query, type Props } from "./comum";
@@ -17,19 +16,18 @@ import { VoltarAoTrierForm } from "./voltar-ao-trier-form";
 
 const DE_ONDE: Record<CelulaTrier["origem"], string> = { digitado: "Digitado", trier: "Trier", outra: "Planilha ou Omie", vazio: "Sem valor" };
 const oQueHouve = (e: EventoDre) =>
-  e.tipo === "trier" ? `O robô do Trier trocou o digitado ${moedaFin(e.antes ?? 0)}`
-  : e.tipo === "voltou_ao_trier" ? `Voltou ao número do Trier: de ${moedaFin(e.antes ?? 0)} para ${moedaFin(e.depois ?? 0)}`
-  : `Digitou ${moedaFin(e.depois ?? 0)}${e.conta ? ` (${e.conta})` : ""}, no lugar de ${moedaFin(e.antes ?? 0)}`;
+  e.tipo === "trier" ? `O robô do Trier trocou o digitado ${formatarMoeda(e.antes ?? 0)}`
+  : e.tipo === "voltou_ao_trier" ? `Voltou ao número do Trier: de ${formatarMoeda(e.antes ?? 0)} para ${formatarMoeda(e.depois ?? 0)}`
+  : `Digitou ${formatarMoeda(e.depois ?? 0)}${e.conta ? ` (${e.conta})` : ""}, no lugar de ${formatarMoeda(e.antes ?? 0)}`;
 
 /** Vendas, custo e devoluções: onde o que vale na DRE é diferente do Trier, e onde o robô trocou o que alguém digitou. */
-export async function DigitadoTrier({ s, base, empresas, todas, anos, mesesDoAno, filiais, podeEditar }: Props & { podeEditar: boolean }) {
+export async function DigitadoTrier({ s, base, empresas, todas, anos, mesesDoAno, podeEditar }: Props & { podeEditar: boolean }) {
   const mes = mesesDoAno.includes(s("mes")) ? s("mes") : "";
   const meses = mes ? [mes] : mesesDoAno;
   const [celulas, digitadoVale] = await Promise.all([conferenciaTrier(todas ? empresas : [base.empresa], meses), recursoLigado("dre_digitado_vale_sobre_trier")]);
-  const loja = new Map(filiais.map((f) => [f.id, f]));
   const divergentes = celulas.filter((c) => c.situacao === "diferente");
   const trocadas = celulas.filter((c) => c.situacao === "trocada");
-  const lista = [...divergentes, ...trocadas].sort((a, b) => b.mes.localeCompare(a.mes) || (loja.get(a.filial)?.codigo ?? "").localeCompare(loja.get(b.filial)?.codigo ?? "") || a.linha.localeCompare(b.linha));
+  const lista = [...divergentes, ...trocadas].sort((a, b) => b.mes.localeCompare(a.mes) || a.codigo.localeCompare(b.codigo) || a.linha.localeCompare(b.linha));
 
   return (
     <>
@@ -73,26 +71,25 @@ export async function DigitadoTrier({ s, base, empresas, todas, anos, mesesDoAno
             </TableHeader>
             <TableBody>
               {lista.map((c) => {
-                const f = loja.get(c.filial);
                 return (
                   <TableRow key={`${c.empresa}|${c.filial}|${c.mes}|${c.linha}`} className="align-top">
                     <TableCell className="whitespace-normal">
                       <Link href={`/financeiro/dre?${query({ ...base, ver: "demonstrativo", filial: c.filial })}`} className="font-medium hover:underline">
-                        <span className="font-mono text-xs">{f?.codigo ?? "?"}</span> {f?.nome}
+                        <span className="font-mono text-xs">{c.codigo}</span> {c.nome}
                       </Link>
                       <span className="block text-xs text-muted-foreground">
                         {ROTULO_LINHA[c.linha]} · {rotuloCompetencia(c.mes)}
                       </span>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {c.vale === null ? "—" : moedaFin(c.vale)}
+                      {c.vale === null ? "—" : formatarMoeda(c.vale)}
                       <span className="block text-[11px] text-muted-foreground">{DE_ONDE[c.origem]}</span>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {moedaFin(c.trier)}
+                      {formatarMoeda(c.trier)}
                       <span className="block text-[11px] text-muted-foreground">{c.lidoEm ? `lido em ${formatarDataHora(c.lidoEm)}` : "hora da leitura não registrada"}</span>
                     </TableCell>
-                    <TableCell className="text-right font-medium tabular-nums">{moedaFin((c.vale ?? 0) - c.trier)}</TableCell>
+                    <TableCell className="text-right font-medium tabular-nums">{formatarMoeda((c.vale ?? 0) - c.trier)}</TableCell>
                     <TableCell className="min-w-64 whitespace-normal text-sm">
                       {c.situacao === "trocada" && <Status tom="atencao">Robô trocou o digitado</Status>}
                       {c.historico.length === 0 ? (
@@ -113,7 +110,7 @@ export async function DigitadoTrier({ s, base, empresas, todas, anos, mesesDoAno
                         </details>
                       )}
                       {podeEditar && c.situacao === "diferente" && c.origem === "digitado" && (
-                        <VoltarAoTrierForm action={voltarAoTrier} campos={{ empresa: c.empresa, filial: c.filial, mes: c.mes, linha: c.linha }} valor={moedaFin(c.trier)} />
+                        <VoltarAoTrierForm action={voltarAoTrier} campos={{ empresa: c.empresa, filial: c.filial, mes: c.mes, linha: c.linha }} valor={formatarMoeda(c.trier)} />
                       )}
                     </TableCell>
                   </TableRow>
