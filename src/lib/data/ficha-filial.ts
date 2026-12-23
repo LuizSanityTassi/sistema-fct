@@ -1,23 +1,47 @@
 // Filial 360° (servidor): o que cada módulo sabe da loja — pessoas, financeiro, caixa, folha, conciliação e TI.
 // Cada parte só é consultada para quem pode abrir o módulo e passa pela RLS (gerente vê a própria loja). Parte que falhar volta
 // null e entra em `falhas`: a tela diz o que não deu para consultar.
+import type { Sessao } from "@/lib/auth/session";
 import { filtrarSituacao } from "@/lib/chamados/situacoes";
-import { criarLeitor, dados, lerTudo } from "@/lib/data/consulta";
+import { contar, criarLeitor, dados, lerTudo } from "@/lib/data/consulta";
+import { ajustesParaDecidir } from "@/lib/data/ficha-filial-abas";
 import { equipamentosDaFilial } from "@/lib/data/ti";
+import { janelaAVencer } from "@/lib/conciliacao/pendencias-link";
 import { desdeOInicio, vencimentoMinimoPendencias } from "@/lib/operacao";
-import { moduloBloqueado } from "@/lib/nav";
+import { moduloBloqueado, podeAcessar } from "@/lib/nav";
 import { asoDoFuncionario, type ExameAso, type SituacaoAso } from "@/lib/rh/aso";
-import type { AppRole } from "@/lib/roles";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { hojeBrasil, somarDias, somarMeses } from "@/lib/validacao/datas";
 
 const MESES_FINANCEIRO = 6;
 type Resumo = { competencia: string | null; tipo: "receber" | "pagar" | null; total: number | null };
 
-export async function carregarFicha360Filial(branchId: string, papel: AppRole, bloqueios: readonly string[]) {
+/**
+ * A pessoa acompanha esta filial? (private.pode_ver_filial, para os papéis que abrem a ficha.) O cadastro das filiais é aberto a todos,
+ * mas a RLS esconde o resto de quem não é da loja: sem esta pergunta a ficha mostraria "0 funcionários" e "nada pendente".
+ * As filiais extras da pessoa só o administrador lê, por isso o cliente de serviço, e só com o id dela.
+ */
+export async function acompanhaFilial(sessao: Pick<Sessao, "id" | "papel" | "branchId" | "regional">, filial: { id: string; regional: string | null }): Promise<boolean> {
+  if (sessao.papel !== "gerente" && sessao.papel !== "coordenador") return true;
+  if (sessao.branchId === filial.id) return true;
+  if (sessao.papel === "coordenador" && sessao.regional && sessao.regional === filial.regional) return true;
+  const servico = createAdminClient();
+  if (!servico) throw new Error("sem o cliente de serviço para ler as filiais da pessoa");
+  return (await contar(servico.from("user_branch_access").select("branch_id", { count: "exact", head: true }).eq("user_id", sessao.id).eq("branch_id", filial.id))) > 0;
+}
+
+/** As abas que esta leitura alimenta. As outras (vendas, ponto, manutenção, auditorias, histórico) leem o que é delas. */
+export type ParteFicha = "geral" | "pessoas" | "financeiro" | "caixa" | "folha" | "ti";
+
+/** `parte`: a aba aberta. A visão geral lê tudo; as outras, só o que mostram. `null` = nada além do que a pessoa pode ver. */
+export async function carregarFicha360Filial(branchId: string, sessao: Pick<Sessao, "papel" | "bloqueios" | "telasExtras">, parte: ParteFicha | null) {
+  const { papel, bloqueios } = sessao;
   const supabase = await createClient();
   const { falhas, ler } = criarLeitor("filial 360");
   const aberto = (rota: string) => !moduloBloqueado(rota, bloqueios);
+  const pode = (rota: string) => podeAcessar(papel, rota, sessao.telasExtras, bloqueios);
+  const quer = (p: ParteFicha) => parte === "geral" || parte === p;
   const doFinanceiro = papel === "admin" || papel === "financeiro";
   const ve = {
     pessoas: ["admin", "rh", "gerente"].includes(papel) && aberto("/rh/funcionarios"),
@@ -27,14 +51,21 @@ export async function carregarFicha360Filial(branchId: string, papel: AppRole, b
     caixa: ["admin", "financeiro", "rh", "coordenador", "gerente"].includes(papel) && aberto(doFinanceiro ? "/financeiro/diferenca-caixa" : "/caixa"),
     caixaTudo: doFinanceiro,
     folha: (papel === "admin" || papel === "rh") && aberto("/rh/folha"),
+    ponto: pode("/ponto/filial"),
+    // o coordenador acompanha o ponto, mas não decide os pedidos
+    decidePonto: pode("/ponto/filial") && papel !== "coordenador",
+    vendas: pode("/vendas"),
+    auditorias: pode("/auditoria"),
+    coordenacao: pode("/coordenacao"),
+    chamados: aberto("/chamados"),
   };
   const hoje = hojeBrasil();
   const ha30 = somarDias(hoje, -30);
   const compAtual = hoje.slice(0, 7);
   const compAnterior = somarMeses(compAtual, -1);
 
-  const [pessoas, financeiro, caixa, conciliacao, folha, ativos, chamados, gestao] = await Promise.all([
-    ve.pessoas
+  const [pessoas, financeiro, caixa, conciliacao, folha, ativos, chamados, gestao, ajustesPonto, visitas] = await Promise.all([
+    ve.pessoas && quer("pessoas")
       ? ler("funcionários e ASO", async () => {
           const [lista, asos] = await Promise.all([
             lerTudo((de, ate) => supabase.from("employees").select("id, matricula, nome, cargo, data_admissao, status").eq("branch_id", branchId).order("nome").order("id").range(de, ate)),
@@ -63,7 +94,7 @@ export async function carregarFicha360Filial(branchId: string, papel: AppRole, b
       : null,
 
     // receitas × despesas dos últimos meses com lançamento: somadas no banco (a loja pode ter mais lançamentos do que cabem numa resposta)
-    ve.financeiro
+    ve.financeiro && quer("financeiro")
       ? ler("financeiro", async () => {
           const linhas = await lerTudo<Resumo>((de, ate) =>
             supabase.from("fin_resumo_mensal").select("competencia, tipo, total").eq("branch_id", branchId).order("competencia", { ascending: false }).order("tipo").range(de, ate),
@@ -90,7 +121,7 @@ export async function carregarFicha360Filial(branchId: string, papel: AppRole, b
       : null,
 
     // caixa: últimos 30 dias
-    ve.caixa
+    ve.caixa && quer("caixa")
       ? ler("quebras de caixa", async () => {
           const lista = await lerTudo((de, ate) =>
             supabase
@@ -115,7 +146,7 @@ export async function carregarFicha360Filial(branchId: string, papel: AppRole, b
         })
       : null,
 
-    ve.conciliacao
+    ve.conciliacao && quer("financeiro")
       ? ler("conciliação", async () => {
           const lista = await lerTudo((de, ate) =>
             supabase
@@ -128,12 +159,13 @@ export async function carregarFicha360Filial(branchId: string, papel: AppRole, b
               .order("chave")
               .range(de, ate),
           );
-          return { abertas: lista.length, valor: lista.reduce((s, p) => s + Number(p.valor ?? 0), 0), proximas: lista.slice(0, 8) };
+          const { ate } = janelaAVencer();
+          return { abertas: lista.length, aVencer: lista.filter((p) => p.vencimento && p.vencimento >= hoje && p.vencimento <= ate).length, valor: lista.reduce((s, p) => s + Number(p.valor ?? 0), 0), proximas: lista.slice(0, 8) };
         })
       : null,
 
     // folha (mês atual e anterior): soma por evento e quantos funcionários com lançamento
-    ve.folha
+    ve.folha && quer("folha")
       ? ler("lançamentos da folha", async () => {
           const [lancamentos, dominio] = await Promise.all([
             lerTudo((de, ate) =>
@@ -162,19 +194,21 @@ export async function carregarFicha360Filial(branchId: string, papel: AppRole, b
         })
       : null,
 
-    ler("equipamentos", () => equipamentosDaFilial(branchId)),
-    ler("chamados", () =>
-      lerTudo((de, ate) =>
-        filtrarSituacao(supabase.from("tickets").select("id, numero, titulo, categoria, prioridade, status, created_at"), "abertos")
-          .eq("branch_id", branchId)
-          .order("created_at", { ascending: false })
-          .order("id")
-          .range(de, ate),
-      ),
-    ),
+    quer("ti") ? ler("equipamentos", () => equipamentosDaFilial(branchId)) : null,
+    ve.chamados && quer("ti")
+      ? ler("chamados", () =>
+          lerTudo((de, ate) =>
+            filtrarSituacao(supabase.from("tickets").select("id, numero, titulo, categoria, prioridade, status, responsavel, created_at, prazo_desde, resolved_at, primeira_resposta_em"), "abertos")
+              .eq("branch_id", branchId)
+              .order("created_at", { ascending: false })
+              .order("id")
+              .range(de, ate),
+          ),
+        )
+      : null,
 
     // gestão: gestor das quebras e gerentes da loja
-    ve.caixaTudo || papel === "rh" || papel === "ti"
+    parte === "geral" && (ve.caixaTudo || papel === "rh" || papel === "ti")
       ? ler("gestores da loja", async () => {
           type Usuario = { id: string; nome: string; papel: string; branch_id: string | null };
           const [gestor, usuarios] = await Promise.all([
@@ -189,7 +223,12 @@ export async function carregarFicha360Filial(branchId: string, papel: AppRole, b
           };
         })
       : null,
+
+    ve.decidePonto && parte === "geral" ? ler("ajustes de ponto", () => ajustesParaDecidir(branchId)) : null,
+    ve.coordenacao && parte === "geral"
+      ? ler("checklists da coordenação", () => contar(supabase.from("coord_checklists").select("id", { count: "exact", head: true }).eq("branch_id", branchId).eq("situacao", "aguardando")))
+      : null,
   ]);
 
-  return { ve, hoje, falhas, pessoas, financeiro, caixa, conciliacao, folha, ativos, chamados, gestao, leGestao: ve.caixaTudo || papel === "rh" || papel === "ti" };
+  return { ve, hoje, falhas, pessoas, financeiro, caixa, conciliacao, folha, ativos, chamados, gestao, ajustesPonto, visitas, leGestao: ve.caixaTudo || papel === "rh" || papel === "ti" };
 }

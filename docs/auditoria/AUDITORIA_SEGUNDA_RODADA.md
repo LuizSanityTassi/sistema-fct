@@ -2,7 +2,7 @@
 
 Quem retomar em outra sessão começa por aqui. O repositório é público: nada de fornecedor, CNPJ, valor ou nome de pessoa neste arquivo.
 
-**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). Parte 2 no ar desde as 12h22 (PR 36, migrações 0376 e 0377 aplicadas; os valores da DRE conferidos iguais antes e depois). Parte 3 no ar desde as 12h59 (PR 37, migração 0378 aplicada; as 234 contas veem as mesmas quebras de antes, conferido uma a uma). Parte 4 no ar desde as 13h55 (PR 38, migração 0379 aplicada; as 240 contas leem o mesmo de antes, conferido uma a uma). Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado.
+**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). Parte 2 no ar desde as 12h22 (PR 36, migrações 0376 e 0377 aplicadas; os valores da DRE conferidos iguais antes e depois). Parte 3 no ar desde as 12h59 (PR 37, migração 0378 aplicada; as 234 contas veem as mesmas quebras de antes, conferido uma a uma). Parte 4 no ar desde as 13h55 (PR 38, migração 0379 aplicada; as 240 contas leem o mesmo de antes, conferido uma a uma). Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado. Parte 5 no ar desde as 17h25 (PR 39, migrações 0382 e 0383 aplicadas).
 
 ## Atividades
 
@@ -24,7 +24,8 @@ Quem retomar em outra sessão começa por aqui. O repositório é público: nada
 | 9 | Desempenho | Testada para quebras de caixa, Omie, Regras, ponto, escalas e tabelas compridas; falta medir no ar |
 | 10 | Central de recursos | Testada; ligar cada recurso é decisão da empresa |
 | 11 | Página inicial por cargo, favoritos e últimos acessos | Testada |
-| 12, 13 | Filial 360° e visual das demais telas | Não iniciada |
+| 12 | Filial 360° | Testada; contratos e internet/telefonia são decisão da empresa |
+| 13 | Visual das demais telas | Não iniciada |
 | 14 | Rotina de integridade entre módulos | Não iniciada |
 | 15 | Regressão dos 15 módulos | Não iniciada |
 
@@ -166,7 +167,7 @@ Em produção (só leitura), contando a tabela inteira:
 | Colaboradores das escalas, gerente | 501 ms | 1 ms |
 | Programação de folgas, gerente | 276 ms | 240 ms |
 
-- **Resto da programação de folgas:** a função refazia as perguntas para cada funcionário. A migração 0382 corrige (3 ms, mesma resposta) e vai na próxima publicação.
+- **Resto da programação de folgas:** a função refazia as perguntas para cada funcionário. A migração 0382 corrigiu, com a mesma resposta; no ar em 23/12/2026.
 - **Não mudaram:** `fin_resumo_unidades`, `dashboard_filiais`, `vendas_serie`, `vendas_filiais` e `fin_dre`. Medidas em produção, hoje respondem entre 12 e 240 ms; a média alta era de antes.
 - **Arquivos:** migração 0379. **Testes:** `ponto-mais-rapido` (banco).
 
@@ -208,6 +209,30 @@ Em produção (só leitura), contando a tabela inteira:
 - **Risco:** baixo; não muda permissão nem dado.
 - **Voltar atrás:** reverter o PR da parte 5.
 
+## Parte 6
+
+### 20. Filial 360°
+
+**Problema.** A ficha da filial já tinha abas, mas faltavam ponto, vendas, manutenção, auditorias e histórico. Cada aba lia os dados de todas. O gerente que abria a filial de outra pessoa via "0 funcionários", como se a loja estivesse vazia.
+
+**Solução.** A mesma tela (`/filiais/[id]`), sem cadastro novo e sem migração:
+
+- **Visão geral:** uma faixa de números no lugar dos oito cartões e a lista "Precisa de atenção", do mais grave para o menos grave. Cada item abre onde se resolve. Consulta que falhou aparece como "—" e no aviso do topo, nunca como zero ou "nada pendente".
+- **Abas novas:** Ponto, Vendas, Manutenção, Auditorias e Histórico. Usam as mesmas funções e regras das telas de origem e têm o atalho para elas.
+- **Leitura:** cada aba consulta só o que mostra. A visão geral continua lendo todas as partes dela.
+- **Permissão:** cada aba segue o menu e os bloqueios da pessoa. Pelo endereço, aba de módulo sem acesso volta para a visão geral. A RLS não mudou.
+- **Filial que a pessoa não acompanha:** gerente e coordenador veem só o cadastro e os alvarás, com a explicação.
+- **Ajustes de ponto:** o número segue a tela de ajustes, sem os pedidos da própria pessoa.
+- **Celular:** a barra de abas rola até a aba aberta.
+
+**Onde ficou cada item pedido.** Cadastro e responsáveis: Visão geral. Colaboradores: Pessoas. Metas: Vendas. Equipamentos e chamados: TI e chamados. Alvarás e documentos da loja: Alvarás. Pendências: "Precisa de atenção".
+
+**Não existe no portal:** cadastro de contratos e de internet/telefonia. Nada foi inventado; ver Decisões da empresa.
+
+**Arquivos.** `src/app/(app)/filiais/[id]/page.tsx` e `_abas/`, `src/lib/data/ficha-filial.ts`, `src/lib/data/ficha-filial-abas.ts`, `src/lib/filiais/atencao.ts`, `testes/unidade/filial-360.test.ts`.
+
+**Riscos.** A visão geral faz duas contagens a mais (ajustes de ponto e checklists da coordenação). O tempo em produção ainda não foi medido.
+
 ## Decisões da empresa
 
 | Quem | Decisão |
@@ -217,6 +242,7 @@ Em produção (só leitura), contando a tabela inteira:
 | Financeiro | Restringir a conferência das retiradas quando há um banco escolhido? |
 | Financeiro e contador | O digitado na DRE deve valer mais que o Trier? A aba "Digitado × Trier" mostra os casos. |
 | TI | Mandar também e-mail quando uma integração parar? Hoje o aviso é só dentro do portal. |
+| Diretoria e TI | Criar o cadastro de contratos da filial (aluguel, serviços) e o de internet/telefonia? Falta definir quem preenche, quais campos e quem vê. |
 
 ## Implantação da parte 1
 
@@ -263,6 +289,12 @@ Em produção (só leitura), contando a tabela inteira:
 3. Juntar o PR na main e conferir a página inicial, Recursos e os robôs.
 
 **Voltar atrás:** reverter o PR. As duas migrações podem ficar: sem filial em teste, respondem como antes.
+
+**Feito em 23/12/2026.** Nas 240 contas, a lista de funcionários visíveis no ponto ficou idêntica antes e depois da 0382, e a leitura de todas caiu de 33,2 s para 0,5 s. O estado dos recursos não mudou: o do leitor de digital segue ligado para todas as filiais e os outros, desligados.
+
+## Implantação da parte 6
+
+Sem migração: só o código. Para desfazer, reverter o PR; nenhum dado é alterado.
 
 ## Resultado dos testes
 
@@ -321,8 +353,18 @@ Parte 5, em 23/12/2026, com dados inventados:
 | Página inicial | administrador (1366), financeiro (1366), gerente (360), TI (1920), diretoria (768) e RH (1024): sem rolagem lateral |
 | Recursos | teste em uma filial gravado e registrado no histórico; Financeiro não abre a tela; 390 e 1366 px |
 
+Parte 6, em 23/12/2026, com dados inventados:
+
+| Verificação | Resultado |
+|---|---|
+| Regras e componentes | 1.567 testes passaram |
+| Banco local, com todas as migrações | 188 passaram |
+| TypeScript, ESLint e build de produção | sem erro |
+| Abas por papel | administrador, gerente, coordenador e TI: todas as abas abertas pelo endereço; as sem acesso voltam para a visão geral. RH e Financeiro: conferida a lista de abas |
+| Gerente de outra filial | vê só o cadastro e os alvarás, com a explicação |
+| Larguras | visão geral em 360, 768, 1024, 1280, 1440 e 1920 px; ponto e histórico em 390 px; vendas em 1366 px: sem rolagem lateral |
+
 ## Próximos passos, em ordem
 
-1. Publicar a parte 5, com as migrações 0382 e 0383.
-2. Filial 360° e visual das demais telas (12 e 13).
-3. Integridade e regressão completa (14 e 15).
+1. Visual das demais telas (13).
+2. Integridade e regressão completa (14 e 15).
