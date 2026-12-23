@@ -21,7 +21,6 @@ export default async function AssinaturasPage({ searchParams }: PageProps<"/rh/a
   return (
     <>
       <PageHeader
-        eyebrow="Pessoas"
         titulo="Assinaturas"
         descricao={doGerente ? "Baixe o documento, colha a assinatura do funcionário e devolva o arquivo assinado. Ele vai direto para a ficha." : "Documentos enviados ao gerente da filial para colher a assinatura. Para mandar um novo, use a aba Documentos da ficha do funcionário."}
       />

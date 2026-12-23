@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { STATUS_LABEL, type StatusFuncionario } from "@/lib/rh/rotulos";
 import { hojeBrasil } from "@/lib/validacao/datas";
 import type { EstadoFormulario } from "./actions";
+import { Aviso } from "@/components/layout/aviso";
 
 type Props = {
   id: string;
@@ -86,7 +87,7 @@ export function AlterarStatusFuncionario({ id, statusAtual, dataDesligamento, fe
                     <Input id="ferias_retorno" name="ferias_retorno" type="date" value={retorno} min={inicio || undefined} onChange={(e) => setRetorno(e.target.value)} aria-invalid={!!estado.erros?.ferias_retorno} />
                   </Campo>
                 </div>
-                <p className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+                <Aviso tom="info">
                   {qtdDias > 0 ? (
                     <>
                       <strong>{qtdDias} dia(s) de férias</strong>, de {br(inicio)} a {br(new Date(Date.parse(`${retorno}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10))}, volta em {br(retorno)}.{" "}
@@ -100,13 +101,13 @@ export function AlterarStatusFuncionario({ id, statusAtual, dataDesligamento, fe
                     "Informe o início e o retorno. A situação muda sozinha para Férias no dia do início e volta para Ativo no dia do retorno."
                   )}{" "}
                   As férias também entram no ponto (os dias não contam como falta).
-                </p>
+                </Aviso>
               </>
             )}
             {statusAtual === "ferias" && status !== "ferias" && feriasAtual && (
-              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <Aviso tom="atencao">
                 Retorno antecipado: as férias em andamento ({br(feriasAtual.inicio)} a {br(feriasAtual.fim)}) passam a terminar ontem.
-              </p>
+              </Aviso>
             )}
             {status === "desligado" && (
               <Campo id="data_desligamento" label="Data do desligamento" obrigatorio erro={estado.erros?.data_desligamento}>

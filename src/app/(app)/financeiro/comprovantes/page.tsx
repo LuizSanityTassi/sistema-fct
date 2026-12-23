@@ -58,7 +58,6 @@ export default async function ConferenciaComprovantesPage({ searchParams }: Page
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro"
         titulo="Conferência de comprovantes"
         descricao="Confira cada venda no convênio e no crediário com o comprovante assinado que a loja enviou: cliente, valor, parcelas e assinatura. O cadastro fica com a loja em Operação → Comprovantes de venda."
         acoes={

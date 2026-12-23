@@ -34,7 +34,7 @@ export default async function NovaConciliacaoPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Conciliação GI" titulo="Nova conciliação" descricao="Escolha os arquivos do banco e do Trier e a faixa de filiais. O resultado fica guardado com as pendências." />
+      <PageHeader titulo="Nova conciliação" descricao="Escolha os arquivos do banco e do Trier e a faixa de filiais. O resultado fica guardado com as pendências." />
       <NovaConciliacaoForm action={conciliar} dda={arquivos.dda.map(opcao)} trier={arquivos.trier.map(opcao)} faixas={faixas} />
     </>
   );

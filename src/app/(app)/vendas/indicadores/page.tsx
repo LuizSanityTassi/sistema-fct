@@ -34,6 +34,7 @@ import { ehMes } from "@/lib/validacao/datas";
 import { AbasVendas, decimal, inteiro, moeda, moedaCurta, pct, variacao, variacaoPp } from "../comum";
 import { BuscarClick, BuscarProdutosClick } from "./buscar-click";
 import { EvolucaoClick, type PontoEvolucao } from "./evolucao";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Indicadores (Click)" };
 // o botão "Buscar do Click agora" roda dentro da página
@@ -175,7 +176,7 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
   if (!meses.length && !estFilial.length) {
     return (
       <>
-        <PageHeader eyebrow="Vendas" titulo="Indicadores (Click)" descricao="Venda, clientes, margem, mix por linha e estoque, mês a mês, com os números do Click." />
+        <PageHeader titulo="Indicadores (Click)" descricao="Venda, clientes, margem, mix por linha e estoque, mês a mês, com os números do Click." />
         <AbasVendas ativa="/vendas/indicadores" papel={sessao.papel} />
         <section className="rounded-xl border bg-card">
           <EstadoVazio
@@ -256,7 +257,6 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
   return (
     <>
       <PageHeader
-        eyebrow="Vendas"
         titulo="Indicadores (Click)"
         descricao="Venda, clientes, ticket, margem, aproveitamento, desconto, mix por linha e estoque, com os números do Click (os mesmos do Trier). M = contra o mês anterior; A = contra o mesmo mês do ano passado."
       />
@@ -295,15 +295,15 @@ export default async function IndicadoresClickPage({ searchParams }: PageProps<"
       </form>
 
       {busca?.falha && (
-        <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <Aviso tom="atencao" className="mb-4">
           <strong className="font-semibold">A busca mais recente no Click não deu certo</strong> ({formatarDataHora(busca.falha.em)}): {busca.falha.mensagem.replace(/\.$/, "")}. {coleta?.terminado_em ? <>Os números abaixo são os da busca de {formatarDataHora(coleta.terminado_em)}.</> : null}
-        </div>
+        </Aviso>
       )}
 
       {parcial && (
-        <div role="status" className="mb-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <Aviso tom="info" className="mb-4">
           <strong className="font-semibold">Mês parcial:</strong> {rotuloMes(mes)} até {formatarData(ate)}. As comparações usam os mesmos dias{dias}: M = {rM}, A = {rA}.
-        </div>
+        </Aviso>
       )}
 
       <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">

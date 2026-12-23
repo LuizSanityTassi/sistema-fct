@@ -1,6 +1,6 @@
-import Link from "next/link";
 import type { AppRole } from "@/lib/roles";
 import { podeAcessar } from "@/lib/nav";
+import { Abas } from "@/components/layout/abas";
 
 // Telas do ponto que viraram abas de uma tela só no menu (pedido do Luiz, 02/12/2026): os endereços continuam os mesmos.
 const GRUPOS = {
@@ -43,18 +43,5 @@ export function AbasPonto({
     if (typeof v === "string" && v) manter.set(k, v);
   }
   const qs = manter.size ? `?${manter.toString()}` : "";
-  return (
-    <nav aria-label="Abas" className="mb-4 flex flex-wrap gap-2 print:hidden">
-      {abas.map((a) => (
-        <Link
-          key={a.href}
-          href={`${a.href}${qs}`}
-          aria-current={a.href === ativa ? "page" : undefined}
-          className={`rounded-full border px-3 py-1 text-sm ${a.href === ativa ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}
-        >
-          {a.rotulo}
-        </Link>
-      ))}
-    </nav>
-  );
+  return <Abas itens={abas.map((a) => ({ href: `${a.href}${qs}`, rotulo: a.rotulo, ativa: a.href === ativa }))} />;
 }

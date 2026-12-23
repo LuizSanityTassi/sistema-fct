@@ -70,7 +70,6 @@ export default async function SimulacaoPage({ params, searchParams }: PageProps<
   return (
     <>
       <PageHeader
-        eyebrow="Escala 5x2 · opções"
         titulo={`${sel.filial.codigo} · ${sel.filial.nome} · ${sel.fim ? `Período ${textoPeriodo(sel)}` : sel.inicio ? `${nomeMes(sel.ano, sel.mes)} · ${textoPeriodo(sel)}` : nomeMes(sel.ano, sel.mes)}`}
         descricao={`${sel.jornadaSemanal} h/semana · ${textoFolgas(sel)} · ${textoFuncionamento(sel.config)} · gerado em ${formatarDataHora(sel.criadoEm)}${sel.autor ? ` por ${sel.autor}` : ""}`}
         acoes={

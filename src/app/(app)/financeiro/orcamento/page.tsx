@@ -46,7 +46,7 @@ export default async function OrcamentoPage({ searchParams }: PageProps<"/financ
 
   return (
     <>
-      <PageHeader eyebrow="Financeiro" titulo="Orçamento" descricao="Orçado × realizado por categoria de despesa. O realizado vem dos lançamentos; dá para sobrescrever (apague para voltar ao automático)." />
+      <PageHeader titulo="Orçamento" descricao="Orçado × realizado por categoria de despesa. O realizado vem dos lançamentos; dá para sobrescrever (apague para voltar ao automático)." />
 
       <form method="get" className="mb-4 grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[auto_auto_auto_auto_auto_auto] xl:items-center">
         <SelectNativo name="grupo" defaultValue={escopo.grupo} aria-label="Grupo" className="xl:w-44">

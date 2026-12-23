@@ -23,7 +23,6 @@ export default async function ImportarComprasPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Compras"
         titulo="Importar pedidos e notas"
         descricao="Suba todo dia os pré-pedidos (Excel do Trier). As notas de entrada o robô busca sozinho no Trier; se precisar, busque agora ou envie o PDF do espelho. O cruzamento fica em Compras → Pedidos × notas."
       />

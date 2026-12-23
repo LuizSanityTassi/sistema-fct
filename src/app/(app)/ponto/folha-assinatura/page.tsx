@@ -24,7 +24,6 @@ export default async function FolhaAssinaturaPage({ searchParams }: PageProps<"/
   return (
     <>
       <PageHeader
-        eyebrow="Ponto"
         titulo="Folha para assinatura"
         descricao="Cartão de ponto do período para o colaborador conferir e assinar: uma folha por pessoa, com as marcações dia a dia, extras 50% e 100%, faltas e atrasos, noturno e carga. Abre em nova aba; para PDF, escolha “Salvar como PDF” na impressão."
       />

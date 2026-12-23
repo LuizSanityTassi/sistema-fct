@@ -19,7 +19,6 @@ export default async function NovaAgendaPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Compras · Agenda"
         titulo="Nova agenda de compras"
         descricao="Escolha o fabricante (ou os fabricantes do mesmo pedido), os dias em que se compra dele e os prazos. O pedido sugerido sai sozinho da foto do Click."
         acoes={

@@ -57,7 +57,6 @@ export default async function MicromarketingPage({ searchParams }: PageProps<"/m
   return (
     <>
       <PageHeader
-        eyebrow="Comercial"
         titulo="Micromarketing"
         descricao="As empresas em volta de cada loja (achadas no Google, no raio da loja), as visitas com foto, contato e GPS, e o funil até o convênio. A meta é de visitas e de convênios no mês."
       />

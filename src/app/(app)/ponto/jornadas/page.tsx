@@ -41,7 +41,6 @@ export default async function JornadasPage({ searchParams }: PageProps<"/ponto/j
   return (
     <>
       <PageHeader
-        eyebrow="Ponto"
         titulo="Modelos de jornada"
         descricao="Jornadas fixas por dia da semana e escalas em ciclo (12x36, 6x2…). Cada funcionário usa um modelo; quem não tem usa a jornada padrão da filial."
         acoes={

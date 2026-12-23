@@ -65,7 +65,6 @@ export default async function ConciliacaoPage() {
   return (
     <>
       <PageHeader
-        eyebrow="DDA x Trier"
         titulo="DDA Itaú × Trier"
         descricao="Boletos que o banco vai cobrar (DDA) contra as contas a pagar lançadas no Trier. O que não bate vira pendência."
         acoes={
@@ -95,7 +94,7 @@ export default async function ConciliacaoPage() {
             <Kpi rotulo="Bateram" valor={pct(r.pctBateu)} nota={`${r.bateu.toLocaleString("pt-BR")} de ${r.qtdTrier.toLocaleString("pt-BR")} títulos · ${pct(r.pctValorBateu)} do valor${r.bateu > r.aberto.exato ? ` · ${n(r.bateu - r.aberto.exato)} já enviada(s)` : ""}`} tom="text-emerald-700" destinos={destinos("?aba=exato", (p) => pct(p.pctBateu))} />
             <Kpi rotulo="Para conferir" valor={r.aberto.conferir.toLocaleString("pt-BR")} nota={`valor, data ou filial diferente${r.conferir > r.aberto.conferir ? ` · ${r.conferir - r.aberto.conferir} já enviada(s)` : ""}`} tom={r.aberto.conferir > 0 ? "text-amber-700" : undefined} destinos={destinos("?aba=aproximado", (p) => n(p.aberto.conferir))} />
             <Kpi rotulo="Só no Trier" valor={r.aberto.soTrier.toLocaleString("pt-BR")} nota={`${formatarMoeda(r.aberto.valorSoTrier)} sem boleto no banco${r.soTrier > r.aberto.soTrier ? ` · ${r.soTrier - r.aberto.soTrier} já enviada(s)` : ""}`} tom={r.aberto.soTrier > 0 ? "text-red-700" : undefined} destinos={destinos("?aba=so_trier", (p) => `${n(p.aberto.soTrier)} · ${formatarMoeda(p.aberto.valorSoTrier)}`)} />
-            <Kpi rotulo="Só no DDA" valor={r.aberto.soDDA.toLocaleString("pt-BR")} nota={`${formatarMoeda(r.aberto.valorSoDDA)} sem título no Trier${r.soDDA > r.aberto.soDDA ? ` · ${r.soDDA - r.aberto.soDDA} já enviada(s)` : ""}`} tom={r.aberto.soDDA > 0 ? "text-sky-700" : undefined} destinos={destinos("?aba=so_dda", (p) => `${n(p.aberto.soDDA)} · ${formatarMoeda(p.aberto.valorSoDDA)}`)} />
+            <Kpi rotulo="Só no DDA" valor={r.aberto.soDDA.toLocaleString("pt-BR")} nota={`${formatarMoeda(r.aberto.valorSoDDA)} sem título no Trier${r.soDDA > r.aberto.soDDA ? ` · ${r.soDDA - r.aberto.soDDA} já enviada(s)` : ""}`} destinos={destinos("?aba=so_dda", (p) => `${n(p.aberto.soDDA)} · ${formatarMoeda(p.aberto.valorSoDDA)}`)} />
             <Kpi rotulo="Desconto no vencimento" valor={formatarMoeda(r.descontoNoVencimento)} nota={`pagando no dia · ${formatarMoeda(r.aberto.descontoNoVencimento)} em contas a enviar`} destinos={destinos("?aba=descontos", (p) => formatarMoeda(p.desconto.noVencimento.valor))} />
             <Kpi rotulo="Fora do padrão" valor={r.anomalias.toLocaleString("pt-BR")} nota="comparado ao histórico do fornecedor" tom={r.anomalias > 0 ? "text-orange-700" : undefined} destinos={destinos("#anomalias", (p) => n(p.anomalias))} />
           </div>
@@ -159,7 +158,7 @@ export default async function ConciliacaoPage() {
                         <p className="text-xs text-muted-foreground">{formatarMoeda(p.aberto.valorSoTrier)}</p>
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        <Link href={link("?aba=so_dda")} className={`hover:underline ${p.aberto.soDDA > 0 ? "text-sky-700" : ""}`}>
+                        <Link href={link("?aba=so_dda")} className="hover:underline">
                           {p.aberto.soDDA.toLocaleString("pt-BR")}
                         </Link>
                         <p className="text-xs text-muted-foreground">{formatarMoeda(p.aberto.valorSoDDA)}</p>

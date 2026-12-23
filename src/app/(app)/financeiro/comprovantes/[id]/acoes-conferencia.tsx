@@ -9,6 +9,7 @@ import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EstadoAcao } from "../../../comprovantes/actions";
+import { Aviso } from "@/components/layout/aviso";
 
 type Acao = (prev: EstadoAcao, fd: FormData) => Promise<EstadoAcao>;
 
@@ -48,9 +49,9 @@ export function AcoesConferencia({ action, conferencia, temAnexo, proximo }: { a
       <ErroFormulario mensagem={estado.erro} />
       <AvisoSucesso mensagem={estado.ok} />
       {!temAnexo && (
-        <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <Aviso tom="atencao">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />A loja não anexou o comprovante: aponte o problema para ela enviar.
-        </p>
+        </Aviso>
       )}
       <div className="flex gap-1 rounded-lg bg-muted p-1 text-sm" role="tablist" aria-label="Resultado da conferência">
         <button type="button" role="tab" aria-selected={modo === "conferir"} onClick={() => setModo("conferir")} className={`flex-1 rounded-md px-3 py-1.5 font-medium ${modo === "conferir" ? "bg-card shadow-sm" : "text-muted-foreground"}`}>

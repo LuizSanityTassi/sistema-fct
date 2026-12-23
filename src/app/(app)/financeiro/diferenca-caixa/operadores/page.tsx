@@ -11,6 +11,7 @@ import { formatarData } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
 import { vincularOperador } from "../actions";
 import { VinculoForm, type GrupoFuncionarios } from "./vinculo-form";
+import { chip } from "@/lib/estilos";
 
 export const metadata = { title: "Operadores do caixa" };
 
@@ -57,7 +58,6 @@ export default async function OperadoresPage({ searchParams }: PageProps<"/finan
   return (
     <>
       <PageHeader
-        eyebrow="Diferença de caixa"
         titulo="Operadores × funcionários"
         descricao="O Trier identifica o caixa pelo operador (código e nome curto). Ligue cada operador ao funcionário do cadastro: é assim que a quebra vai para a folha certa e aparece para a pessoa justificar. A sugestão vem pelo nome, mas só vale depois de confirmar."
         acoes={
@@ -78,7 +78,7 @@ export default async function OperadoresPage({ searchParams }: PageProps<"/finan
             key={x.v}
             href={`/financeiro/diferenca-caixa/operadores?${new URLSearchParams({ mostrar: x.v, ...(todasFiliais ? { todas: "1" } : {}) })}`}
             aria-current={mostrar === x.v ? "page" : undefined}
-            className={`rounded-full border px-3 py-1 ${mostrar === x.v ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}
+            className={chip(mostrar === x.v)}
           >
             {x.r}
           </Link>

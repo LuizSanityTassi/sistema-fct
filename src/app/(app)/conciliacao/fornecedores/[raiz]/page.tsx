@@ -52,7 +52,6 @@ export default async function FichaFornecedorPage({ params }: PageProps<"/concil
     return (
       <>
         <PageHeader
-          eyebrow="Conciliação · Fornecedores"
           titulo={formatarRaiz(raiz)}
           descricao={semResumo ? "Raiz do CNPJ do fornecedor." : "Nenhum boleto deste CNPJ passou pela conciliação ainda."}
           acoes={<Button variant="outline" nativeButton={false} render={<Link href="/conciliacao/fornecedores" />}>Todos os fornecedores</Button>}
@@ -72,7 +71,6 @@ export default async function FichaFornecedorPage({ params }: PageProps<"/concil
   return (
     <>
       <PageHeader
-        eyebrow="Conciliação · Fornecedores"
         titulo={ficha.nome ?? formatarRaiz(raiz)}
         descricao={`Raiz do CNPJ ${formatarRaiz(raiz)} · visto pela primeira vez em ${formatarDataHora(ficha.primeiro)} · última conciliação ${formatarDataHora(ficha.ultimo)}`}
         acoes={

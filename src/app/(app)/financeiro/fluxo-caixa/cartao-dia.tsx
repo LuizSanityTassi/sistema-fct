@@ -11,10 +11,10 @@ const RECEBIDO = [
   ["receber_pix", "PIX"],
   ["receber_boletos", "Boletos"],
 ] as const;
-/** Cores da faixa de cada empresa (como na planilha: VARELA vermelho, NAZÁRIO azul-escuro). */
-const FAIXA: Record<string, { topo: string; bloco: string; total: string }> = {
-  VARELA: { topo: "bg-red-800", bloco: "bg-red-700", total: "bg-red-50" },
-  NAZÁRIO: { topo: "bg-sky-900", bloco: "bg-sky-800", total: "bg-sky-50" },
+/** Cor de cada empresa (como na planilha: VARELA vermelho, NAZÁRIO azul-escuro): no filete do topo e na linha de total. */
+const COR: Record<string, { topo: string; total: string }> = {
+  VARELA: { topo: "border-t-red-700", total: "bg-red-50" },
+  NAZÁRIO: { topo: "border-t-sky-800", total: "bg-sky-50" },
 };
 const tom = (v: number) => (v < 0 ? "text-red-700" : "text-emerald-700");
 
@@ -32,11 +32,11 @@ type Props = {
   semPagarImportado?: boolean;
 };
 
-/** Bloco com faixa de título colorida e tabela de linhas (as linhas editáveis são <tr> com <CelulaEditavel>). */
-function Bloco({ titulo, faixa, children }: { titulo: string; faixa: string; children: ReactNode }) {
+/** Bloco com título e tabela de linhas (as linhas editáveis são <tr> com <CelulaEditavel>). */
+function Bloco({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
-    <div className="overflow-hidden rounded-lg border">
-      <h3 className={`px-3 py-1.5 text-xs font-bold tracking-wide text-white uppercase ${faixa}`}>{titulo}</h3>
+    <div className="overflow-hidden rounded-xl border bg-card">
+      <h3 className="border-b bg-superficie/80 px-3 py-2 text-xs font-semibold">{titulo}</h3>
       <table className="w-full text-sm">
         <tbody>{children}</tbody>
       </table>
@@ -44,20 +44,20 @@ function Bloco({ titulo, faixa, children }: { titulo: string; faixa: string; chi
   );
 }
 
-/** Cartão de resumo (rótulo colorido, número grande, legenda). */
-function Cartao({ rotulo, faixa, legenda, children }: { rotulo: string; faixa: string; legenda?: string; children: ReactNode }) {
+/** Cartão de resumo: rótulo, número e legenda. */
+function Cartao({ rotulo, legenda, children }: { rotulo: string; legenda?: string; children: ReactNode }) {
   return (
-    <div className="min-w-0 overflow-hidden rounded-lg border">
-      <p className={`px-2 py-1 text-center text-[11px] font-bold tracking-wide text-white uppercase ${faixa}`}>{rotulo}</p>
-      <div className="flex min-h-12 items-center justify-center bg-muted/40 px-1 py-2 text-center">{children}</div>
-      <p className="border-t bg-amber-50/70 px-2 py-0.5 text-center text-[10px] text-muted-foreground italic">{legenda ?? " "}</p>
+    <div className="min-w-0 rounded-xl border bg-card px-3 py-2.5">
+      <p className="rotulo">{rotulo}</p>
+      <div className="mt-1 flex min-h-7 items-center">{children}</div>
+      <p className="mt-0.5 text-[11px] text-muted-foreground">{legenda ?? " "}</p>
     </div>
   );
 }
 
 /** Foto do dia de uma empresa, em blocos: resumo, a receber, saldo por conta e cartão. */
 export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa, semPagarImportado }: Props) {
-  const f = FAIXA[empresa] ?? FAIXA.VARELA;
+  const f = COR[empresa] ?? COR.VARELA;
   const g = (c: string) => caixa?.campos[c] ?? null;
   const receber = fluxo.receber ?? 0;
   const balanco = receber - fluxo.pagar;
@@ -70,11 +70,11 @@ export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa, 
 
   return (
     <section className="min-w-0 space-y-3">
-      <h2 className={`rounded-lg px-3 py-2 text-sm font-bold tracking-wide text-white uppercase ${f.topo}`}>{empresa}</h2>
+      <h2 className={`rounded-xl border border-t-[3px] bg-card px-3 py-2 text-sm font-semibold ${f.topo}`}>{empresa}</h2>
 
       {/* resumo do dia */}
       <div className="grid grid-cols-3 gap-2">
-        <Cartao rotulo="A receber" faixa={f.bloco} legenda="Previsão do dia">
+        <Cartao rotulo="A receber" legenda="Previsão do dia">
           <table>
             <tbody>
               <tr>
@@ -83,16 +83,16 @@ export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa, 
             </tbody>
           </table>
         </Cartao>
-        <Cartao rotulo="Total a pagar" faixa={f.bloco} legenda={semPagarImportado ? "⚠ Omie ainda não importado" : "Contas a pagar do Omie"}>
+        <Cartao rotulo="Total a pagar" legenda={semPagarImportado ? "Omie ainda não importado" : "Contas a pagar do Omie"}>
           <span className="whitespace-nowrap text-sm font-bold tabular-nums text-red-700 xl:text-base">{formatarMoeda(fluxo.pagar)}</span>
         </Cartao>
-        <Cartao rotulo="Balanço" faixa={f.bloco} legenda="A receber − a pagar">
+        <Cartao rotulo="Balanço" legenda="A receber − a pagar">
           <span className={`whitespace-nowrap text-sm font-bold tabular-nums xl:text-base ${tom(balanco)}`}>{formatarMoeda(balanco)}</span>
         </Cartao>
       </div>
 
       {/* o que entrou */}
-      <Bloco titulo={`A receber do dia — ${empresa}`} faixa={f.bloco}>
+      <Bloco titulo={`A receber do dia — ${empresa}`}>
         {RECEBIDO.map(([c, r]) => (
           <tr key={c} className="border-b">
             <td className="px-3 py-1">{r}</td>
@@ -106,7 +106,7 @@ export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa, 
       </Bloco>
 
       {/* saldos das contas */}
-      <Bloco titulo={`Saldo por conta — ${empresa}`} faixa={f.bloco}>
+      <Bloco titulo={`Saldo por conta — ${empresa}`}>
         {contas.map(([c, r]) => (
           <tr key={c} className="border-b">
             <td className="px-3 py-1">{r}</td>
@@ -124,7 +124,7 @@ export function CartaoDia({ data, empresa, fluxo, caixa, podeEditar, podeCaixa, 
       </Bloco>
 
       {/* cartão */}
-      <Bloco titulo="Agenda financeira — cartões" faixa="bg-amber-500">
+      <Bloco titulo="Agenda financeira — cartões">
         <tr>
           <td className="px-3 py-1.5">Previsão de cartão (dia)</td>
           <CelulaEditavel rotulo={`Previsão de cartão do dia, ${empresa}`} action={salvarPrevisaoCelula} campos={{ ...prev, campo: "cartao" }} valorAtual={fluxo.cartao} exibicao={moedaCel(fluxo.cartao)} classe="font-semibold text-amber-700" podeEditar={podeEditar} />

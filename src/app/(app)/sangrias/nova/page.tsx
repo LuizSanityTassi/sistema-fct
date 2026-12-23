@@ -15,7 +15,7 @@ export default async function NovaSangriaPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Operação · Sangrias" titulo="Nova sangria" descricao="Registre o dinheiro retirado do caixa e depositado no banco, com o comprovante do depósito." />
+      <PageHeader titulo="Nova sangria" descricao="Registre o dinheiro retirado do caixa e depositado no banco, com o comprovante do depósito." />
       {lojas.length === 0 ? (
         <section className="rounded-xl border bg-card">
           <EstadoVazio

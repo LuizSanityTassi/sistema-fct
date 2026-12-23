@@ -18,7 +18,6 @@ export default async function NovoComprovantePage() {
   return (
     <>
       <PageHeader
-        eyebrow="Operação · Comprovantes de venda"
         titulo="Novo comprovante"
         descricao="Registre a venda no convênio ou no crediário com a foto (ou PDF) do comprovante assinado pelo cliente."
       />

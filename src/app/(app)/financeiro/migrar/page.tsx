@@ -5,6 +5,7 @@ import { exigirAcesso } from "@/lib/auth/session";
 import { pluralizar } from "@/lib/formatos";
 import { migrarLegado } from "./actions";
 import { MigrarForm } from "./migrar-form";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Migrar fluxo de caixa anterior" };
 
@@ -14,9 +15,9 @@ export default async function MigrarPage({ searchParams }: PageProps<"/financeir
 
   return (
     <>
-      <PageHeader eyebrow="Financeiro" titulo="Migrar o fluxo de caixa anterior" descricao="Traz lançamentos, categorias (com molde do caixa contábil), unidades que faltam, ajustes do contador, saldos, orçamento e inadimplência do sistema antigo (SQLite)." />
+      <PageHeader titulo="Migrar o fluxo de caixa anterior" descricao="Traz lançamentos, categorias (com molde do caixa contábil), unidades que faltam, ajustes do contador, saldos, orçamento e inadimplência do sistema antigo (SQLite)." />
       {sp.ok === "1" && (
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+        <Aviso tom="sucesso" className="mb-4">
           <span>
             Migração concluída: {pluralizar(Number(sp.inseridos ?? 0), "lançamento novo", "lançamentos novos")}
             {Number(sp.ja ?? 0) > 0 ? `, ${sp.ja} já existiam` : ""} · {sp.unidades} unidade(s) criada(s) · {sp.categorias} categorias.
@@ -27,11 +28,11 @@ export default async function MigrarPage({ searchParams }: PageProps<"/financeir
           <Link href="/financeiro/caixa-contabil" className="underline">
             ver caixa contábil
           </Link>
-        </div>
+        </Aviso>
       )}
-      <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      <Aviso tom="atencao" className="mb-4">
         Esta tela aceita o banco antigo até 40 MB. Acima disso, use o script <code className="rounded bg-white/70 px-1 text-xs">scripts/migrar-financeiro.mjs</code> (ver README). Reexecutar não duplica lançamentos.
-      </p>
+      </Aviso>
       <MigrarForm action={migrarLegado} />
     </>
   );

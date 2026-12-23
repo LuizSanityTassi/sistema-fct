@@ -36,7 +36,6 @@ export default async function ComprovantesPage({ searchParams }: PageProps<"/com
   return (
     <>
       <PageHeader
-        eyebrow="Operação"
         titulo="Comprovantes de venda"
         descricao="Vendas no convênio e no crediário com o comprovante assinado pelo cliente. A loja cadastra; o financeiro pesquisa e baixa."
         acoes={

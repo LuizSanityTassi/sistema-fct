@@ -10,6 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from "@/components/ui/input";
 import { AVISO_APROVACAO_RETIRADA, DATA_MINIMA_GASTO, dataHoje, SECOES_GASTO, type SecaoGasto } from "@/lib/chamados/gastos";
 import type { EstadoChamado } from "./actions";
+import { Aviso } from "@/components/layout/aviso";
 
 type Acao = (prev: EstadoChamado, fd: FormData) => Promise<EstadoChamado>;
 
@@ -40,9 +41,9 @@ function FormEditarGasto({ gasto, action, fechar }: { gasto: GastoEditavel; acti
       <AvisoSucesso mensagem={aviso} />
       {/* dito antes de salvar: na lista de aprovados o gasto sai da tela junto com este diálogo */}
       {gasto.aprovado && !aviso && (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <Aviso tom="atencao">
           Este gasto está aprovado. Se você mudar algo, a aprovação é retirada e ele vai para a aba “Não aprovados” até ser aprovado de novo.
-        </p>
+        </Aviso>
       )}
       <div className="grid gap-3 sm:grid-cols-3">
         <Campo id={`${id}-secao`} label="Seção" obrigatorio erro={estado.erros?.secao}>

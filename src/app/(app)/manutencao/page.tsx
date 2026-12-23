@@ -49,7 +49,6 @@ export default async function ManutencaoPage({ searchParams }: PageProps<"/manut
   return (
     <>
       <PageHeader
-        eyebrow="Manutenção"
         titulo="Manutenção"
         descricao="Fila de chamados de manutenção das lojas: elétrica, ar-condicionado, geladeira, fachada e reparos."
         acoes={
@@ -142,7 +141,7 @@ export default async function ManutencaoPage({ searchParams }: PageProps<"/manut
           tom={fila.urgentes > 0 ? "text-red-700" : undefined}
         />
         <Kpi rotulo="Aguardando" valor={fila.aguardando} nota={`${fila.aguardandoTerceiro} com terceiro (fornecedor, técnico)`} href={linkChamados({ categoria: "manutencao", situacao: "aguardando" })} />
-        <Kpi rotulo="Resolvidos (30 dias)" valor={fila.resolvidos30} nota={descreverHorasMedias(fila.horasMedias)} href={linkChamados({ categoria: "manutencao", situacao: "resolvidos_30" })} tom="text-emerald-700" />
+        <Kpi rotulo="Resolvidos (30 dias)" valor={fila.resolvidos30} nota={descreverHorasMedias(fila.horasMedias)} href={linkChamados({ categoria: "manutencao", situacao: "resolvidos_30" })} />
       </section>
 
       <div className="grid gap-4 lg:grid-cols-3">

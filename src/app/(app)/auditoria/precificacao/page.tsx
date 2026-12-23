@@ -27,7 +27,6 @@ export default async function PrecificacaoPage({ searchParams }: PageProps<"/aud
   return (
     <>
       <PageHeader
-        eyebrow="Auditoria de lojas"
         titulo="Auditoria de precificação"
         descricao="O auditor confere o preço da etiqueta contra o valor no sistema e lança os produtos com diferença. O relatório sai por regional ou por filial."
       />

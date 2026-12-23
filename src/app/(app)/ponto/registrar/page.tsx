@@ -23,7 +23,7 @@ export default async function MeuPontoPage() {
   if (!func) {
     return (
       <>
-        <PageHeader eyebrow="Ponto" titulo="Meu ponto" />
+        <PageHeader titulo="Meu ponto" />
         <Painel>
           <EstadoVazio
             icone={UserX}
@@ -59,7 +59,6 @@ export default async function MeuPontoPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Ponto"
         titulo="Meu ponto"
         descricao={`${func.nome} · ${func.filialCodigo} ${func.filialNome}${func.matricula ? ` · matrícula ${func.matricula}` : ""}`}
         acoes={

@@ -75,7 +75,7 @@ export default async function DrePage({ searchParams }: PageProps<"/financeiro/c
 
   return (
     <>
-      <PageHeader eyebrow="Financeiro" titulo="Caixa contábil" descricao={descricao} />
+      <PageHeader titulo="Caixa contábil" descricao={descricao} />
       <AbasCaixaContabil ativa={aba} recorte={recorte.toString()} podeImportar={podeEditar} />
       <TravaContabil papel={sessao.papel} />
 

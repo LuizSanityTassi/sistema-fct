@@ -13,11 +13,11 @@ import { ajusteDireto, apurar, gerePonto, lerData, lerUuid, listarAjustes, lista
 import { formatarData, formatarDataHora } from "@/lib/formatos";
 import { hojeLocal, MOTIVO_AJUSTE_LABEL, proximoTipo, TIPO_MARCACAO_LABEL, type MotivoAjuste } from "@/lib/ponto/calculo";
 import type { Tom } from "@/lib/tons";
-import { cn } from "@/lib/utils";
 import { horaLocal } from "../_ui/marcacoes";
 import { cancelarAjuste, decidirAjuste, solicitarAjuste } from "./actions";
 import { DecidirAjuste } from "./decidir-form";
 import { NovoAjusteForm } from "./novo-ajuste-form";
+import { Abas } from "@/components/layout/abas";
 
 export const metadata = { title: "Ajustes de ponto" };
 
@@ -146,7 +146,6 @@ export default async function AjustesPage({ searchParams }: PageProps<"/ponto/aj
   return (
     <>
       <PageHeader
-        eyebrow="Ponto"
         titulo="Ajustes de ponto"
         descricao="Correção de marcação com motivo e aprovação do gestor. Tudo fica registrado: quem pediu, quem decidiu, quando e o horário antes e depois."
         acoes={
@@ -164,18 +163,7 @@ export default async function AjustesPage({ searchParams }: PageProps<"/ponto/aj
       )}
       {formNovo}
 
-      <nav aria-label="Listas" className="mb-3 flex flex-wrap gap-2">
-        {abas.map((a) => (
-          <Link
-            key={a.v}
-            href={`/ponto/ajustes?aba=${a.v}`}
-            aria-current={aba === a.v ? "page" : undefined}
-            className={cn("rounded-full border px-3 py-1 text-sm transition-colors", aba === a.v ? "border-fct-tinta bg-fct-tinta/10 font-medium text-fct-tinta" : "text-muted-foreground hover:bg-muted")}
-          >
-            {a.r}
-          </Link>
-        ))}
-      </nav>
+      <Abas rotulo="Listas" itens={abas.map((a) => ({ href: `/ponto/ajustes?aba=${a.v}`, rotulo: a.r, ativa: aba === a.v }))} />
 
       {filial && (
         <p className="mb-3 text-sm text-muted-foreground">

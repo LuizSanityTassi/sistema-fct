@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BadgeDollarSign, Eye, Receipt, ShoppingBag, Truck, Users } from "lucide-react";
+import { BadgeDollarSign, Receipt, ShoppingBag, Truck, Users } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio, Indicador } from "@/components/layout/painel";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { ROTA_MINHAS_VENDAS } from "@/lib/nav";
 import { AtualizaSozinho } from "../atualiza-sozinho";
 import { inteiro, moeda, pct, variacao } from "../comum";
 import { CamposPeriodo, lerPeriodoVendas } from "../periodo";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Minhas vendas" };
 
@@ -55,21 +56,19 @@ export default async function MinhasVendasPage({ searchParams }: PageProps<"/ven
   return (
     <>
       <PageHeader
-        eyebrow="Vendas"
         titulo={outro && atual.funcionario ? `Vendas de ${atual.funcionario}` : "Minhas vendas"}
         descricao="Só a sua venda, lida do Trier (vendas menos devoluções). O dia de hoje é parcial e vai atualizando ao longo do dia; de madrugada o dia inteiro é lido de novo."
       />
       <AtualizaSozinho />
       {outro && (
-        <div role="status" className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
-          <Eye className="size-4" aria-hidden />
+        <Aviso tom="info" className="mb-4">
           <span>
             Você está vendo exatamente o que <strong>{atual.funcionario ?? "esse funcionário"}</strong> vê ao entrar com o login dele (só o administrador abre esta visão).
-          </span>
-          <Link href="/vendas/vendedores" className="ml-auto font-medium underline">
+          </span>{" "}
+          <Link href="/vendas/vendedores" className="font-medium whitespace-nowrap underline">
             Voltar ao acesso dos vendedores
           </Link>
-        </div>
+        </Aviso>
       )}
 
       {!atual.vendedores.length ? (

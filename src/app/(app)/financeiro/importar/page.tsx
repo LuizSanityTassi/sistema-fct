@@ -13,6 +13,7 @@ import { formatarData, formatarDataHora, formatarMoeda, pluralizar } from "@/lib
 import { hojeBrasil } from "@/lib/validacao/datas";
 import { desfazerLoteImportacao, importarOmie } from "./actions";
 import { ImportarForm } from "./importar-form";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Importar do Omie" };
 
@@ -26,10 +27,10 @@ export default async function ImportarPage({ searchParams }: PageProps<"/finance
 
   return (
     <>
-      <PageHeader eyebrow="Financeiro" titulo="Importar do Omie" descricao="Traz os lançamentos realizados dos relatórios do Omie para o fluxo de caixa, por unidade, com prévia e proteção contra duplicidade." />
+      <PageHeader titulo="Importar do Omie" descricao="Traz os lançamentos realizados dos relatórios do Omie para o fluxo de caixa, por unidade, com prévia e proteção contra duplicidade." />
 
       {inseridos !== null && (
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+        <Aviso tom="sucesso" className="mb-4">
           <span>
             {pluralizar(inseridos, "lançamento importado", "lançamentos importados")}
             {Number(sp.pulados ?? 0) > 0 ? ` · ${sp.pulados} duplicado(s) pulado(s)` : ""}.
@@ -40,7 +41,7 @@ export default async function ImportarPage({ searchParams }: PageProps<"/finance
           {typeof sp.lote === "string" && inseridos > 0 && podeExcluirLancamento(sessao.papel) && (
             <ConfirmarAcao titulo="Desfazer esta importação?" descricao={`Remove os ${inseridos} lançamentos deste lote. A auditoria guarda o registro.`} rotuloBotao="Desfazer importação" variant="destructive" action={desfazerLoteImportacao} campos={{ lote: sp.lote }} />
           )}
-        </div>
+        </Aviso>
       )}
       {desfeito !== null && (
         <div className="mb-4">

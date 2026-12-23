@@ -117,7 +117,6 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
   return (
     <>
       <PageHeader
-        eyebrow="Vendas"
         titulo={filial ? `${filial.codigo} ${filial.nome} — venda por vendedor` : "Venda por vendedor"}
         descricao="Quanto cada vendedor vendeu na filial: venda, participação, meta, atendimentos, ticket, unidades por sacola, alta rentabilidade (G113), CRM (Bunker), tele-entrega e CMV. Números do Trier (relação de vendas por vendedor)."
         acoes={

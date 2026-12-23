@@ -29,7 +29,6 @@ export default async function GestoresPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Diferença de caixa"
         titulo="Gestores das quebras"
         descricao="O gestor é quem justifica as quebras de caixa da loja (o colaborador só vê a dele). Toda quebra nova já nasce com o gestor da loja; aqui você troca quando precisar e, se quiser, leva junto as quebras em aberto. Para trocar o gestor de uma quebra só, abra a quebra."
         acoes={

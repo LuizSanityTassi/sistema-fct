@@ -14,6 +14,8 @@ import { cn } from "cn";
 import { AbasVendas, decimal, inteiro, moeda, pct } from "../../comum";
 import { CamposPeriodo, lerPeriodoVendas } from "../../periodo";
 import { CampoAlvo } from "./campo-alvo";
+import { chip } from "@/lib/estilos";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Cesta (CRM)" };
 
@@ -107,7 +109,6 @@ export default async function CestaPage({ searchParams }: PageProps<"/vendas/crm
   return (
     <>
       <PageHeader
-        eyebrow="Vendas"
         titulo="Cesta (CRM)"
         descricao="O que o cliente leva junto com um produto e o que compra quando volta. Vem das vendas do Bunker com os itens; o cliente aparece só como um código embaralhado (sem CPF, nome ou telefone). Só entram as vendas com cliente identificado na parte da volta."
       />
@@ -156,9 +157,9 @@ export default async function CestaPage({ searchParams }: PageProps<"/vendas/crm
           <EstadoVazio icone={ShoppingBasket} titulo="Escolha o que analisar" descricao="Digite parte do nome do produto (ex.: pampers) ou escolha uma categoria ou um laboratório e clique em Analisar." />
         </section>
       ) : resultado && !resultado.ok ? (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+        <Aviso tom="perigo">
           {resultado.erro}
-        </div>
+        </Aviso>
       ) : !dados || !r || !r.vendas_alvo ? (
         <section className="rounded-xl border bg-card">
           <EstadoVazio icone={ShoppingBasket} titulo={`Nenhuma compra com ${alvoTexto} nesse período`} descricao={r && !r.produtos_alvo ? "Nenhum produto tem esse nome: tente uma palavra só, como aparece no cupom (ex.: PAMPERS, PROT SOL)." : "Tente outro período ou a rede toda."} />
@@ -177,15 +178,15 @@ export default async function CestaPage({ searchParams }: PageProps<"/vendas/crm
           </div>
 
           {poucoTempo && (
-            <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <Aviso tom="atencao" className="mb-4">
               <strong className="font-semibold">Pouco tempo para ver a volta:</strong> os itens só existem até {br(opcoes.ate)}, então a volta foi olhada em no máximo {inteiro(r.dias_volta_max)} dias (não {janela}). Os números da volta ainda são baixos e vão crescer com o histórico.
-            </div>
+            </Aviso>
           )}
 
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
             <span className="text-muted-foreground">Ordenar:</span>
             {(Object.keys(ORDENS) as Ordem[]).map((o) => (
-              <Link key={o} href={linkOrdem(o)} aria-current={ordem === o ? "page" : undefined} className={`rounded-full border px-3 py-1 ${ordem === o ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}>
+              <Link key={o} href={linkOrdem(o)} aria-current={ordem === o ? "page" : undefined} className={chip(ordem === o)}>
                 {ORDENS[o]}
               </Link>
             ))}

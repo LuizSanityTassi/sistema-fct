@@ -25,7 +25,7 @@ export default async function NotasEntradaPage({ searchParams }: PageProps<"/com
 
   return (
     <>
-      <PageHeader eyebrow="Compras" titulo="Notas de entrada" descricao="Notas lidas do espelho do Trier (Rel_0005), com os itens de cada uma. Por padrão sem as transferências entre lojas." />
+      <PageHeader titulo="Notas de entrada" descricao="Notas lidas do espelho do Trier (Rel_0005), com os itens de cada uma. Por padrão sem as transferências entre lojas." />
 
       <DadosAtualizados fontes={["compras-trier"]} />
 

@@ -79,7 +79,6 @@ export default async function AgendaDetalhePage({ params, searchParams }: PagePr
   return (
     <>
       <PageHeader
-        eyebrow="Compras · Agenda"
         titulo={a.nome}
         descricao={`${a.fabricantes.join(", ")} · ${descreverRegra(a)} · entrega ${a.entrega_dias} d · segurança ${a.seguranca_dias} d${a.comprador ? ` · comprador ${a.comprador}` : ""}`}
         acoes={

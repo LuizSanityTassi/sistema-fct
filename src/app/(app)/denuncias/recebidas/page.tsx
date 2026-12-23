@@ -42,7 +42,6 @@ export default async function DenunciasRecebidasPage({ searchParams }: PageProps
   return (
     <>
       <PageHeader
-        eyebrow="Canal de denúncias"
         titulo="Denúncias recebidas"
         descricao="Só quem está no comitê vê esta lista. Nada aqui mostra quem enviou, a não ser que a pessoa tenha escolhido se identificar."
         acoes={

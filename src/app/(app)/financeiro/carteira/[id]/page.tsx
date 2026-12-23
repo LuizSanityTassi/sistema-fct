@@ -21,7 +21,7 @@ export default async function EditarContaPage({ params }: PageProps<"/financeiro
   const conta = achada as ContaBancaria;
   return (
     <>
-      <PageHeader eyebrow="Financeiro · Carteira" titulo={conta.apelido} descricao={`Última alteração em ${formatarDataHora(conta.atualizado_em)}`} />
+      <PageHeader titulo={conta.apelido} descricao={`Última alteração em ${formatarDataHora(conta.atualizado_em)}`} />
       <ContaForm action={salvarConta.bind(null, conta.id)} conta={conta} />
     </>
   );

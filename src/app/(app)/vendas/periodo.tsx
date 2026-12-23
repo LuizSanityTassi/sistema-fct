@@ -5,6 +5,7 @@ import { hojeNoBrasil, MESES, somarDias, ultimoDia } from "@/lib/data/vendas";
 import { formatarData } from "@/lib/formatos";
 import { ehData } from "@/lib/validacao/datas";
 import { INICIO_HISTORICO } from "@/lib/vendas/coleta";
+import { segmento } from "@/lib/estilos";
 
 /** Meses do histórico (mais recente primeiro) para o seletor. */
 function mesesDisponiveis(ateMes: string) {
@@ -53,7 +54,7 @@ export function CamposPeriodo({ p, rota, extra = "" }: { p: PeriodoVendas; rota:
     <>
       <div className="flex rounded-lg border p-0.5 text-sm" role="group" aria-label="Período">
         {(["mes", "dia"] as const).map((v) => (
-          <Link key={v} href={`${rota}?ver=${v}${extra}`} aria-current={p.ver === v ? "page" : undefined} className={`rounded-md px-3 py-1 ${p.ver === v ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>
+          <Link key={v} href={`${rota}?ver=${v}${extra}`} aria-current={p.ver === v ? "page" : undefined} className={segmento(p.ver === v)}>
             {v === "mes" ? "Mensal" : "Diária"}
           </Link>
         ))}

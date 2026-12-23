@@ -3,7 +3,7 @@ import { COOKIE_VENC, comDatasGuardadas } from "@/lib/conciliacao/datas-filtro";
 import { PARAMETRO_ATALHO } from "@/lib/conciliacao/pendencias-link";
 import { GuardarDatas } from "../guardar-datas";
 import Link from "next/link";
-import { Search, TriangleAlert } from "lucide-react";
+import { Search } from "lucide-react";
 import { AvisoSucesso, SelectNativo } from "@/components/form/campo";
 import { DadosAtualizados } from "@/components/layout/dados-atualizados";
 import { PageHeader } from "@/components/layout/page-header";
@@ -21,6 +21,7 @@ import { alterarStatusPendencias, atribuirPendencias } from "../actions";
 import { BadgePrioridadePendencia, BadgeStatusPendencia, Filial } from "../badges-conc";
 import { AcoesPendencias } from "./acoes-pendencias";
 import { FiltroBeneficiarios } from "./filtro-beneficiarios";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Pendências da conciliação" };
 
@@ -61,7 +62,6 @@ export default async function PendenciasPage({ searchParams }: PageProps<"/conci
   return (
     <>
       <PageHeader
-        eyebrow="DDA x Trier"
         titulo="Pendências"
         descricao="Divergências encontradas nas conciliações. Resolvem sozinhas quando conciliam ou são enviadas ao Omie; o resto é decidido aqui, com motivo. As que venceram até ontem saem da lista (continuam em “Todas”)."
       />
@@ -74,13 +74,12 @@ export default async function PendenciasPage({ searchParams }: PageProps<"/conci
         </div>
       )}
       {erro && (
-        <div role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <Aviso tom="perigo" className="mb-4">
           <p>{erro}</p>
-        </div>
+        </Aviso>
       )}
 
-      <form method="get" className="mb-4 grid items-end gap-2 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
+      <form method="get" className="mb-4 grid items-end gap-2 rounded-xl border bg-card p-3 grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))]">
         {filtros.desde && <input type="hidden" name="desde" value={filtros.desde} />}
         <SelectNativo name="status" defaultValue={filtros.status} aria-label="Situação">
           <option value="abertas">Abertas (pendente + em análise)</option>

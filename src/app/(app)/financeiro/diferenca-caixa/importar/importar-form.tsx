@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useActionState } from "react";
 import Link from "next/link";
-import { CircleCheckBig, FileSpreadsheet, ListChecks, TriangleAlert } from "lucide-react";
+import { FileSpreadsheet, ListChecks, TriangleAlert } from "lucide-react";
 import { ErroFormulario, SelectNativo } from "@/components/form/campo";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -11,6 +11,7 @@ import { ROTULO_SITUACAO_POS, type SituacaoPos } from "@/lib/caixa/planilha-pos"
 import { formatarData, formatarMoeda } from "@/lib/formatos";
 import { competenciaQuebraAtual, periodoDaQuebra, rotuloCompetencia, somarMeses } from "@/lib/rh/competencia";
 import type { EstadoPos } from "./actions";
+import { Aviso } from "@/components/layout/aviso";
 
 const COR: Record<SituacaoPos, string> = {
   lancar: "border-emerald-200 bg-emerald-50 text-emerald-800",
@@ -94,8 +95,7 @@ export function ImportarPosForm({ conferir, lancar, naFolha }: { conferir: Acao;
       <ErroFormulario mensagem={conf.erro ?? lanc.erro} />
 
       {resultado && (
-        <div role="status" className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-          <CircleCheckBig className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <Aviso tom="sucesso">
           <div>
             <p className="font-medium">
               {resultado.lancadas === 0
@@ -110,7 +110,7 @@ export function ImportarPosForm({ conferir, lancar, naFolha }: { conferir: Acao;
               para o gestor justificar{naFolha ? " e vão para os Lançamentos da folha" : " (a quebra na folha está desligada: não vão para os Lançamentos)"}. Se foi engano, desfaça o lote logo abaixo.
             </p>
           </div>
-        </div>
+        </Aviso>
       )}
 
       {previa && !resultado && (

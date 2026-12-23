@@ -288,7 +288,7 @@ export function Quiosque({ filial, identificar, registrar, iniciarLeitura, ident
   const primeiroNome = pessoa?.nome.split(" ")[0];
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col items-center gap-5 rounded-2xl border bg-card px-5 py-6 shadow-sm">
+    <div className="mx-auto flex max-w-xl flex-col items-center gap-5 rounded-xl border bg-card px-5 py-6 shadow-sm">
       <div className="flex w-full items-center justify-between gap-2">
         <p className="text-sm font-medium">
           <span className="font-mono text-fct-tinta">{filial.codigo}</span> {filial.nome}

@@ -18,7 +18,7 @@ export default async function EntrarContagemPage({ searchParams }: PageProps<"/a
   const abertas = await listarAuditoriasEstoque({ soAbertas: true, limite: 20 });
   return (
     <>
-      <PageHeader eyebrow="Auditoria de estoque" titulo="Contagem de estoque" descricao="Digite o código da auditoria que o auditor passou e comece a contar com a câmera do celular." />
+      <PageHeader titulo="Contagem de estoque" descricao="Digite o código da auditoria que o auditor passou e comece a contar com a câmera do celular." />
       <div className="grid max-w-3xl gap-4 md:grid-cols-2">
         <EntrarComCodigo codigoInicial={codigo} />
         {abertas.length > 0 && (

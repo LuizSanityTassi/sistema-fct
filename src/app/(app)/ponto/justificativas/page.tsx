@@ -13,11 +13,11 @@ import { formatarData, formatarDataHora } from "@/lib/formatos";
 import { hojeLocal, somarDias, TIPO_MARCACAO_LABEL } from "@/lib/ponto/calculo";
 import { EFEITO_LABEL, MOTIVO_JUSTIFICATIVA_LABEL, OCORRENCIAS_JUSTIFICAVEIS, type MotivoJustificativa } from "@/lib/ponto/justificativas";
 import type { Tom } from "@/lib/tons";
-import { cn } from "@/lib/utils";
 import { horaLocal } from "../_ui/marcacoes";
 import { cancelarJustificativa, decidirJustificativa, enviarJustificativa } from "./actions";
 import { DecidirJustificativa } from "./decidir-form";
 import { NovaJustificativaForm } from "./nova-justificativa-form";
+import { Abas } from "@/components/layout/abas";
 
 export const metadata = { title: "Justificativas de ponto" };
 
@@ -96,7 +96,6 @@ export default async function JustificativasPage({ searchParams }: PageProps<"/p
   return (
     <>
       <PageHeader
-        eyebrow="Ponto"
         titulo="Justificativas"
         descricao="O colaborador justifica falta, atraso ou saída antecipada, com o comprovante. O gestor abona, aceita sem abonar ou recusa. Tudo fica registrado."
         acoes={
@@ -115,18 +114,7 @@ export default async function JustificativasPage({ searchParams }: PageProps<"/p
       )}
       {formNova}
 
-      <nav aria-label="Listas" className="mb-3 flex flex-wrap gap-2">
-        {abas.map((a) => (
-          <Link
-            key={a.v}
-            href={`/ponto/justificativas?aba=${a.v}`}
-            aria-current={aba === a.v ? "page" : undefined}
-            className={cn("rounded-full border px-3 py-1 text-sm transition-colors", aba === a.v ? "border-fct-tinta bg-fct-tinta/10 font-medium text-fct-tinta" : "text-muted-foreground hover:bg-muted")}
-          >
-            {a.r}
-          </Link>
-        ))}
-      </nav>
+      <Abas rotulo="Listas" itens={abas.map((a) => ({ href: `/ponto/justificativas?aba=${a.v}`, rotulo: a.r, ativa: aba === a.v }))} />
 
       <Painel>
         {lista.length === 0 ? (

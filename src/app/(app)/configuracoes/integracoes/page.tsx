@@ -42,7 +42,7 @@ export default async function IntegracoesPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Administração" titulo="Integrações" descricao="Tudo que precisa de chave ou senha para o sistema conversar com os outros: Trier, Omie, agente do Itaú, e-mail dos avisos e convite por e-mail. Os valores ficam criptografados no banco (Vault) e nunca voltam para a tela." />
+      <PageHeader titulo="Integrações" descricao="Tudo que precisa de chave ou senha para o sistema conversar com os outros: Trier, Omie, agente do Itaú, e-mail dos avisos e convite por e-mail. Os valores ficam criptografados no banco (Vault) e nunca voltam para a tela." />
       <AvisoFalhas falhas={falhas} className="mb-4" />
 
       <section className="mb-4 rounded-xl border bg-card p-5">

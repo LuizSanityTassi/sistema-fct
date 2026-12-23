@@ -15,7 +15,7 @@ export default async function NovoChecklistPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Coordenação · Checklist da loja" titulo="Check-list Coordenador Regional" descricao="Avalie a loja na visita, registre os direcionamentos e o que ficou acordado. O gerente confirma no usuário dele." />
+      <PageHeader titulo="Check-list Coordenador Regional" descricao="Avalie a loja na visita, registre os direcionamentos e o que ficou acordado. O gerente confirma no usuário dele." />
       {lojas.length === 0 ? (
         <section className="rounded-xl border bg-card">
           <EstadoVazio

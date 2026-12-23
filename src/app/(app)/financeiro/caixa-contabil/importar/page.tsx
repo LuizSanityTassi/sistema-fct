@@ -16,6 +16,7 @@ import { desfazerLoteImportacao, importarOmie } from "../../importar/actions";
 import { ImportarForm } from "../../importar/importar-form";
 import { AbasCaixaContabil } from "../abas";
 import { lancarEncargos } from "./encargos-actions";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Importar novo mês · Caixa contábil" };
 
@@ -55,7 +56,6 @@ export default async function ImportarCaixaContabilPage({ searchParams }: PagePr
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro · Caixa contábil"
         titulo="Importar novo mês"
         descricao="Todo mês o contador envia aqui os relatórios do Omie do mês. Só as linhas do mês escolhido entram; o resto do arquivo fica de fora. Nada é gravado antes da prévia."
       />
@@ -73,7 +73,7 @@ export default async function ImportarCaixaContabilPage({ searchParams }: PagePr
       </section>
 
       {inseridos !== null && (
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-200">
+        <Aviso tom="sucesso" className="mb-4">
           <span>
             {pluralizar(inseridos, "lançamento importado", "lançamentos importados")}
             {mesImportado ? ` de ${rotuloCompetencia(mesImportado)}` : ""}
@@ -92,7 +92,7 @@ export default async function ImportarCaixaContabilPage({ searchParams }: PagePr
               campos={{ lote: sp.lote, voltar: ESTA_TELA }}
             />
           )}
-        </div>
+        </Aviso>
       )}
       {desfeito !== null && (
         <div className="mb-4">

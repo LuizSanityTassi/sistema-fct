@@ -24,6 +24,7 @@ import { DigitadoTrier } from "./digitado-trier";
 import { LancarForm } from "./lancar-form";
 import { RateioForm } from "./rateio-form";
 import { TravaContabil } from "../trava-contabil";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "DRE" };
 
@@ -68,7 +69,7 @@ export default async function DrePage({ searchParams }: PageProps<"/financeiro/d
   if (!empresas.length) {
     return (
       <>
-        <PageHeader eyebrow="Financeiro" titulo="DRE" descricao="DRE contábil por filial, a partir da planilha que o contador manda todo mês." acoes={botaoImportar} />
+        <PageHeader titulo="DRE" descricao="DRE contábil por filial, a partir da planilha que o contador manda todo mês." acoes={botaoImportar} />
         <section className="rounded-xl border bg-card">
           <EstadoVazio icone={ScrollText} titulo="Nenhuma DRE importada ainda" descricao="Importe a planilha “DRE POR FILIAIS” do contador para ver o resultado de cada filial." />
         </section>
@@ -134,7 +135,6 @@ export default async function DrePage({ searchParams }: PageProps<"/financeiro/d
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro"
         titulo="DRE"
         descricao={`DRE contábil ${todas ? `de todas as empresas (${empresas.map((e) => e.empresa).join(" + ")})` : `da ${nomeEscolha}`} por filial (planilha do contador). Última importação: ${ultima.arquivo ?? "planilha"} · ${ultima.por ?? "—"} · ${formatarDataHora(ultima.em)}.`}
       />
@@ -523,15 +523,15 @@ function ResumoGeral({ nomePeriodo, nMeses, conta, c, l }: { nomePeriodo: string
         <div>
           <table className="w-full">
             <tbody>
-              <tr className="bg-red-600 font-semibold text-white">
+              <tr className="border-b bg-red-50 font-semibold text-red-800">
                 <td className="px-3 py-1.5">Lojas com prejuízo</td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{conta.prejuizo}</td>
               </tr>
-              <tr className="bg-sky-300 font-semibold text-sky-950">
+              <tr className="border-b bg-sky-50 font-semibold text-sky-800">
                 <td className="px-3 py-1.5">Praticamente empataram (até R$ 2.000)</td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{conta.empate}</td>
               </tr>
-              <tr className="bg-emerald-600 font-semibold text-white">
+              <tr className="bg-emerald-50 font-semibold text-emerald-800">
                 <td className="px-3 py-1.5">Lojas com lucro</td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{conta.lucro}</td>
               </tr>
@@ -724,9 +724,9 @@ function Rateio({ s, base, empresas, todas, anos, mesesDoAno, mapa, rateios, fil
         </label>
       </Filtros>
 
-      <p className="mb-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-200">
+      <Aviso tom="info" className="mb-4">
         Valores da empresa no mês (PIS/COFINS, ICMS, despesa financeira…) divididos entre as filiais pela participação de cada uma no faturamento, como a aba “FAT %” da planilha. O valor de cada filial entra na DRE dela, na conta escolhida. Lance aqui só o que a contabilidade manda como total: se a planilha já trouxer o valor rateado nas abas das filiais, ele contaria duas vezes.
-      </p>
+      </Aviso>
 
       {podeEditar && (
         <section className="mb-4 rounded-xl border bg-card p-5">

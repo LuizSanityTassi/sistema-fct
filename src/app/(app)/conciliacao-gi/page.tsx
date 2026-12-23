@@ -42,7 +42,6 @@ export default async function ConciliacaoPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Conciliação GI"
         titulo="DDA Itaú × Trier"
         descricao="Conciliação da GI, separada da nossa: boletos que o banco vai cobrar (DDA) contra as contas a pagar lançadas no Trier da GI. O que não bate vira pendência."
         acoes={
@@ -83,7 +82,7 @@ export default async function ConciliacaoPage() {
             <Kpi rotulo="Bateram" valor={pct(ultima.pct_bateu)} nota={`${r.bateu ?? 0} de ${ultima.qtd_trier} títulos · ${pct(ultima.pct_valor_bateu)} do valor`} href={`/conciliacao-gi/${ultima.id}?aba=exato`} tom="text-emerald-700" />
             <Kpi rotulo="Para conferir" valor={String(r.conferir ?? 0)} nota="valor, data ou filial diferente" href={`/conciliacao-gi/${ultima.id}?aba=aproximado`} tom={(r.conferir ?? 0) > 0 ? "text-amber-700" : undefined} />
             <Kpi rotulo="Só no Trier" valor={String(r.soTrier ?? 0)} nota={`${formatarMoeda(r.valorSoTrier ?? 0)} sem boleto no banco`} href={`/conciliacao-gi/${ultima.id}?aba=so_trier`} tom={(r.soTrier ?? 0) > 0 ? "text-red-700" : undefined} />
-            <Kpi rotulo="Só no DDA" valor={String(r.soDDA ?? 0)} nota={`${formatarMoeda(r.valorSoDDA ?? 0)} sem título no Trier`} href={`/conciliacao-gi/${ultima.id}?aba=so_dda`} tom={(r.soDDA ?? 0) > 0 ? "text-sky-700" : undefined} />
+            <Kpi rotulo="Só no DDA" valor={String(r.soDDA ?? 0)} nota={`${formatarMoeda(r.valorSoDDA ?? 0)} sem título no Trier`} href={`/conciliacao-gi/${ultima.id}?aba=so_dda`} />
             <Kpi rotulo="Desconto no vencimento" valor={formatarMoeda((r.descontos as unknown as { noVencimento?: { valor?: number } } | undefined)?.noVencimento?.valor ?? 0)} nota="pagando no dia" href={`/conciliacao-gi/${ultima.id}?aba=descontos`} />
             <Kpi rotulo="Fora do padrão" valor={r.anomalias === undefined ? "—" : String(r.anomalias)} nota={r.anomalias === undefined ? "sem detecção nesta rodada" : `${r.anomaliasGraves ?? 0} grave(s) · histórico do fornecedor`} href={`/conciliacao-gi/${ultima.id}#anomalias`} tom={(r.anomalias ?? 0) > 0 ? "text-orange-700" : undefined} />
           </div>

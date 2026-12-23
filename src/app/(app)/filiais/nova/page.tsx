@@ -19,7 +19,7 @@ export default async function NovaFilialPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Filiais" titulo="Nova unidade" descricao="Loja, empresa de apoio ou unidade administrativa de um dos grupos." />
+      <PageHeader titulo="Nova unidade" descricao="Loja, empresa de apoio ou unidade administrativa de um dos grupos." />
       <FilialForm
         action={salvarFilial.bind(null, null)}
         organizacoes={organizacoes}

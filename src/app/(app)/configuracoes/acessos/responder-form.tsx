@@ -7,6 +7,7 @@ import { ErroFormulario } from "@/components/form/campo";
 import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
 import type { EstadoResposta } from "./actions";
+import { Aviso } from "@/components/layout/aviso";
 
 /** Atender ou recusar um pedido, com recado opcional para quem pediu. */
 export function ResponderPedidoForm({ action, id }: { action: (prev: EstadoResposta, fd: FormData) => Promise<EstadoResposta>; id: string }) {
@@ -14,9 +15,9 @@ export function ResponderPedidoForm({ action, id }: { action: (prev: EstadoRespo
   const idRecado = React.useId();
   if (estado.ok) {
     return (
-      <p role="status" className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+      <Aviso tom="sucesso">
         <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden /> {estado.ok}
-      </p>
+      </Aviso>
     );
   }
   return (

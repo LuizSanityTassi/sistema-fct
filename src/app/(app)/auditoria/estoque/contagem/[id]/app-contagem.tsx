@@ -6,7 +6,6 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import { Status } from "@/components/layout/status";
 import { Button } from "@/components/ui/button";
 import { duracao } from "@/lib/estoque/motor";
-import { cn } from "@/lib/utils";
 import { AbaAuditoria } from "./aba-auditoria";
 import { AbaEscanear } from "./aba-escanear";
 import { AbaHistorico } from "./aba-historico";
@@ -14,6 +13,7 @@ import { AbaResultado } from "./aba-resultado";
 import { ContagemLoja } from "./loja";
 import { DialogoNaoCadastrado, DialogoProduto } from "./produto";
 import { Confirmar } from "./ui";
+import { chip } from "@/lib/estilos";
 
 type Aba = "auditoria" | "escanear" | "resultado" | "historico";
 const ABAS: { k: Aba; rotulo: string }[] = [
@@ -112,7 +112,7 @@ export function AppContagem({ id, nomePadrao, link, qrSvg, nova }: { id: string;
             type="button"
             onClick={() => irPara(a.k)}
             aria-current={aba === a.k ? "page" : undefined}
-            className={cn("rounded-full border px-4 py-1.5 text-sm font-medium", aba === a.k ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40")}
+            className={chip(aba === a.k, "px-4 py-1.5 text-sm font-medium")}
           >
             {a.rotulo}
           </button>

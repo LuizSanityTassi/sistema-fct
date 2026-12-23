@@ -14,6 +14,7 @@ import { metasIndicadoresDoMes, realizadoIndicadores } from "@/lib/data/metas-in
 import { preencherMetas, preencherMetasIndicadores, salvarMetas, salvarMetasIndicadores } from "./actions";
 import { FormMetas, FormPreencher, FormPreencherIndicadores } from "./formularios";
 import { TabelaMetasIndicadores } from "./indicadores";
+import { segmento } from "@/lib/estilos";
 
 export const metadata = { title: "Metas de venda" };
 
@@ -233,7 +234,7 @@ export default async function MetasPage({ searchParams }: PageProps<"/vendas/met
 
   return (
     <>
-      <PageHeader eyebrow="Vendas" titulo="Metas de venda" descricao="Meta do mês por filial, para o televendas e por vendedor (das filiais e do tele), e dos indicadores (CRM, unidades por sacola, ticket médio e alta rentabilidade) para a rede e por filial. O realizado vem do Trier (até hoje, lido a cada 10 minutos) e aparece também no painel, na venda por filial e no televendas." />
+      <PageHeader titulo="Metas de venda" descricao="Meta do mês por filial, para o televendas e por vendedor (das filiais e do tele), e dos indicadores (CRM, unidades por sacola, ticket médio e alta rentabilidade) para a rede e por filial. O realizado vem do Trier (até hoje, lido a cada 10 minutos) e aparece também no painel, na venda por filial e no televendas." />
       <AbasVendas ativa="/vendas/metas" papel={sessao.papel} />
 
       <form method="get" className="mb-4 flex flex-wrap items-end gap-2 rounded-xl border bg-card p-3">
@@ -263,14 +264,14 @@ export default async function MetasPage({ searchParams }: PageProps<"/vendas/met
         <Button type="submit">Abrir</Button>
         <nav aria-label="Metas de" className="ml-auto flex flex-wrap gap-1 rounded-lg border p-0.5 text-sm">
           {secoes.map((x) => (
-            <Link key={x.chave} href={link({ secao: x.chave })} aria-current={secao === x.chave ? "page" : undefined} className={cn("rounded-md px-3 py-1", secao === x.chave ? "bg-primary text-primary-foreground" : "hover:bg-muted")}>
+            <Link key={x.chave} href={link({ secao: x.chave })} aria-current={secao === x.chave ? "page" : undefined} className={segmento(secao === x.chave)}>
               {x.rotulo}
             </Link>
           ))}
         </nav>
       </form>
 
-      <section className="rounded-2xl border bg-card px-5 py-5 sm:px-6">
+      <section className="rounded-xl border bg-card px-5 py-5 sm:px-6">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 font-heading text-base font-semibold">

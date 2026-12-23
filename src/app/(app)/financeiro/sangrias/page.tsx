@@ -64,7 +64,6 @@ export default async function ConferenciaSangriasPage({ searchParams }: PageProp
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro"
         titulo="Conferência de sangrias"
         descricao="Confira cada depósito com o extrato do banco: valor, data, nº do depósito e o comprovante enviado pela loja. O lançamento fica com a loja em Operação → Sangrias."
       />

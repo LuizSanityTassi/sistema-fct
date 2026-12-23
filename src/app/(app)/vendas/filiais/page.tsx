@@ -91,7 +91,7 @@ export default async function VendaFiliaisPage({ searchParams }: PageProps<"/ven
 
   return (
     <>
-      <PageHeader eyebrow="Vendas" titulo="Venda por filial" descricao="Ranking das lojas no período: venda, atendimentos, ticket médio, unidades, Fortvigor, alta rentabilidade (grupo 113), genérico + similar e CMV. Números do Trier (vendas menos devoluções), lidos a cada 10 minutos das 7h às 23h50 (o dia de hoje é parcial) e o dia inteiro de novo de madrugada. Clique na filial para ver a venda por vendedor." />
+      <PageHeader titulo="Venda por filial" descricao="Ranking das lojas no período: venda, atendimentos, ticket médio, unidades, Fortvigor, alta rentabilidade (grupo 113), genérico + similar e CMV. Números do Trier (vendas menos devoluções), lidos a cada 10 minutos das 7h às 23h50 (o dia de hoje é parcial) e o dia inteiro de novo de madrugada. Clique na filial para ver a venda por vendedor." />
       <AbasVendas ativa="/vendas/filiais" papel={sessao.papel} />
       <AtualizaSozinho />
       <AvisoDiasFaltando faltam={faltam.length} texto={`(${faixasDeDias(faltam)})`} admin={sessao.papel === "admin"} />

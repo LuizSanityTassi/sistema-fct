@@ -71,7 +71,7 @@ export default async function EspelhoPage({ searchParams }: PageProps<"/ponto/es
   if (!func) {
     return (
       <>
-        <PageHeader eyebrow="Ponto" titulo="Espelho de ponto" descricao="Marcações do mês dia a dia, horas trabalhadas, extras, faltas e saldo." />
+        <PageHeader titulo="Espelho de ponto" descricao="Marcações do mês dia a dia, horas trabalhadas, extras, faltas e saldo." />
         {seletor}
         <Painel>
           <EstadoVazio
@@ -102,22 +102,21 @@ export default async function EspelhoPage({ searchParams }: PageProps<"/ponto/es
   return (
     <>
       <PageHeader
-        eyebrow="Ponto"
         titulo={`Espelho de ponto · ${rotuloMes(mes)}`}
         descricao={`${func.nome}${func.matricula ? ` · matrícula ${func.matricula}` : ""} · ${func.filialCodigo} ${func.filialNome}${func.cargo ? ` · ${func.cargo}` : ""}${func.departamento ? ` · ${func.departamento}` : ""}`}
         acoes={<BotoesExportar params={params} />}
       />
       {seletor}
       {fechado && (
-        <p className="mb-4 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+        <Aviso tom="info" className="mb-4">
           <Lock className="size-4" aria-hidden /> Mês fechado em {formatarData(fechado.fechado_em)}: as marcações estão travadas; o saldo foi lançado no banco de horas. Correções só com o administrador.
           {ap.doFechamento && " Os números são os do dia do fechamento."}
-        </p>
+        </Aviso>
       )}
       {fechado && congelado && !ap.doFechamento && (
-        <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <Aviso tom="atencao" className="mb-4">
           Este mês foi fechado sem guardar a cópia do espelho: os números são calculados com as jornadas e os feriados de hoje e podem ser diferentes dos da folha assinada.
-        </p>
+        </Aviso>
       )}
       {lancado !== t.saldo && (
         <Aviso tom="atencao" className="mb-4" titulo="O espelho mudou depois do fechamento">

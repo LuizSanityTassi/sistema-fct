@@ -17,6 +17,7 @@ import { EscolhaFilial } from "./escolha-filial";
 import { AbasVendas, AvisoDiasFaltando, decimal, inteiro, moeda, moedaCurta, pct } from "./comum";
 import { MetasIndicadoresCartoes } from "./metas-indicadores-cartoes";
 import { BarraProgresso, ColunasSemana, Comparacao, delta, EvolucaoMes, MiniKpi, Rosca, Secao, type FatiaComposicao } from "./painel-visual";
+import { segmento } from "@/lib/estilos";
 
 export const metadata = { title: "Painel de vendas" };
 
@@ -123,7 +124,7 @@ export default async function PainelVendasPage({ searchParams }: PageProps<"/ven
   if (!listaMes.length && !porMes.size) {
     return (
       <>
-        <PageHeader eyebrow="Vendas" titulo="Painel de vendas" />
+        <PageHeader titulo="Painel de vendas" />
         <AbasVendas ativa="/vendas" papel={sessao.papel} />
         <section className="rounded-xl border bg-card">
           <EstadoVazio
@@ -273,7 +274,6 @@ export default async function PainelVendasPage({ searchParams }: PageProps<"/ven
   return (
     <>
       <PageHeader
-        eyebrow="Vendas"
         titulo="Painel de vendas"
         descricao={`${nomeMes} de ${ano}, ${ultimo.lidoEm ? `até hoje às ${horaNoBrasil(ultimo.lidoEm)} (o dia de hoje é parcial)` : `até ontem (${formatarData(ate)})`}. Números do Trier, lidos a cada 10 minutos das 7h às 23h50 e o dia inteiro de novo de madrugada.`}
         acoes={
@@ -284,7 +284,7 @@ export default async function PainelVendasPage({ searchParams }: PageProps<"/ven
                   {(["", ...regionaisVisiveis] as const).map((x) => {
                     const ativo = !filial && regional === x;
                     return (
-                      <Link key={x || "rede"} href={x ? `/vendas?regional=${encodeURIComponent(x)}` : coord ? "/vendas?ver=rede" : "/vendas"} aria-current={ativo ? "page" : undefined} className={cn("rounded-md px-3 py-1", ativo ? "bg-primary text-primary-foreground" : "hover:bg-muted")}>
+                      <Link key={x || "rede"} href={x ? `/vendas?regional=${encodeURIComponent(x)}` : coord ? "/vendas?ver=rede" : "/vendas"} aria-current={ativo ? "page" : undefined} className={segmento(ativo)}>
                         {x || "Rede"}
                       </Link>
                     );
@@ -306,14 +306,13 @@ export default async function PainelVendasPage({ searchParams }: PageProps<"/ven
       />
 
       {/* BLOCO 1 — resultado principal */}
-      <section className="mb-4 overflow-hidden rounded-2xl border bg-card">
+      <section className="mb-4 overflow-hidden rounded-xl border bg-card">
         <div className="grid lg:grid-cols-[1.1fr_1fr]">
-          <div className="relative p-6 sm:p-8">
-            <span className="absolute inset-y-0 left-0 w-1 bg-fct-red" aria-hidden />
+          <div className="p-5 sm:p-6">
             <p className="sobrescrito">
               Venda de {nomeMes.toLowerCase()} · {escopo}
             </p>
-            <p className="mt-2 font-heading text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">{moeda(tMes.venda)}</p>
+            <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl">{moeda(tMes.venda)}</p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Comparacao grande atual={tMes.venda} anterior={tMesAnt.venda} rotulo={`vs ${nomeMesAnt} até o dia ${dia}`} />
             </div>
@@ -354,11 +353,11 @@ export default async function PainelVendasPage({ searchParams }: PageProps<"/ven
               </div>
             </dl>
           </div>
-          <div className="border-t bg-superficie/70 p-6 sm:p-8 lg:border-t-0 lg:border-l">
+          <div className="border-t bg-superficie/70 p-5 sm:p-6 lg:border-t-0 lg:border-l">
             <p className="sobrescrito flex items-center gap-1.5">
               <Target className="size-3.5" aria-hidden /> Projeção de fechamento
             </p>
-            <p className="mt-2 font-heading text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl">{moeda(projecao)}</p>
+            <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{moeda(projecao)}</p>
             <div className="mt-3">
               <Comparacao atual={projecao} anterior={vendaMesAntInteiro || null} rotulo={`vs ${nomeMesAnt} fechado`} />
             </div>
@@ -548,7 +547,7 @@ export default async function PainelVendasPage({ searchParams }: PageProps<"/ven
             />
             <div className="space-y-3">
               {[
-                { rotulo: "Genéricos + similares", valor: tMes.genSim, ant: tMesAnt.genSim, cor: "bg-linear-to-r from-emerald-600 to-sky-600" },
+                { rotulo: "Genéricos + similares", valor: tMes.genSim, ant: tMesAnt.genSim, cor: "bg-emerald-600" },
                 { rotulo: "Alta rentabilidade G113", valor: tMes.premium, ant: tMesAnt.premium, cor: "bg-violet-600" },
                 { rotulo: "Total gen + sim + alta rentab.", valor: foco, ant: focoAnt, cor: "bg-fct-red", forte: true },
               ].map((g) => (

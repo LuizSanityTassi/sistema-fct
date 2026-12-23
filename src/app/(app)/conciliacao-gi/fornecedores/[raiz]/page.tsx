@@ -30,7 +30,7 @@ export default async function FichaFornecedorPage({ params }: PageProps<"/concil
   if (!ficha) {
     return (
       <>
-        <PageHeader eyebrow="Conciliação GI · Fornecedores" titulo={formatarRaiz(raiz)} descricao="Nenhum boleto deste CNPJ passou pela conciliação ainda." acoes={<Button variant="outline" nativeButton={false} render={<Link href="/conciliacao-gi/fornecedores" />}>Voltar</Button>} />
+        <PageHeader titulo={formatarRaiz(raiz)} descricao="Nenhum boleto deste CNPJ passou pela conciliação ainda." acoes={<Button variant="outline" nativeButton={false} render={<Link href="/conciliacao-gi/fornecedores" />}>Voltar</Button>} />
       </>
     );
   }
@@ -39,7 +39,6 @@ export default async function FichaFornecedorPage({ params }: PageProps<"/concil
   return (
     <>
       <PageHeader
-        eyebrow="Conciliação GI · Fornecedores"
         titulo={ficha.nome ?? formatarRaiz(raiz)}
         descricao={`Raiz do CNPJ ${formatarRaiz(raiz)} · visto pela primeira vez em ${formatarDataHora(ficha.primeiro)} · última conciliação ${formatarDataHora(ficha.ultimo)}`}
         acoes={

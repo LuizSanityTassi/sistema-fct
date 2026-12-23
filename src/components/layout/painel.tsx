@@ -119,13 +119,15 @@ export function Indicador({
   href?: string;
   className?: string;
 }) {
+  // cor é sinal de bom ou ruim: contagem neutra e zero ficam na cor do texto
+  const cor = tomValor && !["neutro", "info", "destaque"].includes(tomValor) && valor !== 0 && valor !== "0" ? TEXTO[tomValor] : undefined;
   const conteudo = (
     <>
       <div className="flex items-start justify-between gap-2">
         <p className="rotulo">{rotulo}</p>
         {Icone && <Icone className="size-4 shrink-0 text-muted-foreground/70" aria-hidden />}
       </div>
-      <p className={cn("mt-1.5 numero", tomValor && TEXTO[tomValor])}>{valor}</p>
+      <p className={cn("mt-1 numero", cor)}>{valor}</p>
       {(variacao || comparadoCom) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
           {variacao && <Variacao v={variacao} />}
@@ -141,7 +143,7 @@ export function Indicador({
       )}
     </>
   );
-  const base = cn("flex min-w-0 flex-col rounded-xl border bg-card p-4", className);
+  const base = cn("flex min-w-0 flex-col rounded-xl border bg-card px-4 py-3.5", className);
   return href ? (
     <Link href={href} className={cn(base, "cartao-interativo")}>
       {conteudo}

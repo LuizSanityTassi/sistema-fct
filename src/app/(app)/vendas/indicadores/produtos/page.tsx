@@ -26,6 +26,7 @@ import { formatarData } from "@/lib/formatos";
 import { cn } from "cn";
 import { AbasVendas, decimal, inteiro, moeda, pct } from "../../comum";
 import { DIAS_PARADO, lerFiltroProdutos, mesesProdutos, paramsDoFiltro } from "./filtro";
+import { chip } from "@/lib/estilos";
 
 export const metadata = { title: "Produtos (Click)" };
 
@@ -82,7 +83,6 @@ export default async function ProdutosClickPage({ searchParams }: PageProps<"/ve
   return (
     <>
       <PageHeader
-        eyebrow="Vendas"
         titulo="Produtos (Click)"
         descricao="Em falta, parados, excesso, margem negativa e mais vendidos, produto a produto, com os números do Click. Sem limite: busque, ordene, mude de página ou baixe a planilha inteira."
         acoes={
@@ -103,7 +103,7 @@ export default async function ProdutosClickPage({ searchParams }: PageProps<"/ve
               href={linkAba(a.chave)}
               aria-current={a.chave === f.aba ? "page" : undefined}
               title={a.dica}
-              className={cn("rounded-lg border px-3 py-1.5 text-sm", a.chave === f.aba ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40")}
+              className={chip(a.chave === f.aba, "px-3 py-1.5 text-sm")}
             >
               {a.rotulo}
               {qtd !== null && <span className={cn("ml-1.5 text-xs tabular-nums", a.chave === f.aba ? "opacity-80" : "text-muted-foreground")}>{inteiro(qtd)}</span>}

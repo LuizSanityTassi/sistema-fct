@@ -9,6 +9,7 @@ import { rotuloCargo } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 import { pedirAcesso } from "./actions";
 import { PedirAcessoForm } from "./pedir-acesso-form";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Sem acesso" };
 
@@ -64,16 +65,16 @@ export default async function SemAcessoPage({ searchParams }: PageProps<"/sem-ac
             ) : (
               <>
                 {ultimo?.status === "recusada" && (
-                  <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+                  <Aviso tom="perigo" className="mb-4">
                     Seu pedido de {formatarDataHora(ultimo.criada_em)} não foi aprovado{ultimo.respondida_por_nome ? ` por ${ultimo.respondida_por_nome}` : ""}
                     {ultimo.resposta ? `: “${ultimo.resposta}”` : "."} Se a situação mudou, pode pedir de novo.
-                  </div>
+                  </Aviso>
                 )}
                 {ultimo?.status === "atendida" && (
-                  <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  <Aviso tom="atencao" className="mb-4">
                     O administrador marcou seu pedido como atendido em {formatarDataHora(ultimo.respondida_em)}
                     {ultimo.resposta ? ` (“${ultimo.resposta}”)` : ""}, mas o seu perfil ainda não abre esta tela. Saia e entre de novo; se continuar assim, peça de novo.
-                  </div>
+                  </Aviso>
                 )}
                 {info ? (
                   <PedirAcessoForm action={pedirAcesso} rota={info.rota} tela={info.tela} />

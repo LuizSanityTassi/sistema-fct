@@ -14,6 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 import { EditorOrganograma, type FuncOrg } from "./editor";
 import { CSS_ORGANOGRAMA, GraficoOrganograma } from "./grafico";
 import { ImprimirOrganograma } from "./imprimir";
+import { Abas } from "@/components/layout/abas";
 
 export const metadata = { title: "Organograma" };
 
@@ -73,24 +74,12 @@ export default async function OrganogramaPage({ searchParams }: PageProps<"/rh/o
   return (
     <>
       <PageHeader
-        eyebrow="RH"
         titulo="Organograma"
         descricao="Quem responde a quem, ligado aos funcionários do RH. Cada vez que salva vira uma versão nova; as antigas ficam no histórico."
         acoes={aba === "grafico" && sel ? <ImprimirOrganograma /> : undefined}
       />
       <style>{CSS_ORGANOGRAMA + CSS_IMPRESSAO}</style>
-      <nav aria-label="Abas" className="mb-4 flex flex-wrap gap-2 print:hidden">
-        {abas.map((a) => (
-          <Link
-            key={a.id}
-            href={link(a.id, a.id === "versoes" ? null : sel?.versao)}
-            aria-current={a.id === aba ? "page" : undefined}
-            className={`rounded-full border px-3 py-1 text-sm ${a.id === aba ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}
-          >
-            {a.rotulo}
-          </Link>
-        ))}
-      </nav>
+      <Abas itens={abas.map((a) => ({ href: link(a.id, a.id === "versoes" ? null : sel?.versao), rotulo: a.rotulo, ativa: a.id === aba }))} />
 
       {aba === "editar" && (
         <EditorOrganograma inicial={nos} base={ultima} restauradaDe={sel && sel.versao !== ultima ? sel.versao : null} funcionarios={funcionarios} />

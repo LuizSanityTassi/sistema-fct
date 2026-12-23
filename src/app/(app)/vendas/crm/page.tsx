@@ -16,6 +16,7 @@ import { AbasVendas, inteiro, moeda, pct } from "../comum";
 import { CamposPeriodo, lerPeriodoVendas } from "../periodo";
 import { BuscarBunker } from "./buscar-bunker";
 import { ImportarCrm } from "./importar-form";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "CRM (fidelização)" };
 
@@ -83,7 +84,6 @@ export default async function CrmPage({ searchParams }: PageProps<"/vendas/crm">
   return (
     <>
       <PageHeader
-        eyebrow="Vendas"
         titulo="CRM (fidelização)"
         descricao="Índice de fidelização do Bunker: quantas vendas tiveram o cliente identificado, por loja e por vendedor. Índice = vendas fidelizadas ÷ vendas. Os números vêm do relatório “Índice de Fidelização por Vendedor (Adm)” do Bunker, enviado aqui um dia por vez. O vendedor do televendas sai da loja onde vendeu e aparece na central do tele (TLV), como nas Vendas."
       />
@@ -121,13 +121,13 @@ export default async function CrmPage({ searchParams }: PageProps<"/vendas/crm">
       </form>
 
       {faltam.length > 0 && (
-        <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <Aviso tom="atencao" className="mb-4">
           <strong className="font-semibold">Período incompleto:</strong> {faltam.length === 1 ? "falta o dia" : `faltam ${faltam.length} dias`} ({faixasDeDias(faltam)}) — o CRM desses dias ainda não foi enviado.
-        </div>
+        </Aviso>
       )}
 
       {incompletos.length > 0 && (
-        <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <Aviso tom="atencao" className="mb-4">
           <strong className="font-semibold">{incompletos.length === 1 ? "Um dia veio pela metade" : `${incompletos.length} dias vieram pela metade`}:</strong> os números abaixo contam só o que chegou. Busque de novo em “Buscar o CRM no Bunker”.
           <ul className="mt-1 list-disc pl-5">
             {incompletos.map((d) => (
@@ -136,7 +136,7 @@ export default async function CrmPage({ searchParams }: PageProps<"/vendas/crm">
               </li>
             ))}
           </ul>
-        </div>
+        </Aviso>
       )}
 
       {loja ? (

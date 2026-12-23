@@ -379,6 +379,14 @@
   table {
     font-variant-numeric: tabular-nums;
   }
+  /* cabeçalho das tabelas escritas à mão: o mesmo do <Table> (as classes da tela continuam valendo por cima) */
+  main table:not([data-slot]) > thead {
+    background-color: color-mix(in oklch, var(--superficie) 80%, transparent);
+  }
+  main table:not([data-slot]) > thead th {
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
   input[type="checkbox"],
   input[type="radio"] {
     accent-color: var(--fct-red);
@@ -404,21 +412,21 @@
   }
   /* número grande de indicador */
   .numero {
-    font-size: 1.75rem;
-    line-height: 2.1rem;
+    font-size: 1.5rem;
+    line-height: 1.9rem;
     font-weight: 600;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.028em;
     font-variant-numeric: tabular-nums;
   }
   /* o número que um diretor lê primeiro (resumo executivo) */
   .numero-lg {
-    font-size: 2.125rem;
-    line-height: 2.5rem;
-    font-weight: 700;
+    font-size: 1.875rem;
+    line-height: 2.25rem;
+    font-weight: 600;
     letter-spacing: -0.035em;
     font-variant-numeric: tabular-nums;
   }
-  /* cartão clicável: sobe de leve no hover e afunda ao clicar */
+  /* cartão clicável: a borda escurece no hover e ele afunda ao clicar */
   .cartao-interativo {
     transition:
       transform 160ms ease,
@@ -428,9 +436,7 @@
     outline: none;
   }
   .cartao-interativo:hover {
-    transform: translateY(-1px);
     border-color: color-mix(in oklch, var(--foreground) 24%, var(--border));
-    box-shadow: 0 8px 20px -14px color-mix(in oklch, var(--foreground) 45%, transparent);
   }
   .cartao-interativo:active {
     transform: translateY(0) scale(0.992);
@@ -440,8 +446,8 @@
     box-shadow: 0 0 0 2px var(--ring);
   }
   .numero-sm {
-    font-size: 1.3125rem;
-    line-height: 1.75rem;
+    font-size: 1.25rem;
+    line-height: 1.65rem;
     font-weight: 600;
     letter-spacing: -0.025em;
     font-variant-numeric: tabular-nums;
@@ -473,8 +479,9 @@
   /* todos os cartões do sistema (bg-card + border): borda quase invisível e sombra mínima */
   .bg-card.border {
     box-shadow: var(--sombra-xs);
+    min-width: 0; /* cartão dentro de grade não estica a página: a tabela larga rola dentro dele */
   }
-  /* cartão que é link/botão: sobe um pouco no hover */
+  /* cartão que é link/botão: borda e sombra um pouco mais fortes no hover */
   a.bg-card.border,
   button.bg-card.border,
   .cartao-interativo {
@@ -486,7 +493,7 @@
   a.bg-card.border:hover,
   button.bg-card.border:hover,
   .cartao-interativo:hover {
-    box-shadow: var(--sombra-md);
+    box-shadow: var(--sombra-sm);
     border-color: var(--borda-forte);
   }
 
@@ -534,6 +541,11 @@
     opacity: 1;
     transform: none;
   }
+}
+
+/* o campo de mês cortava o ano ("dezembro de 202"): fora das camadas para valer sobre o min-w-0 do Input */
+input[type="month"] {
+  min-width: 11.75rem;
 }
 
 /* estado vazio de lista/tabela: fora das camadas para valer mesmo dentro de <TableCell>, que já traz padding */

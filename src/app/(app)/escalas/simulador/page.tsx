@@ -25,7 +25,6 @@ export default async function SimuladorPage({ searchParams }: PageProps<"/escala
   return (
     <>
       <PageHeader
-        eyebrow="Ponto · Escala 5x2"
         titulo="Simulador de escala 5x2"
         descricao="Compare distribuições de folga para uma filial ou para a rede, ajuste dia a dia e publique a escala oficial. Você escolhe de que dia até que dia vai a escala (até 1 mês). Nada muda no ponto: é planejamento."
       />

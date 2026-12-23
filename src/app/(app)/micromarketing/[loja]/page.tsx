@@ -17,6 +17,7 @@ import { ehEtapa, ehResultado, ETAPAS, formatarDistancia, lerMes, ORDEM_ETAPAS, 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cn } from "cn";
 import { BuscarGoogleForm, EmpresaForm, LocalLojaForm, MetaForm } from "../formularios";
+import { chip } from "@/lib/estilos";
 
 export const metadata = { title: "Micromarketing da loja" };
 
@@ -96,7 +97,6 @@ export default async function MicromarketingLojaPage({ params, searchParams }: P
   return (
     <>
       <PageHeader
-        eyebrow="Micromarketing"
         titulo={`${loja.codigo} · ${loja.nome}`}
         descricao={[loja.endereco, loja.cidade].filter(Boolean).join(" · ") || undefined}
         acoes={
@@ -167,7 +167,7 @@ export default async function MicromarketingLojaPage({ params, searchParams }: P
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Link href={qs({ etapa: null, retorno: null })} className={cn("rounded-lg border px-3 py-1.5 text-sm", !etapa && !retornos ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40")}>
+        <Link href={qs({ etapa: null, retorno: null })} className={chip(!etapa && !retornos, "px-3 py-1.5 text-sm")}>
           Todas <span className="tabular-nums opacity-75">{resumo?.empresas ?? 0}</span>
         </Link>
         {ORDEM_ETAPAS.map((k) => (
@@ -175,7 +175,7 @@ export default async function MicromarketingLojaPage({ params, searchParams }: P
             key={k}
             href={qs({ etapa: etapa === k ? null : k, retorno: null })}
             title={ETAPAS[k].dica}
-            className={cn("rounded-lg border px-3 py-1.5 text-sm", etapa === k ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40")}
+            className={chip(etapa === k, "px-3 py-1.5 text-sm")}
           >
             {ETAPAS[k].rotulo} <span className="tabular-nums opacity-75">{contagem[k]}</span>
           </Link>

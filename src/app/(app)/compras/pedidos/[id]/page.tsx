@@ -39,7 +39,6 @@ export default async function PedidoPage({ params, searchParams }: PageProps<"/c
   return (
     <>
       <PageHeader
-        eyebrow="Compras · Pedidos × notas"
         titulo={`${p.filial_codigo}${filial?.nome ? ` · ${filial.nome}` : ""} · ${p.laboratorio ?? "pré-pedido"} · ${formatarData(p.data_pedido)}`}
         descricao={`${rotuloPedido(p.numero)} · ${linhas.length} itens · recebido ${num(recebida)} de ${num(pedida)} unidades (${formatarMoeda(valor("valor_recebido"))}) · falta ${formatarMoeda(valor("valor_faltando"))}${excedente ? ` · +${num(excedente)} a mais (${formatarMoeda(valor("valor_excedente"))})` : ""} · prazo até ${prazo ? formatarData(prazo) : "—"} (${janela} dias)${semPreco ? ` · ${semPreco} item(ns) sem preço em nenhuma nota` : ""}`}
         acoes={

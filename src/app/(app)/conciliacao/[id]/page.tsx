@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2, Search, TriangleAlert, Workflow } from "lucide-react";
 import { AvisoSucesso, SelectNativo } from "@/components/form/campo";
-import { AvisoFalhas } from "@/components/layout/aviso";
+import { Aviso, AvisoFalhas } from "@/components/layout/aviso";
 import { PageHeader } from "@/components/layout/page-header";
 import { Paginacao } from "@/components/layout/paginacao";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,7 @@ import { BadgeCategoria, BadgeStatusPendencia, Filial } from "../badges-conc";
 import { enviarPlanilhaOmie, validarEnvioOmie } from "../omie-actions";
 import { EnvioOmie } from "./envio-omie";
 import { BarraMarcarOmie, FORM_MARCAR_OMIE } from "./marcar-omie";
+import { Abas } from "@/components/layout/abas";
 
 export const metadata = { title: "DDA x Trier" };
 // a aba do Omie lê todas as contas e o envio em lote leva minutos
@@ -155,7 +156,7 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
     ["Bateram", pct(periodo.pctBateu), `${periodo.bateu} de ${periodo.qtdTrier} títulos · ${pct(periodo.pctValorBateu)} do valor`, "text-emerald-700"],
     ["Para conferir", String(aberto.conferir), `valor, data, documento ou filial diferente${jaEnviadas(periodo.conferir, aberto.conferir)}`, aberto.conferir > 0 ? "text-amber-700" : undefined],
     ["Só no Trier", String(aberto.soTrier), `${formatarMoeda(aberto.valorSoTrier)}${jaEnviadas(periodo.soTrier, aberto.soTrier)}`, aberto.soTrier > 0 ? "text-red-700" : undefined],
-    ["Só no DDA", String(aberto.soDDA), `${formatarMoeda(aberto.valorSoDDA)} de boletos sem título${jaEnviadas(periodo.soDDA, aberto.soDDA)}`, aberto.soDDA > 0 ? "text-sky-700" : undefined],
+    ["Só no DDA", String(aberto.soDDA), `${formatarMoeda(aberto.valorSoDDA)} de boletos sem título${jaEnviadas(periodo.soDDA, aberto.soDDA)}`, undefined],
     ["Desconto no vencimento", formatarMoeda(periodo.desconto.noVencimento.valor), `${periodo.desconto.noVencimento.qtd} boleto(s) · antecipado ${formatarMoeda(periodo.desconto.soAntecipado.valor)}`],
     ["Fora do padrão", String(periodo.anomalias), anomaliasGraves > 0 ? `${anomaliasGraves} grave(s) · comparado ao histórico do fornecedor` : "comparado ao histórico do fornecedor", periodo.anomalias > 0 ? "text-orange-700" : undefined],
   ];
@@ -163,7 +164,6 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
   return (
     <>
       <PageHeader
-        eyebrow="DDA x Trier"
         titulo={c.titulo || `Conciliação de ${formatarDataHora(c.criado_em)}`}
         descricao={`Filiais ${c.fil_min}–${c.fil_max} · de ${formatarData(INICIO_OPERACAO)} em diante: ${pluralizar(periodo.qtdTrier, "título do Trier", "títulos do Trier")} (${formatarMoeda(periodo.totalTrier)}) × ${pluralizar(periodo.qtdDda, "boleto", "boletos")} (${formatarMoeda(periodo.totalDda)}) · vencimentos até ${formatarData(c.venc_fim)} · por ${c.quem?.nome ?? "robô"} em ${formatarDataHora(c.criado_em)}`}
         acoes={
@@ -175,13 +175,13 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
 
       <AvisoFalhas falhas={falhas} className="mb-4" />
       {typeof sp.planilha === "string" && (
-        <div role="status" className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+        <Aviso tom="sucesso" className="mb-4">
           <span>Planilha do Omie gerada com {sp.qtd ?? "?"} conta(s) e registrada como enviada.{Number(sp.fora) > 0 ? ` ${sp.fora} ficaram de fora porque já estão no Omie, já foram enviadas ou podem ser duplicidade.` : ""}</span>
           <a href={`/api/conciliacao/arquivo/${sp.planilha}`} className="font-medium underline">
             Baixar planilha
           </a>
           <span className="text-xs">Importe na Omie em Finanças → Contas a pagar → Importar planilha.</span>
-        </div>
+        </Aviso>
       )}
       {sp.nova === "1" && (
         <div className="mb-4">
@@ -191,16 +191,14 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
         </div>
       )}
       {(r.avisos ?? []).length > 0 && (
-        <div role="status" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <p className="mb-1 flex items-center gap-2 font-medium">
-            <TriangleAlert className="size-4" aria-hidden /> Avisos
-          </p>
+        <Aviso tom="atencao" className="mb-4">
+          <p className="mb-1 font-semibold">Avisos</p>
           <ul className="list-disc space-y-0.5 pl-5">
             {r.avisos!.map((a, i) => (
               <li key={i}>{a}</li>
             ))}
           </ul>
-        </div>
+        </Aviso>
       )}
 
       <section className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-6">
@@ -255,17 +253,12 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
         {r.taxas && r.taxas.length > 0 ? ` · Tarifas de boleto aprendidas: ${r.taxas.map((t) => `${t.fornecedor} (${t.taxas.map((x) => formatarMoeda(x)).join(", ")})`).join("; ")}` : ""}
       </p>
 
-      <nav aria-label="Abas" className="mb-4 flex flex-wrap gap-2">
-        {ABAS.map((a) => {
-          const qtd = a.chave === "omie" ? null : a.chave === "filiais" ? periodo.porFilial.length : contagemNasAbas[a.chave];
-          const ativa = aba === a.chave;
-          return (
-            <Link key={a.chave} href={`${base}?aba=${a.chave}${sufixoDatas}`} aria-current={ativa ? "page" : undefined} className={`rounded-full border px-3 py-1 text-sm ${ativa ? "border-primary bg-primary text-primary-foreground" : a.chave === "omie" ? "border-fct-yellow bg-fct-yellow/20 hover:border-primary/40" : "bg-card hover:border-primary/40"}`}>
-              {a.rotulo} {qtd !== null && <span className={ativa ? "opacity-80" : "text-muted-foreground"}>({qtd})</span>}
-            </Link>
-          );
+      <Abas
+        itens={ABAS.map((a) => {
+        const qtd = a.chave === "omie" ? null : a.chave === "filiais" ? periodo.porFilial.length : contagemNasAbas[a.chave];
+          return { href: `${base}?aba=${a.chave}${sufixoDatas}`, ativa: aba === a.chave, rotulo: <>{a.rotulo} {qtd !== null && <span className="font-normal text-muted-foreground tabular-nums">{qtd}</span>}</> };
         })}
-      </nav>
+      />
 
       {aba === "omie" && omie ? (
         <EnvioOmie

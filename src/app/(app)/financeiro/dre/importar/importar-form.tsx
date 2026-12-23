@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useActionState } from "react";
 import Link from "next/link";
-import { CircleCheckBig, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
 import { CampoArquivo } from "@/components/form/campo-arquivo";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { PLANILHA } from "@/lib/arquivos/regras";
 import { moedaFin } from "@/lib/financeiro/formatos";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import type { EstadoDre } from "./actions";
+import { Aviso } from "@/components/layout/aviso";
 
 type Acao = (prev: EstadoDre, fd: FormData) => Promise<EstadoDre>;
 
@@ -97,8 +98,7 @@ export function ImportarDreForm({ conferir, importar }: { conferir: Acao; import
       <ErroFormulario mensagem={conf.erro ?? imp.erro ?? previa?.erro} />
 
       {imp.resultado && (
-        <p className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-200">
-          <CircleCheckBig className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <Aviso tom="sucesso">
           <span>
             DRE da {imp.resultado.empresa} importada: {imp.resultado.meses.map(mesCurto).join(", ")} · {imp.resultado.filiais} filiais.{" "}
             {imp.resultado.foraDaDre.length > 0 && `Fora da DRE, sem gravar: ${imp.resultado.foraDaDre.join(", ")}. `}
@@ -106,7 +106,7 @@ export function ImportarDreForm({ conferir, importar }: { conferir: Acao; import
               Ver a DRE
             </Link>
           </span>
-        </p>
+        </Aviso>
       )}
 
       {previa && !previa.erro && (

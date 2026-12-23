@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Download, Search, TriangleAlert } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import { AvisoSucesso, SelectNativo } from "@/components/form/campo";
 import { PageHeader } from "@/components/layout/page-header";
 import { Paginacao } from "@/components/layout/paginacao";
@@ -15,6 +15,7 @@ import { arquivarArquivo, desarquivarArquivo, enviarArquivos } from "../actions"
 import { BadgeTipoArquivo, Filial } from "../badges-conc";
 import { ArquivarForm } from "./arquivar-form";
 import { UploadForm } from "./upload-form";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Arquivos da conciliação · GI" };
 
@@ -43,7 +44,7 @@ export default async function ArquivosPage({ searchParams }: PageProps<"/concili
 
   return (
     <>
-      <PageHeader eyebrow="Conciliação GI" titulo="Arquivos" descricao="Tudo que foi enviado fica guardado em armazenamento privado e pode ser reaproveitado em novas conciliações." />
+      <PageHeader titulo="Arquivos" descricao="Tudo que foi enviado fica guardado em armazenamento privado e pode ser reaproveitado em novas conciliações." />
 
       {ok && (
         <div className="mb-4">
@@ -51,10 +52,9 @@ export default async function ArquivosPage({ searchParams }: PageProps<"/concili
         </div>
       )}
       {erro && (
-        <div role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <Aviso tom="perigo" className="mb-4">
           <p>{erro}</p>
-        </div>
+        </Aviso>
       )}
 
       {escreve && (

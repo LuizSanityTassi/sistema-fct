@@ -33,7 +33,6 @@ export default async function PedidosNotasPage({ searchParams }: PageProps<"/com
   return (
     <>
       <PageHeader
-        eyebrow="Compras"
         titulo="Pedidos × notas"
         descricao={`Cada pré-pedido do Trier cruzado com as notas de entrada da mesma filial, produto a produto (pelo código do Trier). Contam as notas que chegaram até ${filtros.janela} dias depois do pedido; transferências entre lojas ficam de fora. Os valores usam o preço das notas (o que falta, o último preço pago).`}
         acoes={

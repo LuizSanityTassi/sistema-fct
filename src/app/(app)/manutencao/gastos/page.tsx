@@ -15,6 +15,7 @@ import { aprovarGasto, aprovarGastosEmLote, editarGasto, removerGasto } from "..
 import { AprovarGasto } from "../../chamados/aprovar-gasto";
 import { EditarGasto } from "../../chamados/editar-gasto";
 import { AprovarLote, FORM_LOTE } from "./aprovar-lote";
+import { Abas } from "@/components/layout/abas";
 
 export const metadata = { title: "Gastos · Manutenção" };
 
@@ -57,7 +58,6 @@ export default async function GastosPage({ searchParams }: PageProps<"/manutenca
   return (
     <>
       <PageHeader
-        eyebrow="Manutenção"
         titulo="Gastos"
         descricao="Gastos lançados nos chamados de manutenção. Busque, filtre, aprove, edite ou exclua."
         acoes={
@@ -68,18 +68,7 @@ export default async function GastosPage({ searchParams }: PageProps<"/manutenca
         }
       />
 
-      <nav aria-label="Situação dos gastos" className="mb-4 flex flex-wrap gap-2">
-        {(Object.keys(ABAS) as SituacaoGasto[]).map((a) => (
-          <Link
-            key={a}
-            href={a === "aprovados" ? "/manutencao/gastos" : `/manutencao/gastos?aba=${a}`}
-            aria-current={a === aba ? "page" : undefined}
-            className={`rounded-full border px-3 py-1 text-sm ${a === aba ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}
-          >
-            {ABAS[a].rotulo}
-          </Link>
-        ))}
-      </nav>
+      <Abas rotulo="Situação dos gastos" itens={(Object.keys(ABAS) as SituacaoGasto[]).map((a) => ({ href: a === "aprovados" ? "/manutencao/gastos" : `/manutencao/gastos?aba=${a}`, rotulo: ABAS[a].rotulo, ativa: a === aba }))} />
       <p className="mb-4 text-sm text-muted-foreground">{textos.explica}</p>
 
       {/* key: quando os filtros mudam (inclusive em "Limpar"), os campos voltam a mostrar o que está valendo */}

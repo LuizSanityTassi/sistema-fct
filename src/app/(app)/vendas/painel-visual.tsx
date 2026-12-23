@@ -21,7 +21,7 @@ export function delta(atual: number | null, anterior: number | null, formato: Fo
  */
 export function Comparacao({ atual, anterior, rotulo, formato = "pct", inverso = false, grande = false, className }: { atual: number | null; anterior: number | null; rotulo: string; formato?: FormatoComparacao; inverso?: boolean; grande?: boolean; className?: string }) {
   const d = delta(atual, anterior, formato);
-  const base = cn("inline-flex items-center gap-1 whitespace-nowrap rounded-full border font-medium tabular-nums", grande ? "px-2.5 py-1 text-sm" : "px-2 py-0.5 text-xs", className);
+  const base = cn("inline-flex max-w-full flex-wrap items-center gap-x-1 rounded-full border font-medium tabular-nums", grande ? "px-2.5 py-1 text-sm" : "px-2 py-0.5 text-xs", className);
   if (d === null)
     return (
       <span className={cn(base, "border-dashed text-muted-foreground")}>
@@ -50,7 +50,7 @@ export function Comparacao({ atual, anterior, rotulo, formato = "pct", inverso =
 /** Seção do painel: título com ícone, subtítulo e conteúdo. */
 export function Secao({ titulo, subtitulo, icone: Icone, acao, className, children }: { titulo: string; subtitulo?: React.ReactNode; icone?: LucideIcon; acao?: React.ReactNode; className?: string; children: React.ReactNode }) {
   return (
-    <section className={cn("flex min-w-0 flex-col rounded-2xl border bg-card", className)}>
+    <section className={cn("flex min-w-0 flex-col rounded-xl border bg-card", className)}>
       <header className="flex items-start justify-between gap-3 px-5 pt-5 pb-3 sm:px-6">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 font-heading text-base font-semibold tracking-tight">
@@ -88,7 +88,7 @@ export function BarraProgresso({ pct, marca, rotuloMarca }: { pct: number; marca
   return (
     <div className="relative pt-5" role="img" aria-label={`${decimal(p, 1)}% realizado${marca !== undefined ? `, ${decimal(marca, 0)}% do mês decorrido` : ""}`}>
       <div className="h-3 overflow-hidden rounded-full bg-muted">
-        <div className="h-full rounded-full bg-linear-to-r from-fct-red-dark to-fct-red" style={{ width: `${p}%` }} />
+        <div className="h-full rounded-full bg-fct-red" style={{ width: `${p}%` }} />
       </div>
       {marca !== undefined && (
         <div className="absolute top-0 bottom-0 flex -translate-x-1/2 flex-col items-center" style={{ left: `${Math.max(0, Math.min(100, marca))}%` }} aria-hidden>
@@ -159,7 +159,7 @@ export function ColunasSemana({ dias }: { dias: DiaComparado[] }) {
           );
         })}
       </div>
-      <table className="sr-only">
+      <div className="sr-only"><table>
         <caption>Venda dos últimos 7 dias comparada com o mesmo dia da semana anterior</caption>
         <thead>
           <tr>
@@ -179,7 +179,7 @@ export function ColunasSemana({ dias }: { dias: DiaComparado[] }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </div>
   );
 }

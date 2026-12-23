@@ -34,7 +34,7 @@ export default async function PainelPontoPage({ searchParams }: PageProps<"/pont
   if (!equipe.length) {
     return (
       <>
-        <PageHeader eyebrow="Ponto" titulo="Painel do ponto" />
+        <PageHeader titulo="Painel do ponto" />
         <AbasPonto grupo="equipe" ativa="/ponto" papel={sessao.papel} extras={sessao.telasExtras} sp={sp} />
         <BarraFiltrosPonto rota="/ponto" filtros={filtros} mes={mes} />
         <Painel>
@@ -122,7 +122,6 @@ export default async function PainelPontoPage({ searchParams }: PageProps<"/pont
   return (
     <>
       <PageHeader
-        eyebrow="Ponto"
         titulo="Painel do ponto"
         descricao={`${equipe.length} funcionário(s) · ${rotuloMes(mes)}${mesCorrente ? " até hoje" : ""}. Os números vêm das marcações, com as mesmas regras do espelho.`}
         acoes={

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ConfigTrier } from "@/lib/conciliacao/trier-robo";
 import type { EstadoTrier } from "./actions";
+import { Aviso } from "@/components/layout/aviso";
 
 type Acao = (prev: EstadoTrier, fd: FormData) => Promise<EstadoTrier>;
 type Props = { buscar: Acao; testar: Acao; config: ConfigTrier; configurado: boolean; podeBuscar: boolean };
@@ -38,9 +39,9 @@ export function BuscarTrierForm({ buscar, testar, config, configurado, podeBusca
       </Formulario>
       <ErroFormulario mensagem={estado.erro ?? teste.erro} />
       {teste.ok && (
-        <p className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+        <Aviso tom="sucesso">
           <CheckCircle2 className="size-4" aria-hidden /> {teste.ok}
-        </p>
+        </Aviso>
       )}
       {estado.resultado && (
         <div className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${estado.resultado.ok ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-red-200 bg-red-50 text-red-900"}`}>

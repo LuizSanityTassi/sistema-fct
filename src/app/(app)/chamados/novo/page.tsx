@@ -24,7 +24,6 @@ export default async function NovoChamadoPage({ searchParams }: PageProps<"/cham
   return (
     <>
       <PageHeader
-        eyebrow="Chamados"
         titulo="Novo chamado"
         descricao="Descreva o que precisa. O chamado recebe um número e você acompanha cada atualização por aqui."
       />

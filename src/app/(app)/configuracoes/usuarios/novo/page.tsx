@@ -15,7 +15,7 @@ export default async function NovoUsuarioPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Administração" titulo="Convidar usuário" descricao="A pessoa recebe um e-mail com link para criar a senha. O papel define o que ela enxerga." />
+      <PageHeader titulo="Convidar usuário" descricao="A pessoa recebe um e-mail com link para criar a senha. O papel define o que ela enxerga." />
       <UsuarioForm action={convidarUsuario} unidades={unidades} regionais={regionais} fichas={fichas} modo="convite" valores={{ papel: "usuario" }} />
     </>
   );

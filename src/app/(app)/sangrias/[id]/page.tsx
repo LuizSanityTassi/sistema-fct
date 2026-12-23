@@ -14,6 +14,7 @@ import { SITUACOES_SANGRIA, TOM_SANGRIA, type SituacaoSangria } from "@/lib/sang
 import { mudarSituacao } from "../actions";
 import { DadosSangria, ListaComprovantes } from "../dados-sangria";
 import { AcoesSangria, AnexarComprovante } from "./acoes-sangria";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Sangria" };
 
@@ -34,7 +35,6 @@ export default async function SangriaPage({ params, searchParams }: PageProps<"/
   return (
     <>
       <PageHeader
-        eyebrow="Operação · Sangrias"
         titulo={`Sangria ${filial?.codigo ?? ""} · ${formatarData(s.data_deposito)}`}
         acoes={
           <>
@@ -57,9 +57,9 @@ export default async function SangriaPage({ params, searchParams }: PageProps<"/
         </div>
       )}
       {sp.sem_comprovante === "1" && s.anexos.length === 0 && (
-        <p role="alert" className="mb-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <Aviso tom="atencao" className="mb-4">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />A sangria foi cadastrada, mas o comprovante não subiu. Anexe de novo logo abaixo.
-        </p>
+        </Aviso>
       )}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">

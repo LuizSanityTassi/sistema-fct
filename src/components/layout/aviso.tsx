@@ -22,7 +22,7 @@ export function Aviso({
 }) {
   const Icone = ICONE[tom];
   return (
-    <div role={tom === "atencao" || tom === "perigo" ? "alert" : "status"} className={cn("flex flex-wrap items-start gap-x-3 gap-y-2 rounded-xl border px-4 py-3 text-sm", TOM[tom], className)}>
+    <div role={tom === "atencao" || tom === "perigo" ? "alert" : "status"} className={cn("flex flex-wrap items-start gap-x-3 gap-y-2 rounded-xl border px-4 py-2.5 text-sm", TOM[tom], className)}>
       <Icone className="mt-0.5 size-4 shrink-0" aria-hidden />
       <div className="min-w-0 flex-1 basis-56">
         {titulo && <p className="font-semibold">{titulo}</p>}

@@ -17,7 +17,6 @@ export default async function EditarOrganizacaoPage({ params }: PageProps<"/fili
   return (
     <>
       <PageHeader
-        eyebrow="Filiais"
         titulo={`Editar grupo ${organizacao.nome_fantasia ?? ""}`.trim()}
         descricao="Dados da empresa principal do grupo. As unidades continuam vinculadas."
       />

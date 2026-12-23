@@ -60,7 +60,6 @@ export default async function EscalasPage({ searchParams }: PageProps<"/ponto/es
   return (
     <>
       <PageHeader
-        eyebrow="Ponto"
         titulo={`Escalas · ${rotuloMes(mes)}`}
         descricao="O que cada funcionário tem previsto em cada dia: jornada normal, escala do dia (azul), folga (F), feriado (Fer) ou ausência (roxo). Marque os funcionários e programe a escala abaixo."
         acoes={

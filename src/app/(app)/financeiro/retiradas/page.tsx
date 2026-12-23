@@ -53,7 +53,6 @@ export default async function RetiradasPage({ searchParams }: PageProps<"/financ
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro"
         titulo={filial ? `Retiradas de caixa · ${filial.codigo} ${filial.nome}` : "Retiradas de caixa"}
         descricao="Dinheiro retirado dos caixas para depósito (Trier) × o que a loja declarou nas sangrias. A diferença é retirada − declarado."
         acoes={

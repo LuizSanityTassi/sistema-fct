@@ -23,7 +23,6 @@ export default async function PerguntasPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Início"
         titulo="Perguntas prontas"
         descricao="As consultas que o dia a dia mais pede, respondidas na hora com os dados do sistema. Cada resposta tem filtro de mês e de unidade (quando faz sentido) e pode ser baixada para o Excel. Também dá para achar pelo Ctrl+K."
       />

@@ -29,7 +29,6 @@ export default async function AsoPage({ searchParams }: PageProps<"/rh/aso">) {
   return (
     <>
       <PageHeader
-        eyebrow="Pessoas"
         titulo="ASO"
         descricao="Situação do Atestado de Saúde Ocupacional de cada funcionário em atividade. Vale o exame com a validade mais longa; o registro é feito na ficha de cada um."
       />

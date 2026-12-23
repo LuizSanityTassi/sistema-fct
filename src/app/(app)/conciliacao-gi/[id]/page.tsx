@@ -19,6 +19,8 @@ import { dados } from "@/lib/data/consulta";
 import { formatarData, formatarDataHora, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { createClient } from "@/lib/supabase/server";
 import { BadgeCategoria, BadgeStatusPendencia, Filial } from "../badges-conc";
+import { Abas } from "@/components/layout/abas";
+import { Aviso } from "@/components/layout/aviso";
 
 export const metadata = { title: "Conciliação · GI" };
 
@@ -85,7 +87,7 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
     ["Bateram", pct(c.pct_bateu), `${r.bateu ?? 0} de ${c.qtd_trier} títulos · ${pct(c.pct_valor_bateu)} do valor`, "text-emerald-700"],
     ["Para conferir", String(r.conferir ?? 0), "valor, data, documento ou filial diferente", (r.conferir ?? 0) > 0 ? "text-amber-700" : undefined],
     ["Só no Trier", String(r.soTrier ?? 0), `${formatarMoeda(r.valorSoTrier ?? 0)}${r.semArquivo ? ` · +${r.semArquivo} fora do período dos arquivos` : ""}`, (r.soTrier ?? 0) > 0 ? "text-red-700" : undefined],
-    ["Só no DDA", String(r.soDDA ?? 0), `${formatarMoeda(r.valorSoDDA ?? 0)} de boletos sem título`, (r.soDDA ?? 0) > 0 ? "text-sky-700" : undefined],
+    ["Só no DDA", String(r.soDDA ?? 0), `${formatarMoeda(r.valorSoDDA ?? 0)} de boletos sem título`, undefined],
     ["Desconto no vencimento", formatarMoeda(r.descontos?.noVencimento.valor ?? 0), `${r.descontos?.noVencimento.qtd ?? 0} boleto(s) · antecipado ${formatarMoeda(r.descontos?.soAntecipado.valor ?? 0)}`],
     ["Fora do padrão", r.anomalias === undefined ? "—" : String(r.anomalias), r.anomalias === undefined ? "conciliação anterior à detecção" : (r.anomaliasGraves ?? 0) > 0 ? `${r.anomaliasGraves} grave(s) · comparado ao histórico do fornecedor` : "comparado ao histórico do fornecedor", (r.anomalias ?? 0) > 0 ? "text-orange-700" : undefined],
   ];
@@ -93,7 +95,6 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
   return (
     <>
       <PageHeader
-        eyebrow="Conciliação GI"
         titulo={c.titulo || `Conciliação de ${formatarDataHora(c.criado_em)}`}
         descricao={`Filiais ${c.fil_min}–${c.fil_max} · ${pluralizar(c.qtd_trier, "título do Trier", "títulos do Trier")} (${formatarMoeda(c.total_trier)}) × ${pluralizar(c.qtd_dda, "boleto", "boletos")} (${formatarMoeda(c.total_dda)}) · vencimentos ${formatarData(c.venc_ini)} a ${formatarData(c.venc_fim)} · por ${c.quem?.nome ?? "—"} em ${formatarDataHora(c.criado_em)}`}
         acoes={
@@ -111,16 +112,14 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
         </div>
       )}
       {(r.avisos ?? []).length > 0 && (
-        <div role="status" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <p className="mb-1 flex items-center gap-2 font-medium">
-            <TriangleAlert className="size-4" aria-hidden /> Avisos
-          </p>
+        <Aviso tom="atencao" className="mb-4">
+          <p className="mb-1 font-semibold">Avisos</p>
           <ul className="list-disc space-y-0.5 pl-5">
             {r.avisos!.map((a, i) => (
               <li key={i}>{a}</li>
             ))}
           </ul>
-        </div>
+        </Aviso>
       )}
 
       <section className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-6">
@@ -179,28 +178,23 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
         {r.taxas && r.taxas.length > 0 ? ` · Tarifas de boleto aprendidas: ${r.taxas.map((t) => `${t.fornecedor} (${t.taxas.map((x) => formatarMoeda(x)).join(", ")})`).join("; ")}` : ""}
       </p>
 
-      <nav aria-label="Abas" className="mb-4 flex flex-wrap gap-2">
-        {ABAS.map((a) => {
-          const qtd =
-            a.chave === "descontos"
-                ? (r.descontos?.noVencimento.qtd ?? 0) + (r.descontos?.soAntecipado.qtd ?? 0) + (r.descontos?.semData.qtd ?? 0)
-                : a.chave === "filiais"
-                  ? (r.porFilial?.length ?? 0)
-                  : a.chave === "exato"
-                    ? (r.bateu ?? 0)
-                    : a.chave === "aproximado"
-                      ? (r.conferir ?? 0)
-                      : a.chave === "so_trier"
-                        ? (r.soTrier ?? 0) + (r.semArquivo ?? 0)
-                        : (r.soDDA ?? 0);
-          const ativa = aba === a.chave;
-          return (
-            <Link key={a.chave} href={`${base}?aba=${a.chave}`} aria-current={ativa ? "page" : undefined} className={`rounded-full border px-3 py-1 text-sm ${ativa ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40"}`}>
-              {a.rotulo} {qtd !== null && <span className={ativa ? "opacity-80" : "text-muted-foreground"}>({qtd})</span>}
-            </Link>
-          );
+      <Abas
+        itens={ABAS.map((a) => {
+        const qtd =
+          a.chave === "descontos"
+              ? (r.descontos?.noVencimento.qtd ?? 0) + (r.descontos?.soAntecipado.qtd ?? 0) + (r.descontos?.semData.qtd ?? 0)
+              : a.chave === "filiais"
+                ? (r.porFilial?.length ?? 0)
+                : a.chave === "exato"
+                  ? (r.bateu ?? 0)
+                  : a.chave === "aproximado"
+                    ? (r.conferir ?? 0)
+                    : a.chave === "so_trier"
+                      ? (r.soTrier ?? 0) + (r.semArquivo ?? 0)
+                      : (r.soDDA ?? 0);
+          return { href: `${base}?aba=${a.chave}`, ativa: aba === a.chave, rotulo: <>{a.rotulo} {qtd !== null && <span className="font-normal text-muted-foreground tabular-nums">{qtd}</span>}</> };
         })}
-      </nav>
+      />
 
       {aba === "filiais" ? (
         <div className="rounded-xl border bg-card">

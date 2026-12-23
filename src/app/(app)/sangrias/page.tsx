@@ -38,7 +38,6 @@ export default async function SangriasPage({ searchParams }: PageProps<"/sangria
   return (
     <>
       <PageHeader
-        eyebrow="Operação"
         titulo="Sangrias"
         descricao="Lance aqui o dinheiro retirado do caixa e depositado no banco, com o comprovante. A conferência com o extrato é feita pelo financeiro."
         acoes={

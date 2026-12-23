@@ -31,11 +31,11 @@ import { formatarData, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { PONTO, TEXTO, type Tom } from "@/lib/tons";
 import { alterarStatusFilial } from "../actions";
 import { AbaAuditorias } from "./_abas/auditorias";
-import { BarraAbas } from "./_abas/barra";
 import { AbaHistorico } from "./_abas/historico";
 import { AbaManutencao } from "./_abas/manutencao";
 import { AbaPonto } from "./_abas/ponto";
 import { AbaVendas } from "./_abas/vendas";
+import { Abas } from "@/components/layout/abas";
 
 export async function generateMetadata({ params }: PageProps<"/filiais/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -201,7 +201,7 @@ export default async function FilialPage({ params, searchParams }: PageProps<"/f
         </Aviso>
       )}
 
-      <BarraAbas abas={abas.map((a) => ({ chave: a.chave, rotulo: a.rotulo, href: linkAba(a.chave) }))} atual={aba} />
+      <Abas rotulo="Seções da unidade" itens={abas.map((a) => ({ href: linkAba(a.chave), rotulo: a.rotulo, ativa: aba === a.chave }))} />
 
       {aba === "geral" && (
         <>

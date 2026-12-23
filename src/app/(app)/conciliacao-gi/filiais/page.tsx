@@ -27,7 +27,6 @@ export default async function FiliaisGiPage({ searchParams }: PageProps<"/concil
   return (
     <>
       <PageHeader
-        eyebrow="Conciliação GI"
         titulo="Filiais da GI"
         descricao="O número de cada filial no Trier da GI, com nome e CNPJ. É por aqui que a conciliação liga cada boleto (pelo CNPJ do pagador) e cada título (pelo número da filial) à filial certa. Não mexe nas unidades do sistema."
       />

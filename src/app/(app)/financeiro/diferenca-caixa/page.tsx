@@ -38,15 +38,14 @@ export default async function DiferencaCaixaPage({ searchParams }: PageProps<"/f
     { rotulo: "Caixas no período", valor: String(resumo.caixas), classe: "text-foreground", href: filtroUrl({}) },
     { rotulo: "Quebras (acima de R$ 2,00)", valor: String(resumo.quebras), classe: "text-red-700", href: filtroUrl({ situacao: "quebras" }) },
     { rotulo: "Aguardando justificativa", valor: String(resumo.pendentes), classe: "text-amber-700", href: filtroUrl({ situacao: "pendente" }) },
-    { rotulo: "Justificadas p/ decidir", valor: String(resumo.justificadas), classe: "text-violet-700", href: filtroUrl({ situacao: "justificada" }) },
+    { rotulo: "Justificadas p/ decidir", valor: String(resumo.justificadas), classe: "", href: filtroUrl({ situacao: "justificada" }) },
     { rotulo: "Faltas (quebras)", valor: formatarMoeda(resumo.totalFalta), classe: "text-red-700", href: filtroUrl({ situacao: "quebras" }) },
-    { rotulo: "Sobras (quebras)", valor: formatarMoeda(resumo.totalSobra), classe: "text-sky-700", href: filtroUrl({ situacao: "quebras" }) },
+    { rotulo: "Sobras (quebras)", valor: formatarMoeda(resumo.totalSobra), classe: "", href: filtroUrl({ situacao: "quebras" }) },
   ];
 
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro"
         titulo="Diferença de caixa"
         descricao={`Declarado × movimentado de cada caixa, lido do Trier (Relatório de Diferenças de Caixa). Até ${formatarMoeda(TOLERANCIA_CAIXA)} é tolerância e só aparece aqui; acima vira quebra${naFolha ? ": entra no desconto da folha e vai" : " e vai"} para o gestor da loja justificar (o colaborador só vê).`}
         acoes={

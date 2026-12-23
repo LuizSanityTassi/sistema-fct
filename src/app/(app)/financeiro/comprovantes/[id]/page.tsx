@@ -68,7 +68,6 @@ export default async function ConferirComprovantePage({ params, searchParams }: 
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro · Conferência de comprovantes"
         titulo={`Conferir ${filial?.codigo ?? ""} · ${c.cliente}`}
         acoes={
           <>

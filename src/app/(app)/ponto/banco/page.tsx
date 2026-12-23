@@ -19,6 +19,7 @@ import { BotoesExportar } from "../_ui/exportar";
 import { lancarMovimento, pagarVencidas, removerAcordoBanco, removerMovimento, salvarAcordoBanco, salvarRegrasBanco } from "./actions";
 import { MovimentoForm } from "./movimento-form";
 import { AcordoBancoForm, RegrasBancoForm } from "./regras-form";
+import { chip } from "@/lib/estilos";
 
 export const metadata = { title: "Banco de horas" };
 
@@ -199,7 +200,7 @@ export default async function BancoPage({ searchParams }: PageProps<"/ponto/banc
     if (!func) {
       return (
         <>
-          <PageHeader eyebrow="Ponto" titulo="Banco de horas" />
+          <PageHeader titulo="Banco de horas" />
           <Painel>
             <EstadoVazio icone={UserX} titulo="Seu usuário não está ligado a um funcionário" descricao="Peça ao administrador para ligar o seu usuário ao seu cadastro no RH." />
           </Painel>
@@ -210,7 +211,6 @@ export default async function BancoPage({ searchParams }: PageProps<"/ponto/banc
     return (
       <>
         <PageHeader
-          eyebrow="Ponto"
           titulo={`Banco de horas${func.id === eu?.id ? "" : ` · ${func.nome}`}`}
           descricao={`${func.nome} · ${func.filialCodigo} ${func.filialNome}. Meses fechados entram pelo fechamento; o mês aberto é calculado das marcações e ainda pode mudar.`}
           acoes={gestor && <Link href="/ponto/banco" className="text-sm text-fct-tinta underline">Equipe toda</Link>}
@@ -252,7 +252,6 @@ export default async function BancoPage({ searchParams }: PageProps<"/ponto/banc
   return (
     <>
       <PageHeader
-        eyebrow="Ponto"
         titulo="Banco de horas"
         descricao={`Saldo de cada funcionário: meses fechados + o mês em aberto calculado das marcações. ${ACORDO_LABEL[regras.tipoAcordo]}: as horas vencem em ${regras.prazoMeses} meses. Clique no nome para ver o extrato.`}
         acoes={<BotoesExportar params={{ relatorio: "banco", filial: filtros.filial, departamento: filtros.departamento, q: filtros.q }} />}
@@ -270,7 +269,7 @@ export default async function BancoPage({ searchParams }: PageProps<"/ponto/banc
       <BarraFiltrosPonto rota="/ponto/banco" filtros={filtros} />
       <nav aria-label="Situação no banco" className="mb-3 flex flex-wrap gap-2 text-sm">
         {Object.entries(SITUACOES).map(([k, rotulo]) => (
-          <Link key={k} href={linkSituacao(k)} aria-current={situacao === k ? "page" : undefined} className={cn("rounded-full border px-3 py-1", situacao === k ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40")}>
+          <Link key={k} href={linkSituacao(k)} aria-current={situacao === k ? "page" : undefined} className={chip(situacao === k)}>
             {rotulo}
           </Link>
         ))}

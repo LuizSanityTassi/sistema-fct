@@ -33,7 +33,6 @@ export default async function AusenciasPage({ searchParams }: PageProps<"/ponto/
   return (
     <>
       <PageHeader
-        eyebrow="Ponto"
         titulo={`Ausências · ${rotuloMes(mes)}`}
         descricao="Férias, atestados, afastamentos, licenças, abonos e folgas compensatórias. Dia com ausência não vira falta. A situação do cadastro (férias, afastado) continua sendo do RH."
       />

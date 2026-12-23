@@ -28,7 +28,6 @@ export default async function CoordenacaoPage({ searchParams }: PageProps<"/coor
   return (
     <>
       <PageHeader
-        eyebrow="Coordenação"
         titulo="Checklist da loja"
         descricao="Check-list do coordenador regional: a avaliação da loja na visita (0 a 5 estrelas), os direcionamentos e o que ficou acordado, confirmados pelo gerente."
         acoes={

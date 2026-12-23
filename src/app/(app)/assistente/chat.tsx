@@ -5,6 +5,7 @@ import { Plus, Send, Sparkles, Square } from "lucide-react";
 import { EntrarDeNovo } from "@/components/layout/entrar-de-novo";
 import { Button } from "@/components/ui/button";
 import { TextoIa } from "./texto-ia";
+import { Aviso } from "@/components/layout/aviso";
 
 export type MensagemChat = { papel: "user" | "assistant"; texto: string };
 
@@ -149,9 +150,9 @@ export function ChatAssistente({ conversaInicial, mensagensIniciais, sugestoes, 
         )}
         {aviso && <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">{aviso}</p>}
         {erro && (
-          <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-200">
+          <Aviso tom="perigo">
             {erro}
-          </p>
+          </Aviso>
         )}
       </div>
       <form

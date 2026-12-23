@@ -23,7 +23,6 @@ export default async function EditarAgendaPage({ params }: PageProps<"/compras/a
   return (
     <>
       <PageHeader
-        eyebrow="Compras · Agenda"
         titulo={`Editar: ${a.nome}`}
         acoes={
           <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/compras/agenda/${id}`} />}>

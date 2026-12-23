@@ -19,7 +19,7 @@ export default async function EditarFuncionarioPage({ params, searchParams }: Pa
 
   return (
     <>
-      <PageHeader eyebrow="Pessoas" titulo={`Editar ${f.nome}`} />
+      <PageHeader titulo={`Editar ${f.nome}`} />
       {sp.salario === "falhou" && !vigente && (
         <Aviso tom="atencao" titulo="O salário não foi gravado" className="mb-4">
           O cadastro já foi criado com os outros dados. Informe o salário de novo aqui e salve.

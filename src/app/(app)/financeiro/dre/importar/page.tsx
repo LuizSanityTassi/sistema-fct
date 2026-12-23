@@ -28,7 +28,6 @@ export default async function ImportarDrePage() {
   return (
     <>
       <PageHeader
-        eyebrow="Financeiro · DRE"
         titulo="Importar novo mês"
         descricao="Todo mês o contador envia aqui a planilha “DRE POR FILIAIS” de cada empresa. Confira e importe só o mês novo: o sistema guarda os lançamentos de cada filial e calcula receita líquida, margem, lucro e os resumos sozinho."
       />

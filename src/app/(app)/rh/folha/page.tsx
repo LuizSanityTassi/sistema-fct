@@ -48,7 +48,6 @@ export default async function FolhaPage({ searchParams }: PageProps<"/rh/folha">
   return (
     <>
       <PageHeader
-        eyebrow="Pessoas"
         titulo="Folha de pagamento"
         descricao="Registro mensal por funcionário com INSS, IRRF e FGTS estimados pelas tabelas de 2026. A folha oficial continua sendo a da contabilidade."
       />

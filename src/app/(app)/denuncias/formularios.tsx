@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useActionState } from "react";
-import { CheckCircle2, Copy, Search, Send, ShieldCheck } from "lucide-react";
+import { Copy, Search, Send, ShieldCheck } from "lucide-react";
 import { AvisoSucesso, Campo, ErroFormulario, SelectNativo } from "@/components/form/campo";
 import { Formulario } from "@/components/form/formulario";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { formatarData } from "@/lib/formatos";
 import { CATEGORIAS_DENUNCIA, COR_STATUS, EXPLICACAO_STATUS, STATUS_DENUNCIA } from "@/lib/denuncias/rotulos";
 import type { EstadoAcompanhar, EstadoEnvio } from "./actions";
+import { Aviso } from "@/components/layout/aviso";
 
 const AREA =
   "w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 aria-invalid:border-destructive";
@@ -51,12 +52,11 @@ export function NovaDenunciaForm({ action }: { action: Acao<EstadoEnvio> }) {
   if (estado.protocolo && estado.chave) {
     return (
       <div role="status" className="space-y-4">
-        <div className="flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-          <CheckCircle2 className="mt-0.5 size-5 shrink-0" aria-hidden />
+        <Aviso tom="sucesso">
           <p>
             <strong>Denúncia enviada.</strong> Obrigado pela coragem. O comitê vai analisar com sigilo.
           </p>
-        </div>
+        </Aviso>
         <div className="rounded-xl border-2 border-dashed border-primary/30 bg-muted/40 p-4">
           <p className="mb-3 text-sm font-semibold">Guarde estes dois códigos para acompanhar a denúncia:</p>
           <dl className="grid gap-3 sm:grid-cols-2">

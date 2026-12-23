@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { ArrowLeft, Store, TriangleAlert } from "lucide-react";
-import { cn } from "cn";
 import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio } from "@/components/layout/painel";
 import { exigirAcesso } from "@/lib/auth/session";
 import { carregarFiliaisOperacao, ehStatusFilial, ORDEM_STATUS, REGRA_STATUS, ROTULO_STATUS } from "@/lib/data/dashboard-filiais";
 import { podeAcessar } from "@/lib/nav";
 import { BarraSituacao, contarStatus, moedaInteira, TabelaFiliais } from "../desempenho-filiais";
+import { chip } from "@/lib/estilos";
 
 export const metadata = { title: "Desempenho por filial" };
 
@@ -29,12 +29,10 @@ export default async function DesempenhoFiliaisPage({ searchParams }: PageProps<
     const t = q.toString();
     return t ? `/dashboard/filiais?${t}` : "/dashboard/filiais";
   };
-  const chip = (ativo: boolean) => cn("rounded-full border px-3 py-1 text-sm transition-colors active:scale-[0.98]", ativo ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40");
 
   return (
     <>
       <PageHeader
-        eyebrow="Início"
         titulo="Desempenho por filial"
         descricao="A situação de cada loja agora: quebras em aberto, conciliação e principais pendências."
         acoes={
