@@ -14,6 +14,7 @@ import { checklistsParaMim, linkChecklists } from "@/lib/data/coordenacao";
 import { recusadoDesde } from "@/lib/data/ponto";
 import { CHAVE_LEMBRETE_DRE, lerLembreteDre, mesesAtrasadosDre } from "@/lib/financeiro/dre-lembrete";
 import { podeAcessar } from "@/lib/nav";
+import { telaDaIntegracao } from "@/lib/integracoes/saude";
 import { INICIO_OPERACAO, vencimentoMinimoPendencias } from "@/lib/operacao";
 import { montarCentral, type AreaPendencia, type CentralPendencias, type Falha, type Pendencia } from "@/lib/pendencias/central";
 import { linkAso } from "@/lib/rh/aso";
@@ -39,6 +40,7 @@ export function modulosMonitorados(sessao: Sessao): { area: AreaPendencia; href:
     { area: "Acessos", href: "/configuracoes/acessos", ve: sessao.papel === "admin" && pode("/configuracoes/acessos") },
     { area: "Alvarás", href: "/filiais/alvaras", ve: sessao.papel === "admin" },
     { area: "Fluxo de caixa", href: "/financeiro/fluxo-caixa", ve: sessao.cargo === "diretor_geral" && pode("/financeiro/fluxo-caixa") },
+    { area: "Integrações", href: "/configuracoes/saude", ve: pode("/configuracoes/saude") },
   ];
   return modulos.filter((m) => m.ve).map(({ area, href }) => ({ area, href }));
 }
@@ -759,6 +761,32 @@ export async function carregarPendencias(sessao: Sessao): Promise<CentralPendenc
             href: "/configuracoes/acessos",
             titulo: `${pedidos} ${plural(pedidos, "pedido de acesso esperando", "pedidos de acesso esperando")} a sua resposta`,
           });
+      })(),
+    );
+  }
+
+  // ---------- Integrações ----------
+  // um incidente por problema (rotina saude-integracoes): a TI vê todos num aviso só; o Financeiro, os que travam o trabalho dele
+  if (pode("/configuracoes/saude") || sessao.papel === "financeiro") {
+    tarefas.push(
+      (async () => {
+        const abertos = await linhas("Integrações", "incidentes das integrações", () => supabase.from("integracao_incidentes").select("integracao, nome, estado, motivo").is("normalizado_em", null).order("aberto_em"));
+        if (!abertos?.data?.length) return;
+        const grave = (estado: string) => estado === "falha" || estado === "indisponivel";
+        if (pode("/configuracoes/saude")) {
+          const n = abertos.data.length;
+          out.push({
+            id: "integracoes-incidentes",
+            severidade: abertos.data.some((i) => grave(i.estado)) ? "critico" : "alto",
+            area: "Integrações",
+            quantidade: n,
+            href: "/configuracoes/saude#incidentes",
+            titulo: `${n} ${plural(n, "integração com problema", "integrações com problema")}`,
+            detalhe: abertos.data.map((i) => i.nome).join(", "),
+          });
+        } else
+          for (const i of abertos.data)
+            out.push({ id: `integracao-${i.integracao}`, severidade: "alto", area: "Integrações", quantidade: 1, href: telaDaIntegracao(i.integracao), titulo: `${i.nome}: dado parado ou atrasado`, detalhe: i.motivo });
       })(),
     );
   }

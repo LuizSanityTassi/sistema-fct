@@ -11,7 +11,15 @@ type Admin = NonNullable<ReturnType<typeof createAdminClient>>;
  * acabou; "pulada" quando não havia o que fazer ou o robô está desligado.
  * `resumo`: uma frase para quem não é da TI ("312 notas de 4 dias"). Sem nome de pessoa, documento ou senha.
  */
-export type ResultadoRodada = { situacao: "ok" | "parcial" | "erro" | "pulada"; resumo: string; detalhes?: Record<string, Json | undefined> };
+export type ResultadoRodada = {
+  situacao: "ok" | "parcial" | "erro" | "pulada";
+  resumo: string;
+  detalhes?: Record<string, Json | undefined>;
+  /** Por que não fez o trabalho: "desligada" (falta senha ou alguém desligou) ou "aguardando" (o dado de fora não chegou). */
+  motivo?: MotivoRodada;
+  registros?: { processados: number; erros: number };
+};
+export type MotivoRodada = "desligada" | "aguardando";
 
 async function abrir(admin: Admin, rotina: Rotina): Promise<string | null> {
   const { data, error } = await admin.rpc("robo_execucao_abrir", { p_rotina: rotina });
@@ -21,8 +29,9 @@ async function abrir(admin: Admin, rotina: Rotina): Promise<string | null> {
 }
 
 async function fechar(admin: Admin, rotina: Rotina, id: string | null, r: ResultadoRodada) {
-  const linha = { rotina, situacao: r.situacao, resumo: r.resumo.slice(0, 500), detalhes: (r.detalhes ?? {}) as Json };
-  console[r.situacao === "erro" ? "error" : "log"](`[robo ${rotina}]`, JSON.stringify({ situacao: linha.situacao, resumo: linha.resumo, ...r.detalhes }));
+  const detalhes = { ...r.detalhes, ...(r.motivo && { motivo: r.motivo }), ...(r.registros && { registros: r.registros }) };
+  const linha = { rotina, situacao: r.situacao, resumo: r.resumo.slice(0, 500), detalhes: detalhes as Json };
+  console[r.situacao === "erro" ? "error" : "log"](`[robo ${rotina}]`, JSON.stringify({ situacao: linha.situacao, resumo: linha.resumo, ...detalhes }));
   if (!id) return;
   const { error } = await admin.from("robo_execucoes").update({ situacao: linha.situacao, resumo: linha.resumo, detalhes: linha.detalhes, terminada_em: new Date().toISOString() }).eq("id", id);
   if (error) console.error(`[robo ${rotina}] não consegui registrar o fim:`, mensagemDoErro(error));

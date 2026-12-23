@@ -20,7 +20,7 @@ export async function GET(req: Request) {
     const comeco = Date.now();
     const cred = await credenciaisTrierServico(admin);
     if (cred.erro) throw new Error(cred.erro);
-    if (!cred.usuario || !cred.senha) return { situacao: "pulada", resumo: motivoSemTrier(cred), corpo: { pulado: motivoSemTrier(cred) } };
+    if (!cred.usuario || !cred.senha) return { situacao: "pulada", resumo: motivoSemTrier(cred), motivo: "desligada", corpo: { pulado: motivoSemTrier(cred) } };
 
     const relidas = await lerOQueFicou(admin, 60_000);
     // dias que não batem com a venda por horário entram no começo da lista (pedidosDoRoboVendas); aqui só fica no log
@@ -50,6 +50,7 @@ export async function GET(req: Request) {
       situacao: !vieram ? "erro" : r.erros.length || recentes ? "parcial" : "ok",
       resumo: `${r.ok} relatório(s) lido(s)${r.vazios ? `, ${r.vazios} sem movimento` : ""}${recentes ? `; faltaram ${recentes} da última semana` : ""}${r.erros.length ? `; ${r.erros.length} com erro (${primeirosErros[0]})` : ""}.${trocas.map((x) => ` ${x}`).join("")}`,
       detalhes: { ...numeros, trocas, relidas: relidas.lidas, ainda_sem_ler: relidas.erros.slice(0, 5) },
+      registros: { processados: r.ok, erros: r.erros.length },
       corpo: numeros,
     };
   };

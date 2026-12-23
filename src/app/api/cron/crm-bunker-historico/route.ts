@@ -134,7 +134,7 @@ export async function GET(req: Request) {
     return responder({ erro: resumo }, 503);
   }
   if (!chave) {
-    const { resumo } = await comRegistro(admin, ROTINA, async () => ({ situacao: "pulada" as const, resumo: "Chave do Bunker não cadastrada." }));
+    const { resumo } = await comRegistro(admin, ROTINA, async () => ({ situacao: "pulada" as const, resumo: "Chave do Bunker não cadastrada.", motivo: "desligada" as const }));
     return responder({ pulado: resumo });
   }
   const cfg = await mudar(admin, (c) => (impedimento(c) ? null : pegarVez(c)));

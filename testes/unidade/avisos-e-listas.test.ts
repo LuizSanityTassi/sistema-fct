@@ -166,3 +166,24 @@ describe("pedidos de ponto e checklists", () => {
     }
   });
 });
+
+describe("integrações com problema", () => {
+  const abertos = [
+    { integracao: "retorno:teste", nome: "Retorno de teste", area: "financeiro", estado: "dados_desatualizados", motivo: "parado", aberto_em: "2026-12-21T12:00:00Z", normalizado_em: null },
+    { integracao: "whatsapp", nome: "WhatsApp", area: "ti", estado: "indisponivel", motivo: "mudo", aberto_em: "2026-12-22T12:00:00Z", normalizado_em: null },
+    { integracao: "compras-trier", nome: "Notas", area: "compras", estado: "falha", motivo: "erro", aberto_em: "2026-12-20T12:00:00Z", normalizado_em: "2026-12-20T13:00:00Z" },
+  ];
+  it("a TI recebe um aviso só, com o número de problemas que a tela lista em aberto", async () => {
+    usar({ tabelas: { integracao_incidentes: abertos } });
+    const { listarIncidentes } = await import("@/lib/data/saude-integracoes");
+    const lista = await listarIncidentes(banco.atual as Parameters<typeof listarIncidentes>[0]);
+    const p = (await carregarPendencias(sessao({ papel: "ti", cargo: "ti", adminSistema: false }))).itens.filter((i) => i.area === "Integrações");
+    expect(p).toMatchObject([{ quantidade: lista.abertos.length, severidade: "critico", href: "/configuracoes/saude#incidentes" }]);
+    expect([lista.abertos.length, lista.encerrados.length]).toEqual([2, 1]);
+  });
+  it("o Financeiro, que não abre essa tela, vai direto para onde resolve", async () => {
+    usar({ tabelas: { integracao_incidentes: abertos.slice(0, 1) } }); // o banco só entrega os da área dele
+    const p = (await carregarPendencias(sessao({ papel: "financeiro", cargo: "financeiro", adminSistema: false }))).itens.filter((i) => i.area === "Integrações");
+    expect(p).toMatchObject([{ quantidade: 1, href: "/conciliacao/arquivos", detalhe: "parado" }]);
+  });
+});

@@ -46,6 +46,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   LockOpen,
+  HeartPulse,
   ToggleRight,
   MapPinned,
   Megaphone,
@@ -878,6 +879,13 @@ export const NAV: NavGrupo[] = [
         icon: KeyRound,
         papeis: ["admin"],
         descricao: "Chaves do Trier e da Omie, agente do Itaú, convite por e-mail e o que mais precisa ser configurado.",
+      },
+      {
+        label: "Saúde das integrações",
+        href: "/configuracoes/saude",
+        icon: HeartPulse,
+        papeis: ["admin", "ti"],
+        descricao: "O que está funcionando, parado ou atrasado: Itaú, Trier, Omie, Click, Bunker e WhatsApp.",
       },
       {
         label: "Recursos",
