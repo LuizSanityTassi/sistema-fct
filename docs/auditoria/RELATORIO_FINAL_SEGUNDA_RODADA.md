@@ -4,7 +4,7 @@
 
 ## 1. Resumo
 
-A segunda auditoria foi entregue em oito partes. As partes 1 a 7 estão no ar. A parte 8 (conferência dos dados, regressão e este relatório) está testada e espera autorização para publicar.
+A segunda auditoria foi entregue em oito partes, todas no ar. A última, com a conferência dos dados, a regressão e este relatório, entrou às 18h56 de 23/12/2026 (PR 42).
 
 - Nenhuma regra financeira ou trabalhista mudou. Nenhum recurso foi ligado por esta auditoria.
 - As migrações não apagam nem corrigem dado dos módulos.
@@ -37,7 +37,7 @@ A segunda auditoria foi entregue em oito partes. As partes 1 a 7 estão no ar. A
 - O robô do histórico do CRM falha sempre: a origem tem bem menos vendas que o Trier nos dias antigos, e ele não grava número errado. Fica como incidente aberto.
 - Gerente que abria a filial de outra pessoa via "0 funcionários". Agora vê a explicação.
 
-A conferência, ensaiada só com leitura em produção, mostrou: venda da loja igual à soma dos vendedores e dos grupos em todos os dias dos últimos 35; Omie igual aos lançamentos; pedidos e notas com todos os itens. Há cadastros para completar ou conferir (login de quem saiu, CPF que falta, lançamentos idênticos, compra de unidade fora do cadastro). A lista aparece na tela depois de publicar.
+A conferência, ensaiada só com leitura em produção, mostrou: venda da loja igual à soma dos vendedores e dos grupos em todos os dias dos últimos 35; Omie igual aos lançamentos; pedidos e notas com todos os itens. Há cadastros para completar ou conferir (login de quem saiu, CPF que falta, lançamentos idênticos, compra de unidade fora do cadastro). A lista está na tela.
 
 ## 4. Desempenho
 
@@ -71,7 +71,7 @@ Partes 1 a 7: 354 arquivos, entre eles os que chegaram à main por outros trabal
 
 ## 7. Migrações
 
-0375 a 0379, 0382 e 0383 estão aplicadas. A **0384** espera autorização. As 0380 e 0381 são de outro trabalho.
+0375 a 0379 e 0382 a 0384 estão aplicadas. As 0380 e 0381 são de outro trabalho.
 
 ## 8. Recursos esperando decisão
 
@@ -92,6 +92,8 @@ Espelho de mês fechado (RH), retiradas com banco escolhido (Financeiro), digita
 2. Publicar o código.
 3. Abrir Administração → Conferência dos dados e clicar em "Conferir agora". Até a primeira rodada, a Central mostra a Conferência como "não verificada".
 4. No dia seguinte, ver a rodada das 7h15 em Saúde das integrações.
+
+**Feito em 23/12/2026:** passos 1 e 2, e a primeira conferência rodou nas 20 contas sem falha. Falta o passo 4.
 
 ## 11. Reversão
 

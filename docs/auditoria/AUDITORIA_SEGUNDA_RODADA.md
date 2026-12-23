@@ -345,7 +345,7 @@ Reversão: voltar à publicação anterior na Vercel. O banco não muda.
 
 ## Implantação da parte 8
 
-Ver o [relatório final](RELATORIO_FINAL_SEGUNDA_RODADA.md), itens 10 e 11. Ainda não publicada.
+Ver o [relatório final](RELATORIO_FINAL_SEGUNDA_RODADA.md), itens 10 e 11. **Feito em 23/12/2026:** migração 0384 aplicada, PR 42 na main, no ar às 18h56; a primeira conferência rodou sem falha.
 
 ## Resultado dos testes
 
@@ -439,6 +439,6 @@ Parte 8, em 23/12/2026, com dados inventados:
 
 ## Próximos passos, em ordem
 
-1. Publicar a parte 8, com autorização.
+1. Ver a primeira rodada automática da conferência, às 7h15 de 24/12/2026.
 2. Retomar a pendência do programa do banco.
 3. Seguir com os pontos da primeira auditoria quando a empresa pedir.

@@ -2,8 +2,8 @@
 
 ## 23/12/2026: segunda auditoria
 
-- **No ar (PRs 35 a 41):** Saúde das integrações, avisos que abrem a lista certa, motivos do fechamento do ponto, Digitado × Trier na DRE, data dos dados nas telas, portal mais rápido, central de recursos, página inicial por cargo, favoritos, filial 360° e visual novo.
-- **Pronto, falta publicar:** Conferência dos dados, que compara os números entre os módulos todo dia e avisa sem corrigir nada.
+- **No ar (PRs 35 a 42):** Saúde das integrações, avisos que abrem a lista certa, motivos do fechamento do ponto, Digitado × Trier na DRE, data dos dados nas telas, portal mais rápido, central de recursos, página inicial por cargo, favoritos, filial 360° e visual novo.
+- Conferência dos dados, que compara os números entre os módulos todo dia e avisa sem corrigir nada.
 
 ## 23/12/2026: primeira entrega da auditoria (PR 32)
 
