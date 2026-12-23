@@ -2,7 +2,7 @@
 
 Quem retomar em outra sessão começa por aqui. O repositório é público: nada de fornecedor, CNPJ, valor ou nome de pessoa neste arquivo.
 
-**Situação em 23/12/2026:** parte 1 pronta na branch `fix/auditoria2-etapa1`, testada e **ainda não publicada**. Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nada foi gravado em produção.
+**Situação em 23/12/2026:** parte 1 no ar (PR 35, migração 0375 aplicada). A parte 2 segue na branch `fix/auditoria2-etapa2`. Nenhum recurso da empresa foi ligado, nenhuma regra financeira ou trabalhista mudou e nenhum dado real foi alterado.
 
 ## Atividades
 
