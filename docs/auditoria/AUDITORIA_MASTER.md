@@ -2,7 +2,7 @@
 
 Em que pé está o trabalho e como continuar. Quem retomar em outra sessão começa por aqui.
 
-**Situação em 23/12/2026:** a primeira entrega está em produção (PR 32 e 27 migrações, mais a 0132). As próximas partes esperam o pedido do responsável e vão em entregas pequenas, cada uma no ar antes da seguinte.
+**Situação em 23/12/2026:** a primeira entrega está em produção (PRs 32 e 33; 27 migrações, mais a 0132). As próximas partes esperam o pedido do responsável e vão em entregas pequenas, cada uma no ar antes da seguinte.
 
 ## Documentos
 
@@ -53,7 +53,7 @@ O repositório é público. O detalhe dos pontos abertos fica fora dele: numa pl
 | 11 Tecnologia da Informação | [x] | 14 | 6 | [x] | 1 / 5 / 2 | 4 | [ ] | agente do WhatsApp |
 | 12 Financeiro | [x] | 163 | 26 | [x] | 3 / 100 / 34 | 36 | [ ] | Omie, Trier e planilhas do contador |
 | 13 DDA × Trier | [x] | 93 | 7 | [x] | 3 / 64 / 19 | 8 | [ ] | arquivo de retorno do banco, Trier e Omie |
-| 14 Automações | [x] | 39 | 13 | [x] | 1 / 21 / 4 | 4 | [ ] | Trier, Omie, Bunker, Click e o plano da Vercel |
+| 14 Automações | [x] | 39 | 13 | [x] | 1 / 21 / 4 | 4 | [ ] | Trier, Omie, Bunker e Click |
 | 15 Administração | [x] | 61 | 22 | [x] | 0 / 17 / 22 | 7 | [ ] | nenhuma |
 | Casca (login, menu, início, busca) | [x] | 24 | 18 | [x] | 0 / 3 / 3 | 1 | [ ] | nenhuma |
 | Banco de dados | [x] | 16 | 1 | [x] | 1 / 10 / 4 | 3 | [ ] | nenhuma |

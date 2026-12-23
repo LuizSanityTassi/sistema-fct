@@ -37,9 +37,8 @@ Ligam em Administração → Recursos, sem publicar de novo.
 
 ## Dependências externas
 
-- Agente do WhatsApp, no computador do escritório: copiar à mão os dois arquivos novos de `scripts/agente-whatsapp` (passos no `LEIA-ME.txt`).
+- Agente do WhatsApp: ainda não foi ligado; falta gerar a chave em Chamados → WhatsApp dos setores. Quando for, usar a pasta `scripts/agente-whatsapp` desta versão (passos no `LEIA-ME.txt`).
 - Agente do retorno do banco, Trier, Omie, Bunker e Click: o portal depende de cada um estar no ar e com a senha válida.
-- Plano da Vercel: confirmar qual é, porque ele decide se os robôs rodam no horário exato.
 - Os arquivos de auditoria citados no pedido original não chegaram; a leitura foi feita direto no código.
 
 ## Falta validar no uso real
