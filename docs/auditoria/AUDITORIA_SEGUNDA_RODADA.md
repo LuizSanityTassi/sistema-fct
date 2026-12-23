@@ -22,8 +22,9 @@ Quem retomar em outra sessão começa por aqui. O repositório é público: nada
 | 7 | Retiradas × conferência de caixa | Testada; restringir a conferência é decisão do Financeiro |
 | 8 | DRE: digitado × Trier, histórico e volta ao automático | Testada; a prioridade é decisão do Financeiro |
 | 9 | Desempenho | Testada para quebras de caixa, Omie, Regras, ponto, escalas e tabelas compridas; falta medir no ar |
-| 10 | Central de recursos | Não iniciada |
-| 11, 12, 13 | Página inicial, filial 360° e visual | Não iniciada |
+| 10 | Central de recursos | Testada; ligar cada recurso é decisão da empresa |
+| 11 | Página inicial por cargo, favoritos e últimos acessos | Testada |
+| 12, 13 | Filial 360° e visual das demais telas | Não iniciada |
 | 14 | Rotina de integridade entre módulos | Não iniciada |
 | 15 | Regressão dos 15 módulos | Não iniciada |
 
@@ -165,7 +166,7 @@ Em produção (só leitura), contando a tabela inteira:
 | Colaboradores das escalas, gerente | 501 ms | 1 ms |
 | Programação de folgas, gerente | 276 ms | 240 ms |
 
-- **Resto da programação de folgas:** a função refazia as perguntas para cada funcionário. A migração 0380 corrige (3 ms, mesma resposta) e vai na próxima publicação.
+- **Resto da programação de folgas:** a função refazia as perguntas para cada funcionário. A migração 0382 corrige (3 ms, mesma resposta) e vai na próxima publicação.
 - **Não mudaram:** `fin_resumo_unidades`, `dashboard_filiais`, `vendas_serie`, `vendas_filiais` e `fin_dre`. Medidas em produção, hoje respondem entre 12 e 240 ms; a média alta era de antes.
 - **Arquivos:** migração 0379. **Testes:** `ponto-mais-rapido` (banco).
 
@@ -185,6 +186,27 @@ Em produção (só leitura), contando a tabela inteira:
 - **Problema:** no painel geral, "Chamados abertos" e "1ª resposta no prazo" contavam o mês, mas abriam os últimos 30 dias.
 - **Solução:** abrem os indicadores do mesmo mês, com o mesmo número, e "estourados agora" abre exatamente esses chamados. A tela de indicadores passava da largura do celular (527 px em 360); corrigido.
 - **Testes:** `listas-compridas`, `cartoes-e-listas`.
+
+## Parte 5
+
+### 18. Central de recursos
+
+- **Problema:** a tela só ligava ou desligava para todos. Não dizia quem é afetado, do que depende nem como voltar atrás, e o histórico ficava só na Auditoria.
+- **Solução:** cada recurso mostra como é hoje, o que muda, quem sente, onde vale, do que depende, como voltar atrás, a última alteração e o histórico. A mudança passa por uma janela com a situação nova. Regra financeira ou trabalhista só muda com quem aprovou e o motivo. Se outra pessoa mudou o recurso enquanto a tela estava aberta, a gravação é recusada.
+- **Teste por filial:** disponível para o leitor de digital e para os anexos, em que a regra pertence à filial. Espelho, retiradas e DRE continuam valendo para todas: ligar só em parte daria totais que não batem. Ativação por empresa e por perfil não foi feita pelo mesmo motivo.
+- **Arquivos:** `src/lib/recursos.ts`, `src/lib/data/recursos.ts`, `src/app/(app)/configuracoes/recursos/`, `src/app/(app)/ponto/relogio/page.tsx`, migração 0383.
+- **Risco:** baixo. Sem filial em teste, a regra responde como antes.
+- **Voltar atrás:** desligar o recurso na tela. Para desfazer a migração, recriar a função e as duas regras das migrações anteriores; os dados não mudam.
+
+### 19. Página inicial por cargo
+
+- **Problema:** um banner grande e cartões com a lista de módulos ocupavam a tela; o que a pessoa precisava fazer ficava em outro lugar.
+- **Solução:** saudação em duas linhas, as seis pendências mais urgentes, ações rápidas, favoritos, últimos acessos e os números do mês do cargo, com a data dos dados. Administrador vê também as atividades recentes e os recursos à espera de decisão. Os módulos viraram uma lista compacta.
+- **Sem consulta repetida:** as pendências são lidas uma vez para as três partes que as usam, e só os números daquele cargo são consultados. Cartões e ações são os mesmos do Painel geral.
+- **Favoritos:** estrela ao lado do nome da tela, no topo. Aparecem no menu, na página inicial e no Ctrl+K. Ficam no navegador, separados por login: não acompanham a pessoa em outro computador. Tela sem permissão não aparece.
+- **Arquivos:** `src/app/(app)/portal/`, `src/lib/{inicio,acoes-rapidas,minhas-telas}.ts`, `src/components/layout/{app-shell,busca-rapida}.tsx`, `src/components/layout/usar-atalhos.ts`, `src/app/(app)/dashboard/`.
+- **Risco:** baixo; não muda permissão nem dado.
+- **Voltar atrás:** reverter o PR da parte 5.
 
 ## Decisões da empresa
 
@@ -234,6 +256,14 @@ Em produção (só leitura), contando a tabela inteira:
 
 **Voltar atrás:** republicar a versão anterior; as regras antigas estão na migração.
 
+## Implantação da parte 5
+
+1. Aplicar a 0382 (folgas do ponto mais rápidas) e a 0383 (teste por filial). Nenhuma apaga ou altera dados.
+2. Conferir que cada conta continua lendo as mesmas linhas do ponto e que o estado dos recursos não mudou (o do leitor de digital já foi ligado pela empresa em 23/12/2026).
+3. Juntar o PR na main e conferir a página inicial, Recursos e os robôs.
+
+**Voltar atrás:** reverter o PR. As duas migrações podem ficar: sem filial em teste, respondem como antes.
+
 ## Resultado dos testes
 
 Parte 1, em 23/12/2026, com dados inventados:
@@ -281,8 +311,18 @@ Parte 4, em 23/12/2026, com dados inventados:
 | TypeScript, ESLint e build de produção | sem erro |
 | Arquivos, fornecedores, folha da equipe, indicadores de chamados, DRE e painel geral | sem erro; em 360 px, sem rolagem lateral (fornecedores só visto em 1366 px) |
 
+Parte 5, em 23/12/2026, com dados inventados:
+
+| Verificação | Resultado |
+|---|---|
+| Regras e componentes | 1.543 testes passaram |
+| Banco local, com todas as migrações | 188 passaram |
+| TypeScript, ESLint e build de produção | sem erro |
+| Página inicial | administrador (1366), financeiro (1366), gerente (360), TI (1920), diretoria (768) e RH (1024): sem rolagem lateral |
+| Recursos | teste em uma filial gravado e registrado no histórico; Financeiro não abre a tela; 390 e 1366 px |
+
 ## Próximos passos, em ordem
 
-1. Publicar a migração 0380 junto com a parte 5.
-2. Recursos, página inicial, filial 360° e visual (10 a 13).
+1. Publicar a parte 5, com as migrações 0382 e 0383.
+2. Filial 360° e visual das demais telas (12 e 13).
 3. Integridade e regressão completa (14 e 15).

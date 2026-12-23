@@ -42,7 +42,7 @@ async function preparar(db: Banco, tipo: Tipo) {
   };
   const apagarArquivo = (u: Usuario, caminho: string) => db.como(u, (c) => c.atingiu("delete from storage.objects where bucket_id = 'documentos' and name = $1", [caminho]));
   const apagarRegistro = (u: Usuario, caminho: string) => db.como(u, (c) => c.atingiu(`delete from public.${tabela} where storage_path = $1`, [caminho]));
-  return { quem, tabela, subir, anexar, apagarArquivo, apagarRegistro };
+  return { loja, quem, tabela, subir, anexar, apagarArquivo, apagarRegistro };
 }
 
 describe("apagar o anexo que a loja enviou", () => {
@@ -82,6 +82,16 @@ describe("apagar o anexo que a loja enviou", () => {
       await db.linhas(LIGAR);
       expect(await apagarRegistro(quem.colega, await anexar(quem.autor))).toBe(0);
       for (const u of [quem.autor, quem.financeiro, quem.admin]) expect(await apagarRegistro(u, await anexar(quem.autor)), u.papel).toBe(1);
+    }),
+  );
+
+  it.each<Tipo>(["sangria", "comprovante"])("%s: em teste, a regra só vale na filial escolhida", (tipo) =>
+    emTransacao(async (db) => {
+      const [dentro, fora] = [await preparar(db, tipo), await preparar(db, tipo)];
+      await db.linhas("insert into public.sistema_config (chave, valor) values ('recurso_anexo_so_quem_enviou', jsonb_build_object('ligado', false, 'filiais', jsonb_build_array($1::text)))", [dentro.loja]);
+      expect(await dentro.apagarRegistro(dentro.quem.colega, await dentro.anexar(dentro.quem.autor))).toBe(0);
+      expect(await dentro.apagarRegistro(dentro.quem.autor, await dentro.anexar(dentro.quem.autor))).toBe(1);
+      expect(await fora.apagarRegistro(fora.quem.colega, await fora.anexar(fora.quem.autor))).toBe(1);
     }),
   );
 

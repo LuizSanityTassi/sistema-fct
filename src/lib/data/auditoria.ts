@@ -7,6 +7,7 @@ import { ehChaveDe, lerPagina, textoDe, type Parametros } from "@/lib/validacao/
 export const TAMANHO_PAGINA = 50;
 
 export const ENTIDADES_AUDITADAS: Record<string, string> = {
+  sistema_config: "Configurações do portal",
   organizations: "Grupos",
   branches: "Unidades",
   employees: "Funcionários",

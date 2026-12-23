@@ -1,4 +1,4 @@
--- 0380 — private.funcionarios_do_ponto(): pergunta uma vez só quem é a pessoa.
+-- 0382 — private.funcionarios_do_ponto(): pergunta uma vez só quem é a pessoa.
 --
 -- Na 0379 o banco juntava a primeira parte da função com a segunda e refazia as perguntas ("é gerente?", "quais filiais?") para cada
 -- funcionário: cerca de 240 ms para um gerente com 420 funcionários. "materialized" obriga a responder uma vez e guardar: 3 ms.

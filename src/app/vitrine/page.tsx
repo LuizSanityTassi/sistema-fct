@@ -158,7 +158,7 @@ export default function VitrinePage() {
     { id: "00000000-0000-0000-0000-000000000002", diferenca_id: "x", nome: "conferencia-caixa-4708.pdf", mime: "application/pdf", tamanho: 180_000, enviado_por: "outro", enviado_por_nome: "Financeiro", criado_em: "2026-10-16T15:20:00Z" },
   ];
   return (
-    <AppShell usuario={{ nome: "Usuária de Exemplo", email: "exemplo@fct.local", papel: "admin" }} onSair={sair}>
+    <AppShell usuario={{ id: "vitrine", nome: "Usuária de Exemplo", email: "exemplo@fct.local", papel: "admin" }} onSair={sair}>
       <BoasVindas data="Sexta-feira, 16 de outubro" titulo="Olá, Usuária" situacao={{ tom: "perigo", rotulo: "Exige ação", texto: "20 filiais críticas · 231 pendências vencidas" }}>
         Administrador · números de todas as unidades
       </BoasVindas>

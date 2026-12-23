@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, ChevronRight, ChevronsUpDown, LogOut, Menu, Monitor, Moon, PanelLeft, Smartphone, Sun } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronsUpDown, LogOut, Menu, Monitor, Moon, PanelLeft, Smartphone, Star, Sun } from "lucide-react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -25,13 +25,17 @@ import { BuscaRapida } from "@/components/layout/busca-rapida";
 import { Emblema } from "@/components/layout/marca";
 import { SinoPendencias } from "@/components/layout/sino-pendencias";
 import { useTema } from "@/components/layout/tema";
+import { gravarAtalhos, useAtalhos } from "@/components/layout/usar-atalhos";
 import { AvisoInstalarApp, useInstalarPeloMenu } from "@/components/layout/aviso-instalar";
 import { grupoDaRota, inicioDoGrupo, itemDaRota, navParaPapel, telaDoMenu } from "@/lib/nav";
+import { alternarFavorito, comRecente, telaParaAtalho, telasDaLista } from "@/lib/minhas-telas";
 import { PAPEL_LABEL, type AppRole } from "@/lib/roles";
 import { COOKIE_MENU, type Tema } from "@/lib/tema";
 import { cn } from "@/lib/utils";
 
 export type UsuarioShell = {
+  /** separa os favoritos e os últimos acessos de quem divide o computador */
+  id: string;
   nome: string;
   email: string;
   /** papel que vale para o menu (permissões) */
@@ -108,7 +112,9 @@ function useGruposAbertos() {
   return { salvos, alternar };
 }
 
-function NavLinks({ papel, extras, bloqueios, pathname, recolhido, onNavigate }: { papel: AppRole; extras?: string[]; bloqueios?: string[]; pathname: string; recolhido?: boolean; onNavigate?: () => void }) {
+function NavLinks({ usuario, pathname, recolhido, onNavigate }: { usuario: UsuarioShell; pathname: string; recolhido?: boolean; onNavigate?: () => void }) {
+  const { papel, telasExtras: extras, bloqueios } = usuario;
+  const favoritos = telasDaLista(useAtalhos("favoritos", usuario.id), usuario);
   const grupos = navParaPapel(papel, extras, bloqueios);
   const { salvos, alternar } = useGruposAbertos();
   const idBase = React.useId();
@@ -123,6 +129,31 @@ function NavLinks({ papel, extras, bloqueios, pathname, recolhido, onNavigate }:
 
   return (
     <nav aria-label="Menu principal" className={cn("flex-1 overflow-y-auto pb-4", recolhido ? "px-2 [scrollbar-width:none]" : "px-3")}>
+      {favoritos.length > 0 && (
+        <div className={recolhido ? "mb-2 border-b border-sidebar-border pb-2" : "mb-5"}>
+          {!recolhido && <p className="mb-1 px-2.5 py-1 sobrescrito">Favoritos</p>}
+          <ul aria-label="Favoritos" className="space-y-px">
+            {favoritos.map((item) => (
+              <li key={item.href}>
+                <Dica texto={item.label} lado="right" desligada={!recolhido}>
+                  <Link
+                    href={item.href}
+                    onClick={onNavigate}
+                    aria-label={recolhido ? `Favorito: ${item.label}` : undefined}
+                    className={cn(
+                      "group flex h-8 items-center gap-2.5 rounded-md text-[13.5px] font-medium text-sidebar-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                      recolhido ? "w-full justify-center" : "px-2.5",
+                    )}
+                  >
+                    <Star aria-hidden className="size-4 shrink-0 fill-fct-yellow text-fct-yellow" />
+                    {!recolhido && <span className="truncate">{item.label}</span>}
+                  </Link>
+                </Dica>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {grupos.map((grupo, idx) => {
         const temAtivo = grupo.itens.some((i) => i.href === ativoHref);
         const aberto = recolhido || !grupo.titulo || temAtivo || (salvos[grupo.titulo] ?? true);
@@ -303,6 +334,12 @@ export function AppShell({ usuario, onSair, menuRecolhido = false, children }: A
   // o último nível também é link: numa tela de dentro volta para a lista; na própria tela, limpa os filtros
   const hrefDaTela = naInicial || !item ? "/portal" : item.href;
 
+  const telaAtual = naInicial ? undefined : telaParaAtalho(pathname);
+  const favorita = useAtalhos("favoritos", usuario.id).includes(telaAtual ?? "");
+  React.useEffect(() => {
+    if (telaAtual) gravarAtalhos("recentes", usuario.id, (l) => comRecente(l, telaAtual));
+  }, [telaAtual, usuario.id]);
+
   return (
     <DicaProvider>
       <div className="flex min-h-screen w-full">
@@ -322,7 +359,7 @@ export function AppShell({ usuario, onSair, menuRecolhido = false, children }: A
           )}
         >
           <Marca recolhido={recolhido} />
-          <NavLinks papel={usuario.papel} extras={usuario.telasExtras} bloqueios={usuario.bloqueios} pathname={pathname} recolhido={recolhido} />
+          <NavLinks usuario={usuario} pathname={pathname} recolhido={recolhido} />
           <MenuUsuario usuario={usuario} onSair={onSair} recolhido={recolhido} />
         </aside>
 
@@ -331,7 +368,7 @@ export function AppShell({ usuario, onSair, menuRecolhido = false, children }: A
           <SheetContent side="left" className="w-72 gap-0 border-sidebar-border bg-sidebar p-0 text-sidebar-foreground sm:max-w-72">
             <SheetTitle className="sr-only">Menu principal</SheetTitle>
             <Marca onNavigate={fecharMenu} />
-            <NavLinks papel={usuario.papel} extras={usuario.telasExtras} bloqueios={usuario.bloqueios} pathname={pathname} onNavigate={fecharMenu} />
+            <NavLinks usuario={usuario} pathname={pathname} onNavigate={fecharMenu} />
             <MenuUsuario usuario={usuario} onSair={onSair} />
           </SheetContent>
         </Sheet>
@@ -375,9 +412,23 @@ export function AppShell({ usuario, onSair, menuRecolhido = false, children }: A
               <Link href={hrefDaTela} aria-current={pathname === hrefDaTela ? "page" : undefined} className="truncate rounded px-1 font-medium underline-offset-4 hover:underline">
                 {naInicial ? "Portal de Gestão" : (item?.label ?? "Portal de Gestão")}
               </Link>
+              {telaAtual && (
+                <Dica texto={favorita ? "Tirar dos favoritos" : "Pôr nos favoritos"} lado="bottom">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="shrink-0 text-muted-foreground"
+                    aria-label={`Favoritar: ${item?.label ?? "esta tela"}`}
+                    aria-pressed={favorita}
+                    onClick={() => gravarAtalhos("favoritos", usuario.id, (l) => alternarFavorito(l, telaAtual))}
+                  >
+                    <Star className={favorita ? "fill-fct-yellow text-fct-yellow" : undefined} />
+                  </Button>
+                </Dica>
+              )}
             </nav>
 
-            <BuscaRapida papel={usuario.papel} extras={usuario.telasExtras} bloqueios={usuario.bloqueios} />
+            <BuscaRapida usuario={usuario.id} papel={usuario.papel} extras={usuario.telasExtras} bloqueios={usuario.bloqueios} />
             <SinoPendencias />
           </header>
 

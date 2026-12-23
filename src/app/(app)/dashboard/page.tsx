@@ -4,17 +4,10 @@ import {
   Building2,
   CalendarX2,
   CircleCheckBig,
-  ClipboardCheck,
-  FileUp,
-  HandCoins,
-  KeyRound,
   LifeBuoy,
-  ListChecks,
-  MonitorCog,
   Scale,
   Stethoscope,
   TriangleAlert,
-  UserPlus,
   Users,
   Wallet,
   type LucideIcon,
@@ -25,80 +18,36 @@ import { AvisoVerificacaoIncompleta, PendenciasIndisponiveis } from "@/component
 import { BoasVindas, type SituacaoFaixa } from "@/components/layout/boas-vindas";
 import { Indisponivel } from "@/components/layout/indisponivel";
 import { DadosAtualizados } from "@/components/layout/dados-atualizados";
-import { EstadoVazio, Indicador, LinkPainel, Painel, type VariacaoIndicador } from "@/components/layout/painel";
+import { EstadoVazio, LinkPainel, Painel } from "@/components/layout/painel";
 import { SetaLink } from "@/components/layout/seta-link";
 import { Status } from "@/components/layout/status";
 import { exigirAcesso } from "@/lib/auth/session";
+import { acoesDaPessoa } from "@/lib/acoes-rapidas";
 import { linkCaixa } from "@/lib/caixa/situacoes";
 import { PRIORIDADE_LABEL, STATUS_CHAMADO_LABEL } from "@/lib/chamados/rotulos";
 import { linkChamados } from "@/lib/chamados/situacoes";
 import { carregarDashboard } from "@/lib/data/dashboard";
-import { carregarComparativos, periodos, type Comparativo } from "@/lib/data/dashboard-comparativos";
+import { carregarComparativos, periodos } from "@/lib/data/dashboard-comparativos";
 import { carregarFiliaisOperacao } from "@/lib/data/dashboard-filiais";
 import { carregarPendencias } from "@/lib/data/pendencias";
 import { horaNoBrasil, MESES as MESES_NOME } from "@/lib/data/vendas";
 import { formatarData, formatarMoeda, pluralizar } from "@/lib/formatos";
 import { moduloBloqueado, podeAcessar } from "@/lib/nav";
-import type { AppRole } from "@/lib/roles";
 import { rotuloCargo } from "@/lib/roles";
 import { fontesDoPainel } from "@/lib/integracoes/frescor";
 import { linkAso } from "@/lib/rh/aso";
 import { rotuloCompetencia } from "@/lib/rh/competencia";
 import { ASO_TIPO_LABEL } from "@/lib/rh/rotulos";
 import { BadgeAso } from "../rh/funcionarios/[id]/documentos-aso";
+import { CartaoComparativo, variacaoDe } from "./cartao-comparativo";
 import { contarStatus, moedaInteira, pctTexto, TabelaFiliais } from "./desempenho-filiais";
 import { ListaPrioridades, NiveisPrioridade, resumirNiveis } from "./prioridades";
 import { ResumoExecutivo, type MetricaResumo } from "./resumo-executivo";
 
 export const metadata = { title: "Painel geral" };
 
-/** Atalhos para o que cada perfil faz todo dia (só aparecem os que o papel abre), na ordem de uso; o que tem pendência
- * esperando sobe para o topo e mostra quantas. */
-const ACOES: { rotulo: string; href: string; icone: LucideIcon; papeis?: AppRole[]; pendencias?: string[] }[] = [
-  { rotulo: "Justificar quebras", href: "/caixa", icone: Banknote, papeis: ["gerente"], pendencias: ["caixa-justificar"] },
-  { rotulo: "Quebras da regional", href: "/caixa", icone: Banknote, papeis: ["coordenador"], pendencias: ["caixa-regional"] },
-  { rotulo: "Lançar sangria", href: "/sangrias/nova", icone: HandCoins, papeis: ["gerente", "usuario"] },
-  { rotulo: "Buscar caixas no Trier", href: "/financeiro/diferenca-caixa", icone: Banknote, pendencias: ["caixa-ontem"] },
-  { rotulo: "Conferir sangrias", href: "/financeiro/sangrias", icone: ClipboardCheck, papeis: ["admin", "financeiro"], pendencias: ["sangrias-conferir"] },
-  { rotulo: "Nova conciliação", href: "/conciliacao/nova", icone: Scale, papeis: ["admin", "financeiro"] },
-  { rotulo: "Enviar arquivos do banco", href: "/conciliacao/arquivos", icone: FileUp, papeis: ["admin", "financeiro"] },
-  { rotulo: "Lançar quebra manual", href: "/financeiro/diferenca-caixa/nova", icone: Banknote },
-  { rotulo: "Lançamentos da folha", href: "/rh/lancamentos", icone: ListChecks, pendencias: ["folha-obs-anterior", "folha-obs-atual"] },
-  { rotulo: "Novo funcionário", href: "/rh/funcionarios/novo", icone: UserPlus, papeis: ["admin", "rh"] },
-  { rotulo: "Novo equipamento", href: "/ti/ativos/novo", icone: MonitorCog },
-  { rotulo: "Pedir acesso a sistema", href: "/ti/acessos/novo", icone: KeyRound, papeis: ["gerente", "usuario", "rh", "financeiro", "contador", "coordenador", "manutencao", "compras", "marketing"] },
-  { rotulo: "Abrir chamado", href: "/chamados/novo", icone: LifeBuoy },
-];
-
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const mesCurto = (c: string) => `${MESES[Number(c.slice(5, 7)) - 1]}/${c.slice(2, 4)}`;
-
-function valorComparativo(c: Comparativo, v: number) {
-  if (c.formato === "moeda") return formatarMoeda(v);
-  if (c.formato === "pct") return `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
-  return v.toLocaleString("pt-BR");
-}
-
-/** Variação contra o período anterior: verde quando melhorou, vermelho quando piorou, cinza quando é só informativo. */
-function variacaoDe(c: Comparativo): VariacaoIndicador | null {
-  if (c.anterior === null) return null;
-  const dif = c.atual - c.anterior;
-  if (Math.abs(dif) < 0.005) return { texto: "igual", direcao: "igual", tom: "neutro" };
-  const subiu = dif > 0;
-  const bom = c.melhor === "neutro" ? null : (c.melhor === "maior") === subiu;
-  const quanto =
-    c.formato === "pct"
-      ? `${Math.abs(dif).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} p.p.`
-      : c.anterior === 0 || Math.sign(c.atual) !== Math.sign(c.anterior) // virou de sinal: porcentagem não diz nada
-        ? valorComparativo(c, Math.abs(dif))
-        : `${Math.abs((100 * dif) / Math.abs(c.anterior)).toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%`;
-  return {
-    texto: quanto,
-    direcao: subiu ? "sobe" : "desce",
-    tom: bom === null ? "neutro" : bom ? "sucesso" : "perigo",
-    dica: `${subiu ? "Subiu" : "Caiu"} ${quanto} em relação a ${c.comparadoCom} (${valorComparativo(c, c.anterior)})`,
-  };
-}
 
 /** Linha do painel "Agora": ícone, nome, número e uma nota curta. `valor` null = a consulta falhou. */
 function LinhaAgora({ icone: Icone, rotulo, valor, nota, href, tom }: { icone: LucideIcon; rotulo: string; valor: number | string | null; nota?: string | null; href: string; tom?: string }) {
@@ -135,11 +84,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   ]);
   const pendencias = central.itens;
   const pode = (rota: string) => podeAcessar(sessao.papel, rota, sessao.telasExtras, sessao.bloqueios);
-  const quantasEsperando = (ids?: string[]) => (ids ?? []).reduce((s, id) => s + (pendencias.find((p) => p.id === id)?.quantidade ?? 0), 0);
-  const acoes = ACOES.filter((a) => (!a.papeis || a.papeis.includes(sessao.papel)) && pode(a.href))
-    .map((a) => ({ ...a, esperando: quantasEsperando(a.pendencias) }))
-    .sort((a, b) => Number(b.esperando > 0) - Number(a.esperando > 0))
-    .slice(0, 6);
+  const acoes = acoesDaPessoa(sessao, pendencias);
   const hojeTexto = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Sao_Paulo" }).format(new Date());
   const hoje = hojeTexto.charAt(0).toUpperCase() + hojeTexto.slice(1);
   const hora = Number(new Intl.DateTimeFormat("pt-BR", { hour: "numeric", hour12: false, timeZone: "America/Sao_Paulo" }).format(new Date()));
@@ -313,22 +258,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           <AvisoFalhas falhas={falhasDoMes} className="mb-4" />
           {fontes.length > 0 && <DadosAtualizados fontes={fontes} />}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {comparativos.map((c) => {
-              const v = variacaoDe(c);
-              return (
-                <Indicador
-                  key={c.id}
-                  href={c.href}
-                  rotulo={c.titulo}
-                  valor={valorComparativo(c, c.atual)}
-                  variacao={v}
-                  comparadoCom={c.anterior === null ? "sem base para comparar ainda" : `${v?.tom === "sucesso" ? "melhor que" : v?.tom === "perigo" ? "pior que" : "vs."} ${c.comparadoCom}`}
-                  detalhe={[c.periodo !== rotuloMes ? c.periodo : null, c.nota].filter(Boolean).join(" · ") || null}
-                  meta={c.meta ? { texto: moedaInteira(c.meta.valor), pct: c.meta.pct, ritmo: c.meta.ritmo } : undefined}
-                  serie={c.serie}
-                />
-              );
-            })}
+            {comparativos.map((c) => (
+              <CartaoComparativo key={c.id} c={c} rotuloMes={rotuloMes} />
+            ))}
           </div>
         </section>
       )}
