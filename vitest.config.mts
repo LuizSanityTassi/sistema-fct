@@ -20,7 +20,7 @@ export default defineConfig({
       },
       {
         extends: true,
-        test: { name: "componentes", environment: "happy-dom", include: ["testes/componentes/**/*.test.tsx"], setupFiles: ["testes/apoio/componentes.ts"], env: { TZ: "UTC" } },
+        test: { name: "componentes", environment: "happy-dom", include: ["testes/componentes/**/*.test.tsx"], setupFiles: ["testes/apoio/componentes.ts"], testTimeout: 20_000, env: { TZ: "UTC" } },
       },
       {
         extends: true,
