@@ -5276,6 +5276,20 @@ export type Database = {
           },
         ]
       }
+      dre_trier_valores: {
+        Row: { branch_id: string; competencia: string; empresa: string; lido_em: string | null; linha: string; valor: number }
+        Insert: { branch_id: string; competencia: string; empresa: string; lido_em?: string | null; linha: string; valor: number }
+        Update: { branch_id?: string; competencia?: string; empresa?: string; lido_em?: string | null; linha?: string; valor?: number }
+        Relationships: [
+          {
+            foreignKeyName: "dre_trier_valores_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       dre_contabil: {
         Row: {
           branch_id: string | null
@@ -9971,6 +9985,25 @@ export type Database = {
       dre_devolucoes_trier_gravar: {
         Args: { p_arquivo: string; p_competencia: string; p_valores: Json }
         Returns: Json
+      }
+      dre_historico: {
+        Args: { p_ate: string; p_de: string; p_empresa: string }
+        Returns: {
+          antes: number | null
+          branch_id: string | null
+          competencia: string
+          conta: string | null
+          depois: number | null
+          linha: string
+          motivo: string | null
+          quando: string
+          quem: string
+          tipo: string
+        }[]
+      }
+      dre_voltar_ao_trier: {
+        Args: { p_branch: string; p_competencia: string; p_empresa: string; p_linha: string; p_motivo: string }
+        Returns: number
       }
       dre_receita_trier_gravar: {
         Args: { p_arquivo: string; p_competencia: string; p_valores: Json }

@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { BotaoSalvar } from "@/components/form/botao-salvar";
 import { AvisoSucesso, ErroFormulario } from "@/components/form/campo";
 import { Formulario } from "@/components/form/formulario";
+import { Input } from "@/components/ui/input";
 import { lerConta } from "@/lib/financeiro/conta";
 import { sinalManual, valorDaDigitacao, type LinhaDre } from "@/lib/financeiro/dre-contabil";
 import type { EstadoManual } from "./actions";
@@ -87,7 +88,11 @@ export function LancarForm({ action, empresa, mes, rotuloMes, filiais, contas, i
           </tfoot>
         </table>
       </div>
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-end justify-end gap-3">
+        <label className="grid min-w-56 flex-1 gap-1 text-sm">
+          <span className="font-medium">Motivo da alteração (opcional)</span>
+          <Input name="motivo" maxLength={500} placeholder="Fica no histórico do valor" />
+        </label>
         <BotaoSalvar rotuloPendente="Salvando…">
           Salvar {rotuloMes} da {empresa}
         </BotaoSalvar>

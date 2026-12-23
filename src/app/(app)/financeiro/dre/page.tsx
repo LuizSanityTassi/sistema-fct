@@ -19,6 +19,7 @@ import { excluirRateio, lancarManual, preencherOmie, salvarCelulaDre, salvarRate
 import { AbasDre, AvisoCobertura, cabecalhosOrdenaveis, Cartao, empresasSemDre, Filtros, mostraPct, OpcoesFiliais, query, TODAS, tom, VISOES_DRE, type Direcao, type Props, type VisaoDre } from "./comum";
 import { Comparativo } from "./comparativo";
 import { Demonstrativo, type EdicaoDemonstrativo } from "./demonstrativo";
+import { DigitadoTrier } from "./digitado-trier";
 import { LancarForm } from "./lancar-form";
 import { RateioForm } from "./rateio-form";
 import { TravaContabil } from "../trava-contabil";
@@ -145,6 +146,8 @@ export default async function DrePage({ searchParams }: PageProps<"/financeiro/d
         <VerDemonstrativo {...props} nomeEscolha={nomeEscolha} podeEditar={podeImportar} destacarDigitados={sessao.papel === "admin"} />
       ) : ver === "comparativo" ? (
         <Comparativo {...props} />
+      ) : ver === "trier" ? (
+        <DigitadoTrier {...props} podeEditar={podeImportar} />
       ) : ver === "lancar" && podeImportar ? (
         <Lancar {...props} />
       ) : ver === "lancar" ? (

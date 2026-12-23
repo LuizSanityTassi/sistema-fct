@@ -139,3 +139,68 @@ describe("DRE: o robô do Trier e o que foi digitado", () => {
       expect([await de(a), await de(b)]).toEqual([[[1234.5], [-200], [-1]], [[300], [-200], [-9]]]);
     }));
 });
+
+describe("DRE: o número do Trier ao lado do digitado", () => {
+  const receita = (db: Banco, valores: object[]) => db.como("servico", (c) => c.valor<Record<string, unknown>>("select public.dre_receita_trier_gravar('2026-10-01', $1::jsonb, 'teste')", [lista(valores)]));
+  const doTrier = async (db: Banco, filial: string, linha: string) => {
+    const [l] = await db.linhas<{ valor: string }>("select valor from public.dre_trier_valores where branch_id = $1 and competencia = '2026-10-01' and linha = $2", [filial, linha]);
+    return l ? Number(l.valor) : null;
+  };
+  const voltar = (db: Banco, quem: Awaited<ReturnType<typeof preparar>>["contador"], filial: string, motivo = "conferido com o relatório") =>
+    db.como(quem, (c) => c.numero("select public.dre_voltar_ao_trier($1, '2026-10-01', $2, 'vendas', $3)", [EMPRESA, filial, motivo]));
+  const digitar = (db: Banco, quem: Awaited<ReturnType<typeof preparar>>["contador"], filial: string, v: number) =>
+    db.como(quem, (c) => c.linhas("select public.dre_contabil_lancar_manual($1, '2026-10-01', $2::jsonb)", [EMPRESA, lista([{ branch_id: filial, linha: "vendas", valor: v }])]));
+
+  it("guarda o que o Trier trouxe mesmo quando o digitado é mantido, e o total é só o que entrou", () =>
+    emTransacao(async (db) => {
+      const { a, b, fora, gravar, ficarFora } = await preparar(db);
+      await ficarFora();
+      await gravar(a, "2026-10", "vendas", 280, { manual: true });
+      await db.linhas(`insert into public.sistema_config (chave, valor) values ('recurso_dre_digitado_vale_sobre_trier', '{"ligado": true}')`);
+      expect(await receita(db, [a, b, fora].map((branch_id) => ({ branch_id, valor: 300, custo: 200 })))).toMatchObject({ linhas: 1, total: 300, custo: 400, mantidos: 1 });
+      expect([await valor(db, a, "2026-10", "vendas"), await doTrier(db, a, "vendas"), await doTrier(db, a, "custo_mercadoria")]).toEqual([[280], 300, -200]);
+    }));
+
+  it("digitar por cima não apaga o número do Trier, e dá para voltar a ele com motivo", () =>
+    emTransacao(async (db) => {
+      const { a, contador } = await preparar(db);
+      await receita(db, [{ branch_id: a, valor: 300, custo: 200 }]);
+      await digitar(db, contador, a, 280);
+      expect([await valor(db, a, "2026-10", "vendas"), await doTrier(db, a, "vendas")]).toEqual([[280], 300]);
+      expect(await voltar(db, contador, a)).toBe(300);
+      expect(await db.linhas("select valor::float8 v, origem from public.dre_contabil where branch_id = $1 and linha = 'vendas'", [a])).toEqual([{ v: 300, origem: "trier" }]);
+      const h = await db.como(contador, (c) => c.linhas("select tipo, antes::float8, depois::float8, motivo, quem from public.dre_historico($1, '2026-10-01', '2026-10-01')", [EMPRESA]));
+      expect(h).toEqual([{ tipo: "voltou_ao_trier", antes: 280, depois: 300, motivo: "conferido com o relatório", quem: "Teste contador" }]);
+    }));
+
+  it("não volta sem motivo, duas vezes, com o mês travado ou por quem não lança", () =>
+    emTransacao(async (db) => {
+      const { a, contador } = await preparar(db);
+      const recusa = async (fazer: () => Promise<unknown>, texto: RegExp) => {
+        await db.linhas("savepoint tentativa");
+        await expect(fazer()).rejects.toThrow(texto);
+        await db.linhas("rollback to savepoint tentativa");
+      };
+      await receita(db, [{ branch_id: a, valor: 300, custo: 200 }]);
+      await recusa(() => voltar(db, contador, a), /não está mais digitado/);
+      await digitar(db, contador, a, 280);
+      await recusa(() => voltar(db, contador, a, " "), /motivo/);
+      const gerente = await db.usuario({ papel: "gerente" });
+      await recusa(() => voltar(db, gerente, a), /lançam a DRE/);
+      await recusa(() => db.como(gerente, (c) => c.linhas("select * from public.dre_historico($1, '2026-10-01', '2026-10-01')", [EMPRESA])), /histórico da DRE/);
+      expect(await db.como(gerente, (c) => c.numero("select count(*) from public.dre_trier_valores"))).toBe(0);
+      await db.linhas("insert into public.contabil_meses_travados (competencia) values ('2026-10-01') on conflict do nothing");
+      await recusa(() => voltar(db, contador, a), /travado/);
+      expect(await valor(db, a, "2026-10", "vendas")).toEqual([280]);
+    }));
+
+  it("o histórico mostra o digitado que o robô trocou, só da empresa pedida", () =>
+    emTransacao(async (db) => {
+      const { a, gravar, contador } = await preparar(db);
+      await gravar(a, "2026-10", "vendas", 280, { manual: true });
+      await receita(db, [{ branch_id: a, valor: 300, custo: 200 }]);
+      const ler = (empresa: string) => db.como(contador, (c) => c.linhas("select tipo, branch_id, linha, antes::float8 from public.dre_historico($1, '2026-10-01', '2026-10-01')", [empresa]));
+      expect(await ler(EMPRESA)).toEqual([{ tipo: "trier", branch_id: a, linha: "vendas", antes: 280 }]);
+      expect(await ler("OUTRA")).toEqual([]);
+    }));
+});
