@@ -74,9 +74,10 @@ function barra44(v) { const d = String(v == null ? '' : v).replace(/\D/g, ''); i
 function hash36(s) { let h1 = 0x811c9dc5, h2 = 0x01000193; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = Math.imul(h2 ^ c, 2246822519) >>> 0; } return (h1.toString(36) + h2.toString(36)).toUpperCase().slice(0, 14); }
 const notaDe = doc => (/^(\d+)/.exec(doc || '') || [])[1] || '';
 
-/** Desconto do boleto que vale pagando no dia do vencimento (0 se não houver ou se não der para confirmar a data). */
+/** Desconto que entra no valor da conta: todos, menos o que o banco diz valer só pagando antes do vencimento (a conta é
+ *  paga no vencimento). O desconto da planilha do portal vem sem data e entra também: é o valor que o banco cobra. */
 function descontoNoVencimento(d) {
-  if (!d || !d.desconto || d.desconto.noVencimento !== true) return 0;
+  if (!d || !d.desconto || d.desconto.noVencimento === false) return 0;
   const v = Math.round(Number(d.desconto.valor) * 100) / 100;
   return v > 0 && v < d.valor ? v : 0;
 }
@@ -86,10 +87,10 @@ function linha(item, cfg, rotulo) {
   const dep = departamento(filialDe(item), d ? (d.pagadorCnpj || d.pagador) : null);
   const obs = ['Conciliação DDA×Trier: ' + (rotulo[item.resultado] || (item.resultado === 'SO_DDA' ? 'Tem no DDA, não tem no Trier' : item.resultado))];
   if (ts.length) obs.push('Trier F' + t0.fil + ': ' + ts.map(t => t.doc + ' R$ ' + brl(t.valor)).join(', '));
-  // desconto que vale pagando no dia do vencimento: a conta vai com o valor já descontado (decisão do Luiz, 06/11/2026);
-  // desconto só antecipado ou sem data (planilha do portal) não entra no valor
+  // a conta vai sempre com o valor já descontado, inclusive com o desconto sem data da planilha (decisão do Luiz,
+  // 28/12/2026: sem isso o valor na Omie fica maior que o do banco); só o desconto antecipado fica de fora
   const desc = descontoNoVencimento(d);
-  if (desc) obs.push('Valor já com desconto de R$ ' + brl(desc) + ' (boleto R$ ' + brl(d.valor) + '), válido pagando até ' + dtxt(d.desconto.ate));
+  if (desc) obs.push('Valor já com desconto de R$ ' + brl(desc) + ' (boleto R$ ' + brl(d.valor) + ')' + (d.desconto.ate != null ? ', válido pagando até ' + dtxt(d.desconto.ate) : ''));
   if (d && d.deParaFornecedor) obs.push('Fornecedor real: ' + d.deParaFornecedor);
   if (d && d.alerta) obs.push('ALERTA: ' + d.alerta);
   if (d) obs.push('DDA ' + d.nome + ' doc ' + d.numdoc);
