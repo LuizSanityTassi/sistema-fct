@@ -332,7 +332,7 @@ export default async function ConciliacaoDetalhePage({ params, searchParams }: P
                           )}
                           {desc && (
                             <p className="text-xs text-emerald-700">
-                              Desconto {formatarMoeda(desc.valor)} {desc.noVencimento === true ? `pagando até ${formatarData(desc.ate)}` : desc.noVencimento === false ? "(só antecipado)" : "(conferir data)"}
+                              Desconto {formatarMoeda(desc.valor)} {desc.noVencimento === true ? `pagando até ${formatarData(desc.ate)}` : desc.noVencimento === false ? "(só antecipado)" : "(sem data de validade)"}
                             </p>
                           )}
                         </TableCell>
