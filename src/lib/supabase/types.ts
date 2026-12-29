@@ -5943,6 +5943,7 @@ export type Database = {
           branch_id: string
           cargo: string | null
           categoria: string | null
+          codigo_cracha: string | null
           contribui_sindicato: boolean | null
           cpf: string | null
           created_at: string
@@ -6000,6 +6001,7 @@ export type Database = {
           branch_id: string
           cargo?: string | null
           categoria?: string | null
+          codigo_cracha?: string | null
           contribui_sindicato?: boolean | null
           cpf?: string | null
           created_at?: string
@@ -6057,6 +6059,7 @@ export type Database = {
           branch_id?: string
           cargo?: string | null
           categoria?: string | null
+          codigo_cracha?: string | null
           contribui_sindicato?: boolean | null
           cpf?: string | null
           created_at?: string

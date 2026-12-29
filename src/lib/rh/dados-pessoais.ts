@@ -12,7 +12,7 @@ export const COLUNAS_ABERTAS =
 export const COLUNAS_PESSOAIS = [
   "cpf", "observacoes", "pis", "nome_mae", "nome_pai", "endereco", "endereco_numero", "bairro", "cidade", "uf", "cep", "celular", "escolaridade", "estado_civil",
   "rg", "rg_emissao", "rg_emissor", "rg_uf", "raca_cor", "titulo_eleitor", "titulo_zona", "titulo_secao", "cnh", "cnh_emissao", "cnh_vencimento", "cnh_categoria",
-  "reservista", "reservista_categoria", "horario_trabalho", "periodo_experiencia", "adicionais",
+  "reservista", "reservista_categoria", "horario_trabalho", "periodo_experiencia", "adicionais", "codigo_cracha",
 ] as const satisfies readonly (keyof Tables<"employees">)[];
 
 export type DadosPessoais = Pick<Tables<"employees">, (typeof COLUNAS_PESSOAIS)[number]> & { cpf_mascarado: string | null };

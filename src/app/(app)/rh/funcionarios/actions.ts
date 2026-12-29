@@ -10,6 +10,7 @@ import { SEM_PERMISSAO } from "@/lib/auth/session";
 import { dados, FUNCAO_NAO_EXISTE, mensagemDoErro } from "@/lib/data/consulta";
 import { obterFuncionario } from "@/lib/data/funcionarios";
 import { sessaoDoRh } from "@/lib/rh/acesso";
+import { codigoCrachaValido, novoCodigoCracha } from "@/lib/rh/cracha";
 import { lerNumero } from "@/lib/validacao/numeros";
 import { diasEntre, hojeLocal, somarDias } from "@/lib/ponto/calculo";
 import { createClient } from "@/lib/supabase/server";
@@ -38,6 +39,8 @@ function errosDoZod(e: z.ZodError) {
   }
   return erros;
 }
+
+const crachaRepetido = (e: PostgrestError) => e.code === "23505" && e.message.includes("employees_codigo_cracha_key");
 
 function mensagemErroBanco(e: PostgrestError) {
   if (e.code === "23505") return "Já existe um funcionário com essa matrícula nesta unidade.";
@@ -111,6 +114,7 @@ const CAMPOS = [
   "horario_trabalho",
   "periodo_experiencia",
   "adicionais",
+  "codigo_cracha",
 ] as const;
 
 const esquema = z.object({
@@ -170,10 +174,14 @@ const esquema = z.object({
   horario_trabalho: opcional(150),
   periodo_experiencia: opcional(20),
   adicionais: opcional(200),
+  codigo_cracha: z
+    .string()
+    .optional()
+    .refine((v) => !v || codigoCrachaValido(v), { error: "Código inválido: são 13 números, e o último confere os outros." }),
 });
 
 /** Documentos pessoais não vão para a auditoria em claro. */
-const SENSIVEIS = ["cpf", "pis", "rg", "titulo_eleitor", "cnh", "reservista"] as const;
+const SENSIVEIS = ["cpf", "pis", "rg", "titulo_eleitor", "cnh", "reservista", "codigo_cracha"] as const;
 
 type Cliente = Awaited<ReturnType<typeof createClient>>;
 type MudancaSalario = { anterior: number | null; salario: number; vigencia_inicio: string };
@@ -265,7 +273,10 @@ export async function salvarFuncionario(
     horario_trabalho: d.horario_trabalho ?? null,
     periodo_experiencia: d.periodo_experiencia ?? null,
     adicionais: d.adicionais ?? null,
+    // cadastro novo nunca fica sem código; na edição, um formulário aberto antes deste campo existir não apaga o que está gravado
+    ...(id ? (fd.has("codigo_cracha") ? { codigo_cracha: d.codigo_cracha ?? null } : {}) : { codigo_cracha: d.codigo_cracha ?? novoCodigoCracha() }),
   };
+  const CRACHA_REPETIDO: EstadoFormulario = { erro: "Confira os campos destacados.", erros: { codigo_cracha: "Esse código já é do crachá de outro colaborador. Gere outro." } };
 
   const supabase = await createClient();
   let destino = id;
@@ -277,7 +288,7 @@ export async function salvarFuncionario(
     if (!atual) return { erro: "Funcionário não encontrado." };
     // trocar a filial leva junto todos os lançamentos da folha da pessoa (gatilho do banco, migrações 0058/0059)
     const { data: salvo, error } = await supabase.from("employees").update(registro).eq("id", id).select("id");
-    if (error) return { erro: mensagemErroBanco(error) };
+    if (error) return crachaRepetido(error) ? CRACHA_REPETIDO : { erro: mensagemErroBanco(error) };
     if (!salvo.length) return { erro: "Nada foi salvo: a ficha não pôde ser alterada. Atualize a página e tente de novo." };
     mudouFilial = atual.branch_id !== registro.branch_id;
     const dif = diferencas(atual, registro);
@@ -297,7 +308,7 @@ export async function salvarFuncionario(
     });
   } else {
     const { data: criado, error } = await supabase.from("employees").insert(registro).select("id").single();
-    if (error) return { erro: mensagemErroBanco(error) };
+    if (error) return crachaRepetido(error) ? CRACHA_REPETIDO : { erro: mensagemErroBanco(error) };
     destino = criado.id;
     await registrarAuditoria(supabase, {
       userId: sessao.id,
