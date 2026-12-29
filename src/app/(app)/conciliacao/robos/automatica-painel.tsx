@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Play } from "lucide-react";
 import { ErroFormulario } from "@/components/form/campo";
 import { Formulario } from "@/components/form/formulario";
@@ -12,7 +12,8 @@ import { TOM } from "@/lib/tons";
 import type { EstadoAutomatica } from "./actions";
 
 type Props = {
-  rodar: (prev: EstadoAutomatica, fd: FormData) => Promise<EstadoAutomatica>;
+  /** Cada chamada faz as faixas que cabem no tempo do servidor; com `continuar`, segue as que faltaram. */
+  rodar: (continuar?: boolean) => Promise<EstadoAutomatica>;
   /** undefined: não deu para consultar; null: nunca rodou. */
   ultima: ResultadoAutomatica | null | undefined;
   podeRodar: boolean;
@@ -56,14 +57,30 @@ function Rodada({ r }: { r: ResultadoAutomatica }) {
 }
 
 export function AutomaticaPainel({ rodar, ultima, podeRodar }: Props) {
-  const [estado, acao, rodando] = useActionState(rodar, {});
+  const [faltam, setFaltam] = useState<string[]>([]);
+  const [estado, acao, rodando] = useActionState(async (): Promise<EstadoAutomatica> => {
+    setFaltam([]);
+    let e: EstadoAutomatica = {};
+    try {
+      e = await rodar();
+      // cada volta tem de tirar pelo menos uma faixa da lista; se não tirou, outra chamada está cuidando dela
+      for (let antes = Infinity, resta = e.resultado?.faltam ?? []; !e.erro && resta.length && resta.length < antes; resta = e.resultado?.faltam ?? []) {
+        antes = resta.length;
+        setFaltam(resta);
+        e = await rodar(true);
+      }
+      return e;
+    } catch {
+      return { ...e, erro: "A conexão caiu ou o tempo acabou antes de terminar. As faixas já conciliadas estão guardadas: atualize a página em alguns minutos." };
+    }
+  }, {});
   const mostrar = estado.resultado ?? ultima;
   return (
     <div className="space-y-3">
       <Formulario estado={estado} action={acao}>
         <Button type="submit" disabled={!podeRodar || rodando}>
           <Play data-icon="inline-start" className={rodando ? "animate-pulse" : ""} />
-          {rodando ? "Buscando o Trier e conciliando… (pode levar até 4 min)" : "Rodar agora"}
+          {rodando ? faltam.length ? `Conciliando… falta ${faltam.join(" e ")}` : "Buscando o Trier e conciliando… (não feche a tela)" : "Rodar agora"}
         </Button>
       </Formulario>
       <ErroFormulario mensagem={estado.erro} />

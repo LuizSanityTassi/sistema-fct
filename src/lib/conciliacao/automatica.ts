@@ -2,6 +2,8 @@
 // no sistema (mandados pelo agente ou enviados à mão) e concilia cada faixa de filiais da configuração.
 // Chamada pelo cron da Vercel (service_role, sem usuário) e pelo botão "Rodar agora" em Conciliação → Robôs.
 // Uma rodada por dia já basta; as outras do dia só rodam se chegou arquivo novo do banco depois da última.
+// As faixas não cabem todas nos 300 s de uma função da Vercel: cada chamada faz as que der, guarda o resultado depois de cada
+// uma e diz as que faltam. continuarConciliacaoAutomatica segue dali (cron conciliacao-continua ou o próprio botão).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { montarMapaFiliais } from "@/lib/data/conciliacao";
 import { motivoSemTrier, type CredenciaisTrier } from "@/lib/integracoes/segredos";
@@ -18,8 +20,10 @@ type Faixa = { nome: string; min: number; max: number };
 export const CHAVE_AUTOMATICA = "automatica";
 /** Retornos de DDA lidos por rodada (o motor fica com o último estado de cada boleto). */
 const MAX_DDA = 400;
-/** Sem tempo para mais uma faixa depois disto (a função da Vercel vai até 300 s). */
-const PRAZO_FAIXAS_MS = 240_000;
+/** Só começa outra faixa antes disto: a faixa grande passa de 160 s e a função da Vercel vai até 300 s. */
+const PRAZO_FAIXAS_MS = 90_000;
+/** Faixa em curso há mais que isto parou no meio: a função que cuidava dela já foi encerrada pela Vercel. */
+const FAIXA_PARADA_MS = 330_000;
 /** Filiais com retorno do banco nestes últimos dias são as conciliadas (título do Trier de filial sem retorno fica de fora). */
 const DIAS_COBERTURA = 7;
 /**
@@ -37,11 +41,17 @@ export type ResultadoAutomatica = {
   trier?: { id?: string; nome: string; periodo: string; repetido?: boolean };
   dda: number;
   faixas: ResultadoFaixa[];
+  /** Faixas que ficaram para a próxima chamada desta mesma rodada. */
+  faltam?: string[];
+  /** Faixa sendo conciliada agora. */
+  emCurso?: { faixa: string; desde: string } | null;
   ms: number;
 };
 
 const horaBrasil = (d: Date) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(d);
 const mensagem = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const nomeDaFaixa = (f: Faixa) => `${f.nome} (${f.min}–${f.max})`;
+const rodandoAgora = (r: ResultadoAutomatica | null) => !!r?.emCurso && Date.now() - Date.parse(r.emCurso.desde) < FAIXA_PARADA_MS;
 
 async function lerConfig<T>(c: Cliente, chave: string, padrao: T): Promise<T> {
   const { data, error } = await c.from("conc_config").select("valor").eq("chave", chave).maybeSingle();
@@ -68,6 +78,26 @@ export async function guardarRastroTrier(c: Cliente, r: { ok: boolean; erro?: st
   if (error) console.error("[trier rel_0010] rastro:", error.message);
 }
 
+/** Retornos do banco que ainda têm boleto vencendo dentro do período do relatório do Trier. */
+async function retornosVigentes(c: Cliente, agora: Date) {
+  const cfgTrier = await lerConfig<ConfigTrier>(c, "trier", CONFIG_TRIER_PADRAO);
+  const desde = diaBrasil(new Date(agora.getTime() - cfgTrier.diasAntes * 86_400_000));
+  const { data, error } = await c
+    .from("conc_arquivos")
+    .select("id, enviado_em, meta, filial")
+    .is("arquivado_em", null)
+    .in("tipo", ["dda_ret", "dda_planilha"])
+    .order("enviado_em", { ascending: false })
+    .limit(MAX_DDA);
+  if (error) throw new Error(`Não consegui ler os retornos do banco: ${error.message}`);
+  const dda = data.filter((a) => {
+    const vf = (a.meta as { vencFim?: string | null } | null)?.vencFim;
+    return !vf || vf >= desde;
+  });
+  return { cfgTrier, dda };
+}
+type Retorno = Awaited<ReturnType<typeof retornosVigentes>>["dda"][number];
+
 export async function rodarConciliacaoAutomatica(c: Cliente, cred: CredenciaisTrier, opcoes: { userId: string | null; forcar?: boolean }): Promise<ResultadoAutomatica> {
   const inicio = Date.now();
   const agora = new Date();
@@ -79,28 +109,22 @@ export async function rodarConciliacaoAutomatica(c: Cliente, cred: CredenciaisTr
   };
 
   if (!statusTrier(cred).configurado) return fim(cred.erro ? { erro: motivoSemTrier(cred) } : { pulado: motivoSemTrier(cred) });
-  const cfgTrier = await lerConfig<ConfigTrier>(c, "trier", CONFIG_TRIER_PADRAO);
-  const desde = diaBrasil(new Date(agora.getTime() - cfgTrier.diasAntes * 86_400_000));
+  const ultima = await lerUltimaAutomatica(c);
+  // duas rodadas ao mesmo tempo conciliariam a mesma faixa duas vezes
+  if (ultima && rodandoAgora(ultima)) return fim({ pulado: `Já tem uma conciliação rodando agora (${ultima.emCurso?.faixa}). Espere uns minutos e atualize a página.` }, false);
 
-  // retornos do banco que ainda têm boleto vencendo dentro do período do relatório do Trier
-  const { data: arquivos, error } = await c
-    .from("conc_arquivos")
-    .select("id, enviado_em, meta, filial")
-    .is("arquivado_em", null)
-    .in("tipo", ["dda_ret", "dda_planilha"])
-    .order("enviado_em", { ascending: false })
-    .limit(MAX_DDA);
-  if (error) return fim({ erro: error.message });
-  const dda = arquivos.filter((a) => {
-    const vf = (a.meta as { vencFim?: string | null } | null)?.vencFim;
-    return !vf || vf >= desde;
-  });
+  let retornos: Awaited<ReturnType<typeof retornosVigentes>>;
+  try {
+    retornos = await retornosVigentes(c, agora);
+  } catch (e) {
+    return fim({ erro: mensagem(e) });
+  }
+  const { cfgTrier, dda } = retornos;
   r.dda = dda.length;
   if (!dda.length) return fim({ pulado: "Nenhum retorno de DDA do banco no sistema: instale o agente no servidor que recebe os .RET do Itaú ou envie em Conciliação → Arquivos." });
 
   if (!opcoes.forcar) {
-    const ultima = await lerUltimaAutomatica(c);
-    const rodouHoje = ultima && !ultima.pulado && !ultima.erro && ultima.faixas.some((f) => f.id) && diaBrasil(new Date(ultima.quando)) === diaBrasil(agora);
+    const rodouHoje = ultima && !ultima.pulado && !ultima.erro && !ultima.faltam?.length && ultima.faixas.some((f) => f.id) && diaBrasil(new Date(ultima.quando)) === diaBrasil(agora);
     // retorno novo = arquivo que chegou depois da última rodada e tem boleto (um .RET só com cabeçalho de lote não acorda o robô)
     const temBoleto = (a: { meta: unknown }) => Number((a.meta as { qtd?: number | string } | null)?.qtd ?? 1) > 0;
     if (rodouHoje && !dda.some((a) => a.enviado_em > ultima.quando && temBoleto(a))) {
@@ -110,7 +134,6 @@ export async function rodarConciliacaoAutomatica(c: Cliente, cred: CredenciaisTr
   }
 
   const filiais = await montarMapaFiliais(c);
-  let trierId = "";
   // relatório do Trier buscado há pouco (à mão ou na rodada anterior) serve: poupa minutos de Trier
   const { data: recente, error: erroRecente } = await c
     .from("conc_arquivos")
@@ -124,7 +147,6 @@ export async function rodarConciliacaoAutomatica(c: Cliente, cred: CredenciaisTr
     .maybeSingle();
   if (erroRecente) return fim({ erro: `Não consegui conferir o relatório do Trier já guardado: ${erroRecente.message}` });
   if (recente) {
-    trierId = recente.id;
     r.trier = { id: recente.id, nome: recente.nome, periodo: (recente.meta as { robo?: { periodo?: string } } | null)?.robo?.periodo ?? "", repetido: true };
   } else {
     try {
@@ -134,13 +156,57 @@ export async function rodarConciliacaoAutomatica(c: Cliente, cred: CredenciaisTr
       const file = new File([new Uint8Array(rel.conteudo).buffer as ArrayBuffer], rel.nome, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
       const g = await guardarArquivo(c, opcoes.userId, file, "trier", "robo_trier", { filiais, meta: { robo: { periodo: rel.periodo, ...cfgTrier, automatica: true } } });
       if (!g.ok || !g.id) return fim({ erro: `O relatório veio do Trier, mas não deu para guardar: ${g.mensagem}` });
-      trierId = g.id;
       r.trier = { id: g.id, nome: g.nome, periodo: rel.periodo, repetido: g.repetido };
     } catch (e) {
       if (e instanceof TrierErro) await guardarRastroTrier(c, { ok: false, erro: e.message, rastro: e.rastro });
       return fim({ erro: `Trier: ${mensagem(e)}` });
     }
   }
+
+  const faixas = await lerConfig<Faixa[]>(c, "faixas", FAIXAS_PADRAO);
+  return conciliarFaixas(c, r, { inicio, userId: opcoes.userId, dda, filiais, faixas });
+}
+
+/** A rodada de hoje deixou faixa por fazer e ninguém está cuidando dela agora. */
+export const temFaixaParada = (r: ResultadoAutomatica | null) => !!r?.faltam?.length && !!r.trier?.id && diaBrasil(new Date(r.quando)) === diaBrasil(new Date()) && !rodandoAgora(r);
+
+/**
+ * Segue a rodada de hoje de onde ela parou, com o mesmo relatório do Trier. null: não há o que continuar (terminou, é de outro dia
+ * ou outra chamada está conciliando agora).
+ */
+export async function continuarConciliacaoAutomatica(c: Cliente, opcoes: { userId: string | null }): Promise<ResultadoAutomatica | null> {
+  const inicio = Date.now();
+  const r = await lerUltimaAutomatica(c);
+  if (!r || !temFaixaParada(r) || !r.faltam) return null;
+  const parada = r.emCurso?.faixa;
+  if (parada) {
+    // a chamada anterior foi encerrada no meio desta faixa: não insiste, para não travar as outras
+    r.faixas.push({ faixa: parada, erro: "passou do tempo e foi interrompida; as outras faixas seguiram" });
+    r.faltam = r.faltam.filter((f) => f !== parada);
+    r.emCurso = null;
+  }
+  const faltam = r.faltam;
+  const faixas = (await lerConfig<Faixa[]>(c, "faixas", FAIXAS_PADRAO)).filter((f) => faltam.includes(nomeDaFaixa(f)));
+  const { dda } = await retornosVigentes(c, new Date(r.quando));
+  return conciliarFaixas(c, r, { inicio, userId: opcoes.userId, dda, filiais: await montarMapaFiliais(c), faixas });
+}
+
+/** Concilia as faixas uma a uma, guardando o resultado a cada passo, até acabar ou o tempo desta chamada não dar para mais uma. */
+async function conciliarFaixas(
+  c: Cliente,
+  r: ResultadoAutomatica,
+  o: { inicio: number; userId: string | null; dda: Retorno[]; filiais: Awaited<ReturnType<typeof montarMapaFiliais>>; faixas: Faixa[] },
+): Promise<ResultadoAutomatica> {
+  const { dda, filiais, faixas } = o;
+  const agora = new Date(r.quando);
+  const trierId = r.trier?.id;
+  const msAntes = r.ms;
+  const guardar = async (extra: Partial<ResultadoAutomatica>) => {
+    Object.assign(r, extra, { ms: msAntes + Date.now() - o.inicio });
+    await guardarResultado(c, r, o.userId);
+    return r;
+  };
+  if (!trierId) return guardar({ erro: "Rodada sem o relatório do Trier.", faltam: [] });
 
   // filiais de cada retorno: a do arquivo (planilha de uma filial) e as dos CNPJs do .RET (empresa e lotes)
   const cobertura = new Map(
@@ -167,19 +233,17 @@ export async function rodarConciliacaoAutomatica(c: Cliente, cred: CredenciaisTr
     .gte("enviado_em", ha(DIAS_TRIER_MANUAL))
     .order("enviado_em", { ascending: false });
   // sem essa lista, os títulos das filiais com relatório à mão sairiam do robô, que não as alcança
-  if (erroManuais) return fim({ erro: `Não consegui ler os relatórios do Trier enviados à mão: ${erroManuais.message}` });
+  if (erroManuais) return guardar({ faltam: [], erro: `Não consegui ler os relatórios do Trier enviados à mão: ${erroManuais.message}` });
   const donoManual = new Map<number, { id: string; nome: string }>();
   for (const m of manuais ?? []) {
     for (const f of ((m.meta as { filiais?: number[] } | null)?.filiais ?? [])) if (!donoManual.has(f)) donoManual.set(f, { id: m.id, nome: m.nome });
   }
 
-  const faixas = await lerConfig<Faixa[]>(c, "faixas", FAIXAS_PADRAO);
+  r.faltam = faixas.map(nomeDaFaixa);
   for (const f of faixas) {
-    const nome = `${f.nome} (${f.min}–${f.max})`;
-    if (Date.now() - inicio > PRAZO_FAIXAS_MS) {
-      r.faixas.push({ faixa: nome, erro: "sem tempo nesta rodada; fica para a próxima" });
-      continue;
-    }
+    const nome = nomeDaFaixa(f);
+    if (Date.now() - o.inicio > PRAZO_FAIXAS_MS) break;
+    r.faltam = r.faltam.filter((x) => x !== nome);
     const naFaixa = (id: string) => [...(cobertura.get(id) ?? [])].filter((x) => x >= f.min && x <= f.max);
     const daFaixa = dda.filter((a) => naFaixa(a.id).length || !cobertura.get(a.id)?.size);
     const recentes = daFaixa.filter((a) => naFaixa(a.id).length && a.enviado_em >= ha(DIAS_RETORNO_RECENTE));
@@ -196,6 +260,7 @@ export async function rodarConciliacaoAutomatica(c: Cliente, cred: CredenciaisTr
     const trierManual = idsManuais.length
       ? `Trier enviado à mão nas filiais ${Object.values(exclusivo).flat().sort((a, b) => a - b).join(", ")} (${[...new Set(idsManuais.map((id) => [...donoManual.values()].find((d) => d.id === id)?.nome))].join(", ")})`
       : undefined;
+    await guardar({ faltam: [nome, ...r.faltam], emCurso: { faixa: nome, desde: new Date().toISOString() } });
     try {
       const pedido = {
         ddaIds: daFaixa.map((a) => a.id),
@@ -206,13 +271,14 @@ export async function rodarConciliacaoAutomatica(c: Cliente, cred: CredenciaisTr
         filiais: cobertas,
         titulo: `Automática · ${f.nome} · ${horaBrasil(agora)}`,
       };
-      const feita = await executarConciliacao(c, opcoes.userId, pedido, { filiais });
+      const feita = await executarConciliacao(c, o.userId, pedido, { filiais });
       r.faixas.push({ faixa: nome, id: feita.id, pctBateu: feita.pctBateu, novas: feita.pendencias.novas, resolvidas: feita.pendencias.resolvidasAuto, trierManual });
     } catch (e) {
       const m = mensagem(e);
       // faixa sem boleto do banco ou sem título no Trier não é erro: só não tem o que conciliar ainda
       r.faixas.push(/^Nenhum (boleto do banco|título do Trier)/.test(m) ? { faixa: nome, semDados: m } : { faixa: nome, erro: m });
     }
+    await guardar({ faltam: r.faltam.filter((x) => x !== nome), emCurso: null });
   }
-  return fim({});
+  return guardar({ emCurso: null });
 }

@@ -1,5 +1,9 @@
 # Mudanças
 
+## 29/12/2026: conciliação automática por empresa
+
+- A rodada não cabia nos 5 minutos do servidor e parava no meio. Agora cada empresa é conciliada na sua vez, o que foi feito fica guardado e o resto continua sozinho antes do envio ao Omie. O botão "Rodar agora" também segue até a última empresa.
+
 ## 23/12/2026: segunda auditoria
 
 - **No ar (PRs 35 a 42):** Saúde das integrações, avisos que abrem a lista certa, motivos do fechamento do ponto, Digitado × Trier na DRE, data dos dados nas telas, portal mais rápido, central de recursos, página inicial por cargo, favoritos, filial 360° e visual novo.

@@ -19,8 +19,19 @@ describe("horários dos robôs", () => {
   it("a agenda de cada robô da Vercel é a mesma do vercel.json", () => {
     const { crons } = JSON.parse(readFileSync("vercel.json", "utf8")) as { crons: { path: string; schedule: string }[] };
     const daVercel: Record<string, string[]> = {};
-    for (const c of crons) (daVercel[c.path.replace("/api/cron/", "")] ??= []).push(c.schedule);
+    // a continuação não é um robô à parte: segue a rodada da conciliação, que registra em nome dela
+    for (const c of crons.filter((c) => c.path !== "/api/cron/conciliacao-continua")) (daVercel[c.path.replace("/api/cron/", "")] ??= []).push(c.schedule);
     for (const [r, horarios] of Object.entries(daVercel)) expect([...def(r as keyof typeof ROTINAS).agenda], r).toEqual(horarios);
+  });
+  it("a conciliação continua depois que a chamada anterior acabou (5 min) e termina antes do envio ao Omie", () => {
+    const { crons } = JSON.parse(readFileSync("vercel.json", "utf8")) as { crons: { path: string; schedule: string }[] };
+    const minutos = (path: string) => crons.filter((c) => c.path === `/api/cron/${path}`).map((c) => { const [m, ...resto] = c.schedule.split(" "); return { m: m.split(",").map(Number), resto: resto.join(" ") }; });
+    const [inicio, segue, envio] = ["conciliacao", "conciliacao-continua", "omie-exatos"].map(minutos);
+    expect(segue.map((x) => x.resto)).toEqual(inicio.map((x) => x.resto));
+    segue.forEach((s, i) => {
+      const todos = [inicio[i].m[0], ...s.m, envio[i].m[0]];
+      for (let k = 1; k < todos.length; k++) expect(todos[k] - todos[k - 1]).toBeGreaterThan(5);
+    });
   });
   it("calcula a rodada que passou e a próxima, pulando o domingo", () => {
     const sabado = new Date("2026-12-19T20:00:00Z");
