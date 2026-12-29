@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import type { OpcaoGerente } from "@/lib/data/funcionarios";
 import { CONTRATO_LABEL, ESCOLARIDADES, ESTADOS_CIVIS, RACAS_CORES } from "@/lib/rh/rotulos";
 import type { EstadoFormulario } from "./actions";
+import { CampoCracha } from "./campo-cracha";
 
 /** Ao sair do CEP, busca o endereço no ViaCEP e preenche só os campos vazios. */
 async function buscarEnderecoPeloCep(e: React.FocusEvent<HTMLFormElement>) {
@@ -88,6 +89,7 @@ export type ValoresFuncionario = Partial<{
   horario_trabalho: string | null;
   periodo_experiencia: string | null;
   adicionais: string | null;
+  codigo_cracha: string | null;
 }>;
 
 type Props = {
@@ -98,12 +100,14 @@ type Props = {
   valores?: ValoresFuncionario;
   /** Mostra o campo de salário (admin/RH). */
   podeSalario: boolean;
+  /** Código sorteado para o cadastro novo. */
+  crachaNovo?: string;
   voltarPara: string;
 };
 
 const CATEGORIAS = ["Mensalista", "Horista", "Diarista", "Tarefeiro"];
 
-export function FuncionarioForm({ action, unidades, gerentes, valores = {}, podeSalario, voltarPara }: Props) {
+export function FuncionarioForm({ action, unidades, gerentes, valores = {}, podeSalario, crachaNovo, voltarPara }: Props) {
   const [estado, formAction] = useActionState(action, {});
   const erro = (campo: string) => estado.erros?.[campo];
   const v = (campo: keyof ValoresFuncionario) => {
@@ -245,6 +249,11 @@ export function FuncionarioForm({ action, unidades, gerentes, valores = {}, pode
             <Input id="num_dependentes" name="num_dependentes" inputMode="numeric" defaultValue={v("num_dependentes")} aria-invalid={!!erro("num_dependentes")} />
           </Campo>
         </div>
+      </section>
+
+      <section className="rounded-xl border bg-card p-5">
+        <h2 className="mb-4 text-sm font-semibold">Crachá</h2>
+        <CampoCracha inicial={v("codigo_cracha") || (crachaNovo ?? "")} salvo={valores.codigo_cracha ?? null} erro={erro("codigo_cracha")} />
       </section>
 
       <section className="rounded-xl border bg-card p-5">

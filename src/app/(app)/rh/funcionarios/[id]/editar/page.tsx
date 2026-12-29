@@ -78,6 +78,7 @@ export default async function EditarFuncionarioPage({ params, searchParams }: Pa
           horario_trabalho: f.horario_trabalho,
           periodo_experiencia: f.periodo_experiencia,
           adicionais: f.adicionais,
+          codigo_cracha: f.codigo_cracha,
           salario: vigente ? String(vigente.salario).replace(".", ",") : null,
         }}
         podeSalario

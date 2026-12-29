@@ -8,6 +8,7 @@ import { BadgeStatusFuncionario } from "@/components/layout/badge-status";
 import { ConfirmarAcao } from "@/components/layout/confirmar-acao";
 import { Indisponivel } from "@/components/layout/indisponivel";
 import { PageHeader } from "@/components/layout/page-header";
+import { CrachaBarras } from "@/components/rh/cracha-barras";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { exigirAcesso } from "@/lib/auth/session";
@@ -308,6 +309,21 @@ export default async function FuncionarioPage({ params, searchParams }: PageProp
                 <Dado rotulo="Filhos" valor={f.num_filhos} />
                 <Dado rotulo="Dependentes" valor={f.num_dependentes} />
               </dl>
+              {podeEditar && (
+                <div className="mt-5 border-t pt-4">
+                  <h3 className="mb-2 text-xs text-muted-foreground">Crachá</h3>
+                  {f.codigo_cracha ? (
+                    <CrachaBarras codigo={f.codigo_cracha} />
+                  ) : (
+                    <p className="text-sm">
+                      Sem código.{" "}
+                      <Link href={`/rh/funcionarios/${f.id}/editar#codigo_cracha`} className="text-fct-tinta underline">
+                        Cadastrar
+                      </Link>
+                    </p>
+                  )}
+                </div>
+              )}
             </section>
 
             <section className="rounded-xl border bg-card p-5">
