@@ -5,7 +5,7 @@ import type { ResultadoAcao } from "@/components/layout/confirmar-acao";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { getSessao } from "@/lib/auth/session";
 import { gerarTokenAgente, hashToken } from "@/lib/conciliacao/agentes";
-import { guardarRastroTrier, rodarConciliacaoAutomatica, type ResultadoAutomatica } from "@/lib/conciliacao/automatica";
+import { continuarConciliacaoAutomatica, guardarRastroTrier, lerUltimaAutomatica, rodarConciliacaoAutomatica, type ResultadoAutomatica } from "@/lib/conciliacao/automatica";
 import { podeConciliar, podeConfigurarConciliacao } from "@/lib/conciliacao/permissoes";
 import { guardarArquivo, type ResultadoUpload } from "@/lib/conciliacao/servico";
 import { buscarRelatorioTrier, CONFIG_TRIER_PADRAO, statusTrier, testarLoginTrier, TrierErro, type ConfigTrier } from "@/lib/conciliacao/trier-robo";
@@ -54,13 +54,15 @@ export async function buscarTrier(_prev: EstadoTrier, fd: FormData): Promise<Est
   }
 }
 
-/** Roda já a conciliação automática (relatório do Trier + retornos do banco → uma conciliação por faixa), mesmo sem arquivo novo. */
-export async function rodarAutomaticaAgora(): Promise<EstadoAutomatica> {
+/** Roda já a conciliação automática (relatório do Trier + retornos do banco → uma conciliação por faixa), mesmo sem arquivo novo. `continuar`: segue as faixas que faltaram. */
+export async function rodarAutomaticaAgora(continuar = false): Promise<EstadoAutomatica> {
   const sessao = await getSessao();
   if (!podeConciliar(sessao.papel)) return { erro: "Só Administrador e Financeiro rodam a conciliação." };
   const supabase = await createClient();
   try {
-    const resultado = await rodarConciliacaoAutomatica(supabase, await credenciaisTrier(supabase), { userId: sessao.id, forcar: true });
+    const resultado = continuar
+      ? ((await continuarConciliacaoAutomatica(supabase, { userId: sessao.id })) ?? (await lerUltimaAutomatica(supabase)) ?? undefined)
+      : await rodarConciliacaoAutomatica(supabase, await credenciaisTrier(supabase), { userId: sessao.id, forcar: true });
     revalidar();
     revalidatePath("/conciliacao");
     revalidatePath("/conciliacao/pendencias");

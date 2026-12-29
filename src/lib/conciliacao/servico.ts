@@ -19,6 +19,8 @@ import { enviosAtivos, pendenciasDasContas } from "./situacao";
 
 export const BUCKET_CONCILIACAO = "conciliacao";
 export const MAX_ARQUIVO = 40 * 1024 * 1024;
+/** Arquivos baixados do Storage ao mesmo tempo ao conciliar. */
+const DOWNLOADS_JUNTOS = 8;
 const EXTENSOES = new Set(["ret", "txt", "pdf", "xlsx", "xls"]);
 const LOTE = 500;
 
@@ -249,10 +251,16 @@ export async function executarConciliacao(supabase: Cliente, userId: string | nu
     for (const [f, id] of donoFilial) porArquivo.set(id, [...(porArquivo.get(id) ?? []), f]);
     for (const [id, fils] of porArquivo) avisos.push(`Filiais ${fils.sort((a, b) => a - b).join(", ")}: títulos só de "${nomeArquivo.get(id) ?? id}" (Trier enviado à mão), sem os do robô.`);
   }
-  for (const a of arquivos) {
+  // a faixa grande junta mais de 200 arquivos: baixa vários de cada vez, mas lê na ordem em que entraram
+  const baixar = async (a: (typeof arquivos)[number]) => {
     const { data: blob, error: eDown } = await supabase.storage.from(BUCKET_CONCILIACAO).download(a.storage_path);
     if (eDown || !blob) throw new Error(`Não consegui ler "${a.nome}" do Storage.`);
-    const buf = Buffer.from(await blob.arrayBuffer());
+    return Buffer.from(await blob.arrayBuffer());
+  };
+  let lote: Buffer[] = [];
+  for (const [i, a] of arquivos.entries()) {
+    if (i % DOWNLOADS_JUNTOS === 0) lote = await Promise.all(arquivos.slice(i, i + DOWNLOADS_JUNTOS).map(baixar));
+    const buf = lote[i % DOWNLOADS_JUNTOS];
     if (a.tipo === "trier") {
       const tr = filiaisReaisTrier(await lerTrier(a.nome, buf));
       if (donoFilial.size) tr.titulos = tr.titulos.filter((t) => (donoFilial.get(t.fil) ?? a.id) === a.id);

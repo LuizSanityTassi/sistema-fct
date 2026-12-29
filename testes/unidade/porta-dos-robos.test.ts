@@ -50,7 +50,8 @@ describe("porta de entrada dos robôs", () => {
 
   it("toda rota de robô começa por esta porta e tem nome na lista de rotinas", () => {
     const rotas = readdirSync("src/app/api/cron");
-    expect(rotas.toSorted()).toEqual(Object.keys(ROTINAS).toSorted());
+    // a continuação da conciliação registra a rodada em nome de "conciliacao": não é um robô à parte
+    expect(rotas.filter((r) => r !== "conciliacao-continua").toSorted()).toEqual(Object.keys(ROTINAS).toSorted());
     for (const r of rotas) expect(readFileSync(`src/app/api/cron/${r}/route.ts`, "utf8"), r).toMatch(/export async function GET\(req: Request\) \{\r?\n {2}const \{ admin, recusa \} = await entrarRobo\(req(, \{ peloBanco: true \})?\);\r?\n {2}if \(recusa\) return recusa;/);
   });
 });

@@ -7,16 +7,18 @@ import type { ResultadoAutomatica } from "./automatica";
 /** Faixa só concilia se chegou retorno do banco dela há no máximo isto (com arquivo velho, todo título viraria "só no Trier"). */
 export const DIAS_RETORNO_RECENTE = 3;
 
-export type SituacaoRodada = "concluida" | "parte_sem_retorno" | "incompleta" | "sem_retorno" | "nao_rodou" | "falhou";
-type Rodada = Pick<ResultadoAutomatica, "erro" | "pulado" | "faixas">;
+export type SituacaoRodada = "concluida" | "em_andamento" | "parte_sem_retorno" | "incompleta" | "sem_retorno" | "nao_rodou" | "falhou";
+type Rodada = Pick<ResultadoAutomatica, "erro" | "pulado" | "faixas" | "faltam">;
 
 const de = (n: number, total: number) => `${n} de ${total} ${total === 1 ? "faixa" : "faixas"}`;
 
 export function situacaoDaRodada(r: Rodada): { situacao: SituacaoRodada; tom: Tom; titulo: string } {
   if (r.erro) return { situacao: "falhou", tom: "perigo", titulo: "A rodada falhou: nada foi conciliado" };
   if (r.pulado) return { situacao: "nao_rodou", tom: "atencao", titulo: "Não rodou" };
-  const total = r.faixas.length;
+  const faltam = r.faltam ?? [];
+  const total = r.faixas.length + faltam.length;
   const feitas = r.faixas.filter((f) => f.id).length;
+  if (faltam.length) return { situacao: "em_andamento", tom: "atencao", titulo: `Conciliou ${de(feitas, total)}; ${faltam.length === 1 ? "falta" : "faltam"} ${faltam.join(" e ")}` };
   const comErro = r.faixas.filter((f) => !f.id && f.erro).length;
   if (comErro && !feitas) return { situacao: "falhou", tom: "perigo", titulo: "Nenhuma faixa foi conciliada: deu erro" };
   if (comErro) return { situacao: "incompleta", tom: "atencao", titulo: `Incompleta: conciliou ${de(feitas, total)}; o resto deu erro` };

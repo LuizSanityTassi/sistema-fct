@@ -30,6 +30,7 @@ describe("situação da rodada automática", () => {
     expect(s.titulo).toContain("1 de 3 faixas");
   });
   it("todas com erro, ou erro geral, é falha", () => {
+    expect(situacaoDaRodada({ faixas: [faixa({ id: "a" })], faltam: ["Varela (1–112)", "Itajaí (201–205)"] })).toMatchObject({ situacao: "em_andamento", tom: "atencao", titulo: "Conciliou 1 de 3 faixas; faltam Varela (1–112) e Itajaí (201–205)" });
     expect(situacaoDaRodada({ faixas: [faixa({ erro: "x" })] })).toMatchObject({ situacao: "falhou", tom: "perigo" });
     expect(situacaoDaRodada({ erro: "Trier fora do ar", faixas: [] })).toMatchObject({ situacao: "falhou", tom: "perigo" });
   });
