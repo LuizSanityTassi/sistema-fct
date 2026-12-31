@@ -5,8 +5,8 @@ import { SelectNativo } from "@/components/form/campo";
 
 export type OpcaoFilialVendas = { id: string; rotulo: string; grupo: string };
 
-/** Escolha de uma filial só no painel de vendas (a lista é a das lojas que a pessoa vê). */
-export function EscolhaFilial({ lojas, atual }: { lojas: OpcaoFilialVendas[]; atual: string }) {
+/** Escolha de uma filial só no painel de vendas (a lista é a das lojas que a pessoa vê). `extra` = filtros mantidos. */
+export function EscolhaFilial({ lojas, atual, extra = "" }: { lojas: OpcaoFilialVendas[]; atual: string; extra?: string }) {
   const router = useRouter();
   const grupos = [...new Set(lojas.map((l) => l.grupo))];
   return (
@@ -14,7 +14,10 @@ export function EscolhaFilial({ lojas, atual }: { lojas: OpcaoFilialVendas[]; at
       <span className="sr-only">Ver uma filial só</span>
       <SelectNativo
         value={atual}
-        onChange={(e) => router.push(e.target.value ? `/vendas?filial=${encodeURIComponent(e.target.value)}` : "/vendas")}
+        onChange={(e) => {
+          const q = [extra, e.target.value ? `filial=${encodeURIComponent(e.target.value)}` : ""].filter(Boolean).join("&");
+          router.push(q ? `/vendas?${q}` : "/vendas");
+        }}
         className="w-56 bg-card"
       >
         <option value="">{atual ? "Todas as filiais" : "Uma filial…"}</option>
