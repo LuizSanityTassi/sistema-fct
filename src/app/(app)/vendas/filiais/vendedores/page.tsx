@@ -1,5 +1,6 @@
-// Venda por vendedor de uma filial (aberta pela Venda por filial): venda, participação, meta do vendedor, atendimentos,
-// ticket, unidades por sacola e alta rentabilidade (grupos do Trier do mês), CRM do Bunker, tele-entrega e CMV.
+// Resultado de cada vendedor de uma filial: venda, participação, meta do vendedor, atendimentos, ticket, unidades por sacola,
+// alta rentabilidade e gen+sim (grupos do Trier do mês), CRM do Bunker, tele-entrega e CMV. O gerente abre direto na loja dele
+// (e só vê as que são dele: regra das tabelas); os outros escolhem a filial ou chegam pela Venda por filial.
 import Link from "next/link";
 import { ArrowLeft, Headset, Users } from "lucide-react";
 import { cn } from "cn";
@@ -8,7 +9,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { EstadoVazio } from "@/components/layout/painel";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { exigirAcesso } from "@/lib/auth/session";
+import { exigirAcesso, podeAbrir } from "@/lib/auth/session";
 import { crmPorVendedor, indiceCrm, somarCrm } from "@/lib/data/crm";
 import { COR_SITUACAO, metaQueVale, metasIndicadoresDoMes, situacaoMeta, type IndicadorMeta } from "@/lib/data/metas-indicadores";
 import { chaveMetaVendedor, diasSemVendas, ehTele, faixasDeDias, metasDoMes, ultimoDiaVendas, vendasPorFilial } from "@/lib/data/vendas";
@@ -16,16 +17,17 @@ import { vendedoresDaFilial, type VendedorDaFilial } from "@/lib/data/vendas-ven
 import { formatarData } from "@/lib/formatos";
 import { ehChaveDe } from "@/lib/validacao/parametros";
 import { AtualizaSozinho } from "../../atualiza-sozinho";
+import { Aviso } from "@/components/layout/aviso";
 import { AbasVendas, AvisoDiasFaltando, decimal, inteiro, moeda, pct } from "../../comum";
 import { formatarIndicador } from "../../metas-indicadores-cartoes";
 import { MiniKpi } from "../../painel-visual";
 import { CamposPeriodo, lerPeriodoVendas } from "../../periodo";
 
-export const metadata = { title: "Venda por vendedor" };
+export const metadata = { title: "Resultado por vendedor" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type Linha = VendedorDaFilial & { ticket: number | null; sacola: number | null; pctAlta: number | null; crm: number | null; cmv: number | null; meta: number | null; pctMeta: number | null };
+type Linha = VendedorDaFilial & { ticket: number | null; sacola: number | null; pctAlta: number | null; pctGenSim: number | null; crm: number | null; cmv: number | null; meta: number | null; pctMeta: number | null };
 
 const ORDENS = {
   venda: { rotulo: "Venda", valor: (l: Linha) => l.venda },
@@ -33,6 +35,7 @@ const ORDENS = {
   ticket: { rotulo: "Ticket médio", valor: (l: Linha) => l.ticket ?? -1 },
   sacola: { rotulo: "Unidades por sacola", valor: (l: Linha) => l.sacola ?? -1 },
   alta: { rotulo: "% alta rentabilidade", valor: (l: Linha) => l.pctAlta ?? -1 },
+  gensim: { rotulo: "% genérico + similar", valor: (l: Linha) => l.pctGenSim ?? -1 },
   crm: { rotulo: "% CRM (fidelização)", valor: (l: Linha) => l.crm ?? -1 },
   meta: { rotulo: "% da meta", valor: (l: Linha) => l.pctMeta ?? -1 },
   cmv: { rotulo: "Menor CMV", valor: (l: Linha) => -(l.cmv ?? 999) },
@@ -42,12 +45,12 @@ type Ordem = keyof typeof ORDENS;
 const div = (a: number | null, b: number | null, vezes = 1) => (a === null || !b ? null : (a / b) * vezes);
 
 export default async function VendedoresDaFilialPage({ searchParams }: PageProps<"/vendas/filiais/vendedores">) {
-  const [sessao, sp, ultimo] = await Promise.all([exigirAcesso("/vendas/filiais"), searchParams, ultimoDiaVendas()]);
+  const [sessao, sp, ultimo] = await Promise.all([exigirAcesso("/vendas/filiais/vendedores"), searchParams, ultimoDiaVendas()]);
   const s = (k: string) => (typeof sp[k] === "string" ? sp[k] : "");
   const periodo = lerPeriodoVendas(sp, ultimo.dia);
   const { de, ate } = periodo;
   const doMes = periodo.ver === "mes";
-  const id = UUID.test(s("filial")) ? s("filial") : "";
+  const id = UUID.test(s("filial")) ? s("filial") : sessao.papel === "gerente" ? (sessao.branchId ?? "") : "";
   const ordem: Ordem = ehChaveDe(ORDENS, s("ordem")) ? (s("ordem") as Ordem) : "venda";
   const qsPeriodo = `ver=${periodo.ver}&mes=${periodo.mes}&de=${de}&ate=${ate}`;
 
@@ -66,6 +69,8 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
   // CRM do Bunker desta filial, por código de vendedor (o mesmo código do Trier)
   const crmFilial = crm.filter((c) => c.branchId === id);
   const crmDe = new Map(crmFilial.filter((c) => c.vendedorCodigo).map((c) => [Number(c.vendedorCodigo), indiceCrm(c)]));
+  // venda do CRM que veio sem o código do vendedor: não entra em ninguém, então o % CRM de cada um conta só parte das vendas
+  const pctSemVendedor = div(crmFilial.filter((c) => !c.vendedorCodigo).reduce((s, c) => s + c.vendas, 0), somarCrm(crmFilial).vendas, 100) ?? 0;
   const linhas: Linha[] = dados.vendedores
     .map((v) => {
       const meta = metas.get(chaveMetaVendedor(v.codigo)) ?? null;
@@ -74,6 +79,7 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
         ticket: div(v.venda, v.atendimentos),
         sacola: div(v.unidades, v.atendimentos),
         pctAlta: div(v.altaRent, v.vendaGrupos, 100),
+        pctGenSim: div(v.genSim, v.vendaGrupos, 100),
         crm: crmDe.get(v.codigo) ?? null,
         cmv: div(v.custo, v.venda, 100),
         meta,
@@ -91,12 +97,14 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
     unidades: soma((l) => l.unidades),
     vendaGrupos: soma((l) => l.vendaGrupos),
     altaRent: soma((l) => l.altaRent),
+    genSim: soma((l) => l.genSim),
     meta: soma((l) => l.meta),
   };
   const tot = {
     ticket: div(t.venda, t.atendimentos),
     sacola: div(t.unidades, t.atendimentos),
     pctAlta: div(t.altaRent, t.vendaGrupos, 100),
+    pctGenSim: div(t.genSim, t.vendaGrupos, 100),
     crm: crmFilial.length ? indiceCrm(somarCrm(crmFilial)) : null,
     cmv: div(t.custo, t.venda, 100),
   };
@@ -117,16 +125,18 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
   return (
     <>
       <PageHeader
-        titulo={filial ? `${filial.codigo} ${filial.nome} — venda por vendedor` : "Venda por vendedor"}
-        descricao="Quanto cada vendedor vendeu na filial: venda, participação, meta, atendimentos, ticket, unidades por sacola, alta rentabilidade (G113), CRM (Bunker), tele-entrega e CMV. Números do Trier (relação de vendas por vendedor)."
+        titulo={filial ? `${filial.codigo} ${filial.nome} — resultado por vendedor` : "Resultado por vendedor"}
+        descricao="Resultado de cada colaborador na filial: venda, participação, atendimentos, ticket, unidades por sacola, alta rentabilidade (G113), genéricos + similares, CRM (Bunker), tele-entrega e CMV. Números do Trier (relação de vendas por vendedor)."
         acoes={
-          <Link href={`/vendas/filiais?${qsPeriodo}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground hover:underline">
-            <ArrowLeft className="size-4" aria-hidden />
-            Venda por filial
-          </Link>
+          podeAbrir(sessao, "/vendas/filiais") && (
+            <Link href={`/vendas/filiais?${qsPeriodo}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground hover:underline">
+              <ArrowLeft className="size-4" aria-hidden />
+              Venda por filial
+            </Link>
+          )
         }
       />
-      <AbasVendas ativa="/vendas/filiais" papel={sessao.papel} />
+      <AbasVendas ativa="/vendas/filiais/vendedores" papel={sessao.papel} />
       <AtualizaSozinho />
       <AvisoDiasFaltando faltam={faltam.length} texto={`(${faixasDeDias(faltam)})`} admin={sessao.papel === "admin"} />
 
@@ -165,15 +175,22 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
           <EstadoVazio
             icone={Users}
             titulo={!filial ? "Escolha a filial" : "Sem venda por vendedor nesse período"}
-            descricao={!filial ? "Escolha a filial acima ou clique no nome dela na Venda por filial." : "O robô traz a relação de vendas por vendedor do Trier junto com as vendas. Escolha outro período."}
+            descricao={!filial ? podeAbrir(sessao, "/vendas/filiais") ? "Escolha a filial acima ou clique no nome dela na Venda por filial." : "Escolha a filial acima. Se ela não aparece, não há venda dela nesse período." : "O robô traz a relação de vendas por vendedor do Trier junto com as vendas. Escolha outro período."}
           />
         </section>
       ) : (
         <>
-          <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {pctSemVendedor >= 5 && (
+            <Aviso tom="atencao" className="mb-4">
+              <strong className="font-semibold">CRM por vendedor incompleto:</strong> {pct(pctSemVendedor, 0)} das vendas desta filial vieram do Bunker sem o vendedor. O % CRM de cada um conta só o resto; o total da filial está completo.
+            </Aviso>
+          )}
+          <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <MiniKpi rotulo="Venda dos vendedores" valor={moeda(t.venda)} detalhe={`${comVenda} ${comVenda === 1 ? "vendedor" : "vendedores"} · ${inteiro(t.atendimentos)} atendimentos`} />
             <MiniKpi rotulo="Ticket médio" valor={<span className={tInd.ticket.className}>{moeda(tot.ticket)}</span>} detalhe={tInd.ticket.title} />
             <MiniKpi rotulo="Unidades por sacola" valor={<span className={tInd.sacola.className}>{doMes ? decimal(tot.sacola) : "—"}</span>} detalhe={doMes ? tInd.sacola.title : "só na visão do mês"} />
+            <MiniKpi rotulo="Alta rentabilidade" valor={<span className={tInd.alta.className}>{doMes ? pct(tot.pctAlta, 1) : "—"}</span>} detalhe={doMes ? (t.altaRent === null ? undefined : moeda(t.altaRent)) : "só na visão do mês"} />
+            <MiniKpi rotulo="Genéricos + similares" valor={doMes ? pct(tot.pctGenSim, 1) : "—"} detalhe={doMes ? (t.genSim === null ? undefined : moeda(t.genSim)) : "só na visão do mês"} />
             <MiniKpi rotulo="CRM (fidelização)" valor={<span className={tInd.crm.className}>{pct(tot.crm, 1)}</span>} detalhe={tInd.crm.title ?? "vendas fidelizadas ÷ vendas (Bunker)"} />
           </div>
 
@@ -191,7 +208,8 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
                   <TableHead className="text-right">Ticket médio</TableHead>
                   {doMes && <TableHead className="text-right">Unid. vendidas</TableHead>}
                   {doMes && <TableHead className="text-right">Unid. sacola</TableHead>}
-                  {doMes && <TableHead className="text-right">% alta rentab.</TableHead>}
+                  {doMes && <TableHead className="text-right" title="Grupo 113 do Trier (Alta Rentabilidade): parte da venda e valor">Alta rentab.</TableHead>}
+                  {doMes && <TableHead className="text-right" title="Genéricos (G102) + similares (G103): parte da venda e valor">Gen + sim</TableHead>}
                   <TableHead className="text-right" title="Índice de fidelização do Bunker: vendas fidelizadas ÷ vendas">% CRM</TableHead>
                   <TableHead className="text-right" title="Vendas tele-entrega do vendedor nesta filial">Tele R$</TableHead>
                   <TableHead className="text-right">CMV</TableHead>
@@ -235,6 +253,13 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
                       {doMes && (
                         <TableCell title={mAlta.title} className={cn("text-right tabular-nums", mAlta.className)}>
                           {pct(l.pctAlta, 1)}
+                          {l.altaRent !== null && <span className="block text-[11px] font-normal text-muted-foreground">{moeda(l.altaRent)}</span>}
+                        </TableCell>
+                      )}
+                      {doMes && (
+                        <TableCell className="text-right tabular-nums">
+                          {pct(l.pctGenSim, 1)}
+                          {l.genSim !== null && <span className="block text-[11px] text-muted-foreground">{moeda(l.genSim)}</span>}
                         </TableCell>
                       )}
                       <TableCell title={mCrm.title} className={cn("text-right tabular-nums", mCrm.className)}>
@@ -268,6 +293,13 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
                   {doMes && (
                     <TableCell title={tInd.alta.title} className={cn("text-right tabular-nums", tInd.alta.className)}>
                       {pct(tot.pctAlta, 1)}
+                      {t.altaRent !== null && <span className="block text-[11px] font-normal text-muted-foreground">{moeda(t.altaRent)}</span>}
+                    </TableCell>
+                  )}
+                  {doMes && (
+                    <TableCell className="text-right tabular-nums">
+                      {pct(tot.pctGenSim, 1)}
+                      {t.genSim !== null && <span className="block text-[11px] font-normal text-muted-foreground">{moeda(t.genSim)}</span>}
                     </TableCell>
                   )}
                   <TableCell title={tInd.crm.title} className={cn("text-right tabular-nums", tInd.crm.className)}>
@@ -283,15 +315,15 @@ export default async function VendedoresDaFilialPage({ searchParams }: PageProps
 
           <p className="mt-2 text-xs text-muted-foreground">
             Venda e atendimentos da relação de vendas por vendedor do Trier. % da loja = parte da venda dos vendedores. Ticket médio = venda ÷ atendimentos. CMV = custo ÷ venda. Tele R$ = vendas tele-entrega do próprio vendedor nesta filial. % CRM = índice de fidelização do Bunker (vendas fidelizadas ÷ vendas, até o último dia enviado).
-            {doMes && ` Unid. vendidas, unid. sacola e % alta rentab. (G113) vêm dos grupos do Trier do mês${dados.gruposLidoAte ? `, lidos até ${formatarData(dados.gruposLidoAte)}` : ""}.`}
-            {!doMes && " Unidades por sacola e alta rentabilidade por vendedor só na visão do mês."}
+            {doMes && ` Unid. vendidas, unid. sacola, alta rentab. (G113) e gen + sim (G102 e G103) vêm dos grupos do Trier do mês${dados.gruposLidoAte ? `, lidos até ${formatarData(dados.gruposLidoAte)}` : ""}.`}
+            {!doMes && " Unidades por sacola, alta rentabilidade e gen + sim por vendedor só na visão do mês: o Trier não manda por dia."}
             {" "}Ticket, sacola, alta rentab. e CRM ficam verdes quando batem a meta da filial (ou, sem meta própria, a da rede), âmbar a menos de 5% e vermelhos abaixo.
             {temMeta && " % meta = venda nesta filial ÷ meta do vendedor no mês."}
             {temTele && " Em azul, vendedores da equipe de tele-vendas que venderam por esta filial."}
             {Math.abs(difRanking) >= 1 && (
               <>
                 {" "}
-                Na Venda por filial a loja aparece com {moeda(filial.venda)} ({difRanking > 0 ? `${moeda(difRanking)} a menos` : `${moeda(-difRanking)} a mais`}): {difRanking > 0 ? "a venda da central de tele-vendas lançada aqui conta na linha da central." : "a relação por vendedor do Trier ainda não tem todos os dias do período."}
+                {podeAbrir(sessao, "/vendas/filiais") ? "Na Venda por filial" : "No Painel de vendas"} a loja aparece com {moeda(filial.venda)} ({difRanking > 0 ? `${moeda(difRanking)} a menos` : `${moeda(-difRanking)} a mais`}): {difRanking > 0 ? "a venda da central de tele-vendas lançada aqui conta na linha da central." : "a relação por vendedor do Trier ainda não tem todos os dias do período."}
               </>
             )}
           </p>

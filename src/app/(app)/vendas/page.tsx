@@ -13,7 +13,7 @@ import { chaveMetaInd, crmDasFiliais, INDICADORES_META, metaQueVale, metasIndica
 import { formatarData } from "@/lib/formatos";
 import { diasEspeciais, projetarMes } from "@/lib/vendas/projecao";
 import { AtualizaSozinho } from "./atualiza-sozinho";
-import { EscolhaEscopo, EscolhaVisao, lojasParaEscolher, type Escopo } from "./escopo-vendas";
+import { EscolhaEscopo, EscolhaVisao, LinkVendedores, lojasParaEscolher, type Escopo } from "./escopo-vendas";
 import { AbasVendas, AvisoDiasFaltando, decimal, inteiro, moeda, moedaCurta, pct } from "./comum";
 import { MetasIndicadoresCartoes } from "./metas-indicadores-cartoes";
 import { BarraProgresso, ColunasSemana, Comparacao, delta, EvolucaoMes, MiniKpi, Rosca, Secao, type FatiaComposicao } from "./painel-visual";
@@ -284,7 +284,9 @@ export default async function PainelVendasPage({ searchParams }: PageProps<"/ven
         acoes={<EscolhaEscopo escopo={escopoPainel} lojas={opcoesLojas} />}
       />
       <AbasVendas ativa="/vendas" papel={sessao.papel} />
-      <EscolhaVisao escopo={escopoPainel} visao="mensal" />
+      <EscolhaVisao escopo={escopoPainel} visao="mensal">
+        <LinkVendedores papel={sessao.papel} escopo={escopoPainel} lojas={opcoesLojas} periodo="ver=mes" />
+      </EscolhaVisao>
       <AtualizaSozinho />
       <DadosAtualizados fontes={["vendas-hoje", "vendas-trier"]} />
       <AvisoDiasFaltando

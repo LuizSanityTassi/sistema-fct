@@ -1,6 +1,9 @@
 import Link from "next/link";
+import { Users } from "lucide-react";
 import { ehTele, type LinhaFilialVendas, type RegionalVendas } from "@/lib/data/vendas";
-import { segmento } from "@/lib/estilos";
+import { chip, segmento } from "@/lib/estilos";
+import { podeAcessar } from "@/lib/nav";
+import type { AppRole } from "@/lib/roles";
 import { EscolhaFilial, type OpcaoFilialVendas } from "./escolha-filial";
 
 /** O que o painel está mostrando: uma filial, uma regional ou a rede. */
@@ -20,6 +23,17 @@ export function parametrosDoEscopo(e: Escopo): [string, string][] {
 const consulta = (pares: [string, string][]) => pares.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
 
 export const rotaDiaria = (e: Escopo, de?: string, ate?: string) => juntar("visao=diaria", de ? `de=${de}` : "", ate && ate !== de ? `ate=${ate}` : "", consulta(parametrosDoEscopo(e)));
+
+/** Resultado de cada vendedor da loja que está na tela, no mesmo período; sem uma loja só, não há o que abrir. */
+export function LinkVendedores({ papel, escopo: e, lojas, periodo }: { papel: AppRole; escopo: Escopo; lojas: OpcaoFilialVendas[]; periodo: string }) {
+  const filial = e.filial || (e.soLoja && lojas.length === 1 ? lojas[0].id : "");
+  if (!filial || !podeAcessar(papel, "/vendas/filiais/vendedores")) return null;
+  return (
+    <Link href={`/vendas/filiais/vendedores?filial=${encodeURIComponent(filial)}&${periodo}`} className={chip(false, "inline-flex items-center gap-1.5")}>
+      <Users className="size-4" aria-hidden /> Resultado por vendedor
+    </Link>
+  );
+}
 
 /** Lojas para escolher (as que a pessoa vê), sem as centrais de televendas. */
 export function lojasParaEscolher(linhas: LinhaFilialVendas[]): OpcaoFilialVendas[] {
@@ -51,19 +65,22 @@ export function EscolhaEscopo({ escopo: e, lojas, extra = "" }: { escopo: Escopo
 }
 
 /** Venda diária | Venda mensal: as duas visões do Painel de vendas. */
-export function EscolhaVisao({ escopo, visao }: { escopo: Escopo; visao: "diaria" | "mensal" }) {
+export function EscolhaVisao({ escopo, visao, children }: { escopo: Escopo; visao: "diaria" | "mensal"; children?: React.ReactNode }) {
   return (
-    <nav aria-label="Visão da venda" className="mb-4 flex w-fit rounded-lg border bg-card p-0.5 text-sm">
-      {(
-        [
-          ["diaria", "Venda diária", rotaDiaria(escopo)],
-          ["mensal", "Venda mensal", juntar(consulta(parametrosDoEscopo(escopo)))],
-        ] as const
-      ).map(([chave, rotulo, href]) => (
-        <Link key={chave} href={href} aria-current={visao === chave ? "page" : undefined} className={segmento(visao === chave, "px-4 py-1.5")}>
-          {rotulo}
-        </Link>
-      ))}
-    </nav>
+    <div className="mb-4 flex flex-wrap items-center gap-2">
+      <nav aria-label="Visão da venda" className="flex w-fit rounded-lg border bg-card p-0.5 text-sm">
+        {(
+          [
+            ["diaria", "Venda diária", rotaDiaria(escopo)],
+            ["mensal", "Venda mensal", juntar(consulta(parametrosDoEscopo(escopo)))],
+          ] as const
+        ).map(([chave, rotulo, href]) => (
+          <Link key={chave} href={href} aria-current={visao === chave ? "page" : undefined} className={segmento(visao === chave, "px-4 py-1.5")}>
+            {rotulo}
+          </Link>
+        ))}
+      </nav>
+      {children}
+    </div>
   );
 }

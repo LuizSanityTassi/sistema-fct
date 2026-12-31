@@ -41,6 +41,7 @@ function banco({ gravadas = 0, trier = 5000, cesta = true, ...o }: { gravadas?: 
     rpc: {
       crm_vendedores_bunker: () => [],
       crm_cesta_ligada: () => cesta,
+      crm_religar_vendedores: () => 0,
       crm_importar: (a) => {
         importacoes.push({ id: "imp-1", dias: a.p_dias, linhas: (a.p_linhas as Linha[]).length, resumo: { ...(a.p_resumo as object), substituiu: { [DIA]: { vendas: gravadas } } } });
         return "imp-1";
@@ -70,6 +71,20 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe("CRM do Bunker: vendedor com código novo", () => {
+  it("chama a ligação com o Trier só quando veio vendedor sem código, e a falha dela não perde o dia", async () => {
+    const religar = vi.fn(() => 1);
+    api({ total: 5000 });
+    const novo = await correr(importarDiaBunker(banco({ rpc: { crm_religar_vendedores: religar } }).cliente, "chave", DIA, "teste"));
+    expect(novo).toMatchObject({ ok: true, mensagem: expect.stringContaining("1 vendedor(es) ligado(s) ao código do Trier") });
+    const conhecido = banco({ rpc: { crm_religar_vendedores: religar, crm_vendedores_bunker: () => [{ vendedor_bunker: 7, vendedor_codigo: "70", vendedor_nome: "SETE" }] } });
+    await correr(importarDiaBunker(conhecido.cliente, "chave", DIA, "teste"));
+    expect(religar).toHaveBeenCalledTimes(1);
+    const falha = banco({ falhar: (c) => (c.tabela.includes("crm_religar_vendedores") ? "fora do ar" : undefined) });
+    expect(await correr(importarDiaBunker(falha.cliente, "chave", DIA, "teste"))).toMatchObject({ ok: true, mensagem: expect.stringContaining("não consegui ligar os vendedores novos") });
+  });
 });
 
 describe("CRM do Bunker: dia que não veio inteiro", () => {

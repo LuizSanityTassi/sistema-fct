@@ -70,6 +70,7 @@ export function AvisoDiasFaltando({ faltam, texto, admin }: { faltam: number; te
 const ABAS = [
   { href: "/vendas", rotulo: "Painel" },
   { href: "/vendas/filiais", rotulo: "Venda por filial" },
+  { href: "/vendas/filiais/vendedores", rotulo: "Por vendedor" },
   { href: "/vendas/televendas", rotulo: "Televendas" },
   { href: "/vendas/indicadores", rotulo: "Indicadores (Click)" },
   { href: "/vendas/crm", rotulo: "CRM" },

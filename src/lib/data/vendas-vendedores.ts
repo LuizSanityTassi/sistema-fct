@@ -139,15 +139,16 @@ export type VendedorDaFilial = {
   /** vendas tele-entrega do próprio vendedor nesta filial */
   teleVenda: number;
   dias: number;
-  /** dos grupos do Trier do mês (só na visão do mês): unidades, venda dos grupos e alta rentabilidade (G113; antes, G47) */
+  /** dos grupos do Trier do mês (só na visão do mês): unidades, venda dos grupos, alta rentabilidade (G113; antes, G47) e genéricos + similares (G102 e G103) */
   unidades: number | null;
   vendaGrupos: number | null;
   altaRent: number | null;
+  genSim: number | null;
 };
 
 /** Venda de cada vendedor numa filial no período (vendas_vendedor_dia, regra da tabela: admin, financeiro, coordenador
- * das filiais dele, gerente das dele). Com `mesDosGrupos` (aaaa-mm-01, visão do mês), soma as unidades e a alta
- * rentabilidade de vendas_vendedor_grupo_mes. */
+ * das filiais dele, gerente das dele). Com `mesDosGrupos` (aaaa-mm-01, visão do mês), soma as unidades, a alta
+ * rentabilidade e os genéricos + similares de vendas_vendedor_grupo_mes. */
 export async function vendedoresDaFilial(branchId: string, de: string, ate: string, mesDosGrupos: string | null) {
   const supabase = await createClient();
   const [dias, equipeTele, grupos] = await Promise.all([
@@ -164,7 +165,7 @@ export async function vendedoresDaFilial(branchId: string, de: string, ate: stri
   for (const d of dias) {
     let v = por.get(d.vendedor_codigo);
     if (!v) {
-      v = { codigo: d.vendedor_codigo, nome: d.vendedor_nome, tele: tele.has(d.vendedor_codigo), venda: 0, atendimentos: 0, custo: 0, teleVenda: 0, dias: 0, unidades: null, vendaGrupos: null, altaRent: null, _dias: new Set() };
+      v = { codigo: d.vendedor_codigo, nome: d.vendedor_nome, tele: tele.has(d.vendedor_codigo), venda: 0, atendimentos: 0, custo: 0, teleVenda: 0, dias: 0, unidades: null, vendaGrupos: null, altaRent: null, genSim: null, _dias: new Set() };
       por.set(d.vendedor_codigo, v);
     }
     v.venda += n(d.venda);
@@ -181,6 +182,7 @@ export async function vendedoresDaFilial(branchId: string, de: string, ate: stri
     v.unidades = (v.unidades ?? 0) + n(g.quantidade);
     v.vendaGrupos = (v.vendaGrupos ?? 0) + n(g.venda);
     v.altaRent = (v.altaRent ?? 0) + (g.grupo_codigo === 113 || g.grupo_codigo === 47 ? n(g.venda) : 0);
+    v.genSim = (v.genSim ?? 0) + (g.grupo_codigo === 102 || g.grupo_codigo === 103 ? n(g.venda) : 0);
   }
   const vendedores: VendedorDaFilial[] = [...por.values()].map(({ _dias, ...v }) => ({
     ...v,
