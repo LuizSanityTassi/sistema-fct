@@ -122,7 +122,7 @@ describe("digital no relógio", () => {
     const quemE = (quem: Usuario, d: { desafio: string }, assinatura: string) => db.como(quem, (c) => c.valor<Pessoa & { erro?: string }>("select public.ponto_digital_identificar($1, $2, 2::smallint, $3)", [d.desafio, l.func, assinatura]));
     const baterPor = (quem: Usuario, d: { desafio: string }, assinatura: string) =>
       db.como(quem, (c) => c.valor<Registro>("select public.ponto_registrar_digital($1, 2::smallint, $2, null, 'aparelho', '192.0.2.1')", [d.desafio, assinatura]));
-    return { ...l, abrir, assinar, quemE, baterPor };
+    return { ...l, segredo: leitor.segredo, abrir, assinar, quemE, baterPor };
   }
 
   it("o relógio da filial lê, identifica e registra", () =>
@@ -136,6 +136,26 @@ describe("digital no relógio", () => {
       const outro = await abrir(relogio);
       expect(await quemE(relogio, outro, assinar(outro))).toMatchObject({ qtd_hoje: 1, ultima: { tipo: "entrada" } });
       await expect(baterPor(relogio, outro, assinar(outro))).rejects.toThrow("menos de 1 minuto");
+    }));
+
+  it("a digital cadastrada uma vez, na filial da pessoa, vale no relógio de outra filial quando a unidade dela está ligada", () =>
+    emTransacao(async (db) => {
+      const { func, filial } = await comDigital(db);
+      const la = await comDigital(db);
+      const leitura = async () => {
+        const d = await la.abrir(la.relogio);
+        const assinatura = createHmac("sha256", la.segredo).update(`${d.desafio}|${d.nonce}|${func}|2`).digest("hex");
+        return { d, assinatura, achou: await db.como(la.relogio, (c) => c.valor<Pessoa & { erro?: string }>("select public.ponto_digital_identificar($1, $2, 2::smallint, $3)", [d.desafio, func, assinatura])) };
+      };
+      const antes = await leitura();
+      expect(antes.d.digitais).toHaveLength(1);
+      expect(antes.achou.erro).toContain("Não foi possível confirmar");
+      await db.linhas("update public.branches set ponto_qualquer_filial = true where id = $1", [filial]);
+      const depois = await leitura();
+      expect(depois.d.digitais).toHaveLength(2);
+      expect(depois.achou.id).toBe(func);
+      const r = await la.baterPor(la.relogio, depois.d, depois.assinatura);
+      expect(await marcacao(db, r.id)).toMatchObject({ employee_id: func, metodo: "biometria", branch_id: filial, relogio_branch_id: la.filial });
     }));
 
   it("quem não opera o relógio não abre a leitura, não identifica e não registra", () =>
