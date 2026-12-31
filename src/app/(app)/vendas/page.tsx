@@ -13,11 +13,11 @@ import { chaveMetaInd, crmDasFiliais, INDICADORES_META, metaQueVale, metasIndica
 import { formatarData } from "@/lib/formatos";
 import { diasEspeciais, projetarMes } from "@/lib/vendas/projecao";
 import { AtualizaSozinho } from "./atualiza-sozinho";
-import { EscolhaFilial } from "./escolha-filial";
+import { EscolhaEscopo, EscolhaVisao, lojasParaEscolher, type Escopo } from "./escopo-vendas";
 import { AbasVendas, AvisoDiasFaltando, decimal, inteiro, moeda, moedaCurta, pct } from "./comum";
 import { MetasIndicadoresCartoes } from "./metas-indicadores-cartoes";
 import { BarraProgresso, ColunasSemana, Comparacao, delta, EvolucaoMes, MiniKpi, Rosca, Secao, type FatiaComposicao } from "./painel-visual";
-import { segmento } from "@/lib/estilos";
+import { VendaDiaria } from "./venda-diaria";
 
 export const metadata = { title: "Painel de vendas" };
 
@@ -57,6 +57,13 @@ export default async function PainelVendasPage({ searchParams }: PageProps<"/ven
 
   // venda por dia/mês: da filial escolhida ou das regionais (rede ou uma regional)
   const serie = (de: string, fim: string, por: "dia" | "mes") => (filial ? serieVendasFilial(filial, de, fim, por) : (redeAgregada ? serieVendasRede : serieVendas)(de, fim, por).then((p) => porPeriodo(p, r)));
+  const escopoPainel: Escopo = { soLoja, coord, filial, regional, regionais: regionaisVisiveis };
+  // Venda diária (?visao=diaria): um dia só ou de um dia a outro, no mesmo escopo
+  if (sp.visao === "diaria") {
+    const lojas = lojasParaEscolher(await vendasPorFilial(inicioMesAnt, ate));
+    const rotuloEscopo = filial ? (lojas.find((o) => o.id === filial)?.rotulo ?? "filial escolhida") : soLoja ? (lojas.length === 1 ? lojas[0].rotulo : "suas lojas") : regional || "Rede";
+    return <VendaDiaria papel={sessao.papel} escopo={escopoPainel} rotuloEscopo={rotuloEscopo} lojas={lojas} ultimo={ultimo} sp={sp} serie={(de, fim) => serie(de, fim, "dia")} />;
+  }
   const fimDe = (inicio: string) => `${inicio.slice(0, 7)}-${String(ultimoDia(Number(inicio.slice(0, 4)), Number(inicio.slice(5, 7)))).padStart(2, "0")}`;
   const fimDoMes = fimDe(inicioMes);
   // os 12 meses fechados anteriores, dia a dia, para os pesos da projeção (um mês por chamada: cabe no limite de linhas e
@@ -113,9 +120,7 @@ export default async function PainelVendasPage({ searchParams }: PageProps<"/ven
   const nomeMes = MESES[mes - 1];
   const nomeMesAnt = MESES[mesAntNum - 1].toLowerCase();
   // lojas para escolher (as que a pessoa vê, com venda neste mês ou no anterior), sem as centrais de televendas
-  const opcoesLojas = [...new Map((lojasCoord ?? [...listaMes, ...listaMesAnt]).filter((l) => !ehTele(l)).map((l) => [l.branchId, l])).values()]
-    .sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }))
-    .map((l) => ({ id: l.branchId, rotulo: `${l.codigo} ${l.nome}`, grupo: l.regional }));
+  const opcoesLojas = lojasParaEscolher(lojasCoord ?? [...listaMes, ...listaMesAnt]);
   const lojaEscolhida = filial ? opcoesLojas.find((o) => o.id === filial) : undefined;
   // painel de uma loja só: a do gerente com uma loja ou a filial escolhida (sem regiões, ranking nem televendas)
   const visaoLoja = soLoja || !!filial || redeAgregada;
@@ -276,27 +281,10 @@ export default async function PainelVendasPage({ searchParams }: PageProps<"/ven
       <PageHeader
         titulo="Painel de vendas"
         descricao={`${nomeMes} de ${ano}, ${ultimo.lidoEm ? `até hoje às ${horaNoBrasil(ultimo.lidoEm)} (o dia de hoje é parcial)` : `até ontem (${formatarData(ate)})`}. Números do Trier, lidos a cada 10 minutos das 7h às 23h50 e o dia inteiro de novo de madrugada.`}
-        acoes={
-          soLoja && opcoesLojas.length < 2 ? undefined : (
-            <div className="flex flex-wrap items-center gap-2">
-              {!soLoja && (
-                <nav aria-label="Escopo" className="flex rounded-lg border bg-card p-0.5 text-sm">
-                  {(["", ...regionaisVisiveis] as const).map((x) => {
-                    const ativo = !filial && regional === x;
-                    return (
-                      <Link key={x || "rede"} href={x ? `/vendas?regional=${encodeURIComponent(x)}` : coord ? "/vendas?ver=rede" : "/vendas"} aria-current={ativo ? "page" : undefined} className={segmento(ativo)}>
-                        {x || "Rede"}
-                      </Link>
-                    );
-                  })}
-                </nav>
-              )}
-              <EscolhaFilial lojas={opcoesLojas} atual={lojaEscolhida ? filial : ""} />
-            </div>
-          )
-        }
+        acoes={<EscolhaEscopo escopo={escopoPainel} lojas={opcoesLojas} />}
       />
       <AbasVendas ativa="/vendas" papel={sessao.papel} />
+      <EscolhaVisao escopo={escopoPainel} visao="mensal" />
       <AtualizaSozinho />
       <DadosAtualizados fontes={["vendas-hoje", "vendas-trier"]} />
       <AvisoDiasFaltando
