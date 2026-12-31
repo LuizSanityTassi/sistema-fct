@@ -57,6 +57,14 @@ A marcação já guarda o método (`web`, `celular`, `relogio_pin`, `qrcode`, `b
 
 QR Code e reconhecimento facial entram como novos valores de `p_metodo` em `ponto_registrar`, sem mudar tabelas.
 
+### Bater em qualquer filial
+
+Desde a 0386, todo mundo bate o ponto no relógio de qualquer filial, pela digital ou pela matrícula e PIN. É a opção "Ponto
+eletrônico" do cadastro da filial (`branches.ponto_qualquer_filial`, criada na 0149 para o escritório): desmarcar tira o pessoal
+daquela filial dos relógios das outras. A digital é cadastrada uma vez só. A marcação conta na filial do ponto da pessoa, e
+`relogio_branch_id` guarda onde ela bateu. Pela matrícula, quem é da filial do relógio vem primeiro: se o número for de alguém dali, a
+pessoa de fora só bate pela digital; se for de várias pessoas de fora, o relógio mostra os nomes para escolher.
+
 ### Digital no relógio
 
 A biblioteca do leitor (Hamster DX) só roda no Windows da loja, então a comparação do dedo não acontece no servidor. Para o

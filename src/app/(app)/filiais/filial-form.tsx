@@ -37,12 +37,12 @@ type Props = {
   regionais: string[];
   funcionarios: OpcaoFuncionario[];
   valores?: ValoresFilial;
-  /** Escritório: os funcionários desta unidade batem o ponto no relógio de qualquer filial. */
+  /** Os funcionários desta unidade batem o ponto no relógio de qualquer filial (unidade nova já vem marcada). */
   pontoQualquerFilial?: boolean;
   voltarPara: string;
 };
 
-export function FilialForm({ action, organizacoes, regionais, funcionarios, valores = {}, pontoQualquerFilial = false, voltarPara }: Props) {
+export function FilialForm({ action, organizacoes, regionais, funcionarios, valores = {}, pontoQualquerFilial = true, voltarPara }: Props) {
   const [estado, formAction] = useActionState(action, {});
   const erro = (campo: string) => estado.erros?.[campo];
   const v = (campo: keyof ValoresFilial) => valores[campo] ?? "";
@@ -181,9 +181,9 @@ export function FilialForm({ action, organizacoes, regionais, funcionarios, valo
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" name="ponto_qualquer_filial" defaultChecked={pontoQualquerFilial} className="mt-0.5 size-4 accent-primary" />
           <span>
-            Escritório: os funcionários desta unidade batem o ponto no relógio de <strong>qualquer filial</strong>
+            Os funcionários desta unidade batem o ponto no relógio de <strong>qualquer filial</strong>
             <span className="block text-xs text-muted-foreground">
-              Pela digital ou pela matrícula e PIN. A marcação continua contando nesta unidade; a filial onde bateu fica registrada.
+              Pela digital ou pela matrícula e PIN. A digital é cadastrada uma vez só. A marcação continua contando nesta unidade; a filial onde bateu fica registrada.
             </span>
           </span>
         </label>
