@@ -400,6 +400,14 @@ export async function importarDiaBunker(cliente: Cliente, chave: string, dia: st
     },
   });
   if (error) return { dia, ok: false, mensagem: `${br}: não consegui gravar (${error.message}).` };
+  // o Bunker troca o código do vendedor sem avisar (12/12/2026) e a API não manda o do Trier: liga pela venda igual do dia
+  if (semVendedor) {
+    const { data: ligados, error: eLigar } = await cliente.rpc("crm_religar_vendedores");
+    if (eLigar) {
+      console.error("[crm bunker] não consegui ligar os vendedores novos:", mensagemDoErro(eLigar));
+      avisos.push("não consegui ligar os vendedores novos ao Trier");
+    } else if (ligados) avisos.push(`${ligados} vendedor(es) ligado(s) ao código do Trier pela venda do dia`);
+  }
   let motivo = faltou;
   if (comCesta) {
     const c = await gravarCesta(cliente, dia, r.vendasCesta, r.produtos);

@@ -15,7 +15,7 @@ import { baseDaComparacao, lerDias, listarDias, MAX_DIAS } from "@/lib/vendas/di
 import { AtualizaSozinho } from "./atualiza-sozinho";
 import { AbasVendas, AvisoDiasFaltando, decimal, inteiro, moeda } from "./comum";
 import type { OpcaoFilialVendas } from "./escolha-filial";
-import { EscolhaEscopo, EscolhaVisao, parametrosDoEscopo, rotaDiaria, type Escopo } from "./escopo-vendas";
+import { EscolhaEscopo, EscolhaVisao, LinkVendedores, parametrosDoEscopo, rotaDiaria, type Escopo } from "./escopo-vendas";
 import { Comparacao, MiniKpi, Secao } from "./painel-visual";
 
 const semana = (d: string) => DIAS_SEMANA[diaDaSemana(d)];
@@ -74,7 +74,9 @@ export async function VendaDiaria({ papel, escopo, rotuloEscopo, lojas, ultimo, 
         acoes={<EscolhaEscopo escopo={escopo} lojas={lojas} extra={`visao=diaria&de=${de}&ate=${ate}`} />}
       />
       <AbasVendas ativa="/vendas" papel={papel} />
-      <EscolhaVisao escopo={escopo} visao="diaria" />
+      <EscolhaVisao escopo={escopo} visao="diaria">
+        <LinkVendedores papel={papel} escopo={escopo} lojas={lojas} periodo={`ver=dia&de=${de}&ate=${ate}`} />
+      </EscolhaVisao>
       <AtualizaSozinho />
       <DadosAtualizados fontes={["vendas-hoje", "vendas-trier"]} />
 

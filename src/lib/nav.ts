@@ -506,6 +506,15 @@ export const NAV: NavGrupo[] = [
         descricao: "Ranking das lojas no mês ou nos dias escolhidos: venda, atendimentos, ticket, unidades, Fortvigor, alta rentabilidade, gen+sim e CMV.",
       },
       {
+        label: "Resultado por vendedor",
+        href: "/vendas/filiais/vendedores",
+        icon: Users,
+        papeis: ["admin", "financeiro", "coordenador", "gerente"],
+        // quem teve a Venda por filial liberada à parte continua abrindo os vendedores dela
+        dentroDe: "/vendas/filiais",
+        descricao: "Resultado de cada colaborador da loja no mês ou nos dias escolhidos: venda, atendimentos, ticket, alta rentabilidade, gen+sim, CRM e CMV.",
+      },
+      {
         label: "Televendas",
         href: "/vendas/televendas",
         icon: Headset,
@@ -969,7 +978,8 @@ export function telasDaBusca(papel: AppRole, extras: readonly string[] = [], blo
 
 /** Tela do menu que fica marcada na rota: a de fora, quando a rota é aba de outra tela. */
 export function telaDoMenu(pathname: string): string | undefined {
-  return itemDaRota(pathname)?.dentroDe;
+  const item = itemDaRota(pathname);
+  return item?.oculto ? item.dentroDe : undefined;
 }
 
 /** Item do menu que corresponde à rota (prefixo mais específico). */

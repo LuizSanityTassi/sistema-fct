@@ -9998,6 +9998,7 @@ export type Database = {
         Args: { p_por: string; p_filial?: number | null }
         Returns: { chave: string; filial: number | null; estoque: number; demanda: number; perda: number; excesso: number; qtd: number; data_foto: string }[]
       }
+      crm_religar_vendedores: { Args: never; Returns: number }
       crm_vendedores_bunker: {
         Args: never
         Returns: { vendedor_bunker: number; vendedor_codigo: string; vendedor_nome: string }[]
